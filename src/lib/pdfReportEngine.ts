@@ -126,11 +126,11 @@ export class PDFReportEngine {
             styles: { fontSize: 9, cellPadding: 2, textColor: [80, 80, 80] },
             columnStyles: {
                 0: { fontStyle: 'bold', textColor: [40, 40, 40], cellWidth: 30 },
-                1: { cellWidth: 65 },
+                1: { cellWidth: 61 },
                 2: { fontStyle: 'bold', textColor: [40, 40, 40], cellWidth: 30 },
-                3: { cellWidth: 65 }
+                3: { cellWidth: 61 }
             },
-            margin: { left: 14 }
+            margin: { left: 14, right: 14 }
         });
 
         // @ts-ignore - jspdf-autotable adds lastAutoTable to doc

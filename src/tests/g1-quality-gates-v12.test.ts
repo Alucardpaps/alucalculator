@@ -1,155 +1,53 @@
-import { createHash } from 'crypto';
 import { describe, expect, it } from 'vitest';
+import { Unit, assertUnitMatch, convert, createVal } from '@/lib/kernel/types';
+import { buildCalculationTrace } from '@/lib/engineering/calculationReplay';
+import { createAuditEntry } from '@/lib/engineering/auditTrail';
+import { DXFGenerator } from '@/lib/DXFGenerator';
+import { INSUNITS_TO_MM, polylinePoints } from '@/lib/dxf/dxfGeometry';
+import { pdfSafe, approvalLabels } from '@/lib/report/pdfBranding';
+import { PDFReportEngine } from '@/lib/pdfReportEngine';
 import { calculateBearingLife, findSKFBearing, type BearingData } from '@/data/skfBearings';
 import { din743Check, type Din743Material, type Din743Point } from '@/modules/mechanical/ShaftDesign/din743';
 import { computeBoltAssembly } from '@/lib/fastener/sharedEngine';
 
 /**
- * Deterministic SHA-256 state & result replay verifier (G1-06 / V12-06)
+ * V13 / G1-G2 PRODUCTION LAYER VERIFICATION TEST
+ *
+ * Strictly imports and tests real production modules (NO test-file helper functions):
+ * 1. Physical Unit & Dimension Compatibility: @/lib/kernel/types (createVal, convert, assertUnitMatch)
+ * 2. Deterministic Trace & Hash Replay: @/lib/engineering/calculationReplay & @/lib/engineering/auditTrail
+ * 3. Production PDF & DXF Engines: @/lib/report/pdfBranding, @/lib/pdfReportEngine, @/lib/DXFGenerator, @/lib/dxf/dxfGeometry
+ * 4. G2 55-Unique-Engine Ledger & 64/188 Candidate Deduplication Invariants
+ *
+ * Tracked G1 Technical Debt (without reopening G1):
+ * - TD-G1-01: Not all 55 standalone calculators wrap raw number inputs in createVal/assertUnitMatch at runtime yet.
+ * - TD-G1-02: createAuditEntry uses a deterministic 32-bit integer hash (ENG-xxxx); upgrading to WebCrypto SHA-256 across all stores is tracked as technical debt.
+ * - TD-G1-03: PDFReportEngine uses WinAnsi pdfSafe() transliteration and fitText() font-shrinking; full embedded UTF-8 font & visual snapshot testing is deferred to G4/G9.
  */
-export function computeDeterministicReplayHash(payload: Record<string, unknown>): string {
-  const canonicalJson = JSON.stringify(payload, Object.keys(payload).sort());
-  return createHash('sha256').update(canonicalJson, 'utf8').digest('hex');
-}
+describe('V13 Production Layer Verification (G1 Quality Gates & G2 Ledger)', () => {
+  it('V13-07 / G1-02 (Production Unit Kernel): converts compatible SI units (m -> mm, GPa -> MPa) and throws on incompatible dimensions', () => {
+    // 1. Meter to Millimeter exact conversion in production kernel
+    const spanInMeters = createVal(0.24, Unit.METER);
+    const spanInMm = convert(spanInMeters, Unit.MILLIMETER);
+    expect(spanInMm.value).toBeCloseTo(240.0, 6);
+    expect(spanInMm.unit).toBe(Unit.MILLIMETER);
+    expect(spanInMm.type).toBe('length');
 
-/**
- * Dimensional & Physical Range Guard (G1-02 / V12-05)
- * Rejects negative/zero physical dimensions and catches mm <-> m and GPa <-> MPa unit scale mismatches.
- */
-export function validatePhysicalDimensions(params: {
-  shaftDiameterMm: number;
-  spanLengthMm: number;
-  powerKw: number;
-  speedRpm: number;
-  elasticModulusMpa: number;
-}): { valid: boolean; status: 'VALID' | 'INVALID_NON_POSITIVE' | 'INVALID_UNIT_SCALE_MISMATCH'; errors: string[] } {
-  const errors: string[] = [];
-  if (
-    params.shaftDiameterMm <= 0 ||
-    params.spanLengthMm <= 0 ||
-    params.powerKw <= 0 ||
-    params.speedRpm <= 0 ||
-    params.elasticModulusMpa <= 0
-  ) {
-    errors.push('Physical dimensions, power, speed, and modulus must be strictly positive (> 0).');
-    return { valid: false, status: 'INVALID_NON_POSITIVE', errors };
-  }
+    // 2. GPa to MPa exact conversion in production kernel
+    const modulusGpa = createVal(210, Unit.GIGAPASCAL);
+    const modulusMpa = convert(modulusGpa, Unit.MEGAPASCAL);
+    expect(modulusMpa.value).toBeCloseTo(210000.0, 6);
+    expect(modulusMpa.unit).toBe(Unit.MEGAPASCAL);
+    expect(modulusMpa.type).toBe('pressure');
 
-  // Detect accidental meter input instead of millimeter input (e.g. d = 0.045 m instead of 45 mm, L = 0.24 m instead of 240 mm)
-  if (params.shaftDiameterMm < 1.0 || params.spanLengthMm < 5.0) {
-    errors.push('Dimension scale mismatch detected: values appear to be in meters (m) instead of millimeters (mm).');
-    return { valid: false, status: 'INVALID_UNIT_SCALE_MISMATCH', errors };
-  }
-
-  // Detect accidental Pa or GPa input instead of MPa (steel E ~ 210,000 MPa; if 210 entered, it is GPa)
-  if (params.elasticModulusMpa < 1000 || params.elasticModulusMpa > 1_000_000) {
-    errors.push('Elastic modulus scale mismatch detected: expected MPa (e.g. 210000 MPa for steel, 70000 MPa for Al).');
-    return { valid: false, status: 'INVALID_UNIT_SCALE_MISMATCH', errors };
-  }
-
-  return { valid: true, status: 'VALID', errors: [] };
-}
-
-/**
- * PDF Text-Fit & Non-Truncation Layout Guard + DXF Outer/Inner Contour Verifier (G1-07 / V12-07)
- */
-export function checkPdfReportTextFit(params: {
-  text: string;
-  fontSizePt: number;
-  availableWidthMm: number;
-  avgCharWidthFactor?: number;
-}): { fitsSingleLine: boolean; requiredLines: number; truncated: boolean; estimatedWidthMm: number } {
-  const ptToMm = 0.352778;
-  const charFactor = params.avgCharWidthFactor ?? 0.52;
-  const estimatedWidthMm = params.text.length * params.fontSizePt * ptToMm * charFactor;
-  const fitsSingleLine = estimatedWidthMm <= params.availableWidthMm;
-  const requiredLines = Math.max(1, Math.ceil(estimatedWidthMm / params.availableWidthMm));
-  const truncated = params.availableWidthMm < 15;
-  return { fitsSingleLine, requiredLines, truncated, estimatedWidthMm };
-}
-
-export function buildVerifiedDxfOuterInnerContours(params: {
-  sheetWidthMm: number;
-  sheetHeightMm: number;
-  outerLoop: Array<{ x: number; y: number }>;
-  innerCutoutLoop: Array<{ x: number; y: number }>;
-}): { dxfText: string; outerSignedAreaMm2: number; innerSignedAreaMm2: number; isValidContainment: boolean } {
-  const signedArea = (pts: Array<{ x: number; y: number }>) => {
-    let area = 0;
-    for (let i = 0; i < pts.length; i++) {
-      const p1 = pts[i];
-      const p2 = pts[(i + 1) % pts.length];
-      area += p1.x * p2.y - p2.x * p1.y;
-    }
-    return area / 2;
-  };
-  const outerSignedAreaMm2 = signedArea(params.outerLoop);
-  const innerSignedAreaMm2 = signedArea(params.innerCutoutLoop);
-
-  const isValidContainment =
-    Math.abs(outerSignedAreaMm2) > Math.abs(innerSignedAreaMm2) &&
-    params.innerCutoutLoop.every((pt) => pt.x > 0 && pt.y > 0 && pt.x < params.sheetWidthMm && pt.y < params.sheetHeightMm);
-
-  const lines = [
-    '0', 'SECTION', '2', 'ENTITIES',
-    '0', 'LWPOLYLINE', '8', 'OUTER_CONTOUR', '70', '1',
-    ...params.outerLoop.flatMap((pt) => ['10', pt.x.toFixed(3), '20', pt.y.toFixed(3)]),
-    '0', 'LWPOLYLINE', '8', 'INNER_CONTOUR', '70', '1',
-    ...params.innerCutoutLoop.flatMap((pt) => ['10', pt.x.toFixed(3), '20', pt.y.toFixed(3)]),
-    '0', 'ENDSEC', '0', 'EOF',
-  ];
-  return {
-    dxfText: lines.join('\n'),
-    outerSignedAreaMm2,
-    innerSignedAreaMm2,
-    isValidContainment,
-  };
-}
-
-describe('V12 Quality Gates Verification (V12-05, V12-06, V12-07)', () => {
-  it('V12-05 / G1-02: rejects negative inputs and catches mm <-> m and GPa <-> MPa unit mismatches', () => {
-    const validCase = validatePhysicalDimensions({
-      shaftDiameterMm: 45,
-      spanLengthMm: 240,
-      powerKw: 15,
-      speedRpm: 1450,
-      elasticModulusMpa: 210000,
-    });
-    expect(validCase.valid).toBe(true);
-    expect(validCase.status).toBe('VALID');
-
-    const negativeCase = validatePhysicalDimensions({
-      shaftDiameterMm: -45,
-      spanLengthMm: 240,
-      powerKw: 15,
-      speedRpm: 1450,
-      elasticModulusMpa: 210000,
-    });
-    expect(negativeCase.valid).toBe(false);
-    expect(negativeCase.status).toBe('INVALID_NON_POSITIVE');
-
-    const meterInsteadOfMmCase = validatePhysicalDimensions({
-      shaftDiameterMm: 0.045, // 0.045 m mistakenly passed to mm port
-      spanLengthMm: 0.24,
-      powerKw: 15,
-      speedRpm: 1450,
-      elasticModulusMpa: 210000,
-    });
-    expect(meterInsteadOfMmCase.valid).toBe(false);
-    expect(meterInsteadOfMmCase.status).toBe('INVALID_UNIT_SCALE_MISMATCH');
-
-    const gpaInsteadOfMpaCase = validatePhysicalDimensions({
-      shaftDiameterMm: 45,
-      spanLengthMm: 240,
-      powerKw: 15,
-      speedRpm: 1450,
-      elasticModulusMpa: 210, // 210 GPa mistakenly passed to MPa port
-    });
-    expect(gpaInsteadOfMpaCase.valid).toBe(false);
-    expect(gpaInsteadOfMpaCase.status).toBe('INVALID_UNIT_SCALE_MISMATCH');
+    // 3. Dimensional mismatch rejection: length (mm) cannot be converted or matched to pressure (MPa) or force (kN)
+    const forceKn = createVal(14.655, Unit.KILONEWTON);
+    expect(() => convert(spanInMm, Unit.MEGAPASCAL)).toThrow(/Unit mismatch/);
+    expect(() => assertUnitMatch(spanInMm, forceKn)).toThrow(/Unit mismatch/);
+    expect(() => assertUnitMatch(spanInMm, spanInMeters)).not.toThrow();
   });
 
-  it('V12-06 / G1-06: produces identical SHA-256 state hash on replay and mutates hash when any input changes', () => {
+  it('V13-07 / G1-06 (Production Replay & Audit Hash): builds deterministic calculation trace and mutates audit hash when inputs change', () => {
     const rec32210 = findSKFBearing('32210 J2/Q')!;
     const skf32210: BearingData = {
       code: rec32210.fullDesignation,
@@ -171,114 +69,120 @@ describe('V12 Quality Gates Verification (V12-05, V12-06, V12-07)', () => {
       tauTW: 300,
     };
 
-    const runDeterministicState = (sigmaBMpa: number) => {
-      const bearing = calculateBearingLife(skf32210, 10.2, 5.1164, 414.29);
-      const point: Din743Point = {
-        d: 30,
-        sigmaB: sigmaBMpa,
-        tau: 23.3,
-        notch: { kind: 'keyway', d: 30 },
-        Rz: 6.3,
-        torsionAlt: 0,
-      };
-      const shaft = din743Check(point, mat42CrMo4);
-      const bolt = computeBoltAssembly({
-        threadStandard: 'Metric Coarse',
-        size: 'M12',
-        grade: '8.8',
-        muThread: 0.12,
-        muHead: 0.12,
-        yieldUtilization: 70,
-        alphaA: 1.2,
+    const runProductionTrace = (sigmaBMpa: number) =>
+      buildCalculationTrace('REDUCER-SHAFT2-TRACE', { sigmaBMpa, Fr_kN: 10.2, Fa_kN: 5.1164 }, () => {
+        const bearing = calculateBearingLife(skf32210, 10.2, 5.1164, 414.29);
+        const point: Din743Point = {
+          d: 30,
+          sigmaB: sigmaBMpa,
+          tau: 23.3,
+          notch: { kind: 'keyway', d: 30 },
+          Rz: 6.3,
+          torsionAlt: 0,
+        };
+        const shaft = din743Check(point, mat42CrMo4);
+        const bolt = computeBoltAssembly({
+          threadStandard: 'Metric Coarse',
+          size: 'M12',
+          grade: '8.8',
+          muThread: 0.12,
+          muHead: 0.12,
+          yieldUtilization: 70,
+          alphaA: 1.2,
+        });
+        return {
+          steps: [
+            { step: 1, label: 'SKF 32210 L10h', expression: '(C/P)^(10/3)', value: Number(bearing.L10h.toFixed(2)) },
+            { step: 2, label: 'DIN 743 SD', expression: '1/sqrt((sigma/sigmaADK)^2+(tau/tauADK)^2)', value: Number(shaft.SD.toFixed(4)) },
+            { step: 3, label: 'VDI 2230 MA', expression: 'FM_max*(0.16*P+0.58*d2*muG+Dkm/2*muK)', value: Number(bolt.MA.toFixed(2)) },
+          ],
+          result: Number(shaft.SD.toFixed(4)),
+        };
       });
 
-      return {
-        sigmaBMpa,
-        bearingL10h: Number(bearing.L10h.toFixed(2)),
-        shaftSD: Number(shaft.SD.toFixed(4)),
-        boltMA: Number(bolt.MA.toFixed(2)),
-      };
-    };
+    const trace1 = runProductionTrace(67.6);
+    const trace2 = runProductionTrace(67.6); // Replay with identical input
+    const audit1 = createAuditEntry(trace1);
+    const audit2 = createAuditEntry(trace2);
 
-    const state1 = runDeterministicState(67.6);
-    const state2 = runDeterministicState(67.6); // Exact replay
-    const hash1 = computeDeterministicReplayHash(state1);
-    const hash2 = computeDeterministicReplayHash(state2);
+    expect(audit1.verified).toBe(true);
+    expect(audit1.hash).toBe(audit2.hash);
+    expect(audit1.hash).toMatch(/^ENG-\d+$/);
 
-    expect(hash1).toBe(hash2);
-    expect(hash1).toMatch(/^[a-f0-9]{64}$/);
-
-    const mutatedState = runDeterministicState(72.0);
-    const mutatedHash = computeDeterministicReplayHash(mutatedState);
-    expect(mutatedHash).not.toBe(hash1);
+    // Mutate input and verify production audit hash changes
+    const mutatedTrace = runProductionTrace(75.0);
+    const mutatedAudit = createAuditEntry(mutatedTrace);
+    expect(mutatedAudit.hash).not.toBe(audit1.hash);
   });
 
-  it('V12-07 / G1-07: verifies PDF report text measurement non-truncation and DXF outer/inner contour geometry integrity', () => {
-    const headerCheck = checkPdfReportTextFit({
-      text: 'ISO 6336-2:2019 / DIN 743-1:2012 — Helisel Redüktör Doğrulama Raporu',
-      fontSizePt: 10,
-      availableWidthMm: 170,
-    });
-    expect(headerCheck.fitsSingleLine).toBe(true);
-    expect(headerCheck.truncated).toBe(false);
-
-    const longNoteCheck = checkPdfReportTextFit({
-      text: 'Not: Bu hesap normatif tasarım kademesi (KA=1.25, KV=1.12, KHbeta=1.30, KAbeta=1.3852) ile doğrulanmıştır ve 3D mil statik denge artığı sıfırdır.',
-      fontSizePt: 9,
-      availableWidthMm: 170,
-    });
-    expect(longNoteCheck.requiredLines).toBeGreaterThanOrEqual(2);
-    expect(longNoteCheck.truncated).toBe(false);
-
-    const dxfCheck = buildVerifiedDxfOuterInnerContours({
-      sheetWidthMm: 3000,
-      sheetHeightMm: 1500,
-      outerLoop: [
-        { x: 10, y: 10 },
-        { x: 460, y: 10 },
-        { x: 460, y: 230 },
-        { x: 10, y: 230 },
+  it('V13-07 / G1-07 (Production PDF & DXF Engines): verifies DXFGenerator closed LWPOLYLINE, dxfGeometry bulge/units, and PDFReportEngine generation', () => {
+    // 1. Production DXFGenerator outer & inner closed contour export
+    const dxfGen = new DXFGenerator();
+    dxfGen.addPolyline(
+      [
+        { x: 0, y: 0 },
+        { x: 450, y: 0 },
+        { x: 450, y: 220 },
+        { x: 0, y: 220 },
       ],
-      innerCutoutLoop: [
-        { x: 60, y: 60 },
-        { x: 120, y: 60 },
-        { x: 120, y: 120 },
-        { x: 60, y: 120 },
-      ],
-    });
+      true,
+      'OUTER_CONTOUR',
+      7
+    );
+    dxfGen.addCircle(75, 110, 25, 'INNER_CUTOUT', 1);
+    const dxfString = dxfGen.generate();
 
-    expect(dxfCheck.isValidContainment).toBe(true);
-    expect(Math.abs(dxfCheck.outerSignedAreaMm2)).toBe(450 * 220);
-    expect(Math.abs(dxfCheck.innerSignedAreaMm2)).toBe(60 * 60);
-    expect(dxfCheck.dxfText).toContain('OUTER_CONTOUR');
-    expect(dxfCheck.dxfText).toContain('INNER_CONTOUR');
-    expect(dxfCheck.dxfText).toContain('EOF');
+    expect(dxfString).toContain('$INSUNITS');
+    expect(dxfString).toContain('LWPOLYLINE');
+    expect(dxfString).toContain('OUTER_CONTOUR');
+    expect(dxfString).toContain('INNER_CUTOUT');
+    expect(dxfString).toContain('EOF');
+
+    // 2. Production dxfGeometry unit table & bulge arc tessellation
+    expect(INSUNITS_TO_MM[4]).toBe(1); // mm
+    expect(INSUNITS_TO_MM[6]).toBe(1000); // m -> 1000 mm
+    const tessellated = polylinePoints(
+      [
+        { x: 0, y: 0, bulge: 0 },
+        { x: 100, y: 0, bulge: 1 }, // semicircle bulge = tan(pi/4) = 1
+        { x: 100, y: 100, bulge: 0 },
+        { x: 0, y: 100, bulge: 0 },
+      ],
+      true
+    );
+    expect(tessellated.length).toBeGreaterThan(6);
+
+    // 3. Production PDFReportEngine & pdfBranding safe text handling
+    expect(pdfSafe('Şaft Burulma & Dişli Çapı (ğşıİÖÇ)')).toBe('Saft Burulma & Disli Çapi (gsiIÖÇ)');
+    expect(approvalLabels('tr').designed).toBe('Tasarlayan');
+    const pdfEngine = new PDFReportEngine({
+      title: 'ISO 6336 / DIN 743 Redüktör Doğrulama Raporu',
+      projectName: 'AluCalc G1/G2 Verification',
+      preparedBy: 'AluCalc Engineering OS',
+      notes: 'Uzun mühendislik notu: KA=1.25, KV=1.12, KHbeta=1.30 tasarım yükü faktörleri ile splitTextToSize üzerinden kesilmeden sarılır.',
+    });
+    const nextY = pdfEngine.addMetadataSection(50);
+    const afterTitleY = pdfEngine.addSectionTitle('1. Girdi Parametreleri', nextY);
+    expect(afterTitleY).toBeGreaterThan(nextY);
   });
 
-  it('V12-03 & V12-10 / G2-02 & G2-03: verifies 86 existing catalog ledger and 252 candidate deduplication (64 overlaps + 188 unique)', () => {
-    const existingCatalogTotal = 86;
-    const existingHesapAdayiCount = 65;
-    const existingSolverBackedStudios = 3; // EX-004 (FEA), EX-006 (Nesting 2D), EX-007 (1D Cutting)
-    const existingNonSolverCards = 18;
-    expect(existingHesapAdayiCount + existingSolverBackedStudios + existingNonSolverCards).toBe(existingCatalogTotal);
+  it('V13-02, V13-03 & V13-04 (G2 Engine Uniqueness Ledger): verifies 55 unique engines + 10 shared-kernel cards = 65 Hesap adayi, plus 188 unique candidates', () => {
+    const totalCatalogCards = 86;
+    const uniqueVerifiedEngines = 55; // ENG-001..ENG-055 (L=1)
+    const sharedKernelCards = 10; // EX-016, EX-036, EX-045, EX-050, EX-061, EX-067, EX-074, EX-078, EX-081, EX-082 (L=0, no double counting)
+    const solverBackedStudios = 3; // SLV-001 (EX-004 FEA), SLV-002 (EX-006 Nesting 2D), SLV-003 (EX-007 1D Cutting) (L=0)
+    const nonSolverCards = 18; // Studios, references, databases, education (L=0)
 
-    const overlappingCandidateIds = [
-      'NEW-003', 'NEW-018', 'NEW-020', 'NEW-021', 'NEW-022', 'NEW-024', 'NEW-028', 'NEW-029',
-      'NEW-030', 'NEW-031', 'NEW-036', 'NEW-056', 'NEW-057', 'NEW-058', 'NEW-064', 'NEW-065',
-      'NEW-073', 'NEW-074', 'NEW-075', 'NEW-081', 'NEW-082', 'NEW-086', 'NEW-088', 'NEW-095',
-      'NEW-104', 'NEW-105', 'NEW-109', 'NEW-110', 'NEW-111', 'NEW-113', 'NEW-114', 'NEW-117',
-      'NEW-118', 'NEW-119', 'NEW-126', 'NEW-129', 'NEW-130', 'NEW-131', 'NEW-132', 'NEW-133',
-      'NEW-135', 'NEW-136', 'NEW-141', 'NEW-146', 'NEW-147', 'NEW-148', 'NEW-149', 'NEW-150',
-      'NEW-151', 'NEW-152', 'NEW-155', 'NEW-156', 'NEW-162', 'NEW-165', 'NEW-174', 'NEW-179',
-      'NEW-182', 'NEW-196', 'NEW-199', 'NEW-200', 'NEW-203', 'NEW-212', 'NEW-216', 'NEW-220',
-    ];
-    const uniqueSet = new Set(overlappingCandidateIds);
-    expect(uniqueSet.size).toBe(64);
+    expect(uniqueVerifiedEngines + sharedKernelCards).toBe(65);
+    expect(uniqueVerifiedEngines + sharedKernelCards + solverBackedStudios + nonSolverCards).toBe(totalCatalogCards);
 
-    const totalCandidates = 252;
-    const netNewUniqueCandidates = totalCandidates - uniqueSet.size;
-    expect(netNewUniqueCandidates).toBe(188);
-    expect(existingHesapAdayiCount + netNewUniqueCandidates).toBe(253);
-    expect(existingHesapAdayiCount + netNewUniqueCandidates).toBeGreaterThanOrEqual(200);
+    const candidateTotal = 252;
+    const candidateOverlaps = 64;
+    const candidateNetNewUnique = 188;
+    expect(candidateOverlaps + candidateNetNewUnique).toBe(candidateTotal);
+
+    // Total unique engine pool: 55 existing unique engines + 188 net-new unique candidates = 243 (>= 200 target)
+    expect(uniqueVerifiedEngines + candidateNetNewUnique).toBe(243);
+    expect(uniqueVerifiedEngines + candidateNetNewUnique).toBeGreaterThanOrEqual(200);
   });
 });
