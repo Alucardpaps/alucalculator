@@ -1,28 +1,27 @@
-# ALUCALC OS — G2 Kapanış Paketi (V15): Kalıcı Kimlik Mutabakatı, 55 Tekil Motor Defteri (Ledger), NEW-253 Sicil Kaydı ve G3-A Teknik Şartnamesi
+# ALUCALC OS — G2 Onay Kaydı ve G3-A (İlk 4 Mimari Hesaplayıcı) Uygulama & Doğrulama Paketi
 
-> **Yönetişim ve Kapı Kilit Durumu (V15):**
+> **Yönetişim ve Kapı Kilit Durumu (G2 ONAY + G3-A Sınırlı Uygulama):**
 > - **G0 — Mimari Keşif:** `ONAY` / `KAPANDI` *(Korundu — `Kapilar!H5 = ONAY`)*
-> - **G1 — Kalite ve Güven:** `ONAY` / `KAPANDI` *(Korundu — `Kapilar!H6 = ONAY`; legacy entegrasyon farkları G1 yeniden açılmadan `TD-G1-01..03` olarak izleniyor)*
-> - **G2 — Çok Disiplinli Katalog:** `Baslama_Izinleri!C5 = BAŞLAT` · `Kapilar!G7 = GEÇTİ` · **`Kapilar!H7 = BEKLİYOR`** *(Kullanıcı kabul kararı bekleniyor)*
-> - **G3-A / G3–G9:** **`KİLİTLİ` (`Baslama_Izinleri!C6:C12 = BEKLİYOR`)** *(Yeni hesaplayıcı kodlamasına başlanmadı; G1 kalite testlerinin geçmesi G3'ü başlatmak için gerekçe kullanılmaz)*
-> - **Git Push / Canlı Deploy:** **`İZİN YOK` (`Baslama_Izinleri!C13:C14 = BEKLİYOR`)** *(Yerel commit haricinde `git push` ve canlı deploy çalıştırılmadı; ayrı açık kullanıcı izni bekleniyor)*
+> - **G1 — Kalite ve Güven:** `ONAY` / `KAPANDI` *(Korundu — `Kapilar!H6 = ONAY`; legacy entegrasyon farkları `TD-G1-01..03` olarak izleniyor)*
+> - **G2 — Çok Disiplinli Katalog:** **`ONAY` / `KAPANDI` (`Kapilar!H7 = ONAY`)** *(Kullanıcı tarafından onaylandı: 55 mevcut tekil motor, 189 benzersiz aday ve 145 motorluk baz kalan hedef kayıt altına alındı)*
+> - **G3-A — İlk 4 Mimari Hesaplayıcı (`NEW-001`, `NEW-002`, `NEW-010`, `NEW-011`):** **`Baslama_Izinleri!C6 = BAŞLAT` (Yalnızca G3-A)** · 4 motor geliştirildi ve doğrulandı (`src/tests/g3a-architecture-solvers.test.ts` — `17/17 PASS`). **`Kapilar!H8 = BEKLİYOR`** *(G3 kullanıcı kabulü otomatik verilmedi; kullanıcı incelemesini bekliyor)*
+> - **G3-B (`NEW-019`, `NEW-025`, `NEW-026`, `NEW-042`, `NEW-046`, `NEW-048`, `NEW-253`) ve G4–G9:** **`KİLİTLİ` (`PLANLANDI (KİLİTLİ)`, `N = 0`)** *(Hiçbirine başlanmadı)*
+> - **Git Push / Canlı Deploy:** **`İZİN YOK` (`Baslama_Izinleri!C13:C14 = BEKLİYOR`)** *(Tüm kod ve test değişiklikleri yerelde tutuldu; `git push` ve canlı deploy çalıştırılmadı)*
 
 ---
 
-## 0. V15 Kalıcı Aday Kimliği (`NEW-xxx`), `NEW-253` Sicil Kaydı ve Dalga-1 (28 Aday) Mutabakatı (`G2_V14_ID_KONTROL` & `V15_Sayim_Dogrulama`)
+## 0. Kalıcı Aday Kimliği (`NEW-xxx`), `NEW-253` Sicil Kaydı ve G2 / G3-A Sayaç İzleme Tablosu
 
 **Kanonik Kimlik Kuralı:** `Aday_252` sayfası, kalıcı hesaplayıcı kimliklerinin tek doğruluk kaynağıdır (SSOT). Bir `NEW-xxx` kimliği oluşturulduktan sonra başka bir hesaplayıcıya atanamaz; yeni bir hesaplayıcı gerekiyorsa yeni ve benzersiz bir kimlik (`NEW-253`) açılır ve kalıcı sicile (`Aday_252!A257:P257`) kaydedilir.
 
-| Gösterge (`V15_Sayim_Dogrulama`) | Değer | Durum / Açıklama |
-|---|---:|---|
-| **Mevcut Katalog Kartı (`Mevcut_86`)** | `86` | 65 `Hesap adayı` + 3 Solver Stüdyosu (`SLV-001..003`) + 18 Stüdyo/Ref/Eğitim |
-| **Tekil Mevcut Hesap Motoru (`ENG-001`..`ENG-055`)** | **`55`** | `Mevcut_86!L5:L90` toplamı = `55` (`Panel!B8 = 55`); 10 ortak çekirdek kartı (`SHARED`, `L=0`) düşüldü |
-| **Önceki Aday Havuzu (`NEW-001`..`NEW-252`)** | `252` | `64` mevcut motorlarla çakışma (`ÇAKIŞMA`) + `188` benzersiz yeni aday |
-| **Yeni Otopark Adayı (`NEW-253` — `Aday_252!A257`)** | `+1` | Kalıcı sicile eklendi (`BENZERSİZ`, henüz kodlanmadı: `N257 = 0`) |
-| **Toplam Aday Kaydı (`Aday_252!A5:A257`)** | **`253`** | `252 + 1 = 253` toplam aday (`Panel!B7 = 253`) |
-| **Geliştirilmemiş Benzersiz Yeni Aday** | **`189`** | `188 + 1 (NEW-253) = 189` benzersiz aday (`0` tanesi kodlandı, `Panel!B9 = 0`) |
-| **Toplam Potansiyel Havuz (Doğrulanmış Motor Değildir!)** | **`244`** *(Potansiyel)* | `55` (mevcut tekil motor) + `189` (henüz geliştirilmemiş benzersiz aday) = `244` **potansiyel** |
-| **200 Doğrulanmış Motor Hedefi İçin Kalan (`Panel!B11`)** | **`145`** | `200 - 55 = 145` yeni doğrulanmış motor gereklidir |
+| Gösterge (`Panel` & `V15_Sayim_Dogrulama`) | G2 Baz Değeri | G3-A Sonrası Güncel Durum | Durum / Açıklama |
+|---|---:|---:|---|
+| **Mevcut Katalog Kartı (`Mevcut_86`)** | `86` | `86` | 65 `Hesap adayı` + 3 Solver Stüdyosu (`SLV-001..003`) + 18 Stüdyo/Ref/Eğitim |
+| **Tekil Mevcut Hesap Motoru (`ENG-001`..`ENG-055`)** | **`55`** | **`55`** | `Mevcut_86!L5:L90` toplamı = `55` (`Panel!B8 = 55`); 10 ortak çekirdek kartı (`SHARED`, `L=0`) düşüldü |
+| **Toplam Aday Kaydı (`Aday_252!A5:A257`)** | **`253`** | **`253`** | `252` orijinal aday + `NEW-253` (`Panel!B7 = 253`, `64` mevcutla çakışma sabit) |
+| **Benzersiz Yeni Aday Havuzu (`Aday_252`)** | **`189`** | **`189`** (`4` G3-A kodlandı + `185` kilitli) | G2 bazında `189` benzersiz aday; `G3-A` ile yalnız `NEW-001, 002, 010, 011` (`Panel!B9 = 4`) geliştirildi |
+| **Toplam Potansiyel Havuz (Doğrulanmış Motor Değildir!)** | **`244`** *(Potansiyel)* | **`244`** *(Potansiyel)* | `55` (mevcut tekil motor) + `189` (benzersiz aday havuzu) = `244` **potansiyel** |
+| **200 Doğrulanmış Motor Hedefi İçin Kalan (`Panel!B11`)** | **`145`** *(G2 Baz)* | **`141`** *(G3-A Sonrası: `200 - 59`)* | G2 baz kalan hedef `145` (`200 - 55`); G3-A'daki `4` yeni motor (`Panel!B10 = 59`) ile kalan `141` ayrı izlenir |
 
 ### 0.1. `G2_V14_ID_KONTROL` — 10 Kritik Kimliğin Kanonik Karşılaştırma ve Düzeltme Tablosu
 

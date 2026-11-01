@@ -1,0 +1,22 @@
+{
+    "id": "alucalc.civil.gross-net-floor-area",
+    "version": "1.0.0",
+    "type": "gross-net-floor-area",
+    "category": "civil",
+    "title": "Gross / Net Floor Area & Efficiency (NEW-001)",
+    "description": "Deterministic building area hierarchy and efficiency solver supporting TR PAİY (01.07.2026/33297), DE DIN 277:2021-08 (BGF = KGF + NRF, NRF = NUF + TF + VF), and ISO 9836:2017 with polygon overlap guard.",
+    "icon": "Layers",
+    "defaultSize": {
+        "width": 960,
+        "height": 740
+    },
+    "capabilities": [
+        "area-calculation",
+        "code-verification"
+    ],
+    "permissions": [
+        "project.read"
+    ],
+    "engineVersionRequired": ">=1.0.0",
+    "author": "AluCalc Engineering OS"
+}

@@ -1,0 +1,22 @@
+{
+    "id": "alucalc.civil.stair-geometry",
+    "version": "1.0.0",
+    "type": "stair-geometry",
+    "category": "civil",
+    "title": "Stair Riser / Tread Geometry & Code Solver (NEW-010)",
+    "description": "Deterministic stair riser/tread, Blondel step rule (2h+b), headroom, and landing verifier supporting TR PAİY Md. 31 / BYKHY, DE DIN 18065:2020-08, and US IBC 2024 Section 1011.",
+    "icon": "TrendingUp",
+    "defaultSize": {
+        "width": 960,
+        "height": 740
+    },
+    "capabilities": [
+        "stair-geometry",
+        "code-verification"
+    ],
+    "permissions": [
+        "project.read"
+    ],
+    "engineVersionRequired": ">=1.0.0",
+    "author": "AluCalc Engineering OS"
+}

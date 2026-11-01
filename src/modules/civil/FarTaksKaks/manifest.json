@@ -1,0 +1,22 @@
+{
+    "id": "alucalc.civil.far-taks-kaks",
+    "version": "1.0.0",
+    "type": "far-taks-kaks",
+    "category": "civil",
+    "title": "FAR / TAKS / KAKS Zoning Solver (NEW-002)",
+    "description": "Multi-jurisdiction zoning and floor area ratio (Emsal/TAKS/KAKS, BauNVO GRZ/GFZ, US FAR/LCR) compliance engine with TR 01.07.2026/33297 exemptions and municipal plan note overrides.",
+    "icon": "Building2",
+    "defaultSize": {
+        "width": 980,
+        "height": 760
+    },
+    "capabilities": [
+        "zoning-calculation",
+        "code-verification"
+    ],
+    "permissions": [
+        "project.read"
+    ],
+    "engineVersionRequired": ">=1.0.0",
+    "author": "AluCalc Engineering OS"
+}

@@ -11,6 +11,10 @@ import assemblyManifest from '@/modules/mechanical/DragAndBuild/manifest.json';
 import aiManifest from '@/modules/software/AiCoPilot/manifest.json';
 import shaftManifest from '@/modules/mechanical/ShaftDesign/manifest.json';
 import cylinderManifest from '@/modules/mechanical/CylinderDesign/manifest.json';
+import grossNetFloorAreaManifest from '@/modules/civil/GrossNetFloorArea/manifest.json';
+import farTaksKaksManifest from '@/modules/civil/FarTaksKaks/manifest.json';
+import stairGeometryManifest from '@/modules/civil/StairGeometry/manifest.json';
+import accessibleRampManifest from '@/modules/civil/AccessibleRamp/manifest.json';
 
 // Components
 import MfgReadinessModule from '@/modules/mechanical/MfgReadiness';
@@ -20,6 +24,10 @@ import DragAndBuildModule from '@/modules/mechanical/DragAndBuild';
 import AiCoPilotModule from '@/modules/software/AiCoPilot';
 import ShaftDesignModule from '@/modules/mechanical/ShaftDesign';
 import CylinderDesignModule from '@/modules/mechanical/CylinderDesign';
+import GrossNetFloorAreaModule from '@/modules/civil/GrossNetFloorArea';
+import FarTaksKaksModule from '@/modules/civil/FarTaksKaks';
+import StairGeometryModule from '@/modules/civil/StairGeometry';
+import AccessibleRampModule from '@/modules/civil/AccessibleRamp';
 
 export function UDA_Bootstrapper() {
     useEffect(() => {
@@ -31,6 +39,10 @@ export function UDA_Bootstrapper() {
         ModuleRegistry.register(aiManifest as any, AiCoPilotModule);
         ModuleRegistry.register(shaftManifest as any, ShaftDesignModule);
         ModuleRegistry.register(cylinderManifest as any, CylinderDesignModule);
+        ModuleRegistry.register(grossNetFloorAreaManifest as any, GrossNetFloorAreaModule);
+        ModuleRegistry.register(farTaksKaksManifest as any, FarTaksKaksModule);
+        ModuleRegistry.register(stairGeometryManifest as any, StairGeometryModule);
+        ModuleRegistry.register(accessibleRampManifest as any, AccessibleRampModule);
 
         console.log("[UDA_Bootstrapper] Advanced Elite Modules registered successfully.");
     }, []);
