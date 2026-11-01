@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { ModuleRegistry } from '@/engine/module/ModuleRegistry';
 
-// Manifests
+// Manifests (Elite & G3-A)
 import mfgManifest from '@/modules/mechanical/MfgReadiness/manifest.json';
 import costManifest from '@/modules/finance/RealTimeCost/manifest.json';
 import failManifest from '@/modules/mechanical/FailurePrediction/manifest.json';
@@ -16,7 +16,15 @@ import farTaksKaksManifest from '@/modules/civil/FarTaksKaks/manifest.json';
 import stairGeometryManifest from '@/modules/civil/StairGeometry/manifest.json';
 import accessibleRampManifest from '@/modules/civil/AccessibleRamp/manifest.json';
 
-// Components
+// Manifests (G3-B Structural & Geotechnical)
+import loadCombinationsManifest from '@/modules/civil/LoadCombinations/manifest.json';
+import earthPressureManifest from '@/modules/civil/EarthPressure/manifest.json';
+import foundationBearingCapacityManifest from '@/modules/civil/FoundationBearingCapacity/manifest.json';
+import twoWaySlabManifest from '@/modules/civil/TwoWaySlab/manifest.json';
+import punchingShearManifest from '@/modules/civil/PunchingShear/manifest.json';
+import bishopSlopeStabilityManifest from '@/modules/civil/BishopSlopeStability/manifest.json';
+
+// Components (Elite & G3-A)
 import MfgReadinessModule from '@/modules/mechanical/MfgReadiness';
 import RealTimeCostModule from '@/modules/finance/RealTimeCost';
 import FailurePredictionModule from '@/modules/mechanical/FailurePrediction';
@@ -28,6 +36,14 @@ import GrossNetFloorAreaModule from '@/modules/civil/GrossNetFloorArea';
 import FarTaksKaksModule from '@/modules/civil/FarTaksKaks';
 import StairGeometryModule from '@/modules/civil/StairGeometry';
 import AccessibleRampModule from '@/modules/civil/AccessibleRamp';
+
+// Components (G3-B Structural & Geotechnical)
+import LoadCombinationsModule from '@/modules/civil/LoadCombinations';
+import EarthPressureModule from '@/modules/civil/EarthPressure';
+import FoundationBearingCapacityModule from '@/modules/civil/FoundationBearingCapacity';
+import TwoWaySlabModule from '@/modules/civil/TwoWaySlab';
+import PunchingShearModule from '@/modules/civil/PunchingShear';
+import BishopSlopeStabilityModule from '@/modules/civil/BishopSlopeStability';
 
 export function UDA_Bootstrapper() {
     useEffect(() => {
@@ -44,7 +60,15 @@ export function UDA_Bootstrapper() {
         ModuleRegistry.register(stairGeometryManifest as any, StairGeometryModule);
         ModuleRegistry.register(accessibleRampManifest as any, AccessibleRampModule);
 
-        console.log("[UDA_Bootstrapper] Advanced Elite Modules registered successfully.");
+        // Register G3-B Structural & Geotechnical Modules
+        ModuleRegistry.register(loadCombinationsManifest as any, LoadCombinationsModule);
+        ModuleRegistry.register(earthPressureManifest as any, EarthPressureModule);
+        ModuleRegistry.register(foundationBearingCapacityManifest as any, FoundationBearingCapacityModule);
+        ModuleRegistry.register(twoWaySlabManifest as any, TwoWaySlabModule);
+        ModuleRegistry.register(punchingShearManifest as any, PunchingShearModule);
+        ModuleRegistry.register(bishopSlopeStabilityManifest as any, BishopSlopeStabilityModule);
+
+        console.log("[UDA_Bootstrapper] Advanced Elite & G3 Modules registered successfully.");
     }, []);
 
     return null;

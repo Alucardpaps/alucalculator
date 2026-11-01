@@ -1,0 +1,23 @@
+{
+    "id": "alucalc.civil.earth-pressure",
+    "version": "1.0.0",
+    "type": "earth-pressure",
+    "category": "civil",
+    "title": "Lateral Earth Pressure & Thrust (NEW-037)",
+    "description": "Deterministic active and passive lateral earth pressure solver incorporating Rankine (1857), Coulomb (1776), and Mononobe-Okabe (TBDY 2018 Ek 16D) with hydrostatic water table and tension crack guards.",
+    "icon": "Layers",
+    "defaultSize": {
+        "width": 1000,
+        "height": 760
+    },
+    "capabilities": [
+        "geotechnical-analysis",
+        "earth-pressure",
+        "code-verification"
+    ],
+    "permissions": [
+        "project.read"
+    ],
+    "engineVersionRequired": ">=1.0.0",
+    "author": "AluCalc Engineering OS"
+}

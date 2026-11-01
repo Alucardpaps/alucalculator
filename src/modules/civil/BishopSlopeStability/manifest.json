@@ -1,0 +1,23 @@
+{
+    "id": "alucalc.civil.bishop-slope-stability",
+    "version": "1.0.0",
+    "type": "bishop-slope-stability",
+    "category": "civil",
+    "title": "Bishop Slope Stability & Critical Slip Surface (NEW-042)",
+    "description": "Deterministic slope stability and critical slip surface grid search solver incorporating Bishop (1955) Simplified Method of Slices and TR TBDY 2018 (Bölüm 16: Denklem 16.28–16.32) pseudo-static seismic formulations.",
+    "icon": "TrendingDown",
+    "defaultSize": {
+        "width": 1040,
+        "height": 800
+    },
+    "capabilities": [
+        "geotechnical-analysis",
+        "slope-stability",
+        "code-verification"
+    ],
+    "permissions": [
+        "project.read"
+    ],
+    "engineVersionRequired": ">=1.0.0",
+    "author": "AluCalc Engineering OS"
+}

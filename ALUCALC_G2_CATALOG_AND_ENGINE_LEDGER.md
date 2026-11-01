@@ -1,27 +1,30 @@
-# ALUCALC OS — G2 Onay Kaydı ve G3-A (İlk 4 Mimari Hesaplayıcı) Uygulama & Doğrulama Paketi
+# ALUCALC OS — G2 Onay Kaydı, G3-A (4 Mimari) & G3-B (6 Yapı/Geoteknik) Uygulama ve Doğrulama Defteri
 
-> **Yönetişim ve Kapı Kilit Durumu (G2 ONAY + G3-A Sınırlı Uygulama):**
+> **Yönetişim ve Kapı Kilit Durumu (G2 ONAY + G3-A KABUL + G3-B DOĞRULANDI — Yerel Geliştirme):**
 > - **G0 — Mimari Keşif:** `ONAY` / `KAPANDI` *(Korundu — `Kapilar!H5 = ONAY`)*
 > - **G1 — Kalite ve Güven:** `ONAY` / `KAPANDI` *(Korundu — `Kapilar!H6 = ONAY`; legacy entegrasyon farkları `TD-G1-01..03` olarak izleniyor)*
 > - **G2 — Çok Disiplinli Katalog:** **`ONAY` / `KAPANDI` (`Kapilar!H7 = ONAY`)** *(Kullanıcı tarafından onaylandı: 55 mevcut tekil motor, 189 benzersiz aday ve 145 motorluk baz kalan hedef kayıt altına alındı)*
-> - **G3-A — İlk 4 Mimari Hesaplayıcı (`NEW-001`, `NEW-002`, `NEW-010`, `NEW-011`):** **`Baslama_Izinleri!C6 = BAŞLAT` (Yalnızca G3-A)** · 4 motor geliştirildi ve doğrulandı (`src/tests/g3a-architecture-solvers.test.ts` — `17/17 PASS`). **`Kapilar!H8 = BEKLİYOR`** *(G3 kullanıcı kabulü otomatik verilmedi; kullanıcı incelemesini bekliyor)*
-> - **G3-B (`NEW-019`, `NEW-025`, `NEW-026`, `NEW-042`, `NEW-046`, `NEW-048`, `NEW-253`) ve G4–G9:** **`KİLİTLİ` (`PLANLANDI (KİLİTLİ)`, `N = 0`)** *(Hiçbirine başlanmadı)*
+> - **G3-A — İlk 4 Mimari Hesaplayıcı (`NEW-001`, `NEW-002`, `NEW-010`, `NEW-011`):** **`Baslama_Izinleri!C6 = BAŞLAT`** · 4 motor geliştirildi, denetlendi ve kabul edildi (`src/tests/g3a-architecture-solvers.test.ts` — `18/18 PASS`, `g3a-browser-capture.test.ts` — `4/4 PASS`).
+> - **G3-B — 6 Yapı ve Geoteknik Hesaplayıcı (`NEW-019`, `NEW-025`, `NEW-026`, `NEW-037`, `NEW-039`, `NEW-042`):** **`Baslama_Izinleri!C7 = BAŞLAT`** *(Kullanıcı kararıyla yerel geliştirme başlatıldı)* · 6 motor geliştirildi ve tam normatif testlerle doğrulandı (`src/tests/g3b-structural-geotechnical-solvers.test.ts` — `22/22 PASS`, `g3b-browser-capture.test.ts` — `6/6 PASS`).
+> - **G3 Ana Kapısı:** **`Kapilar!H8 = BEKLİYOR`** ve `Kapilar!J8 = DEVAM` *(G3 ana kapısı kullanıcının resmî nihai kabul incelemesini beklemektedir; otomatik onay verilmemiştir)*
+> - **G4–G9 ve `NEW-253`:** **`KİLİTLİ` (`PLANLANDI (KİLİTLİ)`, `N = 0`)** *(Hiçbirine başlanmadı)*
 > - **Git Push / Canlı Deploy:** **`İZİN YOK` (`Baslama_Izinleri!C13:C14 = BEKLİYOR`)** *(Tüm kod ve test değişiklikleri yerelde tutuldu; `git push` ve canlı deploy çalıştırılmadı)*
 
 ---
 
-## 0. Kalıcı Aday Kimliği (`NEW-xxx`), `NEW-253` Sicil Kaydı ve G2 / G3-A Sayaç İzleme Tablosu
+## 0. Kalıcı Aday Kimliği (`NEW-xxx`), `NEW-253` Sicil Kaydı ve G2 / G3-A / G3-B Sayaç İzleme Tablosu
 
 **Kanonik Kimlik Kuralı:** `Aday_252` sayfası, kalıcı hesaplayıcı kimliklerinin tek doğruluk kaynağıdır (SSOT). Bir `NEW-xxx` kimliği oluşturulduktan sonra başka bir hesaplayıcıya atanamaz; yeni bir hesaplayıcı gerekiyorsa yeni ve benzersiz bir kimlik (`NEW-253`) açılır ve kalıcı sicile (`Aday_252!A257:P257`) kaydedilir.
 
-| Gösterge (`Panel` & `V15_Sayim_Dogrulama`) | G2 Baz Değeri | G3-A Sonrası Güncel Durum | Durum / Açıklama |
-|---|---:|---:|---|
-| **Mevcut Katalog Kartı (`Mevcut_86`)** | `86` | `86` | 65 `Hesap adayı` + 3 Solver Stüdyosu (`SLV-001..003`) + 18 Stüdyo/Ref/Eğitim |
-| **Tekil Mevcut Hesap Motoru (`ENG-001`..`ENG-055`)** | **`55`** | **`55`** | `Mevcut_86!L5:L90` toplamı = `55` (`Panel!B8 = 55`); 10 ortak çekirdek kartı (`SHARED`, `L=0`) düşüldü |
-| **Toplam Aday Kaydı (`Aday_252!A5:A257`)** | **`253`** | **`253`** | `252` orijinal aday + `NEW-253` (`Panel!B7 = 253`, `64` mevcutla çakışma sabit) |
-| **Benzersiz Yeni Aday Havuzu (`Aday_252`)** | **`189`** | **`189`** (`4` G3-A kodlandı + `185` kilitli) | G2 bazında `189` benzersiz aday; `G3-A` ile yalnız `NEW-001, 002, 010, 011` (`Panel!B9 = 4`) geliştirildi |
-| **Toplam Potansiyel Havuz (Doğrulanmış Motor Değildir!)** | **`244`** *(Potansiyel)* | **`244`** *(Potansiyel)* | `55` (mevcut tekil motor) + `189` (benzersiz aday havuzu) = `244` **potansiyel** |
-| **200 Doğrulanmış Motor Hedefi İçin Kalan (`Panel!B11`)** | **`145`** *(G2 Baz)* | **`141`** *(G3-A Sonrası: `200 - 59`)* | G2 baz kalan hedef `145` (`200 - 55`); G3-A'daki `4` yeni motor (`Panel!B10 = 59`) ile kalan `141` ayrı izlenir |
+| Gösterge (`Panel` & `V15_Sayim_Dogrulama`) | G2 Baz Değeri | G3-A Sonrası | G3-B Sonrası Güncel Durum | Durum / Açıklama |
+|---|---:|---:|---:|---|
+| **Mevcut Katalog Kartı (`Mevcut_86`)** | `86` | `86` | `86` | 65 `Hesap adayı` + 3 Solver Stüdyosu (`SLV-001..003`) + 18 Stüdyo/Ref/Eğitim |
+| **Tekil Mevcut Hesap Motoru (`ENG-001`..`ENG-055`)** | **`55`** | **`55`** | **`55`** | `Mevcut_86!L5:L90` toplamı = `55` (`Panel!B8 = 55`); 10 ortak çekirdek kartı (`SHARED`, `L=0`) düşüldü |
+| **Toplam Aday Kaydı (`Aday_252!A5:A257`)** | **`253`** | **`253`** | **`253`** | `252` orijinal aday + `NEW-253` (`Panel!B7 = 253`, `64` mevcutla çakışma sabit) |
+| **Doğrulanmış Tekil Motor Sayısı (Toplam)** | **`55`** | **`59`** (`+4`) | **`65`** (`+10`) | `55` mevcut + `4` G3-A mimarlık + `6` G3-B yapı/geoteknik = **`65` tekil doğrulanmış motor** |
+| **Benzersiz Yeni Aday Havuzu (`Aday_252`)** | **`189`** | **`189`** (`4` kodlandı) | **`189`** (`10` kodlandı, `179` kilitli) | G2 bazında `189` benzersiz aday; G3-A (`4`) ve G3-B (`6`) ile toplam `10` aday tamamlandı |
+| **Toplam Potansiyel Havuz (Doğrulanmış Motor Değildir!)** | **`244`** | **`244`** | **`244`** | `55` (mevcut tekil motor) + `189` (benzersiz aday havuzu) = `244` **potansiyel** |
+| **200 Doğrulanmış Motor Hedefi İçin Kalan (`Panel!B11`)** | **`145`** *(G2 Baz)* | **`141`** (`200 - 59`) | **`135`** (`200 - 65`) | G2 baz hedef `145` (`200 - 55`); G3-A sonrası `141`; G3-B sonrası net kalan: **`135`** |
 
 ### 0.1. `G2_V14_ID_KONTROL` — 10 Kritik Kimliğin Kanonik Karşılaştırma ve Düzeltme Tablosu
 
@@ -48,16 +51,16 @@
 
 | Sıra | Kalıcı ID | Kanonik Hücre | `Aday_252` Kanonik Hesaplayıcı Adı | Disiplin / Kullanım | Kapı (`B`) | Alt Dalga (`F`) | Risk (`E`) | Ön Koşul / Kanıt Seviyesi | Kodlama İzni |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | **`NEW-001`** | `Aday_252!C5` | **Brüt-Net Kat Alanı ve Kullanım Oranı** | Mimarlık / BIM | `G3` | **`G3-A (ilk 4)`** | `DÜŞÜK` | Alan tanımları, IFC/geometri çift sayım kontrolü | `İZİN YOK` |
-| 2 | **`NEW-002`** | `Aday_252!C6` | **Emsal/TAKS/KAKS Senaryo Hesabı** | Mimarlık / İmar | `G3` | **`G3-A (ilk 4)`** | `ORTA` | 01.07.2026/33297 konsolide yönetmelik + yerel plan notları; bağlayıcı görüş değil | `İZİN YOK` |
-| 3 | **`NEW-010`** | `Aday_252!C14` | **Merdiven Rıht-Basamak Geometrisi** | Mimarlık / Teknik Çizim | `G3` | **`G3-A (ilk 4)`** | `ORTA` | Rıht/basamak boyutları; TR/DIN 18065/IBC erişim ve güvenlik sınırları | `İZİN YOK` |
-| 4 | **`NEW-011`** | `Aday_252!C15` | **Erişilebilir Rampa Eğimi** | Mimarlık / Erişilebilirlik | `G3` | **`G3-A (ilk 4)`** | `ORTA` | Eğim, sahanlık, uzunluk; TS 9111 / DIN 18040-1 / ADA Ch.4 kapsamı | `İZİN YOK` |
-| 5 | **`NEW-019`** | `Aday_252!C23` | **Yük Kombinasyonları Oluşturucu** | İnşaat / Statik | `G3` | `G3-B (sonra)` | `YÜKSEK` | Seçilebilir standart profili (TS 498/TBDY 2018/EN 1990/ASCE 7); katsayı kaynağı | `İZİN YOK` |
-| 6 | **`NEW-025`** | `Aday_252!C29` | **Betonarme Çift Yönlü Döşeme Ön Hesabı** | İnşaat | `G3` | `G3-B (sonra)` | `YÜKSEK` | TS 500 / EN 1992-1-1 kapsam sınırı; bağımsız referans + tasarım kontrolü | `İZİN YOK` |
-| 7 | **`NEW-026`** | `Aday_252!C30` | **Temel Zımbalama Kesmesi** | İnşaat | `G3` | `G3-B (sonra)` | `YÜKSEK` | Sistem, yük birleşimi ve kritik çevre ($b_0$) tanımı; konservatif test | `İZİN YOK` |
-| 8 | **`NEW-037`** | `Aday_252!C41` | **Aktif-Pasif Toprak Basıncı** | Geoteknik | `G3` | `G3-B (sonra)` | `YÜKSEK` | Rankine / Coulomb zemin parametreleri ve varsayımlar; farklı yöntemler | `İZİN YOK` |
-| 9 | **`NEW-039`** | `Aday_252!C43` | **Temel Taşıma Gücü Ön Hesabı** | Geoteknik | `G3` | `G3-B (sonra)` | `YÜKSEK` | Terzaghi / Meyerhof / Vesic; yeraltı suyu ve zemin belirsizlikleri; uzman kontrolü | `İZİN YOK` |
-| 10 | **`NEW-042`** | `Aday_252!C46` | **Şev Stabilitesi Bishop Basitleştirilmiş** | Geoteknik | `G3` | `G3-B (sonra)` | `YÜKSEK` | Dilim yöntemi iterasyon yakınsaması; saha verisi ve dış doğrulama | `İZİN YOK` |
+| 1 | **`NEW-001`** | `Aday_252!C5` | **Brüt-Net Kat Alanı ve Kullanım Oranı** | Mimarlık / BIM | `G3` | **`G3-A`** | `DÜŞÜK` | Alan tanımları, IFC/geometri çift sayım kontrolü | **`G3-A KABUL`** |
+| 2 | **`NEW-002`** | `Aday_252!C6` | **Emsal/TAKS/KAKS Senaryo Hesabı** | Mimarlık / İmar | `G3` | **`G3-A`** | `ORTA` | 01.07.2026/33297 konsolide yönetmelik + yerel plan notları; bağlayıcı görüş değil | **`G3-A KABUL`** |
+| 3 | **`NEW-010`** | `Aday_252!C14` | **Merdiven Rıht-Basamak Geometrisi** | Mimarlık / Teknik Çizim | `G3` | **`G3-A`** | `ORTA` | Rıht/basamak boyutları; TR/DIN 18065/IBC erişim ve güvenlik sınırları | **`G3-A KABUL`** |
+| 4 | **`NEW-011`** | `Aday_252!C15` | **Erişilebilir Rampa Eğimi** | Mimarlık / Erişilebilirlik | `G3` | **`G3-A`** | `ORTA` | Eğim, sahanlık, uzunluk; TS 9111 / DIN 18040-1 / ADA Ch.4 kapsamı | **`G3-A KABUL`** |
+| 5 | **`NEW-019`** | `Aday_252!C23` | **Yük Kombinasyonları Oluşturucu** | İnşaat / Statik | `G3` | **`G3-B`** | `YÜKSEK` | TBDY 2018 Bölüm 4, TS 500, ASCE 7-16 6-DOF zarf analizi | **`DOĞRULANDI (BAŞLAT)`** |
+| 6 | **`NEW-025`** | `Aday_252!C29` | **Betonarme Çift Yönlü Döşeme Ön Hesabı** | İnşaat | `G3` | **`G3-B`** | `YÜKSEK` | TS 500 Çizelge 11.1 ve Md. 11.4 kalınlık tahkiki | **`DOĞRULANDI (BAŞLAT)`** |
+| 7 | **`NEW-026`** | `Aday_252!C30` | **Temel Zımbalama Kesmesi** | İnşaat | `G3` | **`G3-B`** | `YÜKSEK` | TS 500 Md. 8.3.1, Eurocode 2 §6.4, 1.5 Vcr ezilme sınırı | **`DOĞRULANDI (BAŞLAT)`** |
+| 8 | **`NEW-037`** | `Aday_252!C41` | **Aktif-Pasif Toprak Basıncı** | Geoteknik | `G3` | **`G3-B`** | `YÜKSEK` | Rankine, Coulomb ve TBDY Ek 16D Mononobe-Okabe sismik | **`DOĞRULANDI (BAŞLAT)`** |
+| 9 | **`NEW-039`** | `Aday_252!C43` | **Temel Taşıma Gücü Ön Hesabı** | Geoteknik | `G3` | **`G3-B`** | `YÜKSEK` | TBDY Tablo 16.2 γRv=1.40 sabit, Meyerhof efektif boyutlar | **`DOĞRULANDI (BAŞLAT)`** |
+| 10 | **`NEW-042`** | `Aday_252!C46` | **Şev Stabilitesi Bishop Basitleştirilmiş** | Geoteknik | `G3` | **`G3-B`** | `YÜKSEK` | Analitik kesişim, 10 dilim, TBDY 16.28-16.32 sismik, kritik çember arama | **`DOĞRULANDI (BAŞLAT)`** |
 | 11 | **`NEW-112`** | `Aday_252!C116` | **Taylor Takım Ömrü** | CNC / Üretim | `G4` | `G4 (kilitli)` | `ORTA` | Malzeme-kesici deneysel katsayılarını ($V \cdot T^n = C$) kaynaklandır | `İZİN YOK` |
 | 12 | **`NEW-115`** | `Aday_252!C119` | **Kılavuz Çekme İlerleme Senkronu** | CNC | `G4` | `G4 (kilitli)` | `YÜKSEK` | Makine kontrolcüsü ve rijit kılavuz devir/ilerleme sınırları | `İZİN YOK` |
 | 13 | **`NEW-116`** | `Aday_252!C120` | **3D Freze Scallop Yüksekliği** | CAM | `G4` | `G4 (kilitli)` | `ORTA` | Küre uçlu takım yarıçapı ($R$), yana kayma ($a_e$), birim ve karşı test | `İZİN YOK` |

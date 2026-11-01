@@ -1,0 +1,23 @@
+{
+    "id": "alucalc.civil.load-combinations",
+    "version": "1.0.0",
+    "type": "load-combinations",
+    "category": "civil",
+    "title": "Load Combinations & Envelope Solver (NEW-019)",
+    "description": "Deterministic 6-component internal force vector load combination and envelope solver complying with TR TBDY 2018 (Bölüm 4), TS 500:2000 (Md. 6.2.6), and US ASCE 7-16 / ACI 318-19.",
+    "icon": "GitFork",
+    "defaultSize": {
+        "width": 1020,
+        "height": 780
+    },
+    "capabilities": [
+        "structural-analysis",
+        "envelope-calculation",
+        "code-verification"
+    ],
+    "permissions": [
+        "project.read"
+    ],
+    "engineVersionRequired": ">=1.0.0",
+    "author": "AluCalc Engineering OS"
+}

@@ -1,0 +1,23 @@
+{
+    "id": "alucalc.civil.foundation-bearing-capacity",
+    "version": "1.0.0",
+    "type": "foundation-bearing-capacity",
+    "category": "civil",
+    "title": "Shallow Foundation Bearing Capacity (NEW-039)",
+    "description": "Deterministic shallow foundation bearing capacity solver complying strictly with TR TBDY 2018 (Bölüm 16, Tablo 16.2 γRv=1.40 & Md. 16.8.3.1), Meyerhof (1963), and Vesic (1973) with eccentricity and water table depth corrections.",
+    "icon": "BoxSelect",
+    "defaultSize": {
+        "width": 1020,
+        "height": 780
+    },
+    "capabilities": [
+        "geotechnical-analysis",
+        "foundation-design",
+        "code-verification"
+    ],
+    "permissions": [
+        "project.read"
+    ],
+    "engineVersionRequired": ">=1.0.0",
+    "author": "AluCalc Engineering OS"
+}
