@@ -224,7 +224,12 @@ export class GrossNetFloorAreaEngine {
             },
             {
                 stepNumber: 2,
-                label: 'Nutzungsfläche (NUF) / Bağımsız Bölüm Net Alanı (PAİY Md. 4)',
+                label:
+                    input.countryProfile === 'TR_PAIY_2026_KONSOLIDE'
+                        ? 'Bağımsız Bölüm Net Alanı (PAİY Md. 4 - Açık Balkonlar Hariç Süpürülebilir Net Alan)'
+                        : input.countryProfile === 'DE_DIN_277_2021_08'
+                          ? 'Nutzungsfläche (NUF - DIN 277:2021-08 Ana Kullanım Alanı)'
+                          : 'Net Usable Area (NUF / BOMA / ISO 9836)',
                 formula: 'NUF = NRF - (TF + VF)',
                 substitution: `${NRF_m2.toFixed(2)} - (${TF_m2.toFixed(2)} + ${VF_m2.toFixed(2)})`,
                 value: NUF_m2,
@@ -266,6 +271,7 @@ export class GrossNetFloorAreaEngine {
 
         const assumptions: string[] = [
             'Ölçüler bitmiş yapı elemanları üzerinden SI birimiyle (m²) ve sıfır poligon çakışması (overlapGuard) varsayımıyla alınmıştır.',
+            'Normatif Ayrım Şerhi: DIN 277:2021-08 Nutzungsfläche (NUF) ile Türkiye PAİY Md. 4 Bağımsız Bölüm Net Alanı farklı normatif tanımlardır; eşanlamlı veya birbirinin yerine ikame kabul edilmez.',
             input.countryProfile === 'DE_DIN_277_2021_08'
                 ? 'DIN 277:2021-08 uyarınca BGF = KGF + NRF ve NRF = NUF + TF + VF hiyerarşisi uygulanmıştır; NRF (Nettoraumfläche) eski NGF kısaltmasıyla karıştırılmaz.'
                 : input.countryProfile === 'TR_PAIY_2026_KONSOLIDE'

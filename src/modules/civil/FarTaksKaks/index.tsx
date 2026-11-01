@@ -256,7 +256,7 @@ export default function FarTaksKaksModule() {
                 </div>
 
                 {/* Legal Disclaimer Box */}
-                <div className="bg-[var(--bg-2)] border border-[var(--line)] rounded-lg p-3.5 text-xs space-y-1.5">
+                <div className="bg-[var(--bg-2)] border border-[var(--line)] rounded-lg p-3.5 text-xs space-y-2">
                     <div className="flex items-center justify-between">
                         <span className="font-semibold text-[var(--warn)] flex items-center gap-1.5">
                             <Scale className="w-3.5 h-3.5" />
@@ -264,6 +264,16 @@ export default function FarTaksKaksModule() {
                         </span>
                         <span className="font-mono text-[10px] text-[var(--muted)]">
                             SHA: {metadata.calculationHash}
+                        </span>
+                    </div>
+                    <div className="p-2 rounded bg-[var(--bg-1)] border border-[var(--line-faint)] flex items-start gap-2">
+                        {result.isOverallCompliant ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[var(--ok)] flex-shrink-0 mt-0.5" />
+                        ) : (
+                            <XCircle className="w-3.5 h-3.5 text-[var(--bad)] flex-shrink-0 mt-0.5" />
+                        )}
+                        <span className="text-[11px] leading-relaxed font-medium text-[var(--ink)]">
+                            {result.zoningEvaluationStatusLabel}
                         </span>
                     </div>
                     <p className="text-[11px] text-[var(--alu-dim)] leading-relaxed">

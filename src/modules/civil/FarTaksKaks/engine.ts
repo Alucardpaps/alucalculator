@@ -119,6 +119,8 @@ export interface FarTaksKaksResult {
     isKaksCompliant: boolean;
     estimatedStoreyEquivalent: number;
     isOverallCompliant: boolean;
+    /** Technical preliminary evaluation label (Ön imar değerlendirme etiketi) */
+    zoningEvaluationStatusLabel: string;
     legalDisclaimer: string;
     /** Regulatory 4-way classification summary per PAİY Md. 5/8 & Md. 22 */
     exemptionClassificationSummary: RegulatoryExemptionCategorySummary[];
@@ -413,6 +415,10 @@ export class FarTaksKaksEngine {
         const legalDisclaimer =
             'UYARI: Bu hesaplama teknik ön etüt amaçlıdır; ilgili belediyenin onaylı 1/1000 Uygulama İmar Planı Plan Notları, İmar Durum Belgesi ve resmî yapı ruhsatı incelemesi yerine geçmez.';
 
+        const zoningEvaluationStatusLabel = isOverallCompliant
+            ? 'Seçilen mevzuat profili ve girilen muafiyet varsayımları kapsamında ön değerlendirmede uygun (Resmî ruhsat ve plan notu şartına bağlı teknik ön etüt)'
+            : 'Mevzuat Sınır Aşımı: Seçilen mevzuat profili ve girilen muafiyet varsayımları kapsamında uygun değildir (Teknik ön etüt)';
+
         const assumptions: string[] = [
             'Emsal ve TAKS hesabı terkler (DOP/yol/yeşil alan) düşüldükten sonraki net imar parseli alanı üzerinden yapılmıştır.',
             input.countryProfile === 'TR_PAIY_2026_KONSOLIDE'
@@ -476,6 +482,7 @@ export class FarTaksKaksEngine {
             isKaksCompliant,
             estimatedStoreyEquivalent,
             isOverallCompliant,
+            zoningEvaluationStatusLabel,
             legalDisclaimer,
             exemptionClassificationSummary,
             calculationSteps,
