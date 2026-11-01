@@ -464,6 +464,10 @@ describe('G3-B Structural & Geotechnical Solvers — Normative Math, Envelopes &
             expect(csA.criticalSeismicFS).toBeCloseTo(1.985, 2);
             expect(csA.isBoundaryHit).toBe(true);
             expect(csA.boundaryWarning).toBeDefined();
+            expect(csA.independentSeismicCircle).toBeDefined();
+            expect(csA.independentSeismicCircle?.centerX_m).toBe(12);
+            expect(csA.independentSeismicCircle?.radiusR_m).toBe(16);
+            expect(csA.minIndependentSeismicFS).toBeCloseTo(1.985, 2);
 
             // Scenario B: c=10 kPa, ru=0.25
             const resB = BishopSlopeStabilityEngine.calculate({
@@ -494,6 +498,10 @@ describe('G3-B Structural & Geotechnical Solvers — Normative Math, Envelopes &
             expect(csB.minStaticFS).toBeCloseTo(1.698, 2); // 1.698 matches independent benchmark
             expect(csB.isBoundaryHit).toBe(true);
             expect(csB.boundaryWarning).toBeDefined();
+            expect(csB.independentSeismicCircle).toBeDefined();
+            expect(csB.independentSeismicCircle?.centerX_m).toBe(12);
+            expect(csB.independentSeismicCircle?.radiusR_m).toBe(16);
+            expect(csB.minIndependentSeismicFS).toBeCloseTo(1.377, 2);
             expect(csB.minStaticFS).toBeLessThan(resB.result.staticFS); // less than 2.128
             expect(csB.minStaticFS).toBeGreaterThan(1.0);
         });
@@ -503,31 +511,48 @@ describe('G3-B Structural & Geotechnical Solvers — Normative Math, Envelopes &
             const c10_A = BishopSlopeStabilityEngine.calculate({
                 ...benchmarkGeom,
                 circle: { centerX_m: 10.0, centerY_m: 18.0, radiusR_m: 16.0 },
-                soil: { gammaKNm3: 18.0, cohesionKPa: 15.0, frictionAngleDeg: 25.0, porePressureRatioRu: 0.0 }
+                soil: { gammaKNm3: 18.0, cohesionKPa: 15.0, frictionAngleDeg: 25.0, porePressureRatioRu: 0.0 },
+                seismic: { SDS: 0.40, ST: 1.00 }
             });
 
             // Circle (10, 18, 16) Scenario B
             const c10_B = BishopSlopeStabilityEngine.calculate({
                 ...benchmarkGeom,
                 circle: { centerX_m: 10.0, centerY_m: 18.0, radiusR_m: 16.0 },
-                soil: { gammaKNm3: 18.0, cohesionKPa: 10.0, frictionAngleDeg: 25.0, porePressureRatioRu: 0.25 }
+                soil: { gammaKNm3: 18.0, cohesionKPa: 10.0, frictionAngleDeg: 25.0, porePressureRatioRu: 0.25 },
+                seismic: { SDS: 0.40, ST: 1.00 }
             });
 
             // Circle (8, 18, 16) Scenario A
             const c8_A = BishopSlopeStabilityEngine.calculate({
                 ...benchmarkGeom,
                 circle: { centerX_m: 8.0, centerY_m: 18.0, radiusR_m: 16.0 },
-                soil: { gammaKNm3: 18.0, cohesionKPa: 15.0, frictionAngleDeg: 25.0, porePressureRatioRu: 0.0 }
+                soil: { gammaKNm3: 18.0, cohesionKPa: 15.0, frictionAngleDeg: 25.0, porePressureRatioRu: 0.0 },
+                seismic: { SDS: 0.40, ST: 1.00 }
             });
 
             // Circle (8, 18, 16) Scenario B
             const c8_B = BishopSlopeStabilityEngine.calculate({
                 ...benchmarkGeom,
                 circle: { centerX_m: 8.0, centerY_m: 18.0, radiusR_m: 16.0 },
-                soil: { gammaKNm3: 18.0, cohesionKPa: 10.0, frictionAngleDeg: 25.0, porePressureRatioRu: 0.25 }
+                soil: { gammaKNm3: 18.0, cohesionKPa: 10.0, frictionAngleDeg: 25.0, porePressureRatioRu: 0.25 },
+                seismic: { SDS: 0.40, ST: 1.00 }
             });
 
             // Verify user's independent calculations:
+            // (10, 18, 16): Scenario A static ≈ 2.211, seismic ≈ 1.859
+            expect(c10_A.result.staticFS).toBeCloseTo(2.211, 2);
+            expect(c10_A.result.seismicFS_withKv).toBeCloseTo(1.859, 2);
+            // (10, 18, 16): Scenario B static ≈ 1.542, seismic ≈ 1.275
+            expect(c10_B.result.staticFS).toBeCloseTo(1.542, 2);
+            expect(c10_B.result.seismicFS_withKv).toBeCloseTo(1.275, 2);
+
+            // (8, 18, 16): Scenario A static ≈ 2.145, seismic ≈ 1.831
+            expect(c8_A.result.staticFS).toBeCloseTo(2.145, 2);
+            expect(c8_A.result.seismicFS_withKv).toBeCloseTo(1.831, 2);
+            // (8, 18, 16): Scenario B static ≈ 1.478, seismic ≈ 1.240
+            expect(c8_B.result.staticFS).toBeCloseTo(1.478, 2);
+            expect(c8_B.result.seismicFS_withKv).toBeCloseTo(1.240, 2);
             // (10, 18, 16): Scenario A ≈ 2.211, Scenario B ≈ 1.542
             expect(c10_A.result.staticFS).toBeCloseTo(2.211, 2);
             expect(c10_B.result.staticFS).toBeCloseTo(1.542, 2);
