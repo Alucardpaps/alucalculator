@@ -5,6 +5,7 @@
  * Geometry is regenerated from the doc; nothing here touches three.js meshes.
  */
 import { create } from 'zustand';
+import * as THREE from 'three';
 import {
   type PartDoc, type Feature, type SketchFeature, type ExtrudeFeature, type RevolveFeature,
   type HoleFeature, type ThreadFeature, type LinearPatternFeature, type CircularPatternFeature, type MirrorFeature,
@@ -70,6 +71,8 @@ interface PartState {
   selectedFeatureId: string | null;
   viewRequest: { preset: ViewPreset; n: number };
   linkedPartId: string | null;
+  baseGeometry: THREE.BufferGeometry | null;
+  setBaseGeometry: (g: THREE.BufferGeometry | null) => void;
   /** sketch being created (added to the doc on finish) */
   pendingSketch: SketchFeature | null;
 
@@ -149,6 +152,8 @@ export const usePartStore = create<PartState>((set, get) => ({
   selectedFeatureId: null,
   viewRequest: { preset: 'iso', n: 0 },
   linkedPartId: null,
+  baseGeometry: null,
+  setBaseGeometry: (baseGeometry) => set({ baseGeometry }),
   pendingSketch: null,
 
   setDoc: (doc, record = true) => {
@@ -172,7 +177,7 @@ export const usePartStore = create<PartState>((set, get) => ({
   },
   newPart: () => {
     get().setDoc({ name: 'Part1', features: [] });
-    set({ mode: 'model', draft: null, sketchFeatureId: null, featureDraft: null, selectedFeatureId: null, linkedPartId: null });
+    set({ mode: 'model', draft: null, sketchFeatureId: null, featureDraft: null, selectedFeatureId: null, linkedPartId: null, baseGeometry: null });
   },
   renameFeature: (id, name) => {
     const doc = get().doc;
@@ -194,7 +199,6 @@ export const usePartStore = create<PartState>((set, get) => ({
   },
   selectFeature: (selectedFeatureId) => set({ selectedFeatureId }),
   setLinkedPartId: (linkedPartId) => set({ linkedPartId }),
-
   beginPickPlane: () => set({ mode: 'pickPlane', featureDraft: null }),
   startSketch: (plane, label) => {
     const doc = get().doc;

@@ -1258,6 +1258,7 @@ export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
     f.type === 'linearPattern' ? <Grid size={13} /> :
     f.type === 'circularPattern' ? <Repeat size={13} /> :
     f.type === 'mirror' ? <FlipHorizontal size={13} /> :
+    f.type === 'importedSolid' ? <Box size={13} className="text-cyan-400" /> :
     f.operation === 'cut' ? <Scissors size={13} /> : <Box size={13} />
   );
   const tree = (

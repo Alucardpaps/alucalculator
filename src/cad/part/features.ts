@@ -148,6 +148,13 @@ export interface MirrorFeature {
   suppressed?: boolean;
 }
 
+export interface ImportedSolidFeature {
+  id: string;
+  type: 'importedSolid';
+  name: string;
+  suppressed?: boolean;
+}
+
 export type Feature =
   | SketchFeature
   | ExtrudeFeature
@@ -156,7 +163,8 @@ export type Feature =
   | ThreadFeature
   | LinearPatternFeature
   | CircularPatternFeature
-  | MirrorFeature;
+  | MirrorFeature
+  | ImportedSolidFeature;
 
 export interface PartDoc {
   name: string;
@@ -489,7 +497,7 @@ export function generateThreadTool(f: ThreadFeature): THREE.BufferGeometry | nul
 
 // ───────────────────────────── regeneration ─────────────────────────────
 
-export function regenerate(doc: PartDoc, upToIndex?: number): RegenResult {
+export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THREE.BufferGeometry | null): RegenResult {
   const bodies: Body[] = [];
   const errors: Record<string, string> = {};
   const tools: Record<string, THREE.BufferGeometry> = {};
@@ -502,6 +510,18 @@ export function regenerate(doc: PartDoc, upToIndex?: number): RegenResult {
     if (idx > last) return;
     if (f.type === 'sketch') { sketches.set(f.id, f); return; }
     if (f.suppressed) return;
+
+    if (f.type === 'importedSolid') {
+      if (baseGeometry) {
+        bodies.push({
+          id: `body-${f.id}`,
+          name: f.name || 'Solid Body',
+          geometry: baseGeometry.clone(),
+          featureId: f.id,
+        });
+      }
+      return;
+    }
 
     if (f.type === 'hole') {
       const sf = f.sketchId ? sketches.get(f.sketchId) : undefined;

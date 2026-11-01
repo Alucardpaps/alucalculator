@@ -3,25 +3,30 @@
 /**
  * 🌉 PART DOC BRIDGE
  * Connects AluCAD DesignStudio assembly parts with Part Studio.
- * Allows any part in the assembly (whether created via Part Studio or primitive)
- * to be edited with full parametric sketch & solid modeling in Part Studio.
+ * Allows any part in the assembly (whether created via Part Studio, primitive,
+ * or complex 3D imported/assembly/sheet metal solid) to be opened and edited as an
+ * authentic solid body with full parametric sketch & solid modeling in Part Studio.
  */
 
+import * as THREE from 'three';
 import {
   type PartDoc,
   type SketchFeature,
   type ExtrudeFeature,
+  type ImportedSolidFeature,
   ORIGIN_PLANES,
   featureId,
 } from './features';
 import { type Sketch, emptySketch, skId } from './sketch';
 import { usePartStore } from './partStore';
-import { useDesignStore, type DesignPart } from '@/design-studio/designStore';
+import { useDesignStore, customCADGeometries, type DesignPart } from '@/design-studio/designStore';
+import { createCustomGeometry } from '@/design-studio/geometryFactory';
+import { buildSheetMetal3DGeometry } from '@/design-studio/sheetMetalEngine';
 
 /**
  * Ensures a DesignPart has a valid PartDoc. If part already has a saved PartDoc,
  * returns it. Otherwise, synthesizes an initial parametric sketch + extrude feature
- * corresponding to the part's current dimensions or profile.
+ * for basic primitives, or an empty feature set for assembly/CAD solids.
  */
 export function createOrGetPartDoc(part: DesignPart): PartDoc {
   if (part.partDoc && Array.isArray(part.partDoc.features) && part.partDoc.features.length > 0) {
@@ -30,6 +35,21 @@ export function createOrGetPartDoc(part: DesignPart): PartDoc {
     } catch {
       // fallback
     }
+  }
+
+  // If part has custom geometry, imported CAD model, or sheet metal spec,
+  // do NOT synthesize a generic box; return clean doc without fake features.
+  const hasCustom3D =
+    part.kind === 'imported-model' ||
+    !!part.params?.sheetMetalSpec ||
+    !!part.customGeometry ||
+    customCADGeometries.has(part.id);
+
+  if (hasCustom3D) {
+    return {
+      name: part.name || 'Part',
+      features: [],
+    };
   }
 
   const p = part.params || {};
@@ -121,7 +141,7 @@ export function createOrGetPartDoc(part: DesignPart): PartDoc {
       operation: 'new',
     };
     doc.features.push(skFeature, exFeature);
-  } else {
+  } else if (part.kind === 'box') {
     // Centered rectangle sketch on Top plane (XZ) + extrude
     const sId = skId('sk');
     const sketch: Sketch = emptySketch(sId, 'Sketch 1');
@@ -174,6 +194,9 @@ export function createOrGetPartDoc(part: DesignPart): PartDoc {
 
 /**
  * Opens a given assembly part directly inside Part Studio.
+ * Preserves the actual 3D geometry of assembly parts, sheet metal parts,
+ * and imported models so the exact model from the assembly is displayed as an
+ * authentic, editable Solid Body in Part Studio.
  */
 export function openPartInPartStudio(
   partOrId: DesignPart | string,
@@ -189,29 +212,124 @@ export function openPartInPartStudio(
 
   if (!part) return null;
 
-  const partDoc = createOrGetPartDoc(part);
   const partStore = usePartStore.getState();
-
-  partStore.setDoc(partDoc);
   partStore.setLinkedPartId(part.id);
 
-  if (opts?.featureId) {
-    if (opts.featureSubtype === 'sketch') {
-      partStore.editSketch(opts.featureId);
-    } else {
-      partStore.editFeature(opts.featureId);
+  // 1. If part has a pre-existing parametric feature history, use it directly
+  if (part.partDoc && Array.isArray(part.partDoc.features) && part.partDoc.features.length > 0) {
+    let partDoc: PartDoc;
+    try {
+      partDoc = JSON.parse(JSON.stringify(part.partDoc));
+    } catch {
+      partDoc = part.partDoc;
     }
-  } else if (opts?.featureSubtype === 'sketch') {
-    const lastSketch = partDoc.features.filter((f) => f.type === 'sketch').pop();
-    if (lastSketch) partStore.editSketch(lastSketch.id);
-  } else if (opts?.featureSubtype === 'feature') {
-    const lastSolid = partDoc.features.filter((f) => f.type !== 'sketch').pop();
-    if (lastSolid) partStore.editFeature(lastSolid.id);
+
+    partStore.setDoc(partDoc);
+    partStore.setBaseGeometry(null);
+
+    if (opts?.featureId) {
+      if (opts.featureSubtype === 'sketch') {
+        partStore.editSketch(opts.featureId);
+      } else {
+        partStore.editFeature(opts.featureId);
+      }
+    } else if (opts?.featureSubtype === 'sketch') {
+      const lastSketch = partDoc.features.filter((f) => f.type === 'sketch').pop();
+      if (lastSketch) partStore.editSketch(lastSketch.id);
+    } else if (opts?.featureSubtype === 'feature') {
+      const lastSolid = partDoc.features.filter((f) => f.type !== 'sketch').pop();
+      if (lastSolid) partStore.editFeature(lastSolid.id);
+    }
+
+    ds.setPartStudioOpen(true);
+    ds.setWeldStudioOpen(false);
+    return partDoc;
   }
+
+  // 2. Otherwise, extract the ACTUAL 3D assembly geometry of this part
+  let actualGeom: THREE.BufferGeometry | null = null;
+
+  if (part.params?.sheetMetalSpec) {
+    try {
+      actualGeom = buildSheetMetal3DGeometry(part.params.sheetMetalSpec, 0);
+    } catch (err) {
+      console.warn('Failed to build sheet metal geometry for part:', err);
+    }
+  }
+
+  if (!actualGeom && customCADGeometries.has(part.id)) {
+    actualGeom = customCADGeometries.get(part.id) || null;
+  }
+
+  if (!actualGeom && part.customGeometry) {
+    if ((part.customGeometry as THREE.BufferGeometry).isBufferGeometry) {
+      actualGeom = part.customGeometry as THREE.BufferGeometry;
+    } else if (part.customGeometry.attributes?.position) {
+      actualGeom = part.customGeometry as THREE.BufferGeometry;
+    }
+  }
+
+  if (!actualGeom && ds.customGeometries && ds.customGeometries[part.id]) {
+    actualGeom = ds.customGeometries[part.id];
+  }
+
+  if (!actualGeom) {
+    try {
+      actualGeom = createCustomGeometry(part, false, part.holes || [], part.cuts || []);
+    } catch (err) {
+      console.warn('Failed to create custom geometry for assembly part:', err);
+    }
+  }
+
+  if (actualGeom) {
+    const studioGeom = actualGeom.clone();
+    studioGeom.computeBoundingBox();
+    const bb = studioGeom.boundingBox;
+    if (bb) {
+      const size = bb.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z);
+      const pDim = Math.max(
+        Number(part.params?.width) || 0,
+        Number(part.params?.height) || 0,
+        Number(part.params?.depth) || 0,
+        Number(part.params?.diameter) || 0,
+        Number(part.params?.sheetMetalSpec?.length) || 0
+      );
+      // Assembly space uses cm (mm/10); PartStudio uses mm.
+      // If maxDim is ~10x smaller than nominal dimensions or typical scale, scale by 10.
+      if (pDim > 0 && maxDim > 0 && pDim / maxDim > 3) {
+        studioGeom.scale(10, 10, 10);
+      } else if (maxDim > 0 && maxDim < 15 && (!pDim || pDim < 5)) {
+        studioGeom.scale(10, 10, 10);
+      }
+    }
+    studioGeom.computeVertexNormals();
+    studioGeom.computeBoundingBox();
+    studioGeom.computeBoundingSphere();
+    partStore.setBaseGeometry(studioGeom);
+  } else {
+    partStore.setBaseGeometry(null);
+  }
+
+  const features: (SketchFeature | ExtrudeFeature | ImportedSolidFeature)[] = [];
+  if (actualGeom) {
+    const solidFeat: ImportedSolidFeature = {
+      id: featureId('solid'),
+      type: 'importedSolid',
+      name: `${part.name || 'Solid'} (Katı Gövde)`,
+    };
+    features.push(solidFeat);
+  }
+
+  const cleanDoc: PartDoc = {
+    name: part.name || 'Part',
+    features,
+  };
+  partStore.setDoc(cleanDoc);
 
   // Open Part Studio in DesignStore
   ds.setPartStudioOpen(true);
   ds.setWeldStudioOpen(false);
 
-  return partDoc;
+  return cleanDoc;
 }
