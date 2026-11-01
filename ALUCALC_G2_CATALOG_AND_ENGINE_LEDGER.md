@@ -1,6 +1,6 @@
-# ALUCALC OS — G2 Kapanış Paketi (V14): Kalıcı Kimlik Mutabakatı, 55 Tekil Motor Defteri (Ledger), G1 Teknik Borç İzleme ve G3-A Teknik Şartnamesi
+# ALUCALC OS — G2 Kapanış Paketi (V15): Kalıcı Kimlik Mutabakatı, 55 Tekil Motor Defteri (Ledger), NEW-253 Sicil Kaydı ve G3-A Teknik Şartnamesi
 
-> **Yönetişim ve Kapı Kilit Durumu (V14):**
+> **Yönetişim ve Kapı Kilit Durumu (V15):**
 > - **G0 — Mimari Keşif:** `ONAY` / `KAPANDI` *(Korundu — `Kapilar!H5 = ONAY`)*
 > - **G1 — Kalite ve Güven:** `ONAY` / `KAPANDI` *(Korundu — `Kapilar!H6 = ONAY`; legacy entegrasyon farkları G1 yeniden açılmadan `TD-G1-01..03` olarak izleniyor)*
 > - **G2 — Çok Disiplinli Katalog:** `Baslama_Izinleri!C5 = BAŞLAT` · `Kapilar!G7 = GEÇTİ` · **`Kapilar!H7 = BEKLİYOR`** *(Kullanıcı kabul kararı bekleniyor)*
@@ -9,9 +9,20 @@
 
 ---
 
-## 0. V14 Kalıcı Aday Kimliği (`NEW-xxx`) ve Dalga-1 (28 Aday) Mutabakatı (`G2_V14_ID_KONTROL`)
+## 0. V15 Kalıcı Aday Kimliği (`NEW-xxx`), `NEW-253` Sicil Kaydı ve Dalga-1 (28 Aday) Mutabakatı (`G2_V14_ID_KONTROL` & `V15_Sayim_Dogrulama`)
 
-**Kanonik Kimlik Kuralı:** `Aday_252` sayfası, `NEW-001`..`NEW-252` kalıcı hesaplayıcı kimliklerinin tek doğruluk kaynağıdır (SSOT). Bir `NEW-xxx` kimliği oluşturulduktan sonra başka bir hesaplayıcıya atanamaz; yeni bir hesaplayıcı gerekiyorsa yeni ve benzersiz bir kimlik (`NEW-253+`) açılır.
+**Kanonik Kimlik Kuralı:** `Aday_252` sayfası, kalıcı hesaplayıcı kimliklerinin tek doğruluk kaynağıdır (SSOT). Bir `NEW-xxx` kimliği oluşturulduktan sonra başka bir hesaplayıcıya atanamaz; yeni bir hesaplayıcı gerekiyorsa yeni ve benzersiz bir kimlik (`NEW-253`) açılır ve kalıcı sicile (`Aday_252!A257:P257`) kaydedilir.
+
+| Gösterge (`V15_Sayim_Dogrulama`) | Değer | Durum / Açıklama |
+|---|---:|---|
+| **Mevcut Katalog Kartı (`Mevcut_86`)** | `86` | 65 `Hesap adayı` + 3 Solver Stüdyosu (`SLV-001..003`) + 18 Stüdyo/Ref/Eğitim |
+| **Tekil Mevcut Hesap Motoru (`ENG-001`..`ENG-055`)** | **`55`** | `Mevcut_86!L5:L90` toplamı = `55` (`Panel!B8 = 55`); 10 ortak çekirdek kartı (`SHARED`, `L=0`) düşüldü |
+| **Önceki Aday Havuzu (`NEW-001`..`NEW-252`)** | `252` | `64` mevcut motorlarla çakışma (`ÇAKIŞMA`) + `188` benzersiz yeni aday |
+| **Yeni Otopark Adayı (`NEW-253` — `Aday_252!A257`)** | `+1` | Kalıcı sicile eklendi (`BENZERSİZ`, henüz kodlanmadı: `N257 = 0`) |
+| **Toplam Aday Kaydı (`Aday_252!A5:A257`)** | **`253`** | `252 + 1 = 253` toplam aday (`Panel!B7 = 253`) |
+| **Geliştirilmemiş Benzersiz Yeni Aday** | **`189`** | `188 + 1 (NEW-253) = 189` benzersiz aday (`0` tanesi kodlandı, `Panel!B9 = 0`) |
+| **Toplam Potansiyel Havuz (Doğrulanmış Motor Değildir!)** | **`244`** *(Potansiyel)* | `55` (mevcut tekil motor) + `189` (henüz geliştirilmemiş benzersiz aday) = `244` **potansiyel** |
+| **200 Doğrulanmış Motor Hedefi İçin Kalan (`Panel!B11`)** | **`145`** | `200 - 55 = 145` yeni doğrulanmış motor gereklidir |
 
 ### 0.1. `G2_V14_ID_KONTROL` — 10 Kritik Kimliğin Kanonik Karşılaştırma ve Düzeltme Tablosu
 
@@ -78,7 +89,8 @@ Mevcut 86 katalog kartının tamamı algoritma parmak izi (`duplicateKey`), üre
 - **10 Ortak Algoritmalı / Alt-Görünüm Kartı (`SHARED`):** `E = "Hesap adayı"` olmasına rağmen başka bir `ENG-xxx` motorunun `duplicateKey` parmak izini paylaşan **10 katalog kartı** (`EX-016`, `EX-036`, `EX-045`, `EX-050`, `EX-061`, `EX-067`, `EX-074`, `EX-078`, `EX-081`, `EX-082`). Mükerrer sayımı önlemek için `Mevcut_86!J = "ORTAK MOTOR (MÜKERRER SAYILMAZ)"` ve **`L = 0`** olarak işaretlenmiştir.
 - **3 Bağımsız Stüdyo Solver Çekirdeği (`SLV-001`..`SLV-003`):** `EX-004` (`STD-004` FEA), `EX-006` (`STD-006` Nesting 2D) ve `EX-007` (`STD-007` 1D Kesim) bağımsız `solverId` kimliğine sahiptir; ancak stüdyo kuralı gereği 200 motor sayacında **`L = 0`** tutulmuştur.
 - **18 Stüdyo / Referans / Veritabanı / Eğitim Kartı:** Hesap motoru içermez (**`L = 0`**).
-- **200+ Hedef Muhasebesi:** `55` (Mevcut Tekil Motor) + `188` (Geliştirilmemiş Benzersiz Yeni Aday) = **`243` Tekil Potansiyel Havuz** (200 doğrulanmış motor hedefi için gereken yeni motor: **`145`**).
+- **200+ Hedef Muhasebesi:** `55` (Mevcut Tekil Motor) + `189` (`188 + 1 [NEW-253]` Geliştirilmemiş Benzersiz Yeni Aday) = **`244` Tekil Potansiyel Havuz** (**Potansiyeldir, doğrulanmış motor değildir!** 200 doğrulanmış motor hedefi için gereken yeni motor: **`145`**).
+- **İspat Seviyesi Sınırı (`V15-03`):** Aşağıdaki tabloda yer alan Vitest testleri, ilgili motorların matematiksel/algoritmik çekirdeğini ve bağımsız referans beklentisini doğrular; birim testinin geçmesi, bütün eski (legacy) arayüz ve PDF/CAD iş akışlarının uçtan uca üretim koşullarında sertifikalandırıldığı anlamına gelmez (bu entegrasyonlar `TD-G1-01..03` ve `G8/G9` kapılarında ayrıca izlenir).
 
 ### 1.1. 65 `Hesap adayı` Kartı ve 3 Solver Stüdyosunun Tekil Motor Eşleme Tablosu (`duplicateKey` Dahil)
 
@@ -167,18 +179,22 @@ Mevcut 86 katalog kartının tamamı algoritma parmak izi (`duplicateKey`), üre
 
 ---
 
-## 3. `G3-A` İlk 4 Mimarlık Hesaplayıcısı (`NEW-001`, `NEW-002`, `NEW-010`, `NEW-011`) ve Yeni Otopark Adayı (`NEW-253`) İçin Güncel Mevzuat Şartnamesi (`G3A_V14_KANONIK`, `V14-08`, `V14-09`)
+## 3. `G3-A` İlk 4 Mimarlık Hesaplayıcısı (`NEW-001`, `NEW-002`, `NEW-010`, `NEW-011`) ve Yeni Otopark Adayı (`NEW-253`) İçin Güncel Mevzuat Şartnamesi (`G3A_V14_KANONIK` & `V15_G2_Bagimsiz`)
 
 ### 3.1. `G3-A` Kanonik İlk 4 Mimarlık Hesaplayıcısı (`NEW-001`, `NEW-002`, `NEW-010`, `NEW-011`)
 
 #### 1) `NEW-001` (`Aday_252!C5`) — Brüt-Net Kat Alanı ve Kullanım Oranı (`arch-gross-net-floor-area`)
 * **Kalıcı ID & Kanonik Ad:** `NEW-001` — **Brüt-Net Kat Alanı ve Kullanım Oranı** (`G3-A`, `DÜŞÜK RİSK`)
 * **Desteklenen Ülke / Bölge Mevzuat Profilleri (`JurisdictionProfile` — Ayrı Seçimli):**
-  1. **`TR_PAIY_2026_KONSOLIDE` (Türkiye):** *Planlı Alanlar İmar Yönetmeliği* (RG: 03.07.2017 / 30113; **01.07.2026 tarihli ve 33297 sayılı Resmî Gazete Değişikliği dahil konsolide metin** — `https://www.resmigazete.gov.tr/eskiler/2026/07/20260701-7.htm`), Madde 4 (Bağımsız bölüm brüt alanı, net alanı, eklenti ve ortak alan tanımları) + yerel belediye imar planı notu parametreleri.
-  2. **`DE_DIN277_2021` (Almanya):** *DIN 277:2021-08 — Grundflächen und Rauminhalte im Hochbau* (`BGF` Bruttogrundfläche = `KGF` Konstruktions-Grundfläche + `NGF` Nettogrundfläche; `NUF 1..7` Nutzungsfläche, `TF` Technikfläche, `VF` Verkehrsfläche; `Regelfall` [kapalı] ve `Sonderfall` [üstten örtülü açık alan] ayrımı).
+  1. **`TR_PAIY_2026_KONSOLIDE` (Türkiye):** *Planlı Alanlar İmar Yönetmeliği* (RG: 03.07.2017 / 30113; **01.07.2026 tarihli ve 33297 sayılı Resmî Gazete Değişikliği dahil konsolide metin** — `https://www.resmigazete.gov.tr/eskiler/2026/07/20260701-7.htm`), Madde 4 (Bağımsız bölüm brüt alanı, net alanı, eklenti ve ortak alan tanımları), yürürlük/geçiş hükümleri (`applicationDate` / kazanılmış hak kontrolü) ve yerel belediye imar planı notu parametreleri.
+  2. **`DE_DIN277_2021` (Almanya — DIN 277:2021-08 `NRF` Terminolojisi):** *DIN 277:2021-08 — Grundflächen und Rauminhalte im Hochbau*:
+     - **Ana Alan Ayrımı (`V15-08`):** Eski 2005 sürümündeki `NGF` terimi yerine 2016/2021 standardının ana ayrımı olan **`NRF` (*Nettoraumfläche*)** kullanılır (`NGF` ile karıştırılmaz):
+       $$\text{BGF (Bruttogrundfläche)} = \text{KGF (Konstruktions-Grundfläche)} + \text{NRF (Nettoraumfläche)}$$
+       $$\text{NRF (Nettoraumfläche)} = \text{NUF (Nutzungsfläche, NUF 1..7)} + \text{TF (Technikfläche)} + \text{VF (Verkehrsfläche)}$$
+     - Ayrıca `Regelfall` (tüm yönlerden kapalı, üstü örtülü hacimler) ve `Sonderfall` (tam kapalı olmayan ancak üstten örtülü alanlar: balkon, sundurma, loggia) ayrı alt toplamlar olarak raporlanır.
   3. **`INT_ISO9836_2017` (Uluslararası / BIM):** *ISO 9836:2017 — Performance standards in building — Definition and calculation of area and space indicators* (Madde 5.1.3 Brüt Kat Alanı $A_{\text{GFA}}$, Madde 5.1.5 İç Net Alan $A_{\text{NFA}}$, Yapı Elemanı Alanı $A_{\text{CA}}$).
 * **Matematiksel Model ve IFC Çift Sayım (`overlapGuard`) Koruması:**
-  - Brüt/net tanım farkları seçilen profile göre ayrı hesaplanır (ör. `TR_PAIY_2026_KONSOLIDE` içinde süpürgelik/iç sıva yüzünden ölçülen net alan ve kapı eşiği/balkon kuralları; `DE_DIN277_2021` içinde `NGF = NUF + TF + VF`).
+  - Brüt/net tanım farkları seçilen profile göre ayrı hesaplanır (`TR_PAIY_2026_KONSOLIDE` içinde süpürgelik/iç sıva yüzünden ölçülen net alan ve kapı eşiği/balkon kuralları; `DE_DIN277_2021` içinde `BGF = KGF + NRF` ve `NRF = NUF + TF + VF`).
   - Aynı `spaceId` veya kesişen 2D poligon koordinatları (`polygonIntersectionArea > 1e-4 m²`) tespit edildiğinde motor `INVALID_OVERLAPPING_SPACES` hatası döndürür ve çift sayımı engeller.
 
 ---
@@ -187,24 +203,24 @@ Mevcut 86 katalog kartının tamamı algoritma parmak izi (`duplicateKey`), üre
 * **Kalıcı ID & Kanonik Ad:** `NEW-002` — **Emsal/TAKS/KAKS Senaryo Hesabı** (`G3-A`, `ORTA RİSK`)
 * **Kapsam Etiketi:** `[SCREENING — Ön İmar Etüdü; Bağlayıcı Ruhsat Görüşü Değildir]`
 * **Desteklenen Ülke / Bölge Mevzuat Profilleri (`JurisdictionProfile` — Birbirinden Bağımsız):**
-  1. **`TR_PAIY_2026_KONSOLIDE` (Türkiye — 1 Temmuz 2026 Değişikliği + Yerel Plan Notu):**
-     - **Mevzuat Kaynağı:** *Planlı Alanlar İmar Yönetmeliği* (RG: 03.07.2017 / 30113) + **01.07.2026 tarihli ve 33297 sayılı Resmî Gazete Yönetmelik Değişikliği** (`https://www.resmigazete.gov.tr/eskiler/2026/07/20260701-7.htm`), Madde 5/8, Madde 20 (TAKS), Madde 21 (KAKS/Emsal) ve Madde 22 (Katlar Alanı Hesabına Dahil Edilmeyen Kullanımlar).
-     - **1 Temmuz 2026 Değişikliği ve Yerel Plan Notu Desteği:**
-       - Emsal harici alanlar iki kademede modellenir:
-         1. **Tam Muaf Emsal Dışı Alanlar ($A_{\text{muaf,tam}}$):** Zorunlu otopark alanları, sığınak, asansör boşlukları, yangın güvenlik holü / kaçış merdivenleri, teknik/mekanik tesisat odaları ve 01.07.2026 değişikliğiyle güncellenen ortak/teknik hacim muafiyetleri.
-         2. **Oransal Tavana Tabi Emsal Dışı Alanlar ($A_{\text{muaf,tavanlı}}$):** Balkonlar, açık çıkmalar, kat bahçeleri, ortak sirkülasyon holleri vb. için varsayılan tavan $c_{\text{muaf}} = 0.30$ (%30) olup, büyükşehir/ilçe belediyesi **Uygulama İmar Planı Plan Notları** için açık override parametresi (`localPlanNoteExemptionCapRatio`, `localPlanNoteCustomDeductions`) sunar:
+  1. **`TR_PAIY_2026_KONSOLIDE` (Türkiye — 1 Temmuz 2026 / 33297 Değişikliği + Yürürlük/Geçiş + Yerel Plan Notu):**
+     - **Mevzuat Kaynağı:** *Planlı Alanlar İmar Yönetmeliği* (RG: 03.07.2017 / 30113) + **01.07.2026 tarihli ve 33297 sayılı Resmî Gazete Yönetmelik Değişikliği** (`https://www.resmigazete.gov.tr/eskiler/2026/07/20260701-7.htm`), Madde 5/8, Madde 20 (TAKS), Madde 21 (KAKS/Emsal), Madde 22 (Katlar Alanı Hesabına Dahil Edilmeyen Kullanımlar) ve Geçici Maddeler (yürürlük/geçiş hükümleri).
+     - **Madde Bazlı Ayrım ve Yürürlük/Geçiş Koşulları (`V15-07`):**
+       - Hesaplayıcı tüm emsal dışı alanları körlemesine tek bir `%30` tavanına indirgemez; **başvuru/yürürlük rejimi** (`regime`: `POST_2026_07_01` | `PRE_2026_TRANSITIONAL` | `CUSTOM_MUNICIPAL_PLAN_NOTE`) ve **madde bazlı muafiyet kalemleri** ayrı ayrı değerlendirilir:
+         1. **Tam Muaf Emsal Dışı Alanlar ($A_{\text{muaf,tam}}$ — %30 Tavanına Girmeyenler):** Zorunlu otopark alanları, sığınak, asansör boşlukları, yangın güvenlik holü / kaçış merdivenleri, ortak teknik/mekanik tesisat odaları ve 01.07.2026/33297 değişikliği kapsamındaki özel kamu/ortak kullanım muafiyetleri.
+         2. **Oransal Tavana Tabi Emsal Dışı Alanlar ($A_{\text{muaf,tavanlı}}$ — Madde 22/5/8 Kapsamı):** Balkonlar, açık çıkmalar, kat bahçeleri, ortak sirkülasyon holleri vb. için yönetmelik varsayılan tavanı ($c_{\text{muaf}} = 0.30$) ile büyükşehir/ilçe belediyesi **Uygulama İmar Planı Plan Notları** override parametreleri (`localPlanNoteExemptionCapRatio`, `localPlanNoteBalconyRule`, `localPlanNoteBasementExemption`) ayrı ayrı test edilir:
             $$A_{\text{emsal,max}} = A_{\text{parsel,net}} \times \text{KAKS}_{\text{limit}}, \qquad A_{\text{muaf,kabul}} = \min\!\left(A_{\text{muaf,tavanlı}},\; c_{\text{muaf}} \cdot A_{\text{emsal,max}}\right)$$
             $$A_{\text{emsal,kullanılan}} = A_{\text{toplam inşaat}} - A_{\text{muaf,tam}} - A_{\text{muaf,kabul}}$$
   2. **`DE_BAUNVO_2023` (Almanya):** *Baunutzungsverordnung (BauNVO) §§ 16–21a* (`GRZ` — *Grundflächenzahl* ve `§ 19 Abs. 4` uyarınca otopark/yan tesislerle $+\%50$ artırılarak en çok `0.80` tavan kontrolü; `GFZ` — *Geschossflächenzahl*).
   3. **`US_IBC_ZONING_FAR` (ABD):** Belediye Zoning `FAR` (*Floor Area Ratio*) ve `Lot Coverage Ratio` (`LCR`) hesabı; eyalet/şehir imar koduna göre seçilebilir mekanik kat, otopark ve şaft düşümleri.
-* **Zorunlu Uyarı:** Ekranda ve PDF çıktısında *"Bu hesap ön imar senaryo etüdüdür; ilgili belediyenin yürürlükteki Uygulama İmar Planı Plan Notları ve resmî İmar Durum Belgesi esastır"* uyarısı zorunludur.
+* **Zorunlu Uyarı:** Ekranda ve PDF çıktısında *"Bu hesap ön imar senaryo etüdüdür; yürürlük/geçiş hükümleri, ilgili belediyenin yürürlükteki Uygulama İmar Planı Plan Notları ve resmî İmar Durum Belgesi esastır"* uyarısı zorunludur.
 
 ---
 
 #### 3) `NEW-010` (`Aday_252!C14`) — Merdiven Rıht-Basamak Geometrisi (`arch-stair-blondel-geometry`)
 * **Kalıcı ID & Kanonik Ad:** `NEW-010` — **Merdiven Rıht-Basamak Geometrisi** (`G3-A`, `ORTA RİSK`)
 * **Saf Geometri ve Mevzuat Denetimi Ayrımı:** Motor önce ülke bağımsız saf geometrik değerleri ($n_r, h, n_b, b, B = 2h+b, \alpha, L_{\text{toplam}}, H_{\text{clear}}$) hesaplar; ardından seçilen ülke/bölge profiline göre sınır denetimi yapar:
-  1. **`TR_PAIY_BYKHY` (Türkiye):** *Planlı Alanlar İmar Yönetmeliği* Madde 31 (01.07.2026 güncel metin dahil: konut içi/ortak merdiven rıht yüksekliği $h \le 175\text{ mm}$, umumi binalarda $h \le 160\text{ mm}$, basamak genişliği $b \ge 270\text{–}280\text{ mm}$, baş kurtarma yüksekliği $H_{\text{clear}} \ge 2100\text{ mm}$) ve *BYKHY* Madde 38–41 (kaçış merdivenleri $100\text{ mm} \le h \le 175\text{ mm}$, $b \ge 250\text{ mm}$).
+  1. **`TR_PAIY_BYKHY` (Türkiye):** *Planlı Alanlar İmar Yönetmeliği* Madde 31 (01.07.2026/33297 güncel metin dahil: konut içi/ortak merdiven rıht yüksekliği $h \le 175\text{ mm}$, umumi binalarda $h \le 160\text{ mm}$, basamak genişliği $b \ge 270\text{–}280\text{ mm}$, baş kurtarma yüksekliği $H_{\text{clear}} \ge 2100\text{ mm}$) ve *BYKHY* Madde 38–41 (kaçış merdivenleri $100\text{ mm} \le h \le 175\text{ mm}$, $b \ge 250\text{ mm}$).
   2. **`DE_DIN18065_2020` (Almanya):** *DIN 18065:2020-08* ($590\text{ mm} \le 2h + b \le 650\text{ mm}$, hedef $630\text{ mm}$; konut dışı binalarda $140\text{ mm} \le h \le 190\text{ mm}$, $260\text{ mm} \le b \le 370\text{ mm}$, en çok 18 rıhtta bir ara sahanlık).
   3. **`US_IBC_2024` (ABD):** *IBC 2024 Section 1011* ($102\text{ mm} \le h \le 178\text{ mm}$ [4–7 in], $b \ge 279\text{ mm}$ [11 in], baş kurtarma $\ge 2032\text{ mm}$ [80 in], sahanlıklar arası dikey yükselti $\Delta H_{\text{flight}} \le 3658\text{ mm}$ [12 ft]).
 
@@ -212,24 +228,24 @@ Mevcut 86 katalog kartının tamamı algoritma parmak izi (`duplicateKey`), üre
 
 #### 4) `NEW-011` (`Aday_252!C15`) — Erişilebilir Rampa Eğimi (`arch-accessible-ramp-slope`)
 * **Kalıcı ID & Kanonik Ad:** `NEW-011` — **Erişilebilir Rampa Eğimi** (`G3-A`, `ORTA RİSK`)
-* **Desteklenen Ülke / Bölge Mevzuat Profilleri (`JurisdictionProfile` — Birbirinden Bağımsız):**
+* **Desteklenen Ülke / Bölge Mevzuat Profilleri (`JurisdictionProfile` — Otopark Kurallarından Bağımsız, Ayrı Rampa Profilleri):**
   1. **`TR_TS9111_PAIY` (Türkiye):** *TS 9111:2011* & *Planlı Alanlar İmar Yönetmeliği* Madde 33 ($\Delta H \le 150\text{ mm} \Rightarrow \le \%10$; $150 < \Delta H \le 500\text{ mm} \Rightarrow \le \%8$; $\Delta H > 500\text{ mm} \Rightarrow \le \%6$ [TS 9111 önerilen $\%5$]; maksimum kol boyu $L_{\text{kol}} \le 9000\text{ mm}$; dinlenme/manevra sahanlığı $\ge 1500 \times 1500\text{ mm}$; net genişlik $\ge 1000\text{–}1200\text{ mm}$; $700/900\text{ mm}$ çift kademeli küpeşte ve $\ge 50\text{ mm}$ tekerlek koruma bordürü).
   2. **`DE_DIN18040_2010` (Almanya):** *DIN 18040-1:2010-10 Clause 4.3.8* (Maksimum eğim $\le \%6$, enine eğim $\%0$, maksimum kol uzunluğu $L_{\text{kol}} \le 6000\text{ mm}$, ara/dönüş sahanlığı $\ge 1500\text{ mm}$, net genişlik $\ge 1200\text{ mm}$, tekerlek koruma bordürü $\ge 100\text{ mm}$).
-  3. **`US_ADA_2010_CH4` (ABD):** *2010 ADA Standards for Accessible Design Chapter 4, Section 405* (`https://www.access-board.gov/ada/chapter/ch04/` — Maksimum rampa kol eğimi $1:12$ [$\%8.33$], enine eğim $\le 1:48$, tek kolda maksimum dikey yükselti $\Delta h_{\text{run}} \le 760\text{ mm}$ [30 in], sahanlık uzunluğu $\ge 1525\text{ mm}$ [60 in], dönüş sahanlığı $\ge 1525 \times 1525\text{ mm}$, korkuluklar arası net genişlik $\ge 915\text{ mm}$ [36 in]).
+  3. **`US_ADA_2010_CH4_405` (ABD — Rampa Profili):** *2010 ADA Standards for Accessible Design Chapter 4, Section 405* (`https://www.access-board.gov/ada/chapter/ch04/` & `https://www.ada.gov/law-and-regs/design-standards/2010-stds/` — Maksimum rampa kol eğimi $1:12$ [$\%8.33$], enine eğim $\le 1:48$, tek kolda maksimum dikey yükselti $\Delta h_{\text{run}} \le 760\text{ mm}$ [30 in], sahanlık uzunluğu $\ge 1525\text{ mm}$ [60 in], dönüş sahanlığı $\ge 1525 \times 1525\text{ mm}$, korkuluklar arası net genişlik $\ge 915\text{ mm}$ [36 in]).
 
 ---
 
-### 3.2. `G3-A` Dışında Yeni ve Benzersiz Kimlikle Tanımlanan Otopark Adayı: `NEW-253` (`V14-03` & `V14-09`)
+### 3.2. `G3-A` Dışında Kalıcı Sicile (`Aday_252!A257`) Kaydedilen Yeni Otopark Adayı: `NEW-253` (`V15-04`, `V15-05`, `V15-09`)
 
-Otopark hesabı `G3-A` ilk 4 mimarlık aracının (`NEW-001`, `NEW-002`, `NEW-010`, `NEW-011`) içinde değildir ve `Aday_252` (`NEW-001`..`NEW-252`) içindeki hiçbir mevcut kimliği ezmez. Bu hesaplayıcı için **yeni ve benzersiz `NEW-253` kimliği** tanımlanmış ve ülke profilleri kesin olarak birbirinden ayrılmıştır:
+Otopark hesabı `G3-A` ilk 4 mimarlık aracının (`NEW-001`, `NEW-002`, `NEW-010`, `NEW-011`) içinde değildir ve `NEW-001`..`NEW-252` kimliklerini değiştirmez. Bu aday **`Aday_252!A257` satırına `NEW-253` kalıcı kimliğiyle** kaydedilmiş (böylece toplam aday `252 + 1 = 253`, benzersiz aday `188 + 1 = 189`, potansiyel havuz `55 + 189 = 244` olmuştur) ve ülke profilleri rampa hesabından bağımsız olarak tanımlanmıştır:
 
-* **Kalıcı ID & Ad:** **`NEW-253`** — **Otopark Kapasite, Dönüş Yarıçapı ve Erişilebilir Park Yeri Hesabı** (`G3-B / Sonraki Mimari Paket — KİLİTLİ`)
+* **Kalıcı ID & Sicil Satırı:** **`NEW-253`** (`Aday_252!A257`) — **Otopark Kapasite, Dönüş Yarıçapı ve Erişilebilir Park Yeri Hesabı** (`G3 Sonraki Mimari Paket — KİLİTLİ, N257 = 0`)
 * **Ülke / Bölge Profilleri (Sabit %5 Evrensel Kural Olarak Uygulanmaz!):**
-  1. **`US_ADA_2010_208_2` (ABD — 2010 ADA Standards §208.2 & §502 Kademeli Tablo):**
+  1. **`US_ADA_2010_208_2` (ABD — 2010 ADA Standards §208.2 & §502 Tesis Bazlı Kademeli Tablo):**
      - Kaynak: `https://www.access-board.gov/ada/chapter/ch02/#208`
-     - ABD'de erişilebilir park yeri sayısı **sabit %5 ile hesaplanmaz**; otopark tesisindeki toplam park yeri sayısına ($N_{\text{total}}$) göre **Table 208.2** kademeli fonksiyonu uygulanır:
+     - **Bağımsız Otopark Alanı (Facility-by-Facility) Kuralı (§208.2):** Birden fazla otopark alanı veya otopark yapısı (`parking facility` / `lot` / `garage`) varsa, **Table 208.2 her bir otopark tesisi için ayrı ayrı** hesaplanır; tüm kampüs toplamına tek seferde uygulanmaz:
 
-| Toplam Park Yeri ($N_{\text{total}}$) | Minimum Erişilebilir Park Yeri ($N_{\text{ADA}}$) | Van-Erişilebilir Minimum ($\text{ §208.2.4: } \lceil N_{\text{ADA}} / 6 \rceil$) |
+| Tesis Başına Toplam Park Yeri ($N_{\text{facility}}$) | Minimum Erişilebilir Park Yeri ($N_{\text{ADA}}$) | Van-Erişilebilir Minimum ($\text{ §208.2.4: } \lceil N_{\text{ADA}} / 6 \rceil$) |
 |---|---|---|
 | `1 – 25` | **`1`** | `1` |
 | `26 – 50` | **`2`** | `1` |
@@ -240,16 +256,20 @@ Otopark hesabı `G3-A` ilk 4 mimarlık aracının (`NEW-001`, `NEW-002`, `NEW-01
 | `201 – 300` | **`7`** | `2` |
 | `301 – 400` | **`8`** | `2` |
 | `401 – 500` | **`9`** | `2` |
-| `501 – 1000` | **Toplamın `%2`'si** ($\lceil 0.02 \times N_{\text{total}} \rceil$) | $\lceil N_{\text{ADA}} / 6 \rceil$ |
-| `1001 ve üzeri` | **`20 + (1000 üzerindeki her 100 veya kesri için 1)`** ($20 + \lceil (N_{\text{total}} - 1000)/100 \rceil$) | $\lceil N_{\text{ADA}} / 6 \rceil$ |
+| `501 – 1000` | **Toplamın `%2`'si** ($\lceil 0.02 \times N_{\text{facility}} \rceil$) | $\lceil N_{\text{ADA}} / 6 \rceil$ |
+| `1001 ve üzeri` | **`20 + (1000 üzerindeki her 100 veya kesri için 1)`** ($20 + \lceil (N_{\text{facility}} - 1000)/100 \rceil$) | $\lceil N_{\text{ADA}} / 6 \rceil$ |
 
-     - **Özel Sağlık Tesisleri (§208.2.2):** Hastane ayakta tedavi (outpatient) otoparklarında `%10`, rehabilitasyon ve fizik tedavi tesislerinde `%20` ayrı alt-mod olarak seçilir.
-     - **Boyutlar (§502):** Standart erişilebilir park yeri genişliği $\ge 2440\text{ mm}$ (`96 in`) + erişim koridoru $\ge 1525\text{ mm}$ (`60 in`); van-erişilebilir park yeri $\ge 3355\text{ mm}$ (`132 in`) + $\ge 1525\text{ mm}$ (`60 in`) koridor (veya $2440\text{ mm}$ park + $2440\text{ mm}$ koridor) ve düşey net yükseklik $\ge 2490\text{ mm}$ (`98 in`).
+     - **Özel Kullanım İstisnaları (§208.2.1 – §208.2.3):**
+       - *§208.2.2.1 Hastane Ayakta Tedavi (Hospital Outpatient Facilities):* Toplam hasta/ziyaretçi park yerlerinin **`%10`'u** ($\lceil 0.10 \times N \rceil$).
+       - *§208.2.2.2 Rehabilitasyon ve Fizik Tedavi Tesisleri (Rehabilitation & Outpatient Physical Therapy):* Toplam hasta/ziyaretçi park yerlerinin **`%20`'si** ($\lceil 0.20 \times N \rceil$).
+       - *§208.2.3 Konut Tesisleri (Residential Facilities):* Konut birimlerine tahsisli park yerlerinde erişilebilir konut birimi başına en az `1` park yeri; ziyaretçi park yerlerinde Table 208.2 uygulanır.
+       - *§208.1 İstisnası:* Yalnızca otobüs, kamyon, teslimat araçları, kolluk kuvvetleri veya araç çekme parklarına (kamuya açık yaya erişimi olmayanlara) Table 208.2 uygulanmaz (yolcu indirme bölgesi varsa §209 uygulanır).
+     - **Boyutlar (§502):** Standart erişilebilir park yeri $\ge 2440\text{ mm}$ (`96 in`) + erişim koridoru $\ge 1525\text{ mm}$ (`60 in`); van-erişilebilir park yeri $\ge 3355\text{ mm}$ (`132 in`) + $\ge 1525\text{ mm}$ (`60 in`) koridor (veya $2440\text{ mm}$ park + $2440\text{ mm}$ koridor) ve düşey net yükseklik $\ge 2490\text{ mm}$ (`98 in`).
   2. **`TR_OTOPARK_2018` (Türkiye):** *Otopark Yönetmeliği* (RG: 22.02.2018 / 30340, güncel değişiklikler dahil) — Umuma açık ve bina otoparklarında toplam park yeri sayısının $\%5$'inden az olmamak üzere en az `1` engelli park yeri ($\max(1, \lceil 0.05 \times N_{\text{toplam}} \rceil)$), binek araç birimi $2.50 \times 5.00\text{ m}$, engelli park yeri $\ge 3.50 \times 5.00\text{ m}$, $90^\circ$ parkta manevra koridoru $\ge 6.00\text{ m}$.
   3. **`DE_EAR23_GARVO` (Almanya):** *FGSV EAR 23 (Empfehlungen für Anlagen des ruhenden Verkehrs)* & Eyalet *Garagenverordnungen (GarVO)* — Tasarım aracı genişliği $2.50\text{ m}$ (standart) / $3.50\text{ m}$ (engelli), yerel eyalet tablosuna göre $\%1\text{–}\%3$ (veya $\ge 1$) engelli park yeri profili.
 
 ---
 
-## 4. 252 Yeni Adayın 64 Çakışma (`NEW-xxx ↔ EX-xxx / ENG-xxx`) Özeti
+## 4. 253 Toplam Adayın (`NEW-001`..`NEW-253`) 64 Çakışma ve 189 Benzersiz Aday Özeti
 
-`Aday_252` sayfasındaki 252 adaydan mevcut 55 benzersiz motor + 3 stüdyo solver ile çakışan **64 aday** (`NEW-003, 018, 020..022, 024, 028..031, 036, 056..058, 064..065, 073..075, 081..082, 086, 088, 095, 104..105, 109..111, 113..114, 117..119, 126, 129..133, 135..136, 141, 146..152, 155..156, 162, 165, 174, 179, 182, 196, 199..200, 203, 212, 216, 220`) `Aday_252!I` sütununda `"ÇAKIŞMA: EX-xxx (ENG-xxx)"` olarak işaretlenmiş ve yeni motor sayacından (`N=0`) kesin olarak çıkarılmıştır. Geriye kalan **188 aday** `BENZERSİZ` yeni motor havuzunu oluşturmaktadır.
+`Aday_252` sayfasındaki `252` başlangıç adayından mevcut 55 benzersiz motor + 3 stüdyo solver ile çakışan **64 aday** (`NEW-003, 018, 020..022, 024, 028..031, 036, 056..058, 064..065, 073..075, 081..082, 086, 088, 095, 104..105, 109..111, 113..114, 117..119, 126, 129..133, 135..136, 141, 146..152, 155..156, 162, 165, 174, 179, 182, 196, 199..200, 203, 212, 216, 220`) `Aday_252!I` sütununda `"ÇAKIŞMA: EX-xxx (ENG-xxx)"` olarak işaretlenmiş ve yeni motor sayacından (`N=0`) kesin olarak çıkarılmıştır. Geriye kalan `188` benzersiz aday ile `Aday_252!A257` satırına kaydedilen **`NEW-253` (Otopark)** birlikte **189 geliştirilmemiş benzersiz aday** havuzunu oluşturmaktadır (`55 + 189 = 244` **potansiyel** havuz; doğrulanmış mevcut motor sayısı **`55`**, 200 hedefi için kalan **`145`**).
