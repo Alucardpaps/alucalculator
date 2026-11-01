@@ -395,19 +395,37 @@ export default function BishopSlopeStabilityModule() {
                         {result.criticalSearch ? (
                             <div className="space-y-2.5">
                                 <div className="p-3 rounded bg-[var(--bg-1)] border border-[var(--line)]">
-                                    <span className="text-[11px] text-[var(--alu-dim)] block">Kritik Daire Merkezi ve Yarıçapı:</span>
+                                    <span className="text-[11px] text-[var(--alu-dim)] block">Kritik Daire Geometrisi (Merkez ve Yarıçap):</span>
                                     <span className="text-base font-bold text-[var(--cyan)]">
                                         Xc = {result.criticalSearch.criticalCircle.centerX_m.toFixed(2)} m, Yc = {result.criticalSearch.criticalCircle.centerY_m.toFixed(2)} m, R = {result.criticalSearch.criticalCircle.radiusR_m.toFixed(2)} m
                                     </span>
+                                    <span className="text-[10px] text-[var(--alu-dim)] block mt-1">
+                                        Kritik Kesişim: Giriş X = {result.criticalSearch.entryXM} m, Çıkış X = {result.criticalSearch.exitXM} m
+                                    </span>
                                 </div>
-                                <div className="p-3 rounded bg-[var(--bg-1)] border border-[var(--line)]">
-                                    <span className="text-[11px] text-[var(--alu-dim)] block">Minimum Statik Güvenlik Sayısı (FS_min):</span>
-                                    <span className="text-lg font-bold text-[var(--warn)]">
-                                        {result.criticalSearch.minStaticFS.toFixed(3)}
-                                    </span>
-                                    <span className="text-[11px] text-[var(--alu-dim)] block">
-                                        Toplam Test Edilen Daire Sayısı: {result.criticalSearch.totalCirclesTested}
-                                    </span>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <div className="p-3 rounded bg-[var(--bg-1)] border border-[var(--line)]">
+                                        <span className="text-[11px] text-[var(--alu-dim)] block">Min Statik FS</span>
+                                        <span className="text-lg font-bold text-[var(--warn)]">
+                                            {result.criticalSearch.minStaticFS.toFixed(3)}
+                                        </span>
+                                    </div>
+                                    <div className="p-3 rounded bg-[var(--bg-1)] border border-[var(--line)]">
+                                        <span className="text-[11px] text-[var(--alu-dim)] block">Kritik Sismik FS (TBDY)</span>
+                                        <span className="text-lg font-bold text-[var(--ink)]">
+                                            {result.criticalSearch.criticalSeismicFS !== undefined ? result.criticalSearch.criticalSeismicFS.toFixed(3) : '-'}
+                                        </span>
+                                    </div>
+                                </div>
+                                <div className="p-2.5 rounded bg-[var(--bg-1)] border border-[var(--line)] text-[11px] text-[var(--alu-dim)] space-y-1">
+                                    <div className="flex justify-between">
+                                        <span>Geçerli / Toplam Taranan Daire:</span>
+                                        <span className="text-[var(--ink)] font-bold">{result.criticalSearch.validCirclesCount} / {result.criticalSearch.totalCirclesTested}</span>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span>Yakınsama Toleransı / Dilim:</span>
+                                        <span className="text-[var(--ink)]">&lt; 10⁻⁶ ({result.criticalSearch.sliceCount} Dilim)</span>
+                                    </div>
                                 </div>
                             </div>
                         ) : (

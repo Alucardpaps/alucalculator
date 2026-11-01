@@ -92,10 +92,33 @@ export interface BishopIterationStep {
 }
 
 export interface CriticalSearchResult {
+    /** En kritik kayma dairesi geometrisi (Xc, Yc, R) */
     criticalCircle: SlipCircle;
+    /** Kritik dairenin minimum statik güvenlik sayısı */
     minStaticFS: number;
-    minSeismicFS?: number;
+    /** Kritik dairenin TBDY 2018 sismik güvenlik sayısı (kv dahil) */
+    criticalSeismicFS?: number;
+    /** Kritik dairenin kesit giriş ve çıkış koordinatları */
+    entryXM: number;
+    exitXM: number;
+    /** Toplam taranan çember adedi */
     totalCirclesTested: number;
+    /** Fiziksel kesişim ve yakınsama sağlayan geçerli çember adedi */
+    validCirclesCount: number;
+    /** Taranan ızgara sınırları ve adımları */
+    searchBounds: {
+        minXc: number;
+        maxXc: number;
+        stepXc: number;
+        minYc: number;
+        maxYc: number;
+        stepYc: number;
+        radiiTested: number[];
+    };
+    /** Bishop iterasyon yakınsama toleransı */
+    convergenceTolerance: number;
+    /** Dilim sayısı */
+    sliceCount: number;
 }
 
 export interface CalculationStep {
@@ -372,7 +395,12 @@ export class BishopSlopeStabilityEngine {
 
             let minFS = Infinity;
             let bestCircle = input.circle;
+            let bestSeismicFS: number | undefined;
+            let bestEntryX = 0;
+            let bestExitX = 0;
             let testedCount = 0;
+            let validCount = 0;
+            const searchSliceCount = input.sliceCount ?? 10;
 
             for (let xc = grid.minXc; xc <= grid.maxXc; xc += grid.stepXc) {
                 for (let yc = grid.minYc; yc <= grid.maxYc; yc += grid.stepYc) {
@@ -387,12 +415,17 @@ export class BishopSlopeStabilityEngine {
                                 slope: input.slope,
                                 soil: input.soil,
                                 circle: testCirc,
-                                sliceCount: 8,
-                                performCriticalSearch: false
+                                sliceCount: searchSliceCount,
+                                performCriticalSearch: false,
+                                seismic: input.seismic
                             });
+                            validCount++;
                             if (subEngine.result.staticFS < minFS && subEngine.result.staticFS > 0.5) {
                                 minFS = subEngine.result.staticFS;
                                 bestCircle = testCirc;
+                                bestSeismicFS = subEngine.result.seismicFS_withKv;
+                                bestEntryX = subEngine.result.entryXM;
+                                bestExitX = subEngine.result.exitXM;
                             }
                         } catch {
                             // ignore invalid geometry trials
@@ -404,7 +437,22 @@ export class BishopSlopeStabilityEngine {
             criticalSearch = {
                 criticalCircle: bestCircle,
                 minStaticFS: Math.round(minFS * 1000) / 1000,
-                totalCirclesTested: testedCount
+                criticalSeismicFS: bestSeismicFS !== undefined ? Math.round(bestSeismicFS * 1000) / 1000 : undefined,
+                entryXM: Math.round(bestEntryX * 1000) / 1000,
+                exitXM: Math.round(bestExitX * 1000) / 1000,
+                totalCirclesTested: testedCount,
+                validCirclesCount: validCount,
+                searchBounds: {
+                    minXc: grid.minXc,
+                    maxXc: grid.maxXc,
+                    stepXc: grid.stepXc,
+                    minYc: grid.minYc,
+                    maxYc: grid.maxYc,
+                    stepYc: grid.stepYc,
+                    radiiTested: [...grid.radii]
+                },
+                convergenceTolerance: 1e-6,
+                sliceCount: searchSliceCount
             };
         }
 

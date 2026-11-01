@@ -71,13 +71,17 @@ export interface TwoWaySlabResult {
     edgeCondition: SlabEdgeCondition;
     edgeConditionDescription: string;
     standardCitation: string;
-    /** Açıklık oranı m = lsn / lln (0.5 <= m <= 1.0) */
+    /** TS 500 Md. 11.4 Açıklık Oranı m = lln / lsn (1.0 <= m <= 2.0) */
     spanRatioM: number;
+    /** Çizelge 11.1 Tablo Katsayısı Oranı r = lsn / lln (0.5 <= r <= 1.0) */
+    tableRatioR: number;
     isTwoWayActionValid: boolean;
     /** TS 500 Md. 11.4 Süreklilik Oranı αs */
     continuousEdgeRatioAlphaS: number;
-    /** TS 500 Md. 11.4 Minimum Kalınlık h_min (mm) */
+    /** TS 500 Md. 11.4 Minimum Kalınlık h_min (mm) - [lsn / (15 + 20/m)] * (1 - αs/4) */
     minThicknessTS500Mm: number;
+    /** Şantiyede Önerilen Modüler Kalınlık (mm, 10 mm katı ve >= 80 mm) */
+    recommendedModularThicknessMm: number;
     /** Tasarımda Kullanılan Nihai Kalınlık h (mm) */
     designThicknessMm: number;
     isThicknessAdequate: boolean;
@@ -230,12 +234,16 @@ export class TwoWaySlabEngine {
 
         const lsn = input.shortSpanClearM;
         const lln = input.longSpanClearM;
-        const m = lsn / lln;
-        const isTwoWayActionValid = m >= 0.5;
+        // TS 500:2000 Madde 11.4 tanımı: m = uzun açıklık / kısa açıklık >= 1.0
+        const mTS500 = lln / lsn;
+        // TS 500 Çizelge 11.1 tablosu oranı: r = kısa açıklık / uzun açıklık (0.5 <= r <= 1.0)
+        const tableRatioR = lsn / lln;
+        // Çift doğrultuda döşeme sınırı: m <= 2.0 (yani r >= 0.50)
+        const isTwoWayActionValid = mTS500 <= 2.0;
 
         const warnings: string[] = [];
         if (!isTwoWayActionValid) {
-            warnings.push(`Açıklık oranı m = ${m.toFixed(2)} < 0.5 (lln/lsn > 2.0). TS 500 uyarınca döşeme tek doğrultuda çalışan döşeme olarak tasarlanmalıdır.`);
+            warnings.push(`Açıklık oranı m = lln / lsn = ${mTS500.toFixed(2)} > 2.0 (lsn / lln < 0.5). TS 500 uyarınca döşeme tek doğrultuda çalışan döşeme olarak tasarlanmalıdır.`);
         }
 
         // 1. TS 500 Md. 11.4 Süreklilik Oranı αs
@@ -257,14 +265,15 @@ export class TwoWaySlabEngine {
         const alphaS = continuousEdgesLength / perimeter;
 
         // TS 500 Md. 11.4 Minimum Kalınlık Formülü
-        // h >= lsn / (15 + 20/m) * (1 - alphaS/4)
-        const denominator = 15.0 + 20.0 / Math.max(0.5, m);
+        // h >= [lsn / (15 + 20/m)] * (1 - alphaS/4) >= 80 mm (burada m = lln / lsn >= 1.0)
+        const denominator = 15.0 + 20.0 / Math.min(2.0, Math.max(1.0, mTS500));
         const rawHminMm = (lsn * 1000.0 / denominator) * (1.0 - alphaS / 4.0);
-        const minThicknessTS500Mm = Math.max(80, Math.ceil(rawHminMm / 10) * 10);
+        const minThicknessTS500Mm = Math.max(80, Math.round(rawHminMm * 10) / 10);
+        const recommendedModularThicknessMm = Math.max(80, Math.ceil(minThicknessTS500Mm / 10) * 10);
 
         const designThicknessMm = input.selectedThicknessMm && input.selectedThicknessMm >= 50
             ? input.selectedThicknessMm
-            : minThicknessTS500Mm;
+            : recommendedModularThicknessMm;
 
         const isThicknessAdequate = designThicknessMm >= minThicknessTS500Mm;
         if (!isThicknessAdequate) {
@@ -278,8 +287,8 @@ export class TwoWaySlabEngine {
         const totalQ_kPa = input.liveLoadKPa;
         const Pd_kPa = 1.4 * totalG_kPa + 1.6 * totalQ_kPa;
 
-        // 3. Moment Katsayıları (TS 500 Çizelge 11.1)
-        const coeffs = interpolateCoefficients(input.edgeCondition, m);
+        // 3. Moment Katsayıları (TS 500 Çizelge 11.1 - r = lsn/lln oranına göre)
+        const coeffs = interpolateCoefficients(input.edgeCondition, tableRatioR);
 
         // Tasarım Momentleri: M = alpha * Pd * lsn²
         const lsn_sq = lsn * lsn;
@@ -357,17 +366,17 @@ export class TwoWaySlabEngine {
         const calculationSteps: CalculationStep[] = [
             {
                 stepNumber: 1,
-                label: 'Açıklık Oranı m',
-                formula: 'm = lsn / lln',
-                substitution: `${lsn.toFixed(2)} / ${lln.toFixed(2)}`,
-                value: Math.round(m * 1000) / 1000,
+                label: 'Açıklık Oranları ve TS 500 Sınır Kontrolü',
+                formula: 'm = lln / lsn (TS 500 Md. 11.4) ve r = lsn / lln (Çizelge 11.1 tablosu)',
+                substitution: `m = ${lln.toFixed(2)} / ${lsn.toFixed(2)} = ${mTS500.toFixed(3)} ${isTwoWayActionValid ? '<= 2.0 (Çift Doğrultulu)' : '> 2.0 (Tek Doğrultulu)'}, r = ${tableRatioR.toFixed(3)}`,
+                value: Math.round(mTS500 * 1000) / 1000,
                 unit: '-'
             },
             {
                 stepNumber: 2,
-                label: 'TS 500 Md. 11.4 Minimum Kalınlık h_min',
-                formula: 'h_min = [lsn / (15 + 20/m)] * (1 - αs/4)',
-                substitution: `[${(lsn * 1000).toFixed(0)} / ${(15 + 20 / m).toFixed(1)}] * (1 - ${(alphaS / 4).toFixed(3)})`,
+                label: 'TS 500 Md. 11.4 Minimum Plak Kalınlığı',
+                formula: 'h_min = [lsn / (15 + 20/m)] * (1 - αs/4) >= 80 mm',
+                substitution: `[${(lsn * 1000).toFixed(0)} / (15 + 20/${mTS500.toFixed(3)})] * (1 - ${alphaS.toFixed(3)}/4) = [${(lsn * 1000).toFixed(0)} / ${denominator.toFixed(3)}] * ${(1.0 - alphaS / 4.0).toFixed(4)} = ${rawHminMm.toFixed(1)} mm`,
                 value: minThicknessTS500Mm,
                 unit: 'mm'
             },
@@ -404,7 +413,7 @@ export class TwoWaySlabEngine {
         ];
 
         const invalidityConditions = [
-            'Açıklık oranı m < 0.5 durumunda çift yönlü davranış geçerliliğini yitirir.',
+            'Açıklık oranı m = lln / lsn > 2.0 (yani lsn / lln < 0.5) durumunda döşeme tek doğrultuda çalışan döşeme olarak çözülmelidir.',
             'Kirişsiz (mantar) döşemelerde TS 500 Bölüm 11 değil, Bölüm 12 kuralları geçerlidir.'
         ];
 
@@ -412,10 +421,12 @@ export class TwoWaySlabEngine {
             edgeCondition: input.edgeCondition,
             edgeConditionDescription: input.edgeCondition,
             standardCitation: 'TS 500:2000 Bölüm 11 (Çizelge 11.1 & Md. 11.4) / Eurocode 2',
-            spanRatioM: Math.round(m * 1000) / 1000,
+            spanRatioM: Math.round(mTS500 * 1000) / 1000,
+            tableRatioR: Math.round(tableRatioR * 1000) / 1000,
             isTwoWayActionValid,
             continuousEdgeRatioAlphaS: Math.round(alphaS * 1000) / 1000,
             minThicknessTS500Mm,
+            recommendedModularThicknessMm,
             designThicknessMm,
             isThicknessAdequate,
             designLoadPdKPa: Math.round(Pd_kPa * 100) / 100,

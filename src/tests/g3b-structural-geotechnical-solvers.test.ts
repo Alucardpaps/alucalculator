@@ -237,10 +237,10 @@ describe('G3-B Structural & Geotechnical Solvers — Normative Math, Envelopes &
     // 4. NEW-025: TwoWaySlabEngine
     // ==========================================
     describe('NEW-025: TwoWaySlabEngine (Betonarme Çift Yönlü Döşeme Tasarımı)', () => {
-        it('computes TS 500 Çizelge 11.1 moments and Md. 11.4 minimum thickness', () => {
+        it('computes TS 500 Çizelge 11.1 moments and Md. 11.4 minimum thickness (m = lln / lsn >= 1.0)', () => {
             const { result, metadata } = TwoWaySlabEngine.calculate({
                 shortSpanClearM: 4.0,
-                longSpanClearM: 5.0, // m = 4.0 / 5.0 = 0.80
+                longSpanClearM: 5.0, // m_TS500 = 5.0 / 4.0 = 1.25, r_table = 4.0 / 5.0 = 0.80
                 edgeCondition: 'CASE_4_TWO_ADJACENT_DISCONT', // Köşe döşeme
                 deadLoadExclSelfWeightKPa: 2.5,
                 liveLoadKPa: 3.0,
@@ -248,14 +248,19 @@ describe('G3-B Structural & Geotechnical Solvers — Normative Math, Envelopes &
                 fykMPa: 420
             });
 
-            expect(result.spanRatioM).toBeCloseTo(0.80, 2);
+            // TS 500 Md. 11.4 m = lln / lsn
+            expect(result.spanRatioM).toBeCloseTo(1.25, 2);
+            expect(result.tableRatioR).toBeCloseTo(0.80, 2);
             expect(result.isTwoWayActionValid).toBe(true);
 
-            // Minimum thickness equation: h_min >= lsn / (15 + 20/m) * (1 - alphaS/4)
-            expect(result.minThicknessTS500Mm).toBeGreaterThanOrEqual(80);
+            // Minimum thickness equation: h_min >= [lsn / (15 + 20/m)] * (1 - alphaS/4)
+            // for lsn=4.0m, lln=5.0m (Case 4: alphaS = (4+5)/(2*(4+5)) = 0.50):
+            // denominator = 15 + 20/1.25 = 15 + 16 = 31
+            // h_min = (4000 / 31) * (1 - 0.5/4) = 129.03 * 0.875 = 112.9 mm
+            expect(result.minThicknessTS500Mm).toBeCloseTo(112.9, 1);
             expect(result.designThicknessMm).toBeGreaterThanOrEqual(result.minThicknessTS500Mm);
 
-            // Moment verification (for Case 4 at m = 0.8: asx = 0.049, anx = 0.065)
+            // Moment verification (for Case 4 at r = 0.8: asx = 0.049, anx = 0.065)
             expect(result.shortSpanField.coefficient).toBeCloseTo(0.049, 3);
             expect(result.shortSpanSupport.coefficient).toBeCloseTo(0.065, 3);
             expect(result.shortSpanField.designMomentKNm_m).toBeGreaterThan(0);
@@ -264,10 +269,33 @@ describe('G3-B Structural & Geotechnical Solvers — Normative Math, Envelopes &
             expect(metadata.validationStatus).toBe('success');
         });
 
-        it('warns when span ratio m < 0.5 (one-way slab action)', () => {
+        it('verifies the exact user benchmark: 3.75m x 4.69m, alpha_s = 0.278 -> h_min = 112.6 mm', () => {
+            // Case 7: 3 edge discontinuous, 1 long edge continuous
+            // perimeter = 2*(3.75 + 4.69) = 16.88m, continuous = 4.69m -> alphaS = 4.69 / 16.88 = 0.27784 ≈ 0.278
+            const { result } = TwoWaySlabEngine.calculate({
+                shortSpanClearM: 3.75,
+                longSpanClearM: 4.69,
+                edgeCondition: 'CASE_7_THREE_DISCONT_LONG_CONT',
+                deadLoadExclSelfWeightKPa: 2.0,
+                liveLoadKPa: 2.5,
+                fckMPa: 25,
+                fykMPa: 420
+            });
+
+            // m = 4.69 / 3.75 = 1.250667 ≈ 1.25
+            expect(result.spanRatioM).toBeCloseTo(1.25, 2);
+            expect(result.continuousEdgeRatioAlphaS).toBeCloseTo(0.278, 3);
+
+            // TS 500 Md. 11.4: h >= [3750 / (15 + 20/1.25067)] * (1 - 0.278/4)
+            // = [3750 / 30.9915] * 0.9305 = 121.00 * 0.9305 = 112.59 mm ≈ 112.6 mm!
+            expect(result.minThicknessTS500Mm).toBe(112.6);
+            expect(result.isThicknessAdequate).toBe(true);
+        });
+
+        it('warns when span ratio m > 2.0 (one-way slab action)', () => {
             const { result, metadata } = TwoWaySlabEngine.calculate({
                 shortSpanClearM: 3.0,
-                longSpanClearM: 7.0, // m = 3/7 = 0.428 < 0.5
+                longSpanClearM: 7.0, // m = 7/3 = 2.333 > 2.0 (r = 3/7 = 0.428 < 0.5)
                 edgeCondition: 'CASE_1_INTERIOR',
                 deadLoadExclSelfWeightKPa: 2.0,
                 liveLoadKPa: 2.0,
@@ -275,6 +303,7 @@ describe('G3-B Structural & Geotechnical Solvers — Normative Math, Envelopes &
                 fykMPa: 420
             });
 
+            expect(result.spanRatioM).toBeCloseTo(2.333, 2);
             expect(result.isTwoWayActionValid).toBe(false);
             expect(metadata.warnings.some(w => w.includes('tek doğrultuda'))).toBe(true);
         });
@@ -402,7 +431,8 @@ describe('G3-B Structural & Geotechnical Solvers — Normative Math, Envelopes &
         });
 
         it('performs critical slip circle grid search and identifies minimum FS circle', () => {
-            const { result } = BishopSlopeStabilityEngine.calculate({
+            // Scenario A: c=15 kPa, ru=0
+            const resA = BishopSlopeStabilityEngine.calculate({
                 ...benchmarkGeom,
                 soil: {
                     gammaKNm3: 18.0,
@@ -410,21 +440,58 @@ describe('G3-B Structural & Geotechnical Solvers — Normative Math, Envelopes &
                     frictionAngleDeg: 25.0,
                     porePressureRatioRu: 0.0
                 },
+                seismic: { SDS: 0.40, ST: 1.00 },
                 performCriticalSearch: true,
                 searchGrid: {
-                    minXc: 14.0,
-                    maxXc: 16.0,
+                    minXc: 12.0,
+                    maxXc: 18.0,
                     stepXc: 2.0,
-                    minYc: 18.0,
+                    minYc: 16.0,
                     maxYc: 22.0,
                     stepYc: 2.0,
-                    radii: [17.5, 18.5, 20.0]
+                    radii: [16.0, 17.5, 18.5, 20.0]
                 }
             });
 
-            expect(result.criticalSearch).toBeDefined();
-            expect(result.criticalSearch?.totalCirclesTested).toBeGreaterThan(0);
-            expect(result.criticalSearch?.minStaticFS).toBeGreaterThan(0.5);
+            expect(resA.result.criticalSearch).toBeDefined();
+            const csA = resA.result.criticalSearch!;
+            expect(csA.totalCirclesTested).toBe(64);
+            expect(csA.validCirclesCount).toBe(64);
+            expect(csA.criticalCircle.centerX_m).toBe(12);
+            expect(csA.criticalCircle.centerY_m).toBe(18);
+            expect(csA.criticalCircle.radiusR_m).toBe(16);
+            expect(csA.minStaticFS).toBeCloseTo(2.409, 2);
+            expect(csA.criticalSeismicFS).toBeCloseTo(1.985, 2);
+
+            // Scenario B: c=10 kPa, ru=0.25
+            const resB = BishopSlopeStabilityEngine.calculate({
+                ...benchmarkGeom,
+                soil: {
+                    gammaKNm3: 18.0,
+                    cohesionKPa: 10.0,
+                    frictionAngleDeg: 25.0,
+                    porePressureRatioRu: 0.25
+                },
+                seismic: { SDS: 0.40, ST: 1.00 },
+                performCriticalSearch: true,
+                searchGrid: {
+                    minXc: 12.0,
+                    maxXc: 18.0,
+                    stepXc: 2.0,
+                    minYc: 16.0,
+                    maxYc: 22.0,
+                    stepYc: 2.0,
+                    radii: [16.0, 17.5, 18.5, 20.0]
+                }
+            });
+
+            expect(resB.result.criticalSearch).toBeDefined();
+            const csB = resB.result.criticalSearch!;
+            console.log('SCENARIO B CRITICAL SEARCH RESULT:', JSON.stringify(csB, null, 2));
+            expect(csB.totalCirclesTested).toBe(64);
+            expect(csB.validCirclesCount).toBe(64);
+            expect(csB.minStaticFS).toBeLessThan(resB.result.staticFS); // less than 2.128
+            expect(csB.minStaticFS).toBeGreaterThan(1.0);
         });
 
         it('renders BishopSlopeStabilityModule UI to static markup cleanly', () => {

@@ -233,12 +233,12 @@ export default function TwoWaySlabModule() {
                         {/* Kalınlık ve Oran Kartları */}
                         <div className="grid grid-cols-3 gap-3">
                             <div className="bg-[var(--bg-2)] border border-[var(--line)] rounded-lg p-3 text-center">
-                                <span className="text-[11px] text-[var(--alu-dim)] block">Açıklık Oranı m</span>
+                                <span className="text-[11px] text-[var(--alu-dim)] block">Açıklık Oranı m (TS 500)</span>
                                 <span className="text-xl font-bold font-mono text-[var(--ink)]">
                                     {result.spanRatioM.toFixed(2)}
                                 </span>
                                 <span className="text-[10px] text-[var(--alu-dim)] block">
-                                    {result.isTwoWayActionValid ? 'Çift Yönlü Geçerli' : 'Tek Yönlü Davranış'}
+                                    r = {result.tableRatioR.toFixed(2)} · {result.isTwoWayActionValid ? 'Çift Yönlü (m ≤ 2)' : 'Tek Yönlü (m > 2)'}
                                 </span>
                             </div>
                             <div className="bg-[var(--bg-2)] border border-[var(--line)] rounded-lg p-3 text-center">
