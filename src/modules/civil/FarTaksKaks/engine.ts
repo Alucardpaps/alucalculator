@@ -22,6 +22,30 @@ export type TrEffectiveDateRegime =
     | 'POST_2026_07_01_33297'
     | 'PRE_2026_07_01_TRANSITIONAL';
 
+export type ExemptionRegulatoryCategory =
+    | 'CAPPED_30_PERCENT'        // %30 sınırına tabi muaf alan (PAİY Md. 5/8-b, Md. 22)
+    | 'STATUTORY_FULLY_EXEMPT'   // %30 sınırının dışında kalan, şartlı / kanuni tam muaf alan (PAİY Md. 5/8-a, Md. 22)
+    | 'COUNTABLE_INCLUDED'       // Emsale dahil alan (asıl bağımsız bölüm ve iskân edilen piyesler)
+    | 'REJECTED_NON_COMPLIANT';  // Şartları sağlanmadığı için muafiyeti reddedilen / emsale eklenen alan
+
+export interface ExemptionScheduleItem {
+    id: string;
+    label: string;
+    areaM2: number;
+    category: ExemptionRegulatoryCategory;
+    legalCitation: string;
+    conditionFulfilled: boolean;
+    conditionNote?: string;
+}
+
+export interface RegulatoryExemptionCategorySummary {
+    category: ExemptionRegulatoryCategory;
+    label: string;
+    totalAreaM2: number;
+    statutoryBasis: string;
+    description: string;
+}
+
 export interface MunicipalityPlanNotesOverride {
     enabled: boolean;
     municipalityName?: string;
@@ -54,6 +78,8 @@ export interface FarTaksKaksInput {
     maxAllowedKaks: number;
     /** Optional municipality plan notes override */
     municipalityPlanNotesOverride?: MunicipalityPlanNotesOverride;
+    /** Optional itemized schedule of floor areas with explicit statutory classifications (PAİY Md. 5/8 & Md. 22) */
+    exemptionSchedule?: ExemptionScheduleItem[];
 }
 
 export interface ZoningCalculationStep {
@@ -94,6 +120,8 @@ export interface FarTaksKaksResult {
     estimatedStoreyEquivalent: number;
     isOverallCompliant: boolean;
     legalDisclaimer: string;
+    /** Regulatory 4-way classification summary per PAİY Md. 5/8 & Md. 22 */
+    exemptionClassificationSummary: RegulatoryExemptionCategorySummary[];
     calculationSteps: ZoningCalculationStep[];
     assumptions: string[];
     invalidityConditions: string[];
@@ -208,28 +236,64 @@ export class FarTaksKaksEngine {
             isBauNvoGrz2Compliant = bauNvoGrz2 <= bauNvoGrz2Limit + 1e-6;
         }
 
-        // 4. Floor Area / KAKS / Emsal / GFZ / FAR Calculation
+        // 4. Floor Area / KAKS / Emsal / GFZ / FAR Calculation with Regulatory 4-Way Classification
+        let scheduleCappedCandidateM2 = 0;
+        let scheduleFullExemptM2 = 0;
+        let scheduleRejectedM2 = 0;
+
+        if (input.exemptionSchedule && input.exemptionSchedule.length > 0) {
+            for (const item of input.exemptionSchedule) {
+                if (!item.conditionFulfilled || item.category === 'REJECTED_NON_COMPLIANT') {
+                    scheduleRejectedM2 += item.areaM2;
+                } else if (item.category === 'STATUTORY_FULLY_EXEMPT') {
+                    scheduleFullExemptM2 += item.areaM2;
+                } else if (item.category === 'CAPPED_30_PERCENT') {
+                    scheduleCappedCandidateM2 += item.areaM2;
+                }
+            }
+        }
+
+        const effectiveFullExemptM2 = Number(
+            (
+                (input.exemptionSchedule && input.exemptionSchedule.length > 0)
+                    ? scheduleFullExemptM2
+                    : input.fullExemptAreasM2
+            ).toFixed(3)
+        );
+
+        const effectiveCappedCandidateM2 = Number(
+            (
+                (input.exemptionSchedule && input.exemptionSchedule.length > 0)
+                    ? scheduleCappedCandidateM2
+                    : input.capped30PercentCandidateAreasM2
+            ).toFixed(3)
+        );
+
         const maxAllowed30PercentExemptionM2 = Number(
             (maxAllowedEmsalAreaM2 * appliedExemptionCapRatio).toFixed(3)
         );
         const accepted30PercentExemptionM2 = Number(
             Math.min(
-                input.capped30PercentCandidateAreasM2,
+                effectiveCappedCandidateM2,
                 maxAllowed30PercentExemptionM2
             ).toFixed(3)
         );
         const unacceptedExcessExemptionM2 = Number(
             Math.max(
                 0,
-                input.capped30PercentCandidateAreasM2 - maxAllowed30PercentExemptionM2
+                effectiveCappedCandidateM2 - maxAllowed30PercentExemptionM2
             ).toFixed(3)
+        );
+
+        const totalRejectedM2 = Number(
+            (unacceptedExcessExemptionM2 + scheduleRejectedM2).toFixed(3)
         );
 
         const netCountableEmsalAreaM2 = Number(
             Math.max(
                 0,
                 input.totalGrossConstructionAreaM2 -
-                    input.fullExemptAreasM2 -
+                    effectiveFullExemptM2 -
                     accepted30PercentExemptionM2
             ).toFixed(3)
         );
@@ -260,6 +324,41 @@ export class FarTaksKaksEngine {
                 'US Municipal Zoning Code & IBC 2024 Chapter 5 (Floor Area Ratio FAR & Lot Coverage Ratio LCR)'
         };
 
+        const exemptionClassificationSummary: RegulatoryExemptionCategorySummary[] = [
+            {
+                category: 'CAPPED_30_PERCENT',
+                label: '%30 Sınırına Tabi Muaf Alanlar',
+                totalAreaM2: accepted30PercentExemptionM2,
+                statutoryBasis: 'PAİY Md. 5/8-b & Md. 22',
+                description:
+                    'Açık balkonlar, zemin terasları, kat holleri ve ortak sirkülasyon alanları (emsal hakkının azami %30\'u ile sınırlı).'
+            },
+            {
+                category: 'STATUTORY_FULLY_EXEMPT',
+                label: '%30 Sınırı Dışındaki Kanuni Tam / Şartlı Muaf Alanlar',
+                totalAreaM2: effectiveFullExemptM2,
+                statutoryBasis: 'PAİY Md. 5/8-a & Md. 22',
+                description:
+                    'Zorunlu yangın merdivenleri, yangın güvenlik holleri, asgari sığınak, bodrum otoparkları, trafo, su deposu ve jeneratör gibi zorunlu tesisat alanları.'
+            },
+            {
+                category: 'COUNTABLE_INCLUDED',
+                label: 'Emsale Dahil Net İnşaat Alanı',
+                totalAreaM2: netCountableEmsalAreaM2,
+                statutoryBasis: 'PAİY Md. 5/1, Md. 21 & Md. 22',
+                description:
+                    'Bağımsız bölümler, iskân edilebilir piyesler ve muafiyet şartlarını taşımayan mekanlar.'
+            },
+            {
+                category: 'REJECTED_NON_COMPLIANT',
+                label: 'Muafiyet Şartı Sağlanmayan / Tavan Aşımı Nedeniyle Emsale Eklenen Alan',
+                totalAreaM2: totalRejectedM2,
+                statutoryBasis: 'PAİY Md. 5/8 son fıkra',
+                description:
+                    '%30 tavanını aşan kısım veya mevzuat şartlarını sağlamayan mahaller muafiyetten çıkarılıp emsale dahil edilmiştir.'
+            }
+        ];
+
         const calculationSteps: ZoningCalculationStep[] = [
             {
                 stepNumber: 1,
@@ -271,7 +370,7 @@ export class FarTaksKaksEngine {
             },
             {
                 stepNumber: 2,
-                label: 'TAKS / GRZ / LCR Hesabı',
+                label: 'TAKS / Taban Oturumu Denetimi',
                 formula: 'TAKS_hesap = A_taban_net / A_net_parsel',
                 substitution: `${effectiveFootprintM2.toFixed(2)} / ${netParcelAreaM2.toFixed(2)}`,
                 value: calculatedTaks,
@@ -287,17 +386,25 @@ export class FarTaksKaksEngine {
             },
             {
                 stepNumber: 4,
-                label: 'Tavana Tabi Emsal Harici Kabul Edilen Alan (A_muaf_30)',
-                formula: 'A_muaf_30 = min(A_aday_30, κ_tavan × A_emsal_max)',
-                substitution: `min(${input.capped30PercentCandidateAreasM2.toFixed(2)}, ${(appliedExemptionCapRatio * 100).toFixed(0)}% × ${maxAllowedEmsalAreaM2.toFixed(2)})`,
-                value: accepted30PercentExemptionM2,
+                label: 'PAİY Md. 5/8-b & Md. 22 %30 Muafiyet Tavanı (A_tavan_30)',
+                formula: 'A_tavan_30 = κ_tavan × A_emsal_max',
+                substitution: `${(appliedExemptionCapRatio * 100).toFixed(0)}% × ${maxAllowedEmsalAreaM2.toFixed(2)}`,
+                value: maxAllowed30PercentExemptionM2,
                 unit: 'm²'
             },
             {
                 stepNumber: 5,
+                label: 'Tavana Tabi Emsal Harici Kabul ve Tavan Aşımı Reddi',
+                formula: 'A_kabul_30 = min(A_aday_30, A_tavan_30); A_aşan = max(0, A_aday_30 - A_tavan_30)',
+                substitution: `min(${effectiveCappedCandidateM2.toFixed(2)}, ${maxAllowed30PercentExemptionM2.toFixed(2)}) -> Aşan: ${unacceptedExcessExemptionM2.toFixed(2)} m²`,
+                value: accepted30PercentExemptionM2,
+                unit: 'm²'
+            },
+            {
+                stepNumber: 6,
                 label: 'Net Emsale Dahil Alan ve Gerçekleşen KAKS',
-                formula: 'A_emsal_net = A_toplam - A_tam_muaf - A_muaf_30',
-                substitution: `${input.totalGrossConstructionAreaM2.toFixed(2)} - ${input.fullExemptAreasM2.toFixed(2)} - ${accepted30PercentExemptionM2.toFixed(2)}`,
+                formula: 'A_emsal_net = A_toplam - A_tam_muaf - A_kabul_30',
+                substitution: `${input.totalGrossConstructionAreaM2.toFixed(2)} - ${effectiveFullExemptM2.toFixed(2)} - ${accepted30PercentExemptionM2.toFixed(2)}`,
                 value: netCountableEmsalAreaM2,
                 unit: `m² (KAKS = ${calculatedKaks})`
             }
@@ -370,6 +477,7 @@ export class FarTaksKaksEngine {
             estimatedStoreyEquivalent,
             isOverallCompliant,
             legalDisclaimer,
+            exemptionClassificationSummary,
             calculationSteps,
             assumptions,
             invalidityConditions

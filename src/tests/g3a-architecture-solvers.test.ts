@@ -64,14 +64,14 @@ describe('G3-A Architectural Solvers — Normative Math, Boundary Guards & UDA R
             expect(result.usableToGrossRatio).toBeCloseTo(0.7, 4);
             expect(result.constructionAreaRatio).toBeCloseTo(0.14, 4);
             expect(result.meetsTargetEfficiency).toBe(true);
-            expect(result.calculationSteps).toHaveLength(5);
+            expect(result.calculationSteps).toHaveLength(6);
             expect(result.assumptions.length).toBeGreaterThanOrEqual(2);
             expect(result.invalidityConditions.length).toBeGreaterThanOrEqual(3);
             expect(metadata.standardReference).toContain('DIN 277:2021-08');
             expect(metadata.calculationHash).toHaveLength(16);
         });
 
-        it('computes TR PAİY (01.07.2026/33297) and ISO 9836:2017 profiles distinctly', () => {
+        it('computes TR PAİY (01.07.2026/33297) and ISO 9836:2017 profiles distinctly per PAİY Md. 4', () => {
             const tr = GrossNetFloorAreaEngine.calculate({
                 countryProfile: 'TR_PAIY_2026_KONSOLIDE',
                 grossFloorAreaM2: 500,
@@ -81,10 +81,13 @@ describe('G3-A Architectural Solvers — Normative Math, Boundary Guards & UDA R
                 circulationAreaM2: 60,
                 balconyTerraceAreaM2: 30
             });
-            // NUF = 500 - 75 - 25 - 60 = 340 m²; TR net usable with balcony = 370 m²
+            // NUF = 500 - 75 - 25 - 60 = 340 m²
+            // Under TR PAİY Md. 4 (Tanımlar): Açık balkonlar ve açık teraslar bağımsız bölüm net alanına dahil EDİLMEZ!
             expect(tr.result.NUF_m2).toBe(340);
-            expect(tr.result.trNetUsableAreaM2).toBe(370);
-            expect(tr.result.standardCitation).toContain('01.07.2026/33297');
+            expect(tr.result.trNetUsableAreaM2).toBe(340);
+            expect(tr.result.trBalconyAreaM2).toBe(30);
+            expect(tr.result.standardCitation).toContain('Md. 4');
+            expect(tr.result.assumptions[1]).toContain('Md. 4');
 
             const iso = GrossNetFloorAreaEngine.calculate({
                 countryProfile: 'INT_ISO_9836_2017',
@@ -191,6 +194,82 @@ describe('G3-A Architectural Solvers — Normative Math, Boundary Guards & UDA R
             expect(result.isOverallCompliant).toBe(true);
             expect(result.legalDisclaimer).toContain('Uygulama İmar Planı Plan Notları');
             expect(metadata.validationStatus).toBe('warning'); // warns about 20 m² excess over 30% cap
+
+            // Verify 4-way statutory classification summary per PAİY Md. 5/8 & Md. 22
+            expect(result.exemptionClassificationSummary).toHaveLength(4);
+            const cat30 = result.exemptionClassificationSummary.find((c) => c.category === 'CAPPED_30_PERCENT');
+            const catFull = result.exemptionClassificationSummary.find((c) => c.category === 'STATUTORY_FULLY_EXEMPT');
+            const catIncluded = result.exemptionClassificationSummary.find((c) => c.category === 'COUNTABLE_INCLUDED');
+            const catRejected = result.exemptionClassificationSummary.find((c) => c.category === 'REJECTED_NON_COMPLIANT');
+
+            expect(cat30?.totalAreaM2).toBe(900);
+            expect(cat30?.statutoryBasis).toContain('PAİY Md. 5/8-b');
+            expect(catFull?.totalAreaM2).toBe(550);
+            expect(catFull?.statutoryBasis).toContain('PAİY Md. 5/8-a');
+            expect(catIncluded?.totalAreaM2).toBe(2900);
+            expect(catRejected?.totalAreaM2).toBe(20);
+        });
+
+        it('classifies itemized exemption schedule into 4 statutory categories per PAİY Md. 5/8 & Md. 22', () => {
+            const { result } = FarTaksKaksEngine.calculate({
+                countryProfile: 'TR_PAIY_2026_KONSOLIDE',
+                effectiveDateRegime: 'POST_2026_07_01_33297',
+                cadastralParcelAreaM2: 2400,
+                publicDeductionAreaM2: 400,
+                groundFootprintAreaM2: 680,
+                footprintExemptOrAncillaryM2: 40,
+                totalGrossConstructionAreaM2: 4350,
+                fullExemptAreasM2: 0,
+                capped30PercentCandidateAreasM2: 0,
+                maxAllowedTaks: 0.35,
+                maxAllowedKaks: 1.5,
+                exemptionSchedule: [
+                    // Category 2: %30 Dışında Kalan Kanuni Tam Muaf (PAİY Md. 5/8-a)
+                    {
+                        id: 'EX-01',
+                        label: 'Zorunlu Yangın Merdiveni ve Güvenlik Holü',
+                        areaM2: 180,
+                        category: 'STATUTORY_FULLY_EXEMPT',
+                        legalCitation: 'PAİY Md. 5/8-a (Zorunlu yangın merdiveni/holü)',
+                        conditionFulfilled: true
+                    },
+                    {
+                        id: 'EX-02',
+                        label: 'Zorunlu Bodrum Otoparkı ve Tesisat Hacmi',
+                        areaM2: 370,
+                        category: 'STATUTORY_FULLY_EXEMPT',
+                        legalCitation: 'PAİY Md. 5/8-a (Otopark & sığınak & trafo)',
+                        conditionFulfilled: true
+                    },
+                    // Category 1: %30 Sınırına Tabi Aday Alanlar (PAİY Md. 5/8-b)
+                    {
+                        id: 'EX-03',
+                        label: 'Açık Balkonlar ve Zemin Terasları',
+                        areaM2: 220,
+                        category: 'CAPPED_30_PERCENT',
+                        legalCitation: 'PAİY Md. 5/8-b (Açık balkon & teras)',
+                        conditionFulfilled: true
+                    },
+                    {
+                        id: 'EX-04',
+                        label: 'Kat Holleri ve Ortak Alanlar',
+                        areaM2: 700,
+                        category: 'CAPPED_30_PERCENT',
+                        legalCitation: 'PAİY Md. 5/8-b (Kat holü & sirkülasyon)',
+                        conditionFulfilled: true
+                    }
+                ]
+            });
+
+            // 180 + 370 = 550 m² statutory full exempt (Md. 5/8-a)
+            // 220 + 700 = 920 m² candidate 30% exempt (Md. 5/8-b) -> capped at 900 m², 20 m² rejected/excess
+            // Net countable emsal = 4350 - 550 - 900 = 2900 m²
+            expect(result.maxAllowed30PercentExemptionM2).toBe(900);
+            expect(result.accepted30PercentExemptionM2).toBe(900);
+            expect(result.unacceptedExcessExemptionM2).toBe(20);
+            expect(result.netCountableEmsalAreaM2).toBe(2900);
+            expect(result.calculatedKaks).toBeCloseTo(1.45, 4);
+            expect(result.isKaksCompliant).toBe(true);
         });
 
         it('verifies DE BauNVO § 19 Abs. 4 GRZ II (50% ancillary allowance capped at 0.80)', () => {

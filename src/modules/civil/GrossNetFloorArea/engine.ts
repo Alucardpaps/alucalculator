@@ -73,8 +73,10 @@ export interface GrossNetFloorAreaResult {
     TF_m2: number;
     /** Verkehrsfläche */
     VF_m2: number;
-    /** TR specific: Net Bağımsız Bölüm / Kullanım Alanı (m²) */
+    /** TR specific: Net Bağımsız Bölüm / Kullanım Alanı (PAİY Md. 4 gereği açık balkonlar dahil EDİLMEZ, m²) */
     trNetUsableAreaM2: number;
+    /** TR specific: Açık Balkon / Açık Teras Alanı (PAİY Md. 4 uyarınca net alandan ayrı raporlanan açık alan, m²) */
+    trBalconyAreaM2: number;
     /** Multi-storey totals (m²) */
     totalBGF_m2: number;
     totalNRF_m2: number;
@@ -184,11 +186,11 @@ export class GrossNetFloorAreaEngine {
         const VF_m2 = Number(input.circulationAreaM2.toFixed(3));
         const NUF_m2 = Number((NRF_m2 - TF_m2 - VF_m2).toFixed(3));
 
-        // Under TR Planlı Alanlar İmar Yönetmeliği (01.07.2026/33297 konsolide), net usable area excludes shafts, structural walls, and common circulation, while enclosed/semi-enclosed private balcony/terrace usability is reported distinctly.
-        const trNetUsableAreaM2 =
-            input.countryProfile === 'TR_PAIY_2026_KONSOLIDE'
-                ? Number((NUF_m2 + input.balconyTerraceAreaM2).toFixed(3))
-                : NUF_m2;
+        // Under TR Planlı Alanlar İmar Yönetmeliği (01.07.2026/33297 konsolide) Md. 4 (Tanımlar - Bağımsız Bölüm Net Alanı):
+        // "Bağımsız bölüm içerisindeki kapalı olup duvarlar arasında kalan süpürülebilir net alandır... açık çıkmalar, açık balkonlar ve zemin terasları bağımsız bölüm net alanına dahil edilmez."
+        // Açık balkon ve teraslar net alana (340 m²) eklenmez; ayrı bir açık alan kalemi olarak (30 m²) raporlanır.
+        const trNetUsableAreaM2 = NUF_m2;
+        const trBalconyAreaM2 = Number(input.balconyTerraceAreaM2.toFixed(3));
 
         const totalBGF_m2 = Number((BGF_m2 * input.storeyCount).toFixed(3));
         const totalNRF_m2 = Number((NRF_m2 * input.storeyCount).toFixed(3));
@@ -222,7 +224,7 @@ export class GrossNetFloorAreaEngine {
             },
             {
                 stepNumber: 2,
-                label: 'Nutzungsfläche (NUF) / Esas Kullanım Alanı',
+                label: 'Nutzungsfläche (NUF) / Bağımsız Bölüm Net Alanı (PAİY Md. 4)',
                 formula: 'NUF = NRF - (TF + VF)',
                 substitution: `${NRF_m2.toFixed(2)} - (${TF_m2.toFixed(2)} + ${VF_m2.toFixed(2)})`,
                 value: NUF_m2,
@@ -230,6 +232,14 @@ export class GrossNetFloorAreaEngine {
             },
             {
                 stepNumber: 3,
+                label: 'Açık Balkon / Teras Alanı (PAİY Md. 4 uyarınca Net Alan Harici)',
+                formula: 'A_balkon (Ayrı Kalem Olarak Raporlanır)',
+                substitution: `${trBalconyAreaM2.toFixed(2)} m² (Net alana dahil edilmez)`,
+                value: trBalconyAreaM2,
+                unit: 'm²'
+            },
+            {
+                stepNumber: 4,
                 label: 'Toplam Brüt İnşaat Alanı (Tüm Katlar)',
                 formula: 'BGF_toplam = BGF × n_kat',
                 substitution: `${BGF_m2.toFixed(2)} × ${input.storeyCount}`,
@@ -237,7 +247,7 @@ export class GrossNetFloorAreaEngine {
                 unit: 'm²'
             },
             {
-                stepNumber: 4,
+                stepNumber: 5,
                 label: 'Kullanım Verimliliği Oranı (NUF / BGF)',
                 formula: 'η_NUF = NUF / BGF',
                 substitution: `${NUF_m2.toFixed(2)} / ${BGF_m2.toFixed(2)}`,
@@ -245,7 +255,7 @@ export class GrossNetFloorAreaEngine {
                 unit: '%'
             },
             {
-                stepNumber: 5,
+                stepNumber: 6,
                 label: 'Taşıyıcı Kesit Oranı (KGF / BGF)',
                 formula: 'η_KGF = KGF / BGF',
                 substitution: `${KGF_m2.toFixed(2)} / ${BGF_m2.toFixed(2)}`,
@@ -259,7 +269,7 @@ export class GrossNetFloorAreaEngine {
             input.countryProfile === 'DE_DIN_277_2021_08'
                 ? 'DIN 277:2021-08 uyarınca BGF = KGF + NRF ve NRF = NUF + TF + VF hiyerarşisi uygulanmıştır; NRF (Nettoraumfläche) eski NGF kısaltmasıyla karıştırılmaz.'
                 : input.countryProfile === 'TR_PAIY_2026_KONSOLIDE'
-                  ? '01.07.2026 tarihli ve 33297 sayılı Resmî Gazete değişikliği sonrası konsolide Planlı Alanlar İmar Yönetmeliği tanımları esas alınmıştır.'
+                  ? 'TR Planlı Alanlar İmar Yönetmeliği (01.07.2026/33297 RG Konsolide) Md. 4 (Tanımlar — Bağımsız Bölüm Net Alanı): Açık balkonlar, açık çıkmalar ve zemin terasları bağımsız bölüm net alanına dahil edilmez; projesinde bağımsız bölüm net alanından ayrı bir kalem olarak gösterilir.'
                   : 'ISO 9836:2017 Clause 5.1 kapsamında dıştan dışa brüt alan (Gross Floor Area) ve duvar içi net alan (Intra-muros Area) ayrımı uygulanmıştır.'
         ];
 
@@ -291,6 +301,7 @@ export class GrossNetFloorAreaEngine {
             TF_m2,
             VF_m2,
             trNetUsableAreaM2,
+            trBalconyAreaM2,
             totalBGF_m2,
             totalNRF_m2,
             totalNUF_m2,

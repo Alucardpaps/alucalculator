@@ -215,13 +215,17 @@ export default function GrossNetFloorAreaModule() {
 
                     <div className="bg-[var(--bg-2)] border border-[var(--line)] rounded-lg p-3.5">
                         <div className="text-[11px] text-[var(--alu-dim)]">
-                            Nutzungsfläche (NUF)
+                            {input.countryProfile === 'TR_PAIY_2026_KONSOLIDE'
+                                ? 'Bağımsız Bölüm Net (PAİY Md. 4)'
+                                : 'Nutzungsfläche (NUF)'}
                         </div>
                         <div className="text-xl font-bold font-mono tabular-nums text-[var(--ok)] mt-1">
                             {result.NUF_m2.toFixed(2)} <span className="text-xs text-[var(--muted)]">m²/kat</span>
                         </div>
                         <div className="text-[11px] font-mono tabular-nums text-[var(--alu-dim)] mt-1">
-                            NUF/BGF: {(result.usableToGrossRatio * 100).toFixed(1)}%
+                            {input.countryProfile === 'TR_PAIY_2026_KONSOLIDE'
+                                ? `Açık Balkon (Ayrı): ${result.trBalconyAreaM2.toFixed(2)} m²`
+                                : `NUF/BGF: ${(result.usableToGrossRatio * 100).toFixed(1)}%`}
                         </div>
                     </div>
 

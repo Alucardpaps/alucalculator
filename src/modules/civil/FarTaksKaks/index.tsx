@@ -370,6 +370,37 @@ export default function FarTaksKaksModule() {
                     </div>
                 </div>
 
+                {/* Regulatory 4-Way Exemption Classification Table (PAİY Md. 5/8 & Md. 22) */}
+                <div className="bg-[var(--bg-2)] border border-[var(--line)] rounded-lg p-4">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--cyan)] mb-3">
+                        Mevzuat Sınıflandırma ve Hukuki Uygunluk Matrisi (PAİY Md. 5/8 &amp; Md. 22)
+                    </h3>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs border-collapse">
+                            <thead>
+                                <tr className="border-b border-[var(--line)] text-[var(--alu-dim)]">
+                                    <th className="py-1.5 pr-3 font-medium">Hukuki Kategori</th>
+                                    <th className="py-1.5 pr-3 font-medium">Yasal Dayanak</th>
+                                    <th className="py-1.5 pr-3 font-medium">Kapsam ve Nitelik</th>
+                                    <th className="py-1.5 text-right font-medium">Hesaplanan Alan</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[var(--line-faint)]">
+                                {result.exemptionClassificationSummary.map((cat) => (
+                                    <tr key={cat.category}>
+                                        <td className="py-2 pr-3 font-medium text-[var(--ink)]">{cat.label}</td>
+                                        <td className="py-2 pr-3 font-mono text-[11px] text-[var(--alu)]">{cat.statutoryBasis}</td>
+                                        <td className="py-2 pr-3 text-[11px] text-[var(--alu-dim)]">{cat.description}</td>
+                                        <td className="py-2 text-right font-mono font-semibold tabular-nums text-[var(--ink)]">
+                                            {cat.totalAreaM2.toFixed(2)} m²
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
                 {/* Assumptions & Invalidity Conditions */}
                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
                     <div className="bg-[var(--bg-2)] border border-[var(--line)] rounded-lg p-4">
