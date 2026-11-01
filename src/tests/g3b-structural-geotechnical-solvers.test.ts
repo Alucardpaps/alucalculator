@@ -462,6 +462,8 @@ describe('G3-B Structural & Geotechnical Solvers — Normative Math, Envelopes &
             expect(csA.criticalCircle.radiusR_m).toBe(16);
             expect(csA.minStaticFS).toBeCloseTo(2.409, 2);
             expect(csA.criticalSeismicFS).toBeCloseTo(1.985, 2);
+            expect(csA.isBoundaryHit).toBe(true);
+            expect(csA.boundaryWarning).toBeDefined();
 
             // Scenario B: c=10 kPa, ru=0.25
             const resB = BishopSlopeStabilityEngine.calculate({
@@ -487,11 +489,52 @@ describe('G3-B Structural & Geotechnical Solvers — Normative Math, Envelopes &
 
             expect(resB.result.criticalSearch).toBeDefined();
             const csB = resB.result.criticalSearch!;
-            console.log('SCENARIO B CRITICAL SEARCH RESULT:', JSON.stringify(csB, null, 2));
             expect(csB.totalCirclesTested).toBe(64);
             expect(csB.validCirclesCount).toBe(64);
+            expect(csB.minStaticFS).toBeCloseTo(1.698, 2); // 1.698 matches independent benchmark
+            expect(csB.isBoundaryHit).toBe(true);
+            expect(csB.boundaryWarning).toBeDefined();
             expect(csB.minStaticFS).toBeLessThan(resB.result.staticFS); // less than 2.128
             expect(csB.minStaticFS).toBeGreaterThan(1.0);
+        });
+
+        it('evaluates boundary-extended candidate circles (10, 18, 16) and (8, 18, 16)', () => {
+            // Circle (10, 18, 16) Scenario A
+            const c10_A = BishopSlopeStabilityEngine.calculate({
+                ...benchmarkGeom,
+                circle: { centerX_m: 10.0, centerY_m: 18.0, radiusR_m: 16.0 },
+                soil: { gammaKNm3: 18.0, cohesionKPa: 15.0, frictionAngleDeg: 25.0, porePressureRatioRu: 0.0 }
+            });
+
+            // Circle (10, 18, 16) Scenario B
+            const c10_B = BishopSlopeStabilityEngine.calculate({
+                ...benchmarkGeom,
+                circle: { centerX_m: 10.0, centerY_m: 18.0, radiusR_m: 16.0 },
+                soil: { gammaKNm3: 18.0, cohesionKPa: 10.0, frictionAngleDeg: 25.0, porePressureRatioRu: 0.25 }
+            });
+
+            // Circle (8, 18, 16) Scenario A
+            const c8_A = BishopSlopeStabilityEngine.calculate({
+                ...benchmarkGeom,
+                circle: { centerX_m: 8.0, centerY_m: 18.0, radiusR_m: 16.0 },
+                soil: { gammaKNm3: 18.0, cohesionKPa: 15.0, frictionAngleDeg: 25.0, porePressureRatioRu: 0.0 }
+            });
+
+            // Circle (8, 18, 16) Scenario B
+            const c8_B = BishopSlopeStabilityEngine.calculate({
+                ...benchmarkGeom,
+                circle: { centerX_m: 8.0, centerY_m: 18.0, radiusR_m: 16.0 },
+                soil: { gammaKNm3: 18.0, cohesionKPa: 10.0, frictionAngleDeg: 25.0, porePressureRatioRu: 0.25 }
+            });
+
+            // Verify user's independent calculations:
+            // (10, 18, 16): Scenario A ≈ 2.211, Scenario B ≈ 1.542
+            expect(c10_A.result.staticFS).toBeCloseTo(2.211, 2);
+            expect(c10_B.result.staticFS).toBeCloseTo(1.542, 2);
+
+            // (8, 18, 16): Scenario A ≈ 2.145, Scenario B ≈ 1.478
+            expect(c8_A.result.staticFS).toBeCloseTo(2.145, 2);
+            expect(c8_B.result.staticFS).toBeCloseTo(1.478, 2);
         });
 
         it('renders BishopSlopeStabilityModule UI to static markup cleanly', () => {

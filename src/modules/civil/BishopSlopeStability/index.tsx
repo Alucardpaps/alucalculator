@@ -394,8 +394,20 @@ export default function BishopSlopeStabilityModule() {
                         </div>
                         {result.criticalSearch ? (
                             <div className="space-y-2.5">
+                                {result.criticalSearch.isBoundaryHit && (
+                                    <div className="p-3 rounded bg-[var(--warn)]/10 border border-[var(--warn)] text-xs text-[var(--warn)] flex items-start gap-2">
+                                        <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                                        <div>
+                                            <div className="font-semibold">Izgara Sınırında Minimum (Yerel Sınır Değeri)</div>
+                                            <div className="text-[11px] text-[var(--alu)] mt-0.5">
+                                                {result.criticalSearch.boundaryWarning}
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
                                 <div className="p-3 rounded bg-[var(--bg-1)] border border-[var(--line)]">
-                                    <span className="text-[11px] text-[var(--alu-dim)] block">Kritik Daire Geometrisi (Merkez ve Yarıçap):</span>
+                                    <span className="text-[11px] text-[var(--alu-dim)] block">Statik Kritik Daire Geometrisi (Merkez ve Yarıçap):</span>
                                     <span className="text-base font-bold text-[var(--cyan)]">
                                         Xc = {result.criticalSearch.criticalCircle.centerX_m.toFixed(2)} m, Yc = {result.criticalSearch.criticalCircle.centerY_m.toFixed(2)} m, R = {result.criticalSearch.criticalCircle.radiusR_m.toFixed(2)} m
                                     </span>
@@ -403,20 +415,36 @@ export default function BishopSlopeStabilityModule() {
                                         Kritik Kesişim: Giriş X = {result.criticalSearch.entryXM} m, Çıkış X = {result.criticalSearch.exitXM} m
                                     </span>
                                 </div>
+
                                 <div className="grid grid-cols-2 gap-2">
                                     <div className="p-3 rounded bg-[var(--bg-1)] border border-[var(--line)]">
-                                        <span className="text-[11px] text-[var(--alu-dim)] block">Min Statik FS</span>
+                                        <span className="text-[11px] text-[var(--alu-dim)] block">Min Statik FS (Izgara İçi)</span>
                                         <span className="text-lg font-bold text-[var(--warn)]">
                                             {result.criticalSearch.minStaticFS.toFixed(3)}
                                         </span>
                                     </div>
                                     <div className="p-3 rounded bg-[var(--bg-1)] border border-[var(--line)]">
-                                        <span className="text-[11px] text-[var(--alu-dim)] block">Kritik Sismik FS (TBDY)</span>
+                                        <span className="text-[11px] text-[var(--alu-dim)] block">Statik Dairede Sismik FS</span>
                                         <span className="text-lg font-bold text-[var(--ink)]">
                                             {result.criticalSearch.criticalSeismicFS !== undefined ? result.criticalSearch.criticalSeismicFS.toFixed(3) : '-'}
                                         </span>
                                     </div>
                                 </div>
+
+                                {result.criticalSearch.independentSeismicCircle && (
+                                    <div className="p-2.5 rounded bg-[var(--bg-1)] border border-[var(--line)] text-[11px] space-y-1">
+                                        <span className="text-[var(--alu-dim)] block font-semibold">Bağımsız Sismik Kritik Daire:</span>
+                                        <div className="flex justify-between">
+                                            <span className="text-[var(--alu)]">
+                                                Xc = {result.criticalSearch.independentSeismicCircle.centerX_m.toFixed(2)} m, Yc = {result.criticalSearch.independentSeismicCircle.centerY_m.toFixed(2)} m, R = {result.criticalSearch.independentSeismicCircle.radiusR_m.toFixed(2)} m
+                                            </span>
+                                            <span className="font-bold text-[var(--warn)]">
+                                                Min Sismik FS = {result.criticalSearch.minIndependentSeismicFS?.toFixed(3)}
+                                            </span>
+                                        </div>
+                                    </div>
+                                )}
+
                                 <div className="p-2.5 rounded bg-[var(--bg-1)] border border-[var(--line)] text-[11px] text-[var(--alu-dim)] space-y-1">
                                     <div className="flex justify-between">
                                         <span>Geçerli / Toplam Taranan Daire:</span>

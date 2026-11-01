@@ -98,6 +98,10 @@ export interface CriticalSearchResult {
     minStaticFS: number;
     /** Kritik dairenin TBDY 2018 sismik güvenlik sayısı (kv dahil) */
     criticalSeismicFS?: number;
+    /** Bağımsız sismik kritik kayma dairesi (statik daireden farklı olabilir) */
+    independentSeismicCircle?: SlipCircle;
+    /** Bağımsız sismik analizde bulunan en düşük sismik güvenlik sayısı */
+    minIndependentSeismicFS?: number;
     /** Kritik dairenin kesit giriş ve çıkış koordinatları */
     entryXM: number;
     exitXM: number;
@@ -105,6 +109,10 @@ export interface CriticalSearchResult {
     totalCirclesTested: number;
     /** Fiziksel kesişim ve yakınsama sağlayan geçerli çember adedi */
     validCirclesCount: number;
+    /** Izgara sınırına temas durumu (yerel sınır minimumu tespiti) */
+    isBoundaryHit: boolean;
+    /** Izgara sınır uyarısı */
+    boundaryWarning?: string;
     /** Taranan ızgara sınırları ve adımları */
     searchBounds: {
         minXc: number;
@@ -398,6 +406,10 @@ export class BishopSlopeStabilityEngine {
             let bestSeismicFS: number | undefined;
             let bestEntryX = 0;
             let bestExitX = 0;
+
+            let minSeismicFS = Infinity;
+            let bestSeismicCircle: SlipCircle | undefined;
+
             let testedCount = 0;
             let validCount = 0;
             const searchSliceCount = input.sliceCount ?? 10;
@@ -427,6 +439,12 @@ export class BishopSlopeStabilityEngine {
                                 bestEntryX = subEngine.result.entryXM;
                                 bestExitX = subEngine.result.exitXM;
                             }
+                            if (subEngine.result.seismicFS_withKv !== undefined &&
+                                subEngine.result.seismicFS_withKv < minSeismicFS &&
+                                subEngine.result.seismicFS_withKv > 0.5) {
+                                minSeismicFS = subEngine.result.seismicFS_withKv;
+                                bestSeismicCircle = testCirc;
+                            }
                         } catch {
                             // ignore invalid geometry trials
                         }
@@ -434,14 +452,32 @@ export class BishopSlopeStabilityEngine {
                 }
             }
 
+            const minRadii = Math.min(...grid.radii);
+            const maxRadii = Math.max(...grid.radii);
+            const isHit =
+                bestCircle.centerX_m <= grid.minXc + 1e-4 ||
+                bestCircle.centerX_m >= grid.maxXc - 1e-4 ||
+                bestCircle.centerY_m <= grid.minYc + 1e-4 ||
+                bestCircle.centerY_m >= grid.maxYc - 1e-4 ||
+                bestCircle.radiusR_m <= minRadii + 1e-4 ||
+                bestCircle.radiusR_m >= maxRadii - 1e-4;
+
+            const boundaryWarning = isHit
+                ? 'Bulunan minimum ızgara sınırındadır (yerel sınır minimumu). Daha kritik kayma dairesi ızgara sınırlarının dışında kalabilir; ızgara sınırları genişletilerek aranmalıdır. Statik kritik daire sismik kritik daire ile özdeş olmak zorunda değildir.'
+                : undefined;
+
             criticalSearch = {
                 criticalCircle: bestCircle,
                 minStaticFS: Math.round(minFS * 1000) / 1000,
                 criticalSeismicFS: bestSeismicFS !== undefined ? Math.round(bestSeismicFS * 1000) / 1000 : undefined,
+                independentSeismicCircle: bestSeismicCircle,
+                minIndependentSeismicFS: minSeismicFS !== Infinity ? Math.round(minSeismicFS * 1000) / 1000 : undefined,
                 entryXM: Math.round(bestEntryX * 1000) / 1000,
                 exitXM: Math.round(bestExitX * 1000) / 1000,
                 totalCirclesTested: testedCount,
                 validCirclesCount: validCount,
+                isBoundaryHit: isHit,
+                boundaryWarning,
                 searchBounds: {
                     minXc: grid.minXc,
                     maxXc: grid.maxXc,
