@@ -237,7 +237,10 @@ export default function AccessibleRampModule() {
                             <span className="text-xs text-[var(--muted)]">m</span>
                         </div>
                         <div className="text-[11px] font-mono tabular-nums text-[var(--alu-dim)] mt-1">
-                            Sahanlık Dahil: {(result.totalStructureHorizontalLengthMm / 1000).toFixed(2)} m
+                            Güzergâh: {(result.totalStructureHorizontalLengthMm / 1000).toFixed(2)} m
+                            {input.has180DegreeTurn
+                                ? ` | Plan: ${(result.planFootprintLengthMm / 1000).toFixed(2)} m`
+                                : ''}
                         </div>
                     </div>
 

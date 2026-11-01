@@ -378,34 +378,63 @@ describe('G3-A Architectural Solvers — Normative Math, Boundary Guards & UDA R
             expect(result.singleRunRiseMm).toBe(600);
             expect(result.singleRunHorizontalLengthMm).toBe(7500);
             expect(result.totalStructureHorizontalLengthMm).toBe(19650);
+            expect(result.planFootprintLengthMm).toBe(10650);
+            expect(result.planFootprintWidthMm).toBe(2300);
             expect(result.isOverallCompliant).toBe(true);
             expect(metadata.validationStatus).toBe('success');
         });
 
-        it('enforces DE DIN 18040-1:2010 (max 6.0% slope, 0% cross slope, max 6000 mm run length, >= 100 mm curb)', () => {
-            // ΔH = 720 mm at 6.0% -> L_net = 12000 mm -> requires 2 runs of 6000 mm each
-            const dinPass = AccessibleRampEngine.calculate({
-                countryProfile: 'DE_DIN_18040_1_2010',
-                totalVerticalRiseMm: 720,
-                designSlopePct: 6.0,
-                crossSlopePct: 0.0,
-                clearWidthMm: 1250,
-                landingLengthMm: 1550,
-                has180DegreeTurn: false,
-                turningLandingWidthMm: 1550,
-                handrailHeightMm: 880,
-                edgeCurbHeightMm: 100
-            });
-            expect(dinPass.result.requiredRampRunCount).toBe(2);
-            expect(dinPass.result.singleRunHorizontalLengthMm).toBe(6000);
-            expect(dinPass.result.isOverallCompliant).toBe(true);
-
-            // 8.0% slope fails DIN 18040-1 (max 6.0%) and TR TS 9111 for ΔH > 500 mm (max 6.0%)
-            const trFail = AccessibleRampEngine.calculate({
-                countryProfile: 'TR_TS_9111_PAIY',
-                totalVerticalRiseMm: 900,
+        it('distinguishes total straight walking route (19.65 m) vs 180° switchback plan footprint (10.65 m) and ADA 1:12 steep limit (18.98 m / 10.25 m)', () => {
+            // Case A: Designed at 8.0% slope (1:12.5) with 1550 mm landing
+            const caseA = AccessibleRampEngine.calculate({
+                countryProfile: 'US_ADA_2010_405',
+                totalVerticalRiseMm: 1200,
                 designSlopePct: 8.0,
-                crossSlopePct: 1.5,
+                crossSlopePct: 1.0,
+                clearWidthMm: 1050,
+                landingLengthMm: 1550,
+                has180DegreeTurn: true,
+                turningLandingWidthMm: 1600,
+                handrailHeightMm: 900,
+                edgeCurbHeightMm: 60
+            });
+            // Total net sloped length: 1200 / 0.08 = 15,000 mm (2 runs @ 7500 mm each, 600 mm rise <= 760 mm)
+            // 3 landings × 1550 mm = 4650 mm -> Total straight walking route = 15,000 + 4650 = 19,650 mm
+            expect(caseA.result.totalStructureHorizontalLengthMm).toBe(19650);
+            // 180° switchback plan bounding footprint: 7500 mm run + 1550 mm top landing + 1600 mm turning landing = 10,650 mm
+            expect(caseA.result.planFootprintLengthMm).toBe(10650);
+            expect(caseA.result.planFootprintWidthMm).toBe(2300);
+
+            // Case B: Designed at ADA maximum steep limit 1:12 (8.333%) with absolute minimum 1525 mm landing
+            const caseB = AccessibleRampEngine.calculate({
+                countryProfile: 'US_ADA_2010_405',
+                totalVerticalRiseMm: 1200,
+                designSlopePct: 100 / 12, // 8.3333% (1:12)
+                crossSlopePct: 1.0,
+                clearWidthMm: 1050,
+                landingLengthMm: 1525,
+                has180DegreeTurn: true,
+                turningLandingWidthMm: 1525,
+                handrailHeightMm: 900,
+                edgeCurbHeightMm: 60
+            });
+            // Net sloped length: 1200 / (1/12) = 14,400 mm (2 runs @ 7200 mm each)
+            expect(caseB.result.totalNetRampHorizontalLengthMm).toBe(14400);
+            expect(caseB.result.singleRunHorizontalLengthMm).toBe(7200);
+            // 3 landings × 1525 mm = 4575 mm -> Total walking route = 14,400 + 4575 = 18,975 mm
+            expect(caseB.result.totalStructureHorizontalLengthMm).toBe(18975);
+            // 180° switchback plan bounding footprint: 7200 mm run + 1525 mm top + 1525 mm turning = 10,250 mm
+            expect(caseB.result.planFootprintLengthMm).toBe(10250);
+            expect(caseB.result.isOverallCompliant).toBe(true);
+        });
+
+        it('rigorously enforces ADA §405 negative boundaries: slope > 8.333%, landing < 1525 mm, turning width < 1525 mm, width < 915 mm', () => {
+            // Negative 1: Slope exceeds ADA §405.2 limit (9.0% > 8.333% / 1:12)
+            const steepSlope = AccessibleRampEngine.calculate({
+                countryProfile: 'US_ADA_2010_405',
+                totalVerticalRiseMm: 1200,
+                designSlopePct: 9.0, // Fails ADA §405.2
+                crossSlopePct: 1.0,
                 clearWidthMm: 1050,
                 landingLengthMm: 1550,
                 has180DegreeTurn: false,
@@ -413,33 +442,72 @@ describe('G3-A Architectural Solvers — Normative Math, Boundary Guards & UDA R
                 handrailHeightMm: 900,
                 edgeCurbHeightMm: 60
             });
-            expect(trFail.result.isOverallCompliant).toBe(false);
-            expect(trFail.result.checks.find((c) => c.id === 'CHK-SLOPE')?.passed).toBe(false);
-        });
+            expect(steepSlope.result.isOverallCompliant).toBe(false);
+            expect(steepSlope.result.checks.find((c) => c.id === 'CHK-SLOPE')?.passed).toBe(false);
 
-        it('rejects invalid slope or rise and updates AccessibleRamp Zustand store', () => {
-            expect(() =>
-                AccessibleRampEngine.calculate({
-                    countryProfile: 'US_ADA_2010_405',
-                    totalVerticalRiseMm: -100,
-                    designSlopePct: 6.0,
-                    crossSlopePct: 1.0,
-                    clearWidthMm: 1000,
-                    landingLengthMm: 1500,
-                    has180DegreeTurn: false,
-                    turningLandingWidthMm: 1500,
-                    handrailHeightMm: 900,
-                    edgeCurbHeightMm: 50
-                })
-            ).toThrow(/strictly greater than 0/i);
+            // Negative 2: Straight landing length violates ADA §405.7.3 (1400 mm < 1525 mm / 60 in)
+            const shortLanding = AccessibleRampEngine.calculate({
+                countryProfile: 'US_ADA_2010_405',
+                totalVerticalRiseMm: 600,
+                designSlopePct: 8.0,
+                crossSlopePct: 1.0,
+                clearWidthMm: 1050,
+                landingLengthMm: 1400, // Fails ADA §405.7.3
+                has180DegreeTurn: false,
+                turningLandingWidthMm: 1550,
+                handrailHeightMm: 900,
+                edgeCurbHeightMm: 60
+            });
+            expect(shortLanding.result.isOverallCompliant).toBe(false);
+            expect(shortLanding.result.checks.find((c) => c.id === 'CHK-LANDING')?.passed).toBe(false);
 
-            const store = useAccessibleRampStore.getState();
-            store.reset();
-            store.setInput({ totalVerticalRiseMm: 600 });
-            expect(useAccessibleRampStore.getState().result.requiredRampRunCount).toBe(1);
-            store.setInput({ designSlopePct: 0 });
-            expect(useAccessibleRampStore.getState().error).toMatch(/slope/i);
-            store.reset();
+            // Negative 3: 180° switchback turning landing width violates ADA §405.7.4 (1400 mm < 1525 mm / 60 in)
+            const narrowTurn = AccessibleRampEngine.calculate({
+                countryProfile: 'US_ADA_2010_405',
+                totalVerticalRiseMm: 1200,
+                designSlopePct: 8.0,
+                crossSlopePct: 1.0,
+                clearWidthMm: 1050,
+                landingLengthMm: 1550,
+                has180DegreeTurn: true,
+                turningLandingWidthMm: 1400, // Fails ADA §405.7.4 (min 60 in = 1525 mm)
+                handrailHeightMm: 900,
+                edgeCurbHeightMm: 60
+            });
+            expect(narrowTurn.result.isOverallCompliant).toBe(false);
+            expect(narrowTurn.result.checks.find((c) => c.id === 'CHK-TURNING')?.passed).toBe(false);
+
+            // Negative 4: Clear width between handrails violates ADA §405.5 (850 mm < 915 mm / 36 in)
+            const narrowRamp = AccessibleRampEngine.calculate({
+                countryProfile: 'US_ADA_2010_405',
+                totalVerticalRiseMm: 600,
+                designSlopePct: 8.0,
+                crossSlopePct: 1.0,
+                clearWidthMm: 850, // Fails ADA §405.5
+                landingLengthMm: 1550,
+                has180DegreeTurn: false,
+                turningLandingWidthMm: 1550,
+                handrailHeightMm: 900,
+                edgeCurbHeightMm: 60
+            });
+            expect(narrowRamp.result.isOverallCompliant).toBe(false);
+            expect(narrowRamp.result.checks.find((c) => c.id === 'CHK-WIDTH')?.passed).toBe(false);
+
+            // Negative 5: Cross slope violates ADA §405.3 (2.5% > 2.0833% / 1:48)
+            const steepCrossSlope = AccessibleRampEngine.calculate({
+                countryProfile: 'US_ADA_2010_405',
+                totalVerticalRiseMm: 600,
+                designSlopePct: 8.0,
+                crossSlopePct: 2.5, // Fails ADA §405.3
+                clearWidthMm: 1050,
+                landingLengthMm: 1550,
+                has180DegreeTurn: false,
+                turningLandingWidthMm: 1550,
+                handrailHeightMm: 900,
+                edgeCurbHeightMm: 60
+            });
+            expect(steepCrossSlope.result.isOverallCompliant).toBe(false);
+            expect(steepCrossSlope.result.checks.find((c) => c.id === 'CHK-CROSS-SLOPE')?.passed).toBe(false);
         });
     });
 

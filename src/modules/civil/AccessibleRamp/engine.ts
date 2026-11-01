@@ -73,7 +73,9 @@ export interface AccessibleRampResult {
     requiredIntermediateLandingCount: number;
     singleRunRiseMm: number;
     singleRunHorizontalLengthMm: number;
-    totalStructureHorizontalLengthMm: number; // runs + intermediate + top/bottom landings
+    totalStructureHorizontalLengthMm: number; // runs + intermediate + top/bottom landings (walking route)
+    planFootprintLengthMm: number; // bounding length in plan view (straight route vs folded switchback)
+    planFootprintWidthMm: number; // bounding width in plan view
     handrailsRequired: boolean;
     /** Normative Compliance Checks */
     checks: RampComplianceCheck[];
@@ -225,7 +227,7 @@ export class AccessibleRampEngine {
             (totalNetRampHorizontalLengthMm / requiredRampRunCount).toFixed(1)
         );
 
-        // Total horizontal footprint including top, bottom, and intermediate landings
+        // Total horizontal footprint including top, bottom, and intermediate landings (walking route)
         const totalLandingCount = requiredIntermediateLandingCount + 2;
         const totalStructureHorizontalLengthMm = Number(
             (
@@ -233,6 +235,26 @@ export class AccessibleRampEngine {
                 totalLandingCount * input.landingLengthMm
             ).toFixed(1)
         );
+
+        // Plan footprint bounding dimensions:
+        // In straight layout, bounding length = totalStructureHorizontalLengthMm.
+        // In switchback (180° turn) layout, the ramp runs are side-by-side, so bounding length is:
+        // singleRunHorizontalLengthMm + top/bottom landingLengthMm + turningLandingWidthMm
+        const planFootprintLengthMm = input.has180DegreeTurn
+            ? Number(
+                  (
+                      singleRunHorizontalLengthMm +
+                      input.landingLengthMm +
+                      input.turningLandingWidthMm
+                  ).toFixed(1)
+              )
+            : totalStructureHorizontalLengthMm;
+
+        const planFootprintWidthMm = input.has180DegreeTurn
+            ? Number(
+                  Math.max(input.turningLandingWidthMm, 2 * input.clearWidthMm + 200).toFixed(1)
+              )
+            : Number((input.clearWidthMm + 100).toFixed(1));
 
         const handrailsRequired = input.totalVerticalRiseMm > limits.handrailRiseThresholdMm;
 
@@ -347,10 +369,24 @@ export class AccessibleRampEngine {
             },
             {
                 stepNumber: 5,
-                label: 'Sahanlıklar Dahil Toplam Yatay Boy (L_toplam)',
-                formula: 'L_toplam = L_net + (n_ara_sahanlık + 2) × L_sahanlık',
+                label: 'Sahanlıklar Dahil Doğrusal Güzergâh Boyu (L_güzergâh)',
+                formula: 'L_güzergâh = L_net + (n_ara_sahanlık + 2) × L_sahanlık',
                 substitution: `${totalNetRampHorizontalLengthMm} + (${requiredIntermediateLandingCount} + 2) × ${input.landingLengthMm}`,
                 value: totalStructureHorizontalLengthMm,
+                unit: 'mm'
+            },
+            {
+                stepNumber: 6,
+                label: input.has180DegreeTurn
+                    ? 'Kat Planı Oturum Boyu (180° U Dönüşlü Bounding Box)'
+                    : 'Kat Planı Oturum Boyu (Doğrusal Güzergâh)',
+                formula: input.has180DegreeTurn
+                    ? 'L_plan = L_kol + L_üst_sahanlık + L_dönüş_sahanlığı'
+                    : 'L_plan = L_güzergâh',
+                substitution: input.has180DegreeTurn
+                    ? `${singleRunHorizontalLengthMm} + ${input.landingLengthMm} + ${input.turningLandingWidthMm}`
+                    : `${totalStructureHorizontalLengthMm}`,
+                value: planFootprintLengthMm,
                 unit: 'mm'
             }
         ];
@@ -384,6 +420,8 @@ export class AccessibleRampEngine {
             singleRunRiseMm,
             singleRunHorizontalLengthMm,
             totalStructureHorizontalLengthMm,
+            planFootprintLengthMm,
+            planFootprintWidthMm,
             handrailsRequired,
             checks,
             isOverallCompliant,
