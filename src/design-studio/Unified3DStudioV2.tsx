@@ -1283,8 +1283,8 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                     </button>
                   </div>
 
-                  {/* Row 2: Contextual Tool Ribbon for the Active Mode */}
-                  {cadMode === 'part' && (
+                  {/* Row 2: Contextual Tool Ribbon for the Active Mode (part-editing tools stay out of the way while mating) */}
+                  {cadMode === 'part' && tool !== 'mate' && (
                     <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-m)] bg-[var(--bg-0)]/95 border border-[var(--line-strong)] shadow-2xl text-[10px]">
                       {/* 2D Sketch Add on Face */}
                       <button
@@ -1567,7 +1567,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
               )}
 
               {/* Live DFM Machinability Health Indicator & In-Canvas Design Doctor */}
-              {currentWorkbench === 'cad' && (
+              {currentWorkbench === 'cad' && cadMode !== 'assembly' && tool !== 'mate' && (
                 <>
                   {selected && <DfmHealthIndicator selectedPart={selected} />}
                   <DesignDoctorHud onNotification={ping} />
@@ -1575,7 +1575,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
               )}
 
               {/* Next-Gen Direct Face Modeling Capsule (Push-Pull & Smart Stamps) */}
-              {currentWorkbench === 'cad' && selected && (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'hole') && (
+              {currentWorkbench === 'cad' && cadMode !== 'assembly' && selected && (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'hole') && (
                 <DirectFaceModelingBar
                   activeFace={activeFace || 'top'}
                   selectedPart={selected}

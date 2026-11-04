@@ -332,6 +332,9 @@ export function AssemblyMateModal() {
                 {t12(language, 'Click directly on 3D faces/holes', '3D modelden yüzey/delik tıklayın')}
               </span>
             </div>
+            <div className="text-[9px] text-[var(--muted)]">
+              {t12(language, 'Alt + click: the hidden face behind it (e.g. a plate’s underside)', 'Alt + tık: arkadaki gizli yüz (ör. sacın alt yüzü)')}
+            </div>
 
             {/* Entity 1 */}
             <div className="space-y-1 p-2 rounded bg-[var(--bg-2)] border border-[var(--line)]">

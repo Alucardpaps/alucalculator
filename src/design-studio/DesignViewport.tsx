@@ -48,6 +48,25 @@ function meshHit(e: { point: THREE.Vector3; face?: THREE.Face | null; faceIndex?
   return i ? { point: i.point, face: i.face!, faceIndex: i.faceIndex ?? null } : null;
 }
 
+type MeshHit = { point: THREE.Vector3; face: THREE.Face; faceIndex: number | null };
+
+/**
+ * Alt + click while mating: the face on the far side of the wall under the cursor, e.g. the underside
+ * of a plate seen from above. The ray continues into the solid and stops at the first face whose
+ * outward normal points away from the viewer.
+ */
+function throughHit(hit: MeshHit, mesh: THREE.Mesh): MeshHit {
+  const n = hit.face.normal.clone().transformDirection(mesh.matrixWorld);
+  const ray = new THREE.Raycaster(hit.point.clone().addScaledVector(n, -1e-4), n.clone().negate());
+  const mats = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as THREE.Material[];
+  const sides = mats.map((m) => m.side);
+  mats.forEach((m) => { m.side = THREE.DoubleSide; });
+  const hits = ray.intersectObject(mesh, false);
+  mats.forEach((m, i) => { m.side = sides[i]; });
+  const far = hits.find((h) => h.face && h.face.normal.clone().transformDirection(mesh.matrixWorld).dot(n) < -0.5);
+  return far ? { point: far.point, face: far.face!, faceIndex: far.faceIndex ?? null } : hit;
+}
+
 /**
  * Mate pick on any part: the face under the cursor is classified from the mesh itself (plane or
  * cylinder / hole), then swapped for the catalogue feature when it is the same geometry. T-slot
@@ -1077,9 +1096,10 @@ function SolidMesh({
           if (tool === 'mate') {
             e.stopPropagation();
             const mesh = meshRef.current;
-            const hit = meshHit(e, mesh);
-            if (!mesh || !hit) return;
+            const front = meshHit(e, mesh);
+            if (!mesh || !front) return;
             mesh.updateMatrixWorld(true);
+            const hit = e.nativeEvent.altKey ? throughHit(front, mesh) : front;
 
             const selectedFeature = pickMateFeature(hit, mesh, part);
             if (!selectedFeature) return;
@@ -1127,10 +1147,11 @@ function SolidMesh({
           }
 
           // Live Hover Indicator for Mate Mode
-          const hoverHit = tool === 'mate' ? meshHit(e, meshRef.current) : null;
-          if (tool === 'mate' && hoverHit && meshRef.current) {
-            // re-classify only when the cursor enters another triangle
-            const fi = hoverHit.faceIndex ?? -1;
+          const frontHover = tool === 'mate' ? meshHit(e, meshRef.current) : null;
+          if (tool === 'mate' && frontHover && meshRef.current) {
+            const hoverHit = e.nativeEvent.altKey ? throughHit(frontHover, meshRef.current) : frontHover;
+            // re-classify only when the cursor enters another triangle (Alt = far side of the wall)
+            const fi = (hoverHit.faceIndex ?? -1) * (e.nativeEvent.altKey ? -1 : 1) - (e.nativeEvent.altKey ? 1 : 0);
             if (hoverPickRef.current.fi !== fi || hoverPickRef.current.part !== part.id) {
               hoverPickRef.current = { fi, part: part.id, feat: pickMateFeature(hoverHit, meshRef.current, part) };
             }
@@ -1997,8 +2018,10 @@ function ActiveFaceGuideLayer() {
   const clickToPlaceHole = useDesignStore((s) => s.clickToPlaceHole);
   const tool = useDesignStore((s) => s.tool);
   const isSketchMode = tool === 'sketch-add';
+  const cadMode = useDesignStore((s) => s.cadMode);
 
-  if (!selectedPart || isSketchMode) return null;
+  // Face-editing guide belongs to part editing; in assembly / while mating it only hides the faces you want to pick.
+  if (!selectedPart || isSketchMode || tool === 'mate' || cadMode === 'assembly') return null;
 
   const face: SurfaceFace = activeFace || 'top';
   const sketchWorld = getSketchPlaneWorldTransform(selectedPart, face);
