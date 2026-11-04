@@ -249,11 +249,14 @@ function FeatureLayer({ doc, previewTool, colors }: { doc: PartDoc; previewTool:
   const fd = usePartStore((s) => s.featureDraft);
   const toggle = usePartStore((s) => s.toggleDraftRegion);
   if (!fd) return null;
-  const isDirectTool = fd.feature.type === 'hole' || fd.feature.type === 'thread' || fd.feature.type === 'linearPattern' || fd.feature.type === 'circularPattern' || fd.feature.type === 'mirror';
+  const directTypes = ['hole', 'thread', 'linearPattern', 'circularPattern', 'mirror', 'shell', 'loft', 'coil', 'sheetMetal'];
+  const isDirectTool = directTypes.includes(fd.feature.type);
   if (isDirectTool) {
+    // material-adding tools preview green, removing ones (holes, cuts, shell cavity) red
+    const adds = 'operation' in fd.feature && fd.feature.operation !== 'cut';
     return previewTool ? (
       <mesh geometry={previewTool} renderOrder={2}>
-        <meshStandardMaterial color={colors.bad} transparent opacity={0.55} depthWrite={false} side={THREE.DoubleSide} />
+        <meshStandardMaterial color={adds ? colors.ok : colors.bad} transparent opacity={0.55} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
     ) : null;
   }

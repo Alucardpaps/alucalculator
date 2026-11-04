@@ -217,6 +217,8 @@ export function prepareStudioGeometry(actualGeom: THREE.BufferGeometry, part: De
       Number(part.params?.height) || 0,
       Number(part.params?.depth) || 0,
       Number(part.params?.diameter) || 0,
+      Number(part.params?.length) || 0,
+      2 * (Number(part.params?.radius) || 0),
       Number(part.params?.sheetMetalSpec?.length) || 0
     );
     // Assembly space uses cm (mm/10); PartStudio uses mm.

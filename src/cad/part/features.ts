@@ -13,6 +13,10 @@ import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUti
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg';
 import { type Sketch, emptySketch } from './sketch';
 import { detectProfiles, type ProfileRegion } from './profiles';
+import {
+  shellInnerSolid, loftSolid, coilSolid, coilValidation, baseFlangeSection, lineChain,
+  SHELL_FACE_DIRS, type ShellFace, type SheetMetalBend,
+} from './advancedFeatures';
 
 export type V3 = [number, number, number];
 
@@ -156,8 +160,80 @@ export interface ImportedSolidFeature {
   suppressed?: boolean;
 }
 
+/** Hollow every body with a constant wall (SolidWorks / Inventor Shell). */
+export interface ShellFeature {
+  id: string;
+  type: 'shell';
+  name: string;
+  thickness: number;
+  /** faces removed by the shell, picked by outward direction */
+  openFaces: ShellFace[];
+  suppressed?: boolean;
+}
+
+/** Ruled loft through the largest closed profile of two or more sketches. */
+export interface LoftFeature {
+  id: string;
+  type: 'loft';
+  name: string;
+  sketchIds: string[];
+  operation: Operation;
+  suppressed?: boolean;
+}
+
+/** Helix (spring / thread groove) or flat spiral swept with a circular section. */
+export interface CoilFeature {
+  id: string;
+  type: 'coil';
+  name: string;
+  mode: 'helix' | 'spiral';
+  radius: number;
+  pitch: number;
+  turns: number;
+  wireDiameter: number;
+  taperDeg: number;
+  leftHand: boolean;
+  plane: PlaneFrame;
+  planeLabel?: string;
+  center: { x: number; y: number };
+  operation: Operation;
+  suppressed?: boolean;
+}
+
+/** Sheet-metal Base Flange: open sketch lines folded with thickness + inner bend radius. */
+export interface SheetMetalFeature {
+  id: string;
+  type: 'sheetMetal';
+  name: string;
+  sketchId: string;
+  thickness: number;
+  bendRadius: number;
+  /** flange width along the sketch normal */
+  depth: number;
+  direction: ExtrudeFeature['direction'];
+  side: 'left' | 'right' | 'mid';
+  /** 0 = automatic from the DIN 6935 k table */
+  kFactor: number;
+  /** show the flat pattern instead of the folded part */
+  flat: boolean;
+  operation: Operation;
+  suppressed?: boolean;
+}
+
+export interface SheetMetalInfo {
+  developedLength: number;
+  kFactor: number;
+  bends: SheetMetalBend[];
+  thickness: number;
+  depth: number;
+}
+
 export type Feature =
   | SketchFeature
+  | ShellFeature
+  | LoftFeature
+  | CoilFeature
+  | SheetMetalFeature
   | ExtrudeFeature
   | RevolveFeature
   | HoleFeature
@@ -186,6 +262,8 @@ export interface RegenResult {
   errors: Record<string, string>;
   /** tool solid of each solid feature (for previews / highlighting) */
   tools: Record<string, THREE.BufferGeometry>;
+  /** derived engineering data per feature (sheet-metal flat length, …) */
+  info: Record<string, SheetMetalInfo>;
 }
 
 export const v3 = (a: V3) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -503,10 +581,35 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
   const bodies: Body[] = [];
   const errors: Record<string, string> = {};
   const tools: Record<string, THREE.BufferGeometry> = {};
+  const info: Record<string, SheetMetalInfo> = {};
   const evaluator = makeEvaluator();
+  let bodySeq = 0;
+
+  /** new / join / cut / intersect a finished tool solid against the current bodies */
+  const applyTool = (fid: string, tool: THREE.BufferGeometry, operation: Operation) => {
+    tools[fid] = tool;
+    const op: Operation = operation === 'new' || bodies.length === 0 ? (operation === 'cut' || operation === 'intersect' ? operation : 'new') : operation;
+    if (op === 'new') { bodies.push({ id: `body-${++bodySeq}`, name: `Body ${bodySeq}`, geometry: tool, featureId: fid }); return; }
+    if (bodies.length === 0) { errors[fid] = 'nothing-to-cut'; return; }
+    const tb = boxOf(tool);
+    const touched = bodies.filter((b) => boxOf(b.geometry).intersectsBox(tb));
+    if (op === 'join') {
+      if (!touched.length) { bodies.push({ id: `body-${++bodySeq}`, name: `Body ${bodySeq}`, geometry: tool, featureId: fid }); return; }
+      let acc = new Brush(tool);
+      for (const b of touched) acc = evaluator.evaluate(acc, new Brush(b.geometry), ADDITION) as Brush;
+      touched[0].geometry = normalise(acc.geometry);
+      for (const b of touched.slice(1)) bodies.splice(bodies.indexOf(b), 1);
+      return;
+    }
+    if (!touched.length) { errors[fid] = 'no-intersection'; return; }
+    for (const b of touched) {
+      const res = evaluator.evaluate(new Brush(b.geometry), new Brush(tool), op === 'cut' ? SUBTRACTION : INTERSECTION) as Brush;
+      if (triCount(res.geometry) === 0) bodies.splice(bodies.indexOf(b), 1);
+      else b.geometry = normalise(res.geometry);
+    }
+  };
   const sketches = new Map<string, SketchFeature>();
   const last = upToIndex ?? doc.features.length - 1;
-  let bodySeq = 0;
 
   doc.features.forEach((f, idx) => {
     if (idx > last) return;
@@ -522,6 +625,84 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
           featureId: f.id,
         });
       }
+      return;
+    }
+
+    if (f.type === 'shell') {
+      if (!bodies.length) { errors[f.id] = 'nothing-to-cut'; return; }
+      if (!(f.thickness > 0)) { errors[f.id] = 'empty'; return; }
+      const dirs = f.openFaces.map((k) => SHELL_FACE_DIRS[k]);
+      const inners: THREE.BufferGeometry[] = [];
+      for (const b of [...bodies]) {
+        // imported solids keep their source winding; the offset needs outward-facing triangles
+        if (signedVolume(b.geometry) < 0 || b.geometry.index) b.geometry = normalise(b.geometry);
+        const raw = shellInnerSolid(b.geometry, f.thickness, dirs, Math.max(1, f.thickness));
+        if (!raw) continue;
+        const innerSigned = signedVolume(raw);
+        // an inverted offset means the wall is thicker than the part allows
+        if (!(innerSigned > 0)) { errors[f.id] = 'shell-too-thick'; continue; }
+        const inner = normalise(raw);
+        inners.push(inner);
+        const res = evaluator.evaluate(new Brush(b.geometry), new Brush(inner), SUBTRACTION) as Brush;
+        if (triCount(res.geometry) === 0) { errors[f.id] = 'shell-too-thick'; continue; }
+        b.geometry = normalise(res.geometry);
+      }
+      if (inners.length) tools[f.id] = inners.length === 1 ? inners[0] : normalise(BufferGeometryUtils.mergeGeometries(inners, false)!);
+      return;
+    }
+
+    if (f.type === 'loft') {
+      const loops: THREE.Vector3[][] = [];
+      for (const sid of f.sketchIds) {
+        const sk = sketches.get(sid);
+        if (!sk) { errors[f.id] = 'sketch-missing'; return; }
+        const regs = selectRegions(sk.sketch, []);
+        if (!regs.length) { errors[f.id] = 'no-profile'; return; }
+        const big = regs.reduce((a, r) => (Math.abs(r.area) > Math.abs(a.area) ? r : a));
+        loops.push(big.outer.map((q) => sketchToWorld(sk.plane, q.x, q.y)));
+      }
+      if (loops.length < 2) { errors[f.id] = 'loft-profiles'; return; }
+      const raw = loftSolid(loops);
+      if (!raw) { errors[f.id] = 'loft-profiles'; return; }
+      applyTool(f.id, normalise(raw), f.operation);
+      return;
+    }
+
+    if (f.type === 'coil') {
+      const p = { mode: f.mode, radius: f.radius, pitch: f.pitch, turns: f.turns, wireDiameter: f.wireDiameter, taperDeg: f.taperDeg, leftHand: f.leftHand };
+      const bad = coilValidation(p);
+      if (bad) { errors[f.id] = bad; return; }
+      const raw = coilSolid(p);
+      if (!raw) { errors[f.id] = 'empty'; return; }
+      raw.translate(f.center.x, f.center.y, 0);
+      raw.applyMatrix4(planeBasis(f.plane).matrix);
+      applyTool(f.id, normalise(raw), f.operation);
+      return;
+    }
+
+    if (f.type === 'sheetMetal') {
+      const sk = sketches.get(f.sketchId);
+      if (!sk) { errors[f.id] = 'sketch-missing'; return; }
+      const lines = sk.sketch.entities.filter((e): e is Extract<typeof e, { type: 'line' }> => e.type === 'line' && !e.construction);
+      const chain = lineChain(lines, sk.sketch.points);
+      if (!chain) { errors[f.id] = 'sm-chain'; return; }
+      if (chain.closed) {
+        // closed profile → flat plate of sheet thickness (base flange from a closed sketch)
+        const regs = selectRegions(sk.sketch, []);
+        if (!regs.length) { errors[f.id] = 'no-profile'; return; }
+        const tool = extrudeRegions(sk.plane, regs, f.thickness, f.direction);
+        if (!tool) { errors[f.id] = 'empty'; return; }
+        info[f.id] = { developedLength: 0, kFactor: 0, bends: [], thickness: f.thickness, depth: f.thickness };
+        applyTool(f.id, tool, f.operation);
+        return;
+      }
+      const r = baseFlangeSection(chain.pts, f.thickness, f.bendRadius, f.side, f.kFactor);
+      if (!r.result) { errors[f.id] = r.error || 'empty'; return; }
+      info[f.id] = { developedLength: r.result.developedLength, kFactor: r.result.kFactor, bends: r.result.bends, thickness: f.thickness, depth: f.depth };
+      const region: ProfileRegion = { key: `sm-${f.id}`, outer: f.flat ? r.result.flatOutline : r.result.outline, holes: [], area: 0 };
+      const tool = extrudeRegions(sk.plane, [region], f.depth, f.direction);
+      if (!tool) { errors[f.id] = 'empty'; return; }
+      applyTool(f.id, tool, f.operation);
       return;
     }
 
@@ -695,33 +876,9 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
       tool = r.geometry;
     }
     if (!tool) { errors[f.id] = errors[f.id] || 'empty'; return; }
-    tools[f.id] = tool;
-
-    const op: Operation = f.operation === 'new' || bodies.length === 0 ? (f.operation === 'cut' || f.operation === 'intersect' ? f.operation : 'new') : f.operation;
-    if (op === 'new') {
-      bodies.push({ id: `body-${++bodySeq}`, name: `Body ${bodySeq}`, geometry: tool, featureId: f.id });
-      return;
-    }
-    if (bodies.length === 0) { errors[f.id] = 'nothing-to-cut'; return; }
-    const tb = boxOf(tool);
-    const touched = bodies.filter((b) => boxOf(b.geometry).intersectsBox(tb));
-    if (op === 'join') {
-      if (!touched.length) { bodies.push({ id: `body-${++bodySeq}`, name: `Body ${bodySeq}`, geometry: tool, featureId: f.id }); return; }
-      let acc = new Brush(tool);
-      for (const b of touched) acc = evaluator.evaluate(acc, new Brush(b.geometry), ADDITION) as Brush;
-      const keep = touched[0];
-      keep.geometry = normalise(acc.geometry);
-      for (const b of touched.slice(1)) bodies.splice(bodies.indexOf(b), 1);
-      return;
-    }
-    if (!touched.length) { errors[f.id] = 'no-intersection'; return; }
-    for (const b of touched) {
-      const res = evaluator.evaluate(new Brush(b.geometry), new Brush(tool), op === 'cut' ? SUBTRACTION : INTERSECTION) as Brush;
-      if (triCount(res.geometry) === 0) bodies.splice(bodies.indexOf(b), 1);
-      else b.geometry = normalise(res.geometry);
-    }
+    applyTool(f.id, tool, f.operation);
   });
-  return { bodies, errors, tools };
+  return { bodies, errors, tools, info };
 }
 
 // ───────────────────────────── doc helpers ─────────────────────────────
@@ -742,7 +899,7 @@ export function newSketchFeature(doc: PartDoc, plane: PlaneFrame, planeLabel: st
 
 /** Features that depend on `id` (extrudes/revolves using a sketch). */
 export function dependents(doc: PartDoc, id: string): Feature[] {
-  return doc.features.filter((f) => ('sketchId' in f && f.sketchId === id) || ('targetFeatureId' in f && f.targetFeatureId === id));
+  return doc.features.filter((f) => ('sketchId' in f && f.sketchId === id) || ('targetFeatureId' in f && f.targetFeatureId === id) || (f.type === 'loft' && f.sketchIds.includes(id)));
 }
 
 /** Binary STL (mm) for one or more bodies. */

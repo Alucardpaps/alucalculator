@@ -18,7 +18,9 @@ import {
   PenLine, Box, RotateCw, Scissors, Eye, EyeOff, Download, Send, Plus, Pencil, AlertTriangle, ArrowLeftRight,
   Maximize2, Minus, CornerDownRight, Equal, GripHorizontal, GripVertical, HelpCircle, Layers,
   Sparkles, CircleDot, Disc, Grid, Repeat, FlipHorizontal, Target,
+  PackageOpen, Shapes, Waves, FoldVertical,
 } from 'lucide-react';
+import { springRateEN13906, type ShellFace } from './advancedFeatures';
 import { useI18nStore } from '@/store/i18nStore';
 import { usePartStore, activeSketchFeature, type SketchTool } from './partStore';
 import { usePartHud } from './PartViewport';
@@ -27,6 +29,7 @@ import {
   type Feature, type ExtrudeFeature, type RevolveFeature, type HoleFeature, type ThreadFeature,
   type LinearPatternFeature, type CircularPatternFeature, type MirrorFeature,
   type HoleType, type ThreadStandard, type SketchFeature, type Operation,
+  ORIGIN_PLANES as PLANES,
 } from './features';
 import { deleteEntities, remainingDof, solveSketch, skId, type SkConstraint } from './sketch';
 import { detectProfiles } from './profiles';
@@ -56,7 +59,7 @@ function Btn({ icon, label, onClick, active, disabled, title, tone, kbd }: { ico
       onClick={onClick}
       disabled={disabled}
       title={(title || label || '') + (kbd ? `  (${kbd})` : '')}
-      className={`flex min-w-[44px] flex-col items-center gap-0.5 rounded-[var(--radius-s)] border px-1.5 py-1 text-[10px] leading-tight transition-colors disabled:opacity-35 ${
+      className={`flex min-w-[44px] shrink-0 flex-col items-center gap-0.5 rounded-[var(--radius-s)] border px-1.5 py-1 text-[10px] leading-tight transition-colors disabled:opacity-35 ${
         // Filled tones must not also carry the neutral text colour — both utilities competed and the
         // accent button's label rendered grey-on-blue (unreadable in light themes).
         active
@@ -119,6 +122,15 @@ const ERR: Record<string, [string, string]> = {
   'nothing-to-cut': ['Kesilecek gövde yok', 'Nothing to cut'],
   'no-intersection': ['Gövdeyle kesişmiyor', 'Does not touch a body'],
   empty: ['Boş sonuç', 'Empty result'],
+  'shell-too-thick': ['Et kalınlığı parça için fazla', 'Wall is too thick for this part'],
+  'loft-profiles': ['En az iki kapalı profil eskizi seçin', 'Pick at least two closed-profile sketches'],
+  'coil-params': ['Helis değerleri pozitif olmalı', 'Helix values must be positive'],
+  'coil-pitch': ['Tel çapı hatveden küçük olmalı (sarımlar çakışıyor)', 'Wire diameter must be below the pitch (coils overlap)'],
+  'coil-radius': ['Tel çapı sarım çapına sığmıyor', 'Wire does not fit the coil radius'],
+  'sm-chain': ['Eskiz tek bir çizgi zinciri olmalı (dallanma yok)', 'Sketch must be one chain of lines (no branches)'],
+  'sm-radius': ['Büküm yarıçapı kenar boyuna sığmıyor', 'Bend radius does not fit the flange length'],
+  'sm-fold-back': ['180° geri katlama için Hem (kıvırma) kullanın', 'Use a hem for a 180° fold-back'],
+  'sm-params': ['Sac değerleri geçersiz', 'Invalid sheet-metal values'],
 };
 
 export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
@@ -474,6 +486,11 @@ export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
       <Btn icon={<RotateCw size={15} />} label={T(isTr, 'Döndür', 'Revolve')} disabled={!sketches.length} onClick={() => st.openFeature('revolve')} />
       <Btn icon={<CircleDot size={15} />} label={T(isTr, 'Delik Aç', 'Hole')} disabled={!regen.bodies.length} onClick={() => st.openFeature('hole')} />
       <Btn icon={<Disc size={15} />} label={T(isTr, 'Diş Aç', 'Thread')} disabled={!regen.bodies.length} onClick={() => st.openFeature('thread')} />
+      <Sep />
+      <Btn icon={<PackageOpen size={15} />} label={T(isTr, 'Kabuk', 'Shell')} disabled={!regen.bodies.length} onClick={() => st.openFeature('shell')} title={T(isTr, 'Gövdeyi sabit et kalınlığıyla boşalt', 'Hollow the body with a constant wall')} />
+      <Btn icon={<Shapes size={15} />} label="Loft" disabled={sketches.length < 2} onClick={() => st.openFeature('loft')} title={T(isTr, 'İki veya daha fazla profil arasında geçişli katı', 'Blend a solid through two or more profiles')} />
+      <Btn icon={<Waves size={15} />} label={T(isTr, 'Helis/Spiral', 'Helix/Spiral')} onClick={() => st.openFeature('coil')} title={T(isTr, 'Yay, helisel kanal veya düz spiral', 'Spring, helical groove or flat spiral')} />
+      <Btn icon={<FoldVertical size={15} />} label={T(isTr, 'Sac flanş', 'Sheet flange')} disabled={!sketches.length} onClick={() => st.openFeature('sheetMetal')} title={T(isTr, 'Açık eskizden bükümlü sac (DIN 6935 açınım)', 'Folded sheet from an open sketch (DIN 6935 flat length)')} />
       <Sep />
       <Btn icon={<Grid size={15} />} label={T(isTr, 'Doğrusal Çoğalt', 'Linear Pattern')} disabled={!regen.bodies.length} onClick={() => st.openFeature('linearPattern')} />
       <Btn icon={<Repeat size={15} />} label={T(isTr, 'Dairesel Çoğalt', 'Circular Pattern')} disabled={!regen.bodies.length} onClick={() => st.openFeature('circularPattern')} />
@@ -1120,6 +1137,188 @@ export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
       );
     }
 
+    if (f.type === 'shell' || f.type === 'loft' || f.type === 'coil' || f.type === 'sheetMetal') {
+      const chip = (on: boolean) => `rounded-[var(--radius-s)] border px-1.5 py-1 text-[11px] ${on ? 'border-[var(--cyan)] bg-[var(--cyan)]/15 text-[var(--cyan)]' : 'border-[var(--line)] text-[var(--alu)] hover:bg-[var(--hover)]'}`;
+      const field = (label: string, value: number, onChange: (v: number) => void, allowNegative = false, autoFocus = false) => (
+        <div>
+          <label className="mb-0.5 block text-[11px] text-[var(--muted)]">{label}</label>
+          <NumberField value={value} onChange={onChange} allowNegative={allowNegative} autoFocus={autoFocus} />
+        </div>
+      );
+      const opRow = 'operation' in f && (
+        <div className="mb-2 flex gap-1">
+          {(['new', 'join', 'cut'] as Operation[]).map((op) => (
+            <button key={op} type="button" onClick={() => st.patchFeatureDraft({ operation: op })} className={`flex-1 ${chip(f.operation === op)}`}>
+              {op === 'new' ? T(isTr, 'Yeni gövde', 'New body') : op === 'join' ? T(isTr, 'Birleştir', 'Join') : T(isTr, 'Kes', 'Cut')}
+            </button>
+          ))}
+        </div>
+      );
+      const title = f.type === 'shell' ? T(isTr, 'Kabuk', 'Shell')
+        : f.type === 'loft' ? 'Loft'
+          : f.type === 'coil' ? (f.mode === 'spiral' ? 'Spiral' : T(isTr, 'Helis / yay', 'Helix / coil'))
+            : T(isTr, 'Sac levha · taban flanşı', 'Sheet metal · base flange');
+      const icon = f.type === 'shell' ? <PackageOpen size={15} className="text-[var(--cyan)]" />
+        : f.type === 'loft' ? <Shapes size={15} className="text-[var(--cyan)]" />
+          : f.type === 'coil' ? <Waves size={15} className="text-[var(--cyan)]" />
+            : <FoldVertical size={15} className="text-[var(--cyan)]" />;
+      const profileSketches = sketches.filter((s) => detectProfiles(s.sketch).regions.length > 0);
+      const smInfo = preview?.regen.info?.[f.id];
+
+      let body: React.ReactNode = null;
+      if (f.type === 'shell') {
+        const faces: ShellFace[] = ['+Y', '-Y', '+X', '-X', '+Z', '-Z'];
+        body = (
+          <>
+            <div className="mb-2">{field(T(isTr, 'Et kalınlığı (mm)', 'Wall thickness (mm)'), f.thickness, (v) => st.patchFeatureDraft({ thickness: v }), false, true)}</div>
+            <label className="mb-1 block text-[11px] text-[var(--muted)]">{T(isTr, 'Kaldırılacak yüzler (açık taraf)', 'Faces to remove (open side)')}</label>
+            <div className="mb-1 grid grid-cols-3 gap-1">
+              {faces.map((k) => (
+                <button key={k} type="button" className={chip(f.openFaces.includes(k))}
+                  onClick={() => st.patchFeatureDraft({ openFaces: f.openFaces.includes(k) ? f.openFaces.filter((x) => x !== k) : [...f.openFaces, k] })}>
+                  {k} {k[1] === 'Y' ? (k[0] === '+' ? T(isTr, 'üst', 'top') : T(isTr, 'alt', 'bottom')) : k[1] === 'Z' ? (k[0] === '+' ? T(isTr, 'ön', 'front') : T(isTr, 'arka', 'back')) : (k[0] === '+' ? T(isTr, 'sağ', 'right') : T(isTr, 'sol', 'left'))}
+                </button>
+              ))}
+            </div>
+            <div className="text-[11px] text-[var(--muted)]">{T(isTr, 'Yüz seçilmezse kapalı, içi boş gövde oluşur.', 'With no face picked the body becomes a closed hollow.')}</div>
+          </>
+        );
+      } else if (f.type === 'loft') {
+        body = (
+          <>
+            <label className="mb-1 block text-[11px] text-[var(--muted)]">{T(isTr, 'Profiller (geçmiş sırasıyla)', 'Profiles (in history order)')}</label>
+            <div className="mb-2 space-y-1">
+              {profileSketches.map((s) => {
+                const on = f.sketchIds.includes(s.id);
+                return (
+                  <button key={s.id} type="button" className={`w-full text-left ${chip(on)}`}
+                    onClick={() => {
+                      const next = on ? f.sketchIds.filter((x) => x !== s.id) : [...f.sketchIds, s.id];
+                      const order = sketches.map((x) => x.id);
+                      st.patchFeatureDraft({ sketchIds: next.sort((a, b) => order.indexOf(a) - order.indexOf(b)) });
+                    }}>
+                    {on ? `${f.sketchIds.indexOf(s.id) + 1}. ` : ''}{s.name} · {s.planeLabel}
+                  </button>
+                );
+              })}
+            </div>
+            {opRow}
+            <div className="text-[11px] text-[var(--muted)]">{T(isTr, 'Her eskizin en büyük kapalı profili kullanılır; profiller paralel düzlemlerde olmalı.', 'The largest closed profile of each sketch is used; keep profiles on offset planes.')}</div>
+          </>
+        );
+      } else if (f.type === 'coil') {
+        const spring = f.mode === 'helix' ? springRateEN13906(f.wireDiameter, 2 * f.radius, f.turns) : null;
+        const wireLen = f.mode === 'helix' ? f.turns * Math.hypot(Math.PI * 2 * f.radius, f.pitch) : 0;
+        body = (
+          <>
+            <div className="mb-2 flex gap-1">
+              {(['helix', 'spiral'] as const).map((m) => (
+                <button key={m} type="button" className={`flex-1 ${chip(f.mode === m)}`} onClick={() => st.patchFeatureDraft({ mode: m })}>
+                  {m === 'helix' ? T(isTr, 'Helis', 'Helix') : 'Spiral'}
+                </button>
+              ))}
+            </div>
+            <label className="mb-1 block text-[11px] text-[var(--muted)]">{T(isTr, 'Taban düzlemi', 'Base plane')}</label>
+            <select value={f.planeLabel || 'XZ'} onChange={(e) => { const k = e.target.value as 'XY' | 'XZ' | 'YZ'; st.patchFeatureDraft({ plane: PLANES[k], planeLabel: k }); }}
+              className="mb-2 w-full rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] px-1.5 py-1 text-[11px]">
+              <option value="XZ">{T(isTr, 'Üst düzlem (XZ) · eksen Y', 'Top plane (XZ) · axis Y')}</option>
+              <option value="XY">{T(isTr, 'Ön düzlem (XY) · eksen Z', 'Front plane (XY) · axis Z')}</option>
+              <option value="YZ">{T(isTr, 'Sağ düzlem (YZ) · eksen X', 'Right plane (YZ) · axis X')}</option>
+            </select>
+            <div className="mb-2 grid grid-cols-2 gap-1.5">
+              {field(f.mode === 'helix' ? T(isTr, 'Ortalama yarıçap (mm)', 'Mean radius (mm)') : T(isTr, 'Başlangıç yarıçapı (mm)', 'Start radius (mm)'), f.radius, (v) => st.patchFeatureDraft({ radius: v }), false, true)}
+              {field(f.mode === 'helix' ? T(isTr, 'Hatve (mm)', 'Pitch (mm)') : T(isTr, 'Tur başı açılma (mm)', 'Growth per turn (mm)'), f.pitch, (v) => st.patchFeatureDraft({ pitch: v }))}
+              {field(T(isTr, 'Tur sayısı', 'Turns'), f.turns, (v) => st.patchFeatureDraft({ turns: v }))}
+              {field(T(isTr, 'Tel / kesit Ø (mm)', 'Wire / section Ø (mm)'), f.wireDiameter, (v) => st.patchFeatureDraft({ wireDiameter: v }))}
+              {f.mode === 'helix' && field(T(isTr, 'Konik açı (°)', 'Taper (°)'), f.taperDeg, (v) => st.patchFeatureDraft({ taperDeg: v }), true)}
+              {field(T(isTr, 'Merkez X (mm)', 'Centre X (mm)'), f.center.x, (v) => st.patchFeatureDraft({ center: { ...f.center, x: v } }), true)}
+              {field(T(isTr, 'Merkez Y (mm)', 'Centre Y (mm)'), f.center.y, (v) => st.patchFeatureDraft({ center: { ...f.center, y: v } }), true)}
+            </div>
+            <label className="mb-2 flex items-center gap-1.5 text-[11px] text-[var(--alu)]">
+              <input type="checkbox" checked={f.leftHand} onChange={(e) => st.patchFeatureDraft({ leftHand: e.target.checked })} />
+              {T(isTr, 'Sol el sarım', 'Left-hand winding')}
+            </label>
+            {opRow}
+            {spring && (
+              <div className="rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] p-2 font-mono text-[11px]">
+                <div className="mb-1 text-[10px] uppercase tracking-wide text-[var(--std)]">EN 13906-1 · {T(isTr, 'basma yayı', 'compression spring')}</div>
+                <div>R = G·d⁴/(8·D³·n) = <span className="text-[var(--cyan)]">{spring.rate.toFixed(2)} N/mm</span></div>
+                <div className={spring.index < 4 || spring.index > 20 ? 'text-[var(--warn)]' : ''}>w = D/d = {spring.index.toFixed(1)} {spring.index < 4 || spring.index > 20 ? T(isTr, '(önerilen 4…20)', '(recommended 4…20)') : ''}</div>
+                <div>L₀ ≈ {(f.turns * f.pitch + f.wireDiameter).toFixed(1)} mm · {T(isTr, 'tel boyu', 'wire length')} ≈ {wireLen.toFixed(0)} mm</div>
+                <div className="mt-1 text-[10px] text-[var(--muted)]">G = 81 500 MPa (EN 10270-1), n = {T(isTr, 'aktif tur', 'active turns')}</div>
+              </div>
+            )}
+          </>
+        );
+      } else {
+        body = (
+          <>
+            <label className="mb-1 block text-[11px] text-[var(--muted)]">{T(isTr, 'Eskiz (açık çizgi zinciri)', 'Sketch (open line chain)')}</label>
+            <select value={f.sketchId} onChange={(e) => st.patchFeatureDraft({ sketchId: e.target.value })} className="mb-2 w-full rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] px-1.5 py-1 text-[11px]">
+              {sketches.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.planeLabel}</option>)}
+            </select>
+            <div className="mb-2 grid grid-cols-2 gap-1.5">
+              {field(T(isTr, 'Sac kalınlığı t (mm)', 'Thickness t (mm)'), f.thickness, (v) => st.patchFeatureDraft({ thickness: v }), false, true)}
+              {field(T(isTr, 'İç büküm R (mm)', 'Inner bend R (mm)'), f.bendRadius, (v) => st.patchFeatureDraft({ bendRadius: v }))}
+              {field(T(isTr, 'Flanş genişliği (mm)', 'Flange width (mm)'), f.depth, (v) => st.patchFeatureDraft({ depth: v }))}
+              {field(T(isTr, 'K faktörü (0 = DIN 6935)', 'K-factor (0 = DIN 6935)'), f.kFactor, (v) => st.patchFeatureDraft({ kFactor: Math.max(0, Math.min(1, v)) }), true)}
+            </div>
+            <label className="mb-1 block text-[11px] text-[var(--muted)]">{T(isTr, 'Malzeme tarafı', 'Material side')}</label>
+            <div className="mb-2 flex gap-1">
+              {(['left', 'mid', 'right'] as const).map((sd) => (
+                <button key={sd} type="button" className={`flex-1 ${chip(f.side === sd)}`} onClick={() => st.patchFeatureDraft({ side: sd })}>
+                  {sd === 'left' ? T(isTr, 'Sol', 'Left') : sd === 'mid' ? T(isTr, 'Orta', 'Mid') : T(isTr, 'Sağ', 'Right')}
+                </button>
+              ))}
+            </div>
+            <div className="mb-2 flex gap-1">
+              {(['normal', 'reverse', 'symmetric'] as const).map((d) => (
+                <button key={d} type="button" className={`flex-1 ${chip(f.direction === d)}`} onClick={() => st.patchFeatureDraft({ direction: d })}>
+                  {d === 'normal' ? T(isTr, 'Yön 1', 'Dir 1') : d === 'reverse' ? T(isTr, 'Ters', 'Reverse') : T(isTr, 'Simetrik', 'Mid-plane')}
+                </button>
+              ))}
+            </div>
+            <label className="mb-2 flex items-center gap-1.5 text-[11px] text-[var(--alu)]">
+              <input type="checkbox" checked={f.flat} onChange={(e) => st.patchFeatureDraft({ flat: e.target.checked })} />
+              {T(isTr, 'Düzle (açınımı göster)', 'Flatten (show flat pattern)')}
+            </label>
+            {opRow}
+            {smInfo && smInfo.bends.length > 0 && (
+              <div className="rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] p-2 font-mono text-[11px]">
+                <div className="mb-1 text-[10px] uppercase tracking-wide text-[var(--std)]">DIN 6935 · {T(isTr, 'açınım', 'flat pattern')}</div>
+                <div>{T(isTr, 'Açınım boyu', 'Flat length')} = <span className="text-[var(--cyan)]">{smInfo.developedLength.toFixed(2)} mm</span></div>
+                <div>{T(isTr, 'Kesim ölçüsü', 'Blank')}: {smInfo.developedLength.toFixed(1)} × {smInfo.depth.toFixed(1)} × t{smInfo.thickness}</div>
+                <div>k = {smInfo.kFactor.toFixed(2)} (R/t = {(f.bendRadius / f.thickness).toFixed(2)})</div>
+                {smInfo.bends.map((b, i) => (
+                  <div key={i} className="text-[var(--muted)]">B{i + 1}: β {b.angle.toFixed(1)}° · BA {b.ba.toFixed(2)} mm</div>
+                ))}
+              </div>
+            )}
+            <div className="mt-1 text-[11px] text-[var(--muted)]">{T(isTr, 'Kapalı eskiz sac kalınlığında düz plaka üretir. Delik ve kesimler için sonra Ekstrüzyon kes kullanın.', 'A closed sketch makes a flat plate of sheet thickness. Add holes and cut-outs with Extrude cut.')}</div>
+          </>
+        );
+      }
+
+      return (
+        <div className="absolute right-3 top-3 z-20 w-80 max-h-[85vh] overflow-y-auto rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] p-3 text-[12px] text-[var(--ink)] shadow-xl">
+          <div className="mb-2 flex items-center justify-between">
+            <div className="flex items-center gap-1.5 font-semibold">
+              {icon}
+              <span>{title}</span>
+              <span className="font-mono text-[var(--muted)]">{f.name}</span>
+            </div>
+            <div className="flex gap-1">
+              <button type="button" onClick={st.cancelFeature} title={T(isTr, 'Vazgeç (Esc)', 'Cancel (Esc)')} className="rounded-[var(--radius-s)] p-1 text-[var(--bad)] hover:bg-[var(--hover)]"><X size={15} /></button>
+              <button type="button" onClick={st.applyFeature} disabled={!!err && !preview?.tool} title={T(isTr, 'Tamam (Enter)', 'OK (Enter)')} className="rounded-[var(--radius-s)] bg-[var(--ok)] p-1 text-[var(--accent-ink)] disabled:opacity-40"><Check size={15} /></button>
+            </div>
+          </div>
+          {body}
+          {err && <div className="mt-2 flex items-center gap-1 text-[11px] text-[var(--bad)]"><AlertTriangle size={13} />{(ERR[err] || [err, err])[isTr ? 0 : 1]}</div>}
+          {preview?.tool && <div className="mt-2 text-[11px] text-[var(--muted)]">{T(isTr, 'Araç hacmi', 'Tool volume')}: {(volumeOf(preview.tool) / 1000).toFixed(2)} cm³</div>}
+        </div>
+      );
+    }
+
     const sketchId = 'sketchId' in f ? f.sketchId : undefined;
     const sk = sketchId ? (doc.features.find((x) => x.id === sketchId) as SketchFeature | undefined) : undefined;
     const lines = sk ? sk.sketch.entities.filter((e) => e.type === 'line') : [];
@@ -1305,7 +1504,11 @@ export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
     f.type === 'linearPattern' ? <Grid size={13} /> :
     f.type === 'circularPattern' ? <Repeat size={13} /> :
     f.type === 'mirror' ? <FlipHorizontal size={13} /> :
-    f.type === 'importedSolid' ? <Box size={13} className="text-cyan-400" /> :
+    f.type === 'importedSolid' ? <Box size={13} className="text-[var(--cyan)]" /> :
+    f.type === 'shell' ? <PackageOpen size={13} /> :
+    f.type === 'loft' ? <Shapes size={13} /> :
+    f.type === 'coil' ? <Waves size={13} /> :
+    f.type === 'sheetMetal' ? <FoldVertical size={13} /> :
     f.operation === 'cut' ? <Scissors size={13} /> : <Box size={13} />
   );
   const tree = (

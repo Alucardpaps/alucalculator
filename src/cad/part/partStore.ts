@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import {
   type PartDoc, type Feature, type SketchFeature, type ExtrudeFeature, type RevolveFeature,
   type HoleFeature, type ThreadFeature, type LinearPatternFeature, type CircularPatternFeature, type MirrorFeature,
+  type ShellFeature, type LoftFeature, type CoilFeature, type SheetMetalFeature, type ImportedSolidFeature,
   type PlaneFrame, newSketchFeature, featureId, nextName, dependents, ORIGIN_PLANES,
 } from './features';
 import {
@@ -25,7 +26,7 @@ export type ViewPreset = 'iso' | 'front' | 'top' | 'right' | 'normal' | 'fit';
 export interface FeatureDraft {
   /** id of the feature being edited, or null for a new one */
   editingId: string | null;
-  feature: ExtrudeFeature | RevolveFeature | HoleFeature | ThreadFeature | LinearPatternFeature | CircularPatternFeature | MirrorFeature;
+  feature: Exclude<Feature, SketchFeature | ImportedSolidFeature>;
 }
 
 const STORAGE_KEY = 'alucad-part-studio-v1';
@@ -107,9 +108,9 @@ interface PartState {
   setSelection: (ids: string[]) => void;
 
   // features
-  openFeature: (type: 'extrude' | 'revolve' | 'hole' | 'thread' | 'linearPattern' | 'circularPattern' | 'mirror', opts?: { sketchId?: string; operation?: ExtrudeFeature['operation'] }) => void;
+  openFeature: (type: 'extrude' | 'revolve' | 'hole' | 'thread' | 'linearPattern' | 'circularPattern' | 'mirror' | 'shell' | 'loft' | 'coil' | 'sheetMetal', opts?: { sketchId?: string; operation?: ExtrudeFeature['operation'] }) => void;
   editFeature: (id: string) => void;
-  patchFeatureDraft: (patch: Partial<ExtrudeFeature> | Partial<RevolveFeature> | Partial<HoleFeature> | Partial<ThreadFeature> | Partial<LinearPatternFeature> | Partial<CircularPatternFeature> | Partial<MirrorFeature>) => void;
+  patchFeatureDraft: (patch: Partial<ExtrudeFeature> | Partial<RevolveFeature> | Partial<HoleFeature> | Partial<ThreadFeature> | Partial<LinearPatternFeature> | Partial<CircularPatternFeature> | Partial<MirrorFeature> | Partial<ShellFeature> | Partial<LoftFeature> | Partial<CoilFeature> | Partial<SheetMetalFeature>) => void;
   toggleDraftRegion: (key: string) => void;
   applyFeature: () => void;
   cancelFeature: () => void;
@@ -308,6 +309,50 @@ export const usePartStore = create<PartState>((set, get) => ({
       return;
     }
 
+    const blur = () => { if (typeof document !== 'undefined') (document.activeElement as HTMLElement | null)?.blur?.(); };
+    const allSketches = doc.features.filter(isSketch);
+    const hasSolids = doc.features.some((f) => f.type !== 'sketch' && !f.suppressed);
+
+    if (type === 'shell') {
+      const feature: ShellFeature = { id: featureId('sh'), type: 'shell', name: nextName(doc, 'Shell'), thickness: 2, openFaces: ['+Y'] };
+      blur();
+      set({ mode: 'feature', featureDraft: { editingId: null, feature } });
+      return;
+    }
+
+    if (type === 'loft') {
+      // newest two profile sketches, in history order
+      const withProfile = allSketches.filter((s) => detectProfiles(s.sketch).regions.length > 0);
+      const feature: LoftFeature = { id: featureId('lf'), type: 'loft', name: nextName(doc, 'Loft'), sketchIds: withProfile.slice(-2).map((s) => s.id), operation: hasSolids ? 'join' : 'new' };
+      blur();
+      set({ mode: 'feature', featureDraft: { editingId: null, feature } });
+      return;
+    }
+
+    if (type === 'coil') {
+      const feature: CoilFeature = {
+        id: featureId('cl'), type: 'coil', name: nextName(doc, 'Helix'), mode: 'helix',
+        radius: 15, pitch: 8, turns: 6, wireDiameter: 3, taperDeg: 0, leftHand: false,
+        plane: ORIGIN_PLANES.XZ, planeLabel: 'XZ', center: { x: 0, y: 0 }, operation: hasSolids ? 'join' : 'new',
+      };
+      blur();
+      set({ mode: 'feature', featureDraft: { editingId: null, feature } });
+      return;
+    }
+
+    if (type === 'sheetMetal') {
+      const sid = opts?.sketchId || allSketches.find((s) => s.id === get().selectedFeatureId)?.id || allSketches[allSketches.length - 1]?.id;
+      if (!sid) return;
+      const feature: SheetMetalFeature = {
+        id: featureId('sm'), type: 'sheetMetal', name: nextName(doc, 'Base-Flange'), sketchId: sid,
+        thickness: 2, bendRadius: 2, depth: 100, direction: 'symmetric', side: 'left', kFactor: 0, flat: false,
+        operation: hasSolids ? 'join' : 'new',
+      };
+      blur();
+      set({ mode: 'feature', featureDraft: { editingId: null, feature } });
+      return;
+    }
+
     const nonSketchFeatures = doc.features.filter((f) => f.type !== 'sketch' && !f.suppressed);
     const targetId = nonSketchFeatures[nonSketchFeatures.length - 1]?.id || '';
 
@@ -382,7 +427,7 @@ export const usePartStore = create<PartState>((set, get) => ({
   patchFeatureDraft: (patch) => {
     const d = get().featureDraft;
     if (!d) return;
-    const next = { ...d.feature, ...patch } as ExtrudeFeature | RevolveFeature | HoleFeature | ThreadFeature;
+    const next = { ...d.feature, ...patch } as FeatureDraft["feature"];
     // Switching to / from Cut: point the tool into the material (SolidWorks default) and rename
     if ('operation' in patch && patch.operation && 'operation' in d.feature && patch.operation !== d.feature.operation && next.type === 'extrude' && !('direction' in patch)) {
       const toCut = patch.operation === 'cut', fromCut = d.feature.operation === 'cut';
