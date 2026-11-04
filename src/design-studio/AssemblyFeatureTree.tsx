@@ -39,6 +39,7 @@ import {
 } from 'lucide-react';
 import { useDesignStore, type DesignPart, type SubAssembly } from './designStore';
 import { useI18nStore } from '@/store/i18nStore';
+import { MateDriveControl } from './assembly/MateDriveControl';
 import { t12 } from '@/locales/t12';
 import type { SurfaceCutItem, HoleItem } from './holeStandards';
 
@@ -106,6 +107,7 @@ export function AssemblyFeatureTree({
   const removeMate = useDesignStore((s) => s.removeMate);
   const toggleMateSuppressed = useDesignStore((s) => s.toggleMateSuppressed);
   const toggleMateFlip = useDesignStore((s) => s.toggleMateFlip);
+  const lastMateResult = useDesignStore((s) => s.lastMateResult);
   const openMateModal = useDesignStore((s) => s.openMateModal);
 
   // Weldments store state & actions (Mode 2)
@@ -770,9 +772,10 @@ export function AssemblyFeatureTree({
                       const partA = parts.find((p) => p.id === mate.partAId);
                       const partB = parts.find((p) => p.id === mate.partBId);
 
+                      const conflict = lastMateResult?.overconstrainedMates.includes(mate.id);
                       return (
+                        <React.Fragment key={mate.id}>
                         <div
-                          key={mate.id}
                           onClick={() => setSelectedMateId(isSelected ? null : mate.id)}
                           className={`p-1.5 rounded-[var(--radius-s)] border transition flex items-center justify-between gap-1.5 cursor-pointer ${
                             isSelected
@@ -825,6 +828,11 @@ export function AssemblyFeatureTree({
                                   offset: {mate.offset}mm {mate.flip ? '(flipped)' : ''}
                                 </div>
                               )}
+                              {conflict && (
+                                <div className="text-[7.5px] text-[var(--warn)] font-mono">
+                                  {t12(language, 'conflicts with other mates (over-constrained)', 'diğer ilişkilerle çelişiyor (aşırı kısıtlı)')}
+                                </div>
+                              )}
                             </div>
                           </div>
 
@@ -867,6 +875,8 @@ export function AssemblyFeatureTree({
                             </button>
                           </div>
                         </div>
+                        {isSelected && <MateDriveControl mate={mate} isTr={language === 'tr'} />}
+                        </React.Fragment>
                       );
                     })
                   )}

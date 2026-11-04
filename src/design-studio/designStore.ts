@@ -7,8 +7,9 @@ import { type HoleItem, type SurfaceFace, type SurfaceCutItem } from './holeStan
 import { calculateAssemblyMassProperties } from './materialsEngine';
 import { getTSlotSpec, buildTSlotSection, tSlotFormulas, tSlotMassKg } from '@/cad/catalog/tSlotProfiles';
 import type { ParametricRegion } from '@/cad/geometry/profileLoop';
-import type { MateConstraint, MateKind, MateFeature } from './assembly/mateTypes';
-import { solveAssemblyMates } from './assembly/mateSolver';
+import type { MateConstraint, MateKind, MateFeature, MateSolveResult } from './assembly/mateTypes';
+import { FOUR_PICK_MATES } from './assembly/mateTypes';
+import { solveAssemblyMates, prepareMate } from './assembly/mateSolver';
 import { extractPartFeatures, localToWorld } from './assembly/featureExtractor';
 import { getPartBoundingMetrics, createCustomGeometry, getSketchPlaneWorldTransform } from './geometryFactory';
 import type { SheetMetalSpec } from './sheetMetalEngine';
@@ -35,6 +36,24 @@ export interface MateDraft {
   featureBName?: string | null;
   offset: number;
   flip: boolean;
+  /** picked feature objects (faces picked on any mesh are not in the catalogue) */
+  featureA?: MateFeature | null;
+  featureB?: MateFeature | null;
+  /** second picks of the width mate */
+  featureA2?: MateFeature | null;
+  featureB2?: MateFeature | null;
+  /** the user chose the mate type, so picks do not re-infer it */
+  kindLocked?: boolean;
+  angle?: number;
+  ratio?: number;
+  pitch?: number;
+}
+
+/** Picked feature of a draft side: the stored object, else the catalogue feature by id. */
+export function resolveDraftFeature(part: DesignPart | undefined, obj: MateFeature | null | undefined, id: string | null | undefined): MateFeature | null {
+  if (obj) return obj;
+  if (!part || !id) return null;
+  return extractPartFeatures(part, true).find((f) => f.id === id) || null;
 }
 
 /**
@@ -642,6 +661,10 @@ interface DesignState {
   toggleMateFlip: (mateId: string) => void;
   updateMateOffset: (mateId: string, offset: number) => void;
   updateMateKind: (mateId: string, kind: MateKind) => void;
+  /** patch numeric mate parameters (drive, angle, ratio, pitch, offset) and re-solve */
+  updateMateParams: (mateId: string, patch: Partial<Pick<MateConstraint, 'drive' | 'angle' | 'ratio' | 'pitch' | 'offset'>>) => void;
+  /** result of the last mate solve (conflicts are shown in the mate tree) */
+  lastMateResult: MateSolveResult | null;
   clearMates: () => void;
   setMates: (mates: MateConstraint[]) => void;
   applyMates: () => void;
@@ -1098,39 +1121,35 @@ export const useDesignStore = create<DesignState>()(
       activeMateDraft: s.activeMateDraft ? { ...s.activeMateDraft, ...patch } : null,
     }));
     // If draft is complete, solve live preview so parts immediately snap in 3D!
-    const { activeMateDraft, parts, mates } = get();
-    if (
-      activeMateDraft &&
-      activeMateDraft.partAId &&
-      activeMateDraft.partBId &&
-      activeMateDraft.featureAId &&
-      activeMateDraft.featureBId &&
-      activeMateDraft.partAId !== activeMateDraft.partBId
-    ) {
-      const partA = parts.find((p) => p.id === activeMateDraft.partAId);
-      const partB = parts.find((p) => p.id === activeMateDraft.partBId);
-      if (partA && partB) {
-        const featsA = extractPartFeatures(partA, true);
-        const featsB = extractPartFeatures(partB, true);
-        const featA = featsA.find((f) => f.id === activeMateDraft.featureAId) || featsA[0];
-        const featB = featsB.find((f) => f.id === activeMateDraft.featureBId) || featsB[0];
-        if (featA && featB) {
-          const previewConstraint: MateConstraint = {
-            id: 'draft-preview',
-            kind: activeMateDraft.kind,
-            name: 'Preview Mate',
-            partAId: activeMateDraft.partAId,
-            featureA: featA,
-            partBId: activeMateDraft.partBId,
-            featureB: featB,
-            offset: activeMateDraft.offset || 0,
-            flip: activeMateDraft.flip || false,
-            active: true,
-            suppressed: false,
-          };
-          const res = solveAssemblyMates(parts, [...mates, previewConstraint], activeMateDraft.partAId);
-          set({ parts: res.parts });
-        }
+    const { activeMateDraft: d, parts, mates } = get();
+    if (d && d.partAId && d.partBId && d.partAId !== d.partBId) {
+      const partA = parts.find((p) => p.id === d.partAId);
+      const partB = parts.find((p) => p.id === d.partBId);
+      const featA = resolveDraftFeature(partA, d.featureA, d.featureAId);
+      const featB = resolveDraftFeature(partB, d.featureB, d.featureBId);
+      const needs4 = FOUR_PICK_MATES.includes(d.kind);
+      if (partA && partB && featA && featB && (!needs4 || (d.featureA2 && d.featureB2))) {
+        const previewConstraint = prepareMate({
+          id: 'draft-preview',
+          kind: d.kind,
+          name: 'Preview Mate',
+          partAId: d.partAId,
+          featureA: featA,
+          partBId: d.partBId,
+          featureB: featB,
+          featureA2: d.featureA2 || undefined,
+          featureB2: d.featureB2 || undefined,
+          offset: d.offset || 0,
+          flip: d.flip || false,
+          angle: d.angle,
+          ratio: d.ratio,
+          pitch: d.pitch,
+          active: true,
+          suppressed: false,
+        }, parts);
+        const groundId = parts.find((p) => p.locked || p.grounded)?.id || d.partAId;
+        const res = solveAssemblyMates(parts, [...mates, previewConstraint], groundId);
+        set({ parts: res.parts, lastMateResult: res.result });
       }
     }
   },
@@ -1138,23 +1157,22 @@ export const useDesignStore = create<DesignState>()(
     const { activeMateDraft, parts } = get();
     if (!activeMateDraft) return false;
     const { kind, partAId, featureAId, partBId, featureBId, offset, flip } = activeMateDraft;
-    if (!partAId || !partBId || partAId === partBId || !featureAId || !featureBId) return false;
+    if (!partAId || !partBId || partAId === partBId) return false;
 
     const partA = parts.find((p) => p.id === partAId);
     const partB = parts.find((p) => p.id === partBId);
     if (!partA || !partB) return false;
 
-    const featsA = extractPartFeatures(partA, true);
-    const featsB = extractPartFeatures(partB, true);
-
-    const featA = featsA.find((f) => f.id === featureAId) || featsA[0];
-    const featB = featsB.find((f) => f.id === featureBId) || featsB[0];
+    // never fall back to an arbitrary feature: a wrong face silently throws the part away
+    const featA = resolveDraftFeature(partA, activeMateDraft.featureA, featureAId);
+    const featB = resolveDraftFeature(partB, activeMateDraft.featureB, featureBId);
     if (!featA || !featB) return false;
+    if (FOUR_PICK_MATES.includes(kind) && (!activeMateDraft.featureA2 || !activeMateDraft.featureB2)) return false;
 
     const mateId = `mate-${Date.now().toString(36)}-${++seq}`;
     const mateName = `${kind.toUpperCase()}: ${featA.name} ↔ ${featB.name}`;
 
-    const newMate: MateConstraint = {
+    const newMate: MateConstraint = prepareMate({
       id: mateId,
       kind,
       name: mateName,
@@ -1162,23 +1180,33 @@ export const useDesignStore = create<DesignState>()(
       featureA: featA,
       partBId,
       featureB: featB,
+      featureA2: activeMateDraft.featureA2 || undefined,
+      featureB2: activeMateDraft.featureB2 || undefined,
       offset,
       flip,
+      angle: activeMateDraft.angle,
+      ratio: activeMateDraft.ratio,
+      pitch: activeMateDraft.pitch,
       active: true,
       suppressed: false,
-    };
+    }, parts);
 
     get().addMate(newMate);
     set({
       selectedMateId: mateId,
       activeMateDraft: {
-        kind: 'concentric',
+        kind: activeMateDraft.kindLocked ? kind : 'concentric',
+        kindLocked: activeMateDraft.kindLocked,
         partAId: null,
         featureAId: null,
         featureAName: null,
         partBId: null,
         featureBId: null,
         featureBName: null,
+        featureA: null,
+        featureB: null,
+        featureA2: null,
+        featureB2: null,
         offset: 0,
         flip: false,
       },
@@ -1216,17 +1244,24 @@ export const useDesignStore = create<DesignState>()(
   },
   updateMateKind: (mateId, kind) => {
     set((state) => ({
-      mates: state.mates.map((m) => (m.id === mateId ? { ...m, kind } : m)),
+      mates: state.mates.map((m) => (m.id === mateId ? prepareMate({ ...m, kind }, state.parts) : m)),
     }));
     get().applyMates();
   },
+  updateMateParams: (mateId, patch) => {
+    set((state) => ({
+      mates: state.mates.map((m) => (m.id === mateId ? { ...m, ...patch } : m)),
+    }));
+    get().applyMates();
+  },
+  lastMateResult: null,
   clearMates: () => set({ mates: [], selectedMateId: null }),
   setMates: (mates) => set({ mates }),
   applyMates: () => {
     const { parts, mates } = get();
     if (!mates || mates.length === 0) return;
     const res = solveAssemblyMates(parts, mates);
-    set({ parts: res.parts });
+    set({ parts: res.parts, lastMateResult: res.result });
   },
 
   // SolidWorks Smart Fasteners Modal & Ready-Made Assembly Actions
@@ -4168,6 +4203,8 @@ export const useDesignStore = create<DesignState>()(
     cadMode: state.cadMode,
     weldBeads: state.weldBeads,
     backgroundPreset: state.backgroundPreset,
+    // mates are part of the assembly: without them every reload threw the constraints away
+    mates: state.mates,
   }),
   onRehydrateStorage: () => (state) => {
     if (state && typeof state.hydrateCADGeometries === 'function') {

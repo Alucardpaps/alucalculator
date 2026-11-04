@@ -33,30 +33,13 @@ export function localToWorld(pt: Point3D, part: DesignPart): Point3D {
   const ry = ((rot.y || 0) * Math.PI) / 180;
   const rz = ((rot.z || 0) * Math.PI) / 180;
 
-  // Euler XYZ rotation
-  const cx = Math.cos(rx), sx = Math.sin(rx);
-  const cy = Math.cos(ry), sy = Math.sin(ry);
-  const cz = Math.cos(rz), sz = Math.sin(rz);
-
-  // X-rotation
-  const y1 = pt.y * cx - pt.z * sx;
-  const z1 = pt.y * sx + pt.z * cx;
-  const x1 = pt.x;
-
-  // Y-rotation
-  const x2 = x1 * cy + z1 * sy;
-  const z2 = -x1 * sy + z1 * cy;
-  const y2 = y1;
-
-  // Z-rotation
-  const x3 = x2 * cz - y2 * sz;
-  const y3 = x2 * sz + y2 * cz;
-  const z3 = z2;
+  // Euler 'XYZ' exactly as three.js renders the part: v' = Rx·Ry·Rz·v
+  const v = new THREE.Vector3(pt.x, pt.y, pt.z).applyEuler(new THREE.Euler(rx, ry, rz, 'XYZ'));
 
   return {
-    x: x3 + pos.x,
-    y: y3 + pos.y,
-    z: z3 + pos.z,
+    x: v.x + pos.x,
+    y: v.y + pos.y,
+    z: v.z + pos.z,
   };
 }
 
@@ -70,25 +53,9 @@ export function localVecToWorld(vec: Point3D, part: DesignPart): Point3D {
   const ry = ((rot.y || 0) * Math.PI) / 180;
   const rz = ((rot.z || 0) * Math.PI) / 180;
 
-  const cx = Math.cos(rx), sx = Math.sin(rx);
-  const cy = Math.cos(ry), sy = Math.sin(ry);
-  const cz = Math.cos(rz), sz = Math.sin(rz);
-
-  const y1 = vec.y * cx - vec.z * sx;
-  const z1 = vec.y * sx + vec.z * cx;
-  const x1 = vec.x;
-
-  const x2 = x1 * cy + z1 * sy;
-  const z2 = -x1 * sy + z1 * cy;
-  const y2 = y1;
-
-  const x3 = x2 * cz - y2 * sz;
-  const y3 = x2 * sz + y2 * cz;
-  const z3 = z2;
-
-  // Normalize
-  const mag = Math.sqrt(x3 * x3 + y3 * y3 + z3 * z3) || 1;
-  return { x: x3 / mag, y: y3 / mag, z: z3 / mag };
+  const v = new THREE.Vector3(vec.x, vec.y, vec.z).applyEuler(new THREE.Euler(rx, ry, rz, 'XYZ'));
+  const mag = v.length() || 1;
+  return { x: v.x / mag, y: v.y / mag, z: v.z / mag };
 }
 
 /**

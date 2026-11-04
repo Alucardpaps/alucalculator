@@ -36,6 +36,7 @@ import {
   Wrench,
   ShieldCheck,
   FileSpreadsheet,
+  Link2,
 } from 'lucide-react';
 import { useDesignStore, type DesignPart } from '@/design-studio/designStore';
 import { useI18nStore } from '@/store/i18nStore';
@@ -354,6 +355,25 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
           >
             <CircleDot size={11} />
             <span>{isTr ? 'Delik Del' : 'Drill Hole'}</span>
+          </button>
+
+          {/* Mates between weldment members (same solver as the assembly) */}
+          <button
+            type="button"
+            onClick={() => {
+              if (tool === 'mate') useDesignStore.getState().closeMateModal();
+              else useDesignStore.getState().openMateModal();
+              ping(isTr ? '🔗 İlişki: iki parçada yüz, delik veya silindir tıklayın' : '🔗 Mate: click a face, hole or cylinder on two parts');
+            }}
+            className={`px-2 py-1 rounded-[var(--radius-s)] font-bold flex items-center gap-1 cursor-pointer shrink-0 transition-colors ${
+              tool === 'mate'
+                ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
+                : 'bg-[var(--bg-2)] text-[var(--alu)] hover:text-[var(--cyan)] border border-[var(--line)]'
+            }`}
+            title={isTr ? 'Profilleri ve plakaları yüz/delik ilişkileriyle konumlandır' : 'Position members and plates with face / hole mates'}
+          >
+            <Link2 size={11} />
+            <span>{isTr ? 'İlişki (Mate)' : 'Mate'}</span>
           </button>
 
           <div className="w-[1px] h-4 bg-slate-700 mx-1 shrink-0" />

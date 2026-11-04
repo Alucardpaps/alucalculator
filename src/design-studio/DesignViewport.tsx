@@ -30,6 +30,69 @@ import { t12 } from '@/locales/t12';
 import { useI18nStore } from '@/store/i18nStore';
 import { extractPartFeatures, classifyFeatureFromRaycast, classifySurfaceFaceFromLocalNormal, inferSmartMateKind, getValidMateKinds } from './assembly/featureExtractor';
 import type { MateFeature, MateKind } from './assembly/mateTypes';
+import { FOUR_PICK_MATES } from './assembly/mateTypes';
+import { detectMeshFeature, matchCatalogueFeature, liveFeature } from './assembly/mateGeometry';
+import { resolveDraftFeature } from './designStore';
+
+/** Edge / wire overlays are drawn for looks only; they must never steal a pick from the solid. */
+const noRaycast = () => null;
+
+/**
+ * The part mesh's own intersection for an event. Edge lines drawn inside the mesh are hit first
+ * (three.js gives lines a ~1 unit pick tolerance), and their hits carry no face — mates then
+ * silently did nothing. Always resolve the hit on the solid itself.
+ */
+function meshHit(e: { point: THREE.Vector3; face?: THREE.Face | null; faceIndex?: number | null; object?: THREE.Object3D; intersections?: THREE.Intersection[] }, mesh: THREE.Object3D | null) {
+  if (e.face && (!mesh || e.object === mesh)) return { point: e.point, face: e.face, faceIndex: e.faceIndex ?? null };
+  const i = e.intersections?.find((x) => x.object === mesh && x.face);
+  return i ? { point: i.point, face: i.face!, faceIndex: i.faceIndex ?? null } : null;
+}
+
+/**
+ * Mate pick on any part: the face under the cursor is classified from the mesh itself (plane or
+ * cylinder / hole), then swapped for the catalogue feature when it is the same geometry. T-slot
+ * profiles keep the catalogue classifier so their slot channels stay selectable.
+ */
+function pickMateFeature(e: { point: THREE.Vector3; face?: THREE.Face | null; faceIndex?: number | null }, mesh: THREE.Mesh, part: DesignPart): MateFeature | null {
+  const catalogue = e.face ? classifyFeatureFromRaycast(e.point, e.face.normal, mesh, part) : null;
+  if (part.kind === 't-slot' && catalogue) return catalogue;
+  const picked = e.faceIndex !== undefined && e.faceIndex !== null && mesh.geometry
+    ? detectMeshFeature(mesh.geometry as THREE.BufferGeometry, e.faceIndex, part.id, 10)
+    : null;
+  if (!picked) return catalogue;
+  // a click on the face right at a hole opening means the hole (catalogue snap ≈ one diameter)
+  if (picked.kind === 'planar-face' && catalogue?.kind === 'hole-axis') return catalogue;
+  return matchCatalogueFeature(part, picked);
+}
+
+/** Puts a picked feature into the next free mate selection and commits when the mate is complete. */
+function pushMatePick(part: DesignPart, feat: MateFeature): { committed: boolean; kind: MateKind; partAName: string } | null {
+  const store = useDesignStore.getState();
+  const d = store.activeMateDraft;
+  if (!d) return null;
+  const needs4 = FOUR_PICK_MATES.includes(d.kind);
+  const partA = d.partAId ? store.parts.find((p) => p.id === d.partAId) : undefined;
+  const featA = resolveDraftFeature(partA, d.featureA, d.featureAId);
+  if (!d.partAId || !featA) {
+    store.updateMateDraft({ partAId: part.id, featureAId: feat.id, featureAName: feat.name, featureA: feat });
+    return { committed: false, kind: d.kind, partAName: part.name };
+  }
+  if (part.id === d.partAId) {
+    if (needs4 && !d.featureA2) store.updateMateDraft({ featureA2: feat });
+    else store.updateMateDraft({ featureAId: feat.id, featureAName: feat.name, featureA: feat, featureA2: null });
+    return { committed: false, kind: d.kind, partAName: partA?.name || part.name };
+  }
+  if (needs4 && d.partBId === part.id && (d.featureB || d.featureBId) && !d.featureB2) {
+    store.updateMateDraft({ featureB2: feat });
+  } else {
+    const kind = d.kindLocked ? d.kind : inferSmartMateKind(featA, feat);
+    store.updateMateDraft({ partBId: part.id, featureBId: feat.id, featureBName: feat.name, featureB: feat, kind });
+  }
+  const now = useDesignStore.getState().activeMateDraft!;
+  const complete = !!(now.featureB || now.featureBId) && (!FOUR_PICK_MATES.includes(now.kind) || (!!now.featureA2 && !!now.featureB2));
+  const kind = now.kind;
+  return { committed: complete ? store.commitMateDraft() : false, kind, partAName: partA?.name || 'Part A' };
+}
 import { applyPushPull } from './directModelingEngine';
 import { WeldmentsLayer } from './weldments/WeldmentsLayer';
 import { useViewportLook } from './rendering/viewportTheme';
@@ -310,7 +373,7 @@ function CADEdges({
   }, [geometry, threshold]);
 
   return (
-    <lineSegments geometry={lineGeom} renderOrder={10}>
+    <lineSegments geometry={lineGeom} renderOrder={10} raycast={noRaycast}>
       <lineBasicMaterial
         color={color}
         depthTest={true}
@@ -399,6 +462,7 @@ function SolidMesh({
   }, [isSelected, cuts, part.cuts]);
 
   const meshRef = useRef<THREE.Mesh>(null);
+  const hoverPickRef = useRef<{ fi: number; part: string; feat: MateFeature | null }>({ fi: -2, part: '', feat: null });
   const isPointerDownRef = useRef(false);
 
   // Generate base geometry (with dense subdivision if sculpt mode is active and boolean CSG cuts)
@@ -780,8 +844,9 @@ function SolidMesh({
         onContextMenu={(e) => {
           e.stopPropagation();
           let clickedFeat: MateFeature | null = null;
+          const ctxHit = meshHit(e, meshRef.current);
           if (e.face && meshRef.current) {
-            clickedFeat = classifyFeatureFromRaycast(e.point, e.face.normal, meshRef.current, part);
+            clickedFeat = tool === 'mate' && ctxHit ? pickMateFeature(ctxHit, meshRef.current, part) : classifyFeatureFromRaycast(e.point, e.face.normal, meshRef.current, part);
             const pickedFace = classifySurfaceFaceFromLocalNormal(e.face.normal);
             setActiveFace(pickedFace);
           }
@@ -791,26 +856,9 @@ function SolidMesh({
           const store = useDesignStore.getState();
           const draft = store.activeMateDraft;
           if (tool === 'mate' && draft?.partAId && draft.partAId !== part.id && clickedFeat) {
-            const partA = store.parts.find((p) => p.id === draft.partAId);
-            const featsA = partA ? extractPartFeatures(partA, true) : [];
-            const featA = featsA.find((f) => f.id === draft.featureAId);
-
-            const smartKind: MateKind = inferSmartMateKind(featA, clickedFeat);
-
-            store.updateMateDraft({
-              partBId: part.id,
-              featureBId: clickedFeat.id,
-              kind: smartKind,
-            });
-
-            const success = store.commitMateDraft();
-            if (success) {
-              onMateSuccess?.({
-                partAName: partA?.name || 'Part A',
-                partBName: part.name,
-                kind: smartKind,
-                mateId: store.selectedMateId || 'mate',
-              });
+            const r = pushMatePick(part, clickedFeat);
+            if (r?.committed) {
+              onMateSuccess?.({ partAName: r.partAName, partBName: part.name, kind: r.kind, mateId: useDesignStore.getState().selectedMateId || 'mate' });
             }
             return;
           }
@@ -872,7 +920,8 @@ function SolidMesh({
             return;
           }
 
-          if (tool === 'measure' || studioMode === 'inspect') {
+          // inspect mode measures on click, but an active tool (mate) owns the click
+          if (tool === 'measure' || (studioMode === 'inspect' && tool === 'select')) {
             e.stopPropagation();
             const mesh = meshRef.current;
             if (!mesh) return;
@@ -1028,49 +1077,16 @@ function SolidMesh({
           if (tool === 'mate') {
             e.stopPropagation();
             const mesh = meshRef.current;
-            if (!mesh || !e.face) return;
+            const hit = meshHit(e, mesh);
+            if (!mesh || !hit) return;
             mesh.updateMatrixWorld(true);
 
-            const selectedFeature = classifyFeatureFromRaycast(e.point, e.face.normal, mesh, part);
+            const selectedFeature = pickMateFeature(hit, mesh, part);
             if (!selectedFeature) return;
-
-            const store = useDesignStore.getState();
-            const draft = store.activeMateDraft;
-
-            if (!draft?.partAId || !draft?.featureAId || draft.partAId === part.id) {
-              // Set Entity 1
-              store.updateMateDraft({
-                partAId: part.id,
-                featureAId: selectedFeature.id,
-                featureAName: selectedFeature.name,
-              });
-              select(part.id);
-            } else {
-              // Set Entity 2! -> LIVE SOLIDWORKS SMART MATE SNAP PREVIEW & AUTO-COMMIT!
-              const partA = store.parts.find((p) => p.id === draft.partAId);
-              const featsA = partA ? extractPartFeatures(partA, true) : [];
-              const featA = featsA.find((f) => f.id === draft.featureAId);
-
-              // Smart Mate Type Inference from selected feature pair
-              const smartKind: MateKind = inferSmartMateKind(featA, selectedFeature);
-
-              store.updateMateDraft({
-                partBId: part.id,
-                featureBId: selectedFeature.id,
-                featureBName: selectedFeature.name,
-                kind: smartKind,
-              });
-
-              // Instant Auto-Commit on 2nd Click (SolidWorks 2-Click Smart Mate)
-              const success = store.commitMateDraft();
-              if (success) {
-                onMateSuccess?.({
-                  partAName: partA?.name || 'Part A',
-                  partBName: part.name,
-                  kind: smartKind,
-                  mateId: store.selectedMateId || 'mate',
-                });
-              }
+            const r = pushMatePick(part, selectedFeature);
+            select(part.id);
+            if (r?.committed) {
+              onMateSuccess?.({ partAName: r.partAName, partBName: part.name, kind: r.kind, mateId: useDesignStore.getState().selectedMateId || 'mate' });
             }
             return;
           }
@@ -1111,8 +1127,14 @@ function SolidMesh({
           }
 
           // Live Hover Indicator for Mate Mode
-          if (tool === 'mate' && e.face && meshRef.current) {
-            const feat = classifyFeatureFromRaycast(e.point, e.face.normal, meshRef.current, part);
+          const hoverHit = tool === 'mate' ? meshHit(e, meshRef.current) : null;
+          if (tool === 'mate' && hoverHit && meshRef.current) {
+            // re-classify only when the cursor enters another triangle
+            const fi = hoverHit.faceIndex ?? -1;
+            if (hoverPickRef.current.fi !== fi || hoverPickRef.current.part !== part.id) {
+              hoverPickRef.current = { fi, part: part.id, feat: pickMateFeature(hoverHit, meshRef.current, part) };
+            }
+            const feat = hoverPickRef.current.feat;
             if (feat) {
               onHoverMateFeature?.({ part, feature: feat, point: e.point.clone() });
             }
@@ -1206,7 +1228,7 @@ function SolidMesh({
 
         {/* 3D Mesh Wireframe Triangles Overlay */}
         {(showMeshWireframe || renderMode === 'wire') && wireGeom && (
-          <lineSegments geometry={wireGeom} renderOrder={15}>
+          <lineSegments geometry={wireGeom} renderOrder={15} raycast={noRaycast}>
             <lineBasicMaterial
               color={isSelected ? '#00e5ff' : '#94a3b8'}
               transparent
@@ -1225,6 +1247,7 @@ function SolidMesh({
       {camToolpathGeom && (
         <lineSegments
           geometry={camToolpathGeom}
+          raycast={noRaycast}
           position={finalPos}
           rotation={rot}
           scale={scale}
@@ -1623,12 +1646,12 @@ function AssemblyMatesVisualizerLayer({
 
   // Entity 1 info in current draft
   const draftA = useMemo(() => {
-    if (tool !== 'mate' || !draft?.partAId || !draft?.featureAId) return null;
+    if (tool !== 'mate' || !draft?.partAId) return null;
     const partA = parts.find((p) => p.id === draft.partAId);
     if (!partA) return null;
-    const featsA = extractPartFeatures(partA, true);
-    const featA = featsA.find((f) => f.id === draft.featureAId);
-    if (!featA) return null;
+    const picked = resolveDraftFeature(partA, draft.featureA, draft.featureAId);
+    if (!picked) return null;
+    const featA = liveFeature(partA, picked);
     const getFeatureWorldPos = (feat: MateFeature): [number, number, number] => {
       if (feat.kind === 'planar-face') {
         return [feat.origin.x / 10, feat.origin.y / 10, feat.origin.z / 10];
@@ -1643,7 +1666,8 @@ function AssemblyMatesVisualizerLayer({
   // Hovered Candidate info
   const hoverB = useMemo(() => {
     if (tool !== 'mate' || !hoveredMateFeature) return null;
-    const { part, feature } = hoveredMateFeature;
+    const { part } = hoveredMateFeature;
+    const feature = liveFeature(part, hoveredMateFeature.feature);
     const pos = feature.kind === 'planar-face'
       ? [feature.origin.x / 10, feature.origin.y / 10, feature.origin.z / 10] as [number, number, number]
       : [feature.center.x / 10, feature.center.y / 10, feature.center.z / 10] as [number, number, number];
@@ -1660,10 +1684,8 @@ function AssemblyMatesVisualizerLayer({
         const partB = parts.find((p) => p.id === mate.partBId);
         if (!partA || !partB) return null;
 
-        const featsA = extractPartFeatures(partA, true);
-        const featsB = extractPartFeatures(partB, true);
-        const fA = featsA.find((f) => f.id === mate.featureA.id) || mate.featureA;
-        const fB = featsB.find((f) => f.id === mate.featureB.id) || mate.featureB;
+        const fA = liveFeature(partA, mate.featureA);
+        const fB = liveFeature(partB, mate.featureB);
 
         // 1. Concentric Mate Visualizer
         if (mate.kind === 'concentric' && fA.kind === 'hole-axis' && fB.kind === 'hole-axis') {
@@ -1698,7 +1720,7 @@ function AssemblyMatesVisualizerLayer({
               </group>
 
               {isSelected && (
-                <Html position={mid} center>
+                <Html position={mid} center pointerEvents="none" style={{ pointerEvents: 'none' }}>
                   <div className="px-2 py-0.5 rounded bg-cyan-950/90 border border-cyan-400 text-cyan-300 font-mono text-[8px] font-bold shadow-lg select-none whitespace-nowrap animate-in fade-in">
                     ◎ Concentric (Eşmerkezli)
                   </div>
@@ -1720,7 +1742,7 @@ function AssemblyMatesVisualizerLayer({
             <group key={mate.id}>
               <Line points={[oA, oB]} color={color} lineWidth={isSelected ? 3 : 1.5} />
               {isSelected && (
-                <Html position={mid} center>
+                <Html position={mid} center pointerEvents="none" style={{ pointerEvents: 'none' }}>
                   <div className="px-2 py-0.5 rounded bg-emerald-950/90 border border-emerald-400 text-emerald-300 font-mono text-[8px] font-bold shadow-lg select-none whitespace-nowrap animate-in fade-in">
                     {mate.kind === 'coincident' ? '⫽ Coincident (Çakışık)' : `⇥ Distance (${mate.offset ?? 0} mm)`}
                   </div>
@@ -1746,7 +1768,7 @@ function AssemblyMatesVisualizerLayer({
           </mesh>
 
           {/* Callout badge */}
-          <Html position={[0, 0.5, 0]} center>
+          <Html position={[0, 0.5, 0]} center pointerEvents="none" style={{ pointerEvents: 'none' }}>
             <div className="px-2 py-0.5 rounded bg-cyan-950/95 border border-cyan-400 text-cyan-300 font-mono text-[9px] font-black select-none whitespace-nowrap animate-bounce pointer-events-none">
               [1] {draftA.part.name} · {draftA.feature.name}
             </div>
@@ -1786,7 +1808,7 @@ function AssemblyMatesVisualizerLayer({
           )}
 
           {/* Interactive Guidance Badge */}
-          <Html position={[0, 0.5, 0]} center>
+          <Html position={[0, 0.5, 0]} center pointerEvents="none" style={{ pointerEvents: 'none' }}>
             <div className={`px-2 py-0.5 rounded font-mono text-[9px] font-black shadow-lg select-none whitespace-nowrap pointer-events-none ${
               hoverB.isEntity1
                 ? 'bg-cyan-950/90 border border-cyan-400 text-cyan-300'

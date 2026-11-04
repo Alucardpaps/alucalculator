@@ -19,8 +19,17 @@ import {
   ChevronDown,
   GripHorizontal,
   RotateCcw,
+  Lock,
+  Cog,
+  RotateCw,
+  Ruler,
+  DoorOpen,
+  Move,
+  Wrench,
+  Triangle,
 } from 'lucide-react';
 import { useDesignStore } from './designStore';
+import { FOUR_PICK_MATES } from './assembly/mateTypes';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 import { extractPartFeatures, inferSmartMateKind, getValidMateKinds } from './assembly/featureExtractor';
@@ -67,14 +76,16 @@ export function AssemblyMateModal() {
   }, [partB]);
 
   const featureA = useMemo(() => {
+    if (activeMateDraft?.featureA) return activeMateDraft.featureA;
     if (!activeMateDraft?.featureAId) return null;
     return featuresA.find((f) => f.id === activeMateDraft.featureAId) || null;
-  }, [featuresA, activeMateDraft?.featureAId]);
+  }, [featuresA, activeMateDraft?.featureAId, activeMateDraft?.featureA]);
 
   const featureB = useMemo(() => {
+    if (activeMateDraft?.featureB) return activeMateDraft.featureB;
     if (!activeMateDraft?.featureBId) return null;
     return featuresB.find((f) => f.id === activeMateDraft.featureBId) || null;
-  }, [featuresB, activeMateDraft?.featureBId]);
+  }, [featuresB, activeMateDraft?.featureBId, activeMateDraft?.featureB]);
 
   // Dynamic contextual mate recommendations based on picked geometry
   const { recommended, compatible, incompatible } = useMemo(() => {
@@ -83,7 +94,7 @@ export function AssemblyMateModal() {
 
   // Auto-switch to recommended mate type when a valid pair is picked
   React.useEffect(() => {
-    if (featureA && featureB && activeMateDraft) {
+    if (featureA && featureB && activeMateDraft && !activeMateDraft.kindLocked) {
       if (incompatible.includes(activeMateDraft.kind)) {
         updateMateDraft({ kind: recommended });
       }
@@ -101,6 +112,7 @@ export function AssemblyMateModal() {
     labelTr: string;
     descEn: string;
     descTr: string;
+    group?: 'standard' | 'advanced' | 'mechanical';
   }[] = [
     {
       kind: 'concentric',
@@ -151,14 +163,86 @@ export function AssemblyMateModal() {
       descTr: 'Silindirik gövdeyi düzlem yüzeye teğet konumlandırır',
     },
     {
+      kind: 'angle',
+      icon: Triangle,
+      labelEn: 'Angle',
+      labelTr: 'Açı',
+      descEn: 'Holds a set angle between two faces or axes',
+      descTr: 'İki yüzey ya da eksen arasında girilen açıyı korur',
+    },
+    {
+      kind: 'lock',
+      icon: Lock,
+      labelEn: 'Lock',
+      labelTr: 'Kilitle',
+      descEn: 'Freezes the current relative position of the two parts',
+      descTr: 'İki parçanın şu anki göreli konumunu sabitler',
+    },
+    {
+      kind: 'width',
+      icon: Ruler,
+      labelEn: 'Width',
+      labelTr: 'Genişlik',
+      descEn: 'Centres part B between two walls of part A (pick 2 faces on each part)',
+      descTr: 'B parçasını A\'nın iki duvarı arasında ortalar (her parçada 2 yüzey seçin)',
+      group: 'advanced',
+    },
+    {
       kind: 'end-to-slot',
       icon: CornerDownRight,
       labelEn: 'End-to-Slot',
       labelTr: 'Kanal-Uç',
       descEn: 'Snaps profile end face into aluminum T-slot channel groove',
       descTr: 'Profil uç yüzeyini T-kanal profili yuvasına sabitler',
+      group: 'advanced',
+    },
+    {
+      kind: 'hinge',
+      icon: DoorOpen,
+      labelEn: 'Hinge',
+      labelTr: 'Menteşe',
+      descEn: 'Coaxial and axially fixed; free (or driven) rotation about the axis',
+      descTr: 'Eş eksenli ve eksenel sabit; eksen etrafında serbest (veya sürülen) dönme',
+      group: 'mechanical',
+    },
+    {
+      kind: 'slider',
+      icon: Move,
+      labelEn: 'Slider',
+      labelTr: 'Kızak',
+      descEn: 'Slides along a shared axis or slot without turning',
+      descTr: 'Ortak eksen veya kanal boyunca dönmeden kayar',
+      group: 'mechanical',
+    },
+    {
+      kind: 'screw',
+      icon: Wrench,
+      labelEn: 'Screw',
+      labelTr: 'Vida',
+      descEn: 'Rotation advances the part by the lead per turn',
+      descTr: 'Dönme, her turda hatve kadar ilerletir',
+      group: 'mechanical',
+    },
+    {
+      kind: 'gear',
+      icon: Cog,
+      labelEn: 'Gear',
+      labelTr: 'Dişli',
+      descEn: 'Couples two rotations: θB = −ratio·θA (ratio = rA / rB)',
+      descTr: 'İki dönmeyi bağlar: θB = −oran·θA (oran = rA / rB)',
+      group: 'mechanical',
+    },
+    {
+      kind: 'rack-pinion',
+      icon: RotateCw,
+      labelEn: 'Rack & pinion',
+      labelTr: 'Kremayer-pinyon',
+      descEn: 'Pinion rotation moves the rack: s = r·θ',
+      descTr: 'Pinyon dönmesi kremayeri ilerletir: s = r·θ',
+      group: 'mechanical',
     },
   ];
+  const needs4 = FOUR_PICK_MATES.includes(currentKind);
 
   const handleApply = () => {
     const success = commitMateDraft();
@@ -259,7 +343,7 @@ export function AssemblyMateModal() {
                 {partA && (
                   <button
                     type="button"
-                    onClick={() => updateMateDraft({ partAId: null, featureAId: null })}
+                    onClick={() => updateMateDraft({ partAId: null, featureAId: null, featureA: null, featureA2: null })}
                     className="text-[8px] text-rose-400 hover:underline"
                     title={t12(language, 'Clear selection', 'Seçimi temizle')}
                   >
@@ -293,7 +377,7 @@ export function AssemblyMateModal() {
                 {partB && (
                   <button
                     type="button"
-                    onClick={() => updateMateDraft({ partBId: null, featureBId: null })}
+                    onClick={() => updateMateDraft({ partBId: null, featureBId: null, featureB: null, featureB2: null })}
                     className="text-[8px] text-rose-400 hover:underline"
                     title={t12(language, 'Clear selection', 'Seçimi temizle')}
                   >
@@ -338,6 +422,7 @@ export function AssemblyMateModal() {
                     updateMateDraft({
                       partAId: newId,
                       featureAId: feats[0]?.id || null,
+                      featureA: null,
                     });
                   }}
                   className="w-full bg-[var(--bg-0)] border border-[var(--line)] rounded px-1.5 py-0.5 text-[8.5px] text-white outline-none focus:border-[var(--cyan)]"
@@ -358,6 +443,7 @@ export function AssemblyMateModal() {
                     updateMateDraft({
                       partBId: newId,
                       featureBId: feats[0]?.id || null,
+                      featureB: null,
                     });
                   }}
                   className="w-full bg-[var(--bg-0)] border border-[var(--line)] rounded px-1.5 py-0.5 text-[8.5px] text-white outline-none focus:border-[var(--cyan)]"
@@ -381,8 +467,13 @@ export function AssemblyMateModal() {
                 </span>
               )}
             </div>
+            {(['standard', 'advanced', 'mechanical'] as const).map((grp) => (
+            <div key={grp} className="space-y-1">
+            <div className="text-[8px] uppercase tracking-wider text-[var(--muted)]">
+              {grp === 'standard' ? t12(language, 'Standard', 'Standart') : grp === 'advanced' ? t12(language, 'Advanced', 'Gelişmiş') : t12(language, 'Mechanical · motion', 'Mekanik · hareketli')}
+            </div>
             <div className="grid grid-cols-2 gap-1">
-              {mateTypes.map((mt) => {
+              {mateTypes.filter((mt) => (mt.group || 'standard') === grp).map((mt) => {
                 const Icon = mt.icon;
                 const isCurrent = currentKind === mt.kind;
                 const isRec = recommended === mt.kind && !!featureA && !!featureB;
@@ -392,7 +483,7 @@ export function AssemblyMateModal() {
                   <button
                     key={mt.kind}
                     type="button"
-                    onClick={() => updateMateDraft({ kind: mt.kind })}
+                    onClick={() => updateMateDraft({ kind: mt.kind, kindLocked: true })}
                     className={`flex items-center justify-between px-2 py-1.5 rounded-[var(--radius-s)] border transition-all text-left cursor-pointer ${
                       isCurrent
                         ? 'border-[var(--cyan)] bg-[var(--cyan)]/25 text-white font-bold shadow-xs'
@@ -421,7 +512,49 @@ export function AssemblyMateModal() {
                 );
               })}
             </div>
+            </div>
+            ))}
           </div>
+
+          {/* second selections (width) and type parameters */}
+          {(needs4 || currentKind === 'angle' || currentKind === 'gear' || currentKind === 'rack-pinion' || currentKind === 'screw') && (
+            <div className="space-y-1.5 p-2 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-0)] text-[9px] text-[var(--ink)]">
+              {needs4 && (
+                <>
+                  <div className={activeMateDraft.featureA2 ? 'text-[var(--ok)]' : 'text-[var(--muted)]'}>
+                    A2: {activeMateDraft.featureA2 ? activeMateDraft.featureA2.name : t12(language, 'click the other wall of part A', 'A parçasının diğer duvarını tıklayın')}
+                  </div>
+                  <div className={activeMateDraft.featureB2 ? 'text-[var(--ok)]' : 'text-[var(--muted)]'}>
+                    B2: {activeMateDraft.featureB2 ? activeMateDraft.featureB2.name : t12(language, 'click the other face of part B', 'B parçasının diğer yüzünü tıklayın')}
+                  </div>
+                </>
+              )}
+              {currentKind === 'angle' && (
+                <label className="flex items-center justify-between gap-2">
+                  <span className="text-[var(--muted)]">{t12(language, 'Angle (°)', 'Açı (°)')}</span>
+                  <input type="number" value={activeMateDraft.angle ?? 90} onChange={(e) => updateMateDraft({ angle: parseFloat(e.target.value) || 0 })}
+                    className="w-16 bg-[var(--bg-2)] border border-[var(--line)] rounded px-1.5 py-0.5 text-right text-[var(--ink)] outline-none focus:border-[var(--cyan)]" />
+                </label>
+              )}
+              {(currentKind === 'gear' || currentKind === 'rack-pinion') && (
+                <label className="flex items-center justify-between gap-2">
+                  <span className="text-[var(--muted)]">{currentKind === 'gear' ? t12(language, 'Ratio i (empty = rA/rB)', 'Oran i (boş = rA/rB)') : t12(language, 'Pitch radius r (mm, empty = picked)', 'Bölüm yarıçapı r (mm, boş = seçilen)')}</span>
+                  <input type="number" value={activeMateDraft.ratio ?? ''} onChange={(e) => updateMateDraft({ ratio: e.target.value === '' ? undefined : parseFloat(e.target.value) })}
+                    className="w-16 bg-[var(--bg-2)] border border-[var(--line)] rounded px-1.5 py-0.5 text-right text-[var(--ink)] outline-none focus:border-[var(--cyan)]" />
+                </label>
+              )}
+              {currentKind === 'screw' && (
+                <label className="flex items-center justify-between gap-2">
+                  <span className="text-[var(--muted)]">{t12(language, 'Lead (mm / turn)', 'Hatve (mm / tur)')}</span>
+                  <input type="number" value={activeMateDraft.pitch ?? 1} onChange={(e) => updateMateDraft({ pitch: parseFloat(e.target.value) || 0 })}
+                    className="w-16 bg-[var(--bg-2)] border border-[var(--line)] rounded px-1.5 py-0.5 text-right text-[var(--ink)] outline-none focus:border-[var(--cyan)]" />
+                </label>
+              )}
+              {(currentKind === 'gear' || currentKind === 'rack-pinion') && (
+                <div className="text-[8px] text-[var(--muted)]">{t12(language, 'Pick the driving axis on part A first. Give both parts a hinge, then drive A from the mate tree.', 'Önce A parçasında sürücü ekseni seçin. İki parçaya da menteşe verin, sonra A\'yı ilişki ağacından döndürün.')}</div>
+              )}
+            </div>
+          )}
 
           {/* 3. MATE ALIGNMENT & OFFSET CONTROLS */}
           <div className="space-y-2 p-2 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-0)]">
