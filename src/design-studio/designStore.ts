@@ -1096,7 +1096,9 @@ export const useDesignStore = create<DesignState>()(
     const { parts, selectedId } = get();
     const partA = selectedId ? parts.find((p) => p.id === selectedId) : null;
 
-    set({
+    set((s) => ({
+      // mating is assembly work: leave Part Studio (Weld Studio keeps its own mate button)
+      ...(s.cadMode === 'part' ? { cadMode: 'assembly' as const, activeWorkbench: 'assembly' as const, isPartStudioOpen: false } : {}),
       tool: 'mate',
       isMateModalOpen: true,
       activeMateDraft: {
@@ -1110,7 +1112,7 @@ export const useDesignStore = create<DesignState>()(
         offset: initialDraft?.offset ?? 0,
         flip: initialDraft?.flip ?? false,
       },
-    });
+    }));
   },
   closeMateModal: () => {
     set({ tool: 'select', isMateModalOpen: false, activeMateDraft: null });

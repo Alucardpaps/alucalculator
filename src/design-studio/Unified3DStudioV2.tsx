@@ -257,6 +257,10 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
     } else if (modeParam === 'part') {
       useDesignStore.getState().setCadMode('part');
       setCurrentWorkbench('cad');
+    } else if (!wb && useDesignStore.getState().parts.length > 1 && useDesignStore.getState().cadMode !== 'weldment') {
+      // A multi-part scene is an assembly: open it there, part-editing tools stay in Part / Weld Studio.
+      useDesignStore.getState().setCadMode('assembly');
+      setCurrentWorkbench('assembly');
     }
 
     const sampleParam = params.get('sample');
