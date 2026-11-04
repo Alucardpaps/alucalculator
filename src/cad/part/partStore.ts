@@ -314,7 +314,7 @@ export const usePartStore = create<PartState>((set, get) => ({
     const hasSolids = doc.features.some((f) => f.type !== 'sketch' && !f.suppressed);
 
     if (type === 'shell') {
-      const feature: ShellFeature = { id: featureId('sh'), type: 'shell', name: nextName(doc, 'Shell'), thickness: 2, openFaces: ['+Y'] };
+      const feature: ShellFeature = { id: featureId('sh'), type: 'shell', name: nextName(doc, 'Shell'), thickness: 2, openFaces: [], openPicks: [] };
       blur();
       set({ mode: 'feature', featureDraft: { editingId: null, feature } });
       return;

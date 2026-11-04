@@ -9,7 +9,9 @@ import {
   type PartDoc, type SketchFeature, type PlaneFrame, type Feature,
 } from '@/cad/part/features';
 import { emptySketch, addPoint, addLine, type Sketch } from '@/cad/part/sketch';
-import { springRateEN13906, baseFlangeSection, lineChain } from '@/cad/part/advancedFeatures';
+import * as THREE from 'three';
+import { springRateEN13906, baseFlangeSection, lineChain, sheetMetalBody, sheetMetalFlatDxf, loopArea } from '@/cad/part/advancedFeatures';
+import { lookupSheetMetalKFactor } from '@/design-studio/sheetMetalEngine';
 
 function polySketch(pts: [number, number][], closed: boolean): Sketch {
   let s = emptySketch('sk', 'sk');
@@ -164,5 +166,120 @@ describe('Sheet metal base flange', () => {
   it('reports radii that do not fit and branching sketches', () => {
     expect(regenerate(smDoc(false, 60)).errors.sm).toBe('sm-radius');
     expect(lineChain([{ p1: 'a', p2: 'b' }, { p1: 'a', p2: 'c' }, { p1: 'a', p2: 'd' }], { a: { x: 0, y: 0 }, b: { x: 1, y: 0 }, c: { x: 0, y: 1 }, d: { x: -1, y: 0 } })).toBeNull();
+  });
+});
+
+/** every directed edge has exactly one opposite twin → closed, consistently wound 2-manifold */
+function closedManifold(g: THREE.BufferGeometry): boolean {
+  const p = g.getAttribute('position');
+  const k = (i: number) => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
+  const count = new Map<string, number>();
+  for (let i = 0; i < p.count; i += 3) {
+    const v = [k(i), k(i + 1), k(i + 2)];
+    if (v[0] === v[1] || v[1] === v[2] || v[0] === v[2]) continue;
+    for (let j = 0; j < 3; j++) { const e = `${v[j]}|${v[(j + 1) % 3]}`; count.set(e, (count.get(e) || 0) + 1); }
+  }
+  for (const [e, c] of count) {
+    const [a, b] = e.split('|');
+    if (c !== 1 || count.get(`${b}|${a}`) !== 1) return false;
+  }
+  return true;
+}
+
+describe('Sheet metal hems, edge flanges and flat pattern', () => {
+  const k1 = lookupSheetMetalKFactor(1); // R/t = 2/2
+  const BA90 = (Math.PI / 2) * (2 + k1 * 2);
+
+  it('adds a hem: developed length = straight runs + two 90° hem bends (neutral fibre)', () => {
+    const { body } = sheetMetalBody([{ x: 0, y: 0 }, { x: 100, y: 0 }], { thickness: 2, bendRadius: 2, side: 'left', w0: 0, w1: 50, hemEnd: { length: 10, gap: 2 }, flat: false });
+    expect(body).not.toBeNull();
+    const kh = lookupSheetMetalKFactor(0.5);
+    // chain (0,0)→(100,0)→(100,6)→(90,6); mid straights 97 + 0 + 7, hem radius 1
+    expect(body!.section.developedLength).toBeCloseTo(104 + 2 * (Math.PI / 2) * (1 + kh * 2), 6);
+    const g = body!.geometry; g.computeBoundingBox();
+    expect(g.boundingBox!.max.y).toBeCloseTo(6, 3);
+    expect(g.boundingBox!.max.x).toBeCloseTo(100, 3);
+    expect(closedManifold(g)).toBe(true);
+  });
+
+  it('rejects a hem longer than its flange', () => {
+    expect(sheetMetalBody([{ x: 0, y: 0 }, { x: 20, y: 0 }], { thickness: 2, bendRadius: 2, side: 'left', w0: 0, w1: 50, hemStart: { length: 30, gap: 2 }, flat: false }).error).toBe('sm-hem');
+  });
+
+  it('turns a flat strip into a U channel with edge flanges on both width edges', () => {
+    const opts = { thickness: 2, bendRadius: 2, side: 'left' as const, w0: -30, w1: 30, edge: { sides: 'both' as const, length: 20, angle: 90, segments: [], flip: false, gap: 2 } };
+    const { body } = sheetMetalBody([{ x: 0, y: 0 }, { x: 100, y: 0 }], { ...opts, flat: false });
+    const g = body!.geometry; g.computeBoundingBox();
+    const bb = g.boundingBox!;
+    expect(bb.min.z).toBeCloseTo(-30, 3);
+    expect(bb.max.z).toBeCloseTo(30, 3);
+    expect(bb.max.y).toBeCloseTo(20, 3);
+    expect(closedManifold(g)).toBe(true);
+    // mid-surface section: 52 base + 2 × (16 straight + 3·π/2 arc), polygonal arcs (7.5° chords)
+    near(volumeOf(g), 2 * 100 * (84 + 3 * Math.PI), 0.003);
+    // DIN 6935 blank width: a + b + c − 2·BD, BD = 2·(R+t) − BA
+    const flat = sheetMetalBody([{ x: 0, y: 0 }, { x: 100, y: 0 }], { ...opts, flat: true }).body!;
+    expect(flat.blank.width).toBeCloseTo(60 + 40 - 2 * (8 - BA90), 6);
+    expect(flat.blank.length).toBeCloseTo(100, 6);
+    expect(flat.flatLoops).toHaveLength(1);
+    near(volumeOf(flat.geometry), 2 * Math.abs(loopArea(flat.flatLoops[0])), 1e-6);
+    expect(flat.bendLines).toHaveLength(2);
+  });
+
+  it('miters neighbouring edge flanges of an L bracket so they do not collide', () => {
+    const L = [{ x: 0, y: 50 }, { x: 0, y: 0 }, { x: 60, y: 0 }];
+    const { body } = sheetMetalBody(L, { thickness: 2, bendRadius: 2, side: 'left', w0: 0, w1: 80, edge: { sides: 'front', length: 25, angle: 90, segments: [], flip: false, gap: 1 }, flat: false });
+    const g = body!.geometry;
+    expect(closedManifold(g)).toBe(true);
+    // both tabs bend inwards (+x for the wall, +y for the floor); with the 45° miter every
+    // tab point keeps clear of the bisector x = y
+    const p = g.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      if (p.getZ(i) < 80 - 2 - 1e-6) continue; // only the tab straight walls
+      const x = p.getX(i), y = p.getY(i);
+      if (x > 4.5 && y > 4.5) expect(Math.abs(x - y)).toBeGreaterThan(0.4);
+    }
+    expect(body!.bendLines).toHaveLength(3); // 1 base bend + 2 edge flange bends
+  });
+
+  it('writes a DXF flat pattern with outline and bend layers', () => {
+    const flat = sheetMetalBody([{ x: 0, y: 0 }, { x: 100, y: 0 }], { thickness: 2, bendRadius: 2, side: 'left', w0: 0, w1: 60, edge: { sides: 'front', length: 20, angle: 90, segments: [], flip: false, gap: 2 }, flat: true }).body!;
+    const dxf = sheetMetalFlatDxf(flat, 2);
+    expect(dxf).toContain('0_CUT_OUTLINE');
+    expect(dxf).toContain('1_BEND_UP');
+    expect(dxf.trim().endsWith('EOF')).toBe(true);
+    expect((dxf.match(/\nLINE\n/g) || []).length).toBe(flat.flatLoops[0].length + 1);
+  });
+
+  it('carries hems and edge flanges through the Part Studio history', () => {
+    const doc: PartDoc = {
+      name: 'sm',
+      features: [
+        sketchF('s', ORIGIN_PLANES.XY, polySketch([[0, 50], [0, 0], [60, 0]], false)),
+        { id: 'sm', type: 'sheetMetal', name: 'sm', sketchId: 's', thickness: 2, bendRadius: 2, depth: 80, direction: 'normal', side: 'left', kFactor: 0, flat: false, operation: 'new',
+          hemEnd: { length: 12, gap: 2 }, edge: { sides: 'back', length: 20, angle: 90, segments: [1], flip: false, gap: 1 } },
+      ],
+    };
+    const r = regenerate(doc);
+    expect(r.errors.sm).toBeUndefined();
+    expect(r.info.sm.bends).toHaveLength(3);
+    expect(r.info.sm.bendLines).toHaveLength(4);
+    expect(closedManifold(r.bodies[0].geometry)).toBe(true);
+  });
+});
+
+describe('Shell with faces picked on the model', () => {
+  it('opens only the picked face, not every face facing the same way', () => {
+    // stepped block: 60×40×30 plus a 20×30×10 boss on top → two upward faces (y = 40 and y = 50)
+    const boss: Feature[] = [
+      sketchF('s3', { origin: [0, 40, 0], normal: [0, 1, 0], xDir: [1, 0, 0] }, polySketch(rect(20, 30), true)),
+      { id: 'e2', type: 'extrude', name: 'e2', sketchId: 's3', regionKeys: [], distance: 10, direction: 'normal', operation: 'join' },
+    ];
+    const byDir = regenerate(blockDoc([...boss, { id: 'sh', type: 'shell', name: 'sh', thickness: 2, openFaces: ['+Y'] }]));
+    const byPick = regenerate(blockDoc([...boss, { id: 'sh', type: 'shell', name: 'sh', thickness: 2, openFaces: [], openPicks: [{ n: [0, 1, 0], d: 50 }] }]));
+    expect(byPick.errors.sh).toBeUndefined();
+    const vDir = volumeOf(byDir.bodies[0].geometry), vPick = volumeOf(byPick.bodies[0].geometry);
+    // keeping the y = 40 shoulder closed leaves its 2 mm wall in place
+    expect(vPick).toBeGreaterThan(vDir + 100);
   });
 });

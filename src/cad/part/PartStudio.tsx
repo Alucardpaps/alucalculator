@@ -20,7 +20,7 @@ import {
   Sparkles, CircleDot, Disc, Grid, Repeat, FlipHorizontal, Target,
   PackageOpen, Shapes, Waves, FoldVertical,
 } from 'lucide-react';
-import { springRateEN13906, type ShellFace } from './advancedFeatures';
+import { springRateEN13906, lineChain, sheetMetalFlatDxf, type ShellFace, type EdgeFlangeSpec } from './advancedFeatures';
 import { useI18nStore } from '@/store/i18nStore';
 import { usePartStore, activeSketchFeature, type SketchTool } from './partStore';
 import { usePartHud } from './PartViewport';
@@ -127,6 +127,9 @@ const ERR: Record<string, [string, string]> = {
   'coil-params': ['Helis değerleri pozitif olmalı', 'Helix values must be positive'],
   'coil-pitch': ['Tel çapı hatveden küçük olmalı (sarımlar çakışıyor)', 'Wire diameter must be below the pitch (coils overlap)'],
   'coil-radius': ['Tel çapı sarım çapına sığmıyor', 'Wire does not fit the coil radius'],
+  'sm-hem': ['Kıvırma boyu bitişik flanştan uzun olamaz', 'Hem length cannot exceed its flange'],
+  'sm-edge-length': ['Kenar flanşı büküm payından kısa', 'Edge flange is shorter than its bend'],
+  'sm-edge-depth': ['Kenar flanşları için flanş genişliği yetersiz', 'Flange width too small for these edge flanges'],
   'sm-chain': ['Eskiz tek bir çizgi zinciri olmalı (dallanma yok)', 'Sketch must be one chain of lines (no branches)'],
   'sm-radius': ['Büküm yarıçapı kenar boyuna sığmıyor', 'Bend radius does not fit the flange length'],
   'sm-fold-back': ['180° geri katlama için Hem (kıvırma) kullanın', 'Use a hem for a 180° fold-back'],
@@ -361,6 +364,13 @@ export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `${doc.name || 'part'}.stl`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  const downloadText = (text: string, name: string, type: string) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
@@ -1171,7 +1181,17 @@ export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
         body = (
           <>
             <div className="mb-2">{field(T(isTr, 'Et kalınlığı (mm)', 'Wall thickness (mm)'), f.thickness, (v) => st.patchFeatureDraft({ thickness: v }), false, true)}</div>
-            <label className="mb-1 block text-[11px] text-[var(--muted)]">{T(isTr, 'Kaldırılacak yüzler (açık taraf)', 'Faces to remove (open side)')}</label>
+            <label className="mb-1 block text-[11px] text-[var(--muted)]">{T(isTr, 'Kaldırılacak yüzler — modelde yüzlere tıkla', 'Faces to remove — click faces on the model')}</label>
+            <div className="mb-2 flex flex-wrap gap-1">
+              {(f.openPicks || []).map((p, i) => (
+                <button key={i} type="button" className={chip(true)} title={`n = (${p.n.map((x) => x.toFixed(2)).join(', ')}), d = ${p.d.toFixed(2)} mm`}
+                  onClick={() => st.patchFeatureDraft({ openPicks: (f.openPicks || []).filter((_, j) => j !== i) })}>
+                  {T(isTr, 'Yüz', 'Face')} {i + 1} ×
+                </button>
+              ))}
+              {!(f.openPicks || []).length && <span className="text-[11px] text-[var(--muted)]">{T(isTr, 'Henüz yüz seçilmedi', 'No face picked yet')}</span>}
+            </div>
+            <label className="mb-1 block text-[11px] text-[var(--muted)]">{T(isTr, 'Yöne göre hızlı seçim (o yöne bakan tüm yüzler)', 'Quick pick by direction (every face facing it)')}</label>
             <div className="mb-1 grid grid-cols-3 gap-1">
               {faces.map((k) => (
                 <button key={k} type="button" className={chip(f.openFaces.includes(k))}
@@ -1282,17 +1302,94 @@ export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
               <input type="checkbox" checked={f.flat} onChange={(e) => st.patchFeatureDraft({ flat: e.target.checked })} />
               {T(isTr, 'Düzle (açınımı göster)', 'Flatten (show flat pattern)')}
             </label>
+            {(() => {
+              const skf = sketches.find((s) => s.id === f.sketchId);
+              const lines = skf ? skf.sketch.entities.filter((en): en is Extract<typeof en, { type: 'line' }> => en.type === 'line' && !en.construction) : [];
+              const ch = skf ? lineChain(lines, skf.sketch.points) : null;
+              if (!ch || ch.closed) return null;
+              const nSeg = ch.pts.length - 1;
+              const edge: EdgeFlangeSpec = f.edge ?? { sides: 'none', length: 20, angle: 90, segments: [], flip: false, gap: f.thickness };
+              const setEdge = (p: Partial<EdgeFlangeSpec>) => st.patchFeatureDraft({ edge: { ...edge, ...p } });
+              const hemRow = (key: 'hemStart' | 'hemEnd', label: string) => {
+                const h = f[key];
+                return (
+                  <div className="mb-1.5">
+                    <label className="mb-1 flex items-center gap-1.5 text-[11px] text-[var(--alu)]">
+                      <input type="checkbox" checked={!!h} onChange={(e) => st.patchFeatureDraft({ [key]: e.target.checked ? { length: Math.max(5, 4 * f.thickness), gap: f.thickness } : null })} />
+                      {label}
+                    </label>
+                    {h && (
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {field(T(isTr, 'Dönüş boyu (mm)', 'Return length (mm)'), h.length, (v) => st.patchFeatureDraft({ [key]: { ...h, length: v } }))}
+                        {field(T(isTr, 'Aralık (0.1 = kapalı)', 'Gap (0.1 = closed)'), h.gap, (v) => st.patchFeatureDraft({ [key]: { ...h, gap: Math.max(0.1, v) } }))}
+                      </div>
+                    )}
+                  </div>
+                );
+              };
+              return (
+                <>
+                  <div className="mb-2 rounded-[var(--radius-s)] border border-[var(--line)] p-2">
+                    <div className="mb-1 text-[11px] font-medium text-[var(--ink)]">{T(isTr, 'Kıvırma (hem)', 'Hem')}</div>
+                    {hemRow('hemStart', T(isTr, 'Başlangıç ucunda', 'At the start end'))}
+                    {hemRow('hemEnd', T(isTr, 'Bitiş ucunda', 'At the finish end'))}
+                  </div>
+                  <div className="mb-2 rounded-[var(--radius-s)] border border-[var(--line)] p-2">
+                    <div className="mb-1 text-[11px] font-medium text-[var(--ink)]">{T(isTr, 'Kenar flanşı (genişlik kenarları)', 'Edge flange (width edges)')}</div>
+                    <div className="mb-1.5 grid grid-cols-4 gap-1">
+                      {(['none', 'front', 'back', 'both'] as const).map((sd) => (
+                        <button key={sd} type="button" className={chip(edge.sides === sd)} onClick={() => setEdge({ sides: sd })}>
+                          {sd === 'none' ? T(isTr, 'Yok', 'None') : sd === 'front' ? T(isTr, 'Ön', 'Front') : sd === 'back' ? T(isTr, 'Arka', 'Back') : T(isTr, 'İkisi', 'Both')}
+                        </button>
+                      ))}
+                    </div>
+                    {edge.sides !== 'none' && (
+                      <>
+                        <div className="mb-1.5 grid grid-cols-3 gap-1.5">
+                          {field(T(isTr, 'Boy (mm)', 'Length (mm)'), edge.length, (v) => setEdge({ length: v }))}
+                          {field(T(isTr, 'Açı (°)', 'Angle (°)'), edge.angle, (v) => setEdge({ angle: Math.max(1, Math.min(160, v)) }))}
+                          {field(T(isTr, 'Boşluk (mm)', 'Gap (mm)'), edge.gap, (v) => setEdge({ gap: Math.max(0, v) }))}
+                        </div>
+                        <label className="mb-1 block text-[11px] text-[var(--muted)]">{T(isTr, 'Kenarlar (eskiz çizgisi sırası; hiçbiri = tümü)', 'Edges (sketch segment order; none = all)')}</label>
+                        <div className="mb-1.5 flex flex-wrap gap-1">
+                          {Array.from({ length: nSeg }, (_, i) => (
+                            <button key={i} type="button" className={chip(edge.segments.includes(i))}
+                              onClick={() => setEdge({ segments: edge.segments.includes(i) ? edge.segments.filter((x) => x !== i) : [...edge.segments, i].sort((a, b) => a - b) })}>
+                              {i + 1}
+                            </button>
+                          ))}
+                        </div>
+                        <label className="flex items-center gap-1.5 text-[11px] text-[var(--alu)]">
+                          <input type="checkbox" checked={edge.flip} onChange={(e) => setEdge({ flip: e.target.checked })} />
+                          {T(isTr, 'Yönü çevir (dışa bük)', 'Flip direction (bend outwards)')}
+                        </label>
+                        <div className="mt-1 text-[10px] text-[var(--muted)]">{T(isTr, 'Komşu flanşlar açıortaydan gönyelenir; bükümlerde boşluk genişliğinde kabartma boşluğu açılır.', 'Neighbouring flanges are mitered on the bisector; bends get a relief cut of the gap width.')}</div>
+                      </>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
             {opRow}
             {smInfo && smInfo.bends.length > 0 && (
               <div className="rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] p-2 font-mono text-[11px]">
                 <div className="mb-1 text-[10px] uppercase tracking-wide text-[var(--std)]">DIN 6935 · {T(isTr, 'açınım', 'flat pattern')}</div>
                 <div>{T(isTr, 'Açınım boyu', 'Flat length')} = <span className="text-[var(--cyan)]">{smInfo.developedLength.toFixed(2)} mm</span></div>
-                <div>{T(isTr, 'Kesim ölçüsü', 'Blank')}: {smInfo.developedLength.toFixed(1)} × {smInfo.depth.toFixed(1)} × t{smInfo.thickness}</div>
+                <div>{T(isTr, 'Kesim ölçüsü', 'Blank')}: {smInfo.blank.length.toFixed(1)} × {smInfo.blank.width.toFixed(1)} × t{smInfo.thickness}</div>
                 <div>k = {smInfo.kFactor.toFixed(2)} (R/t = {(f.bendRadius / f.thickness).toFixed(2)})</div>
                 {smInfo.bends.map((b, i) => (
                   <div key={i} className="text-[var(--muted)]">B{i + 1}: β {b.angle.toFixed(1)}° · BA {b.ba.toFixed(2)} mm</div>
                 ))}
+                {smInfo.bendLines.length > smInfo.bends.length && (
+                  <div className="text-[var(--muted)]">{T(isTr, 'Kenar flanşı bükümü', 'Edge flange bends')}: {smInfo.bendLines.length - smInfo.bends.length}</div>
+                )}
               </div>
+            )}
+            {smInfo && smInfo.flatLoops.length > 0 && (
+              <button type="button" className={`mt-2 w-full ${chip(false)}`}
+                onClick={() => downloadText(sheetMetalFlatDxf(smInfo, smInfo.thickness, `${doc.name || 'PART'} ${f.name}`), `${doc.name || 'part'}-${f.name}-flat.dxf`, 'application/dxf')}>
+                {T(isTr, 'Açınım DXF indir (kesim + büküm hatları)', 'Download flat pattern DXF (cut + bend lines)')}
+              </button>
             )}
             <div className="mt-1 text-[11px] text-[var(--muted)]">{T(isTr, 'Kapalı eskiz sac kalınlığında düz plaka üretir. Delik ve kesimler için sonra Ekstrüzyon kes kullanın.', 'A closed sketch makes a flat plate of sheet thickness. Add holes and cut-outs with Extrude cut.')}</div>
           </>

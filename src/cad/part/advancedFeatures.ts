@@ -60,7 +60,11 @@ function solvePlanes(ns: THREE.Vector3[], bs: number[]): THREE.Vector3 {
  * "faces to remove"). T-junction vertices left by CSG pick up the planes of every triangle
  * they lie on, so the offset surface stays watertight.
  */
-export function shellInnerSolid(g: THREE.BufferGeometry, thickness: number, openDirs: THREE.Vector3[], pad: number): THREE.BufferGeometry | null {
+/** A face removed by Shell: every triangle with outward normal `n` and, when `d` is set,
+ * lying in the plane n·p = d (a face picked in the viewport). */
+export interface ShellOpenPlane { n: THREE.Vector3; d?: number }
+
+export function shellInnerSolid(g: THREE.BufferGeometry, thickness: number, openPlanes: ShellOpenPlane[], pad: number): THREE.BufferGeometry | null {
   const src = g.index ? g.toNonIndexed() : g;
   const pos = src.getAttribute('position');
   const triN = pos.count / 3;
@@ -100,6 +104,7 @@ export function shellInnerSolid(g: THREE.BufferGeometry, thickness: number, open
   }
 
   const cosSame = Math.cos((0.5 * Math.PI) / 180);
+  const planeTol = Math.max(eps * 10, 1e-3);
   const moved = new Map<string, THREE.Vector3>();
   const closest = new THREE.Vector3();
   const offsetOf = (p: THREE.Vector3): THREE.Vector3 => {
@@ -114,7 +119,8 @@ export function shellInnerSolid(g: THREE.BufferGeometry, thickness: number, open
       tris[i].closestPointToPoint(p, closest);
       if (closest.distanceToSquared(p) > eps * eps * 4) continue;
       if (planes.some((q) => q.n.dot(n) > cosSame)) continue;
-      const open = openDirs.some((d) => d.dot(n) > 0.999);
+      const a = tris[i].a;
+      const open = openPlanes.some((q) => q.n.dot(n) > 0.999 && (q.d === undefined || Math.abs(q.n.dot(a) - q.d) < planeTol));
       planes.push({ n, b: open ? pad : -thickness });
     }
     let d = new THREE.Vector3();
@@ -331,6 +337,11 @@ export interface SheetMetalBend {
   ba: number;
 }
 
+/** Piece of the folded mid-surface trace, addressed by its flat (developed) coordinate s. */
+export type MidPiece =
+  | { kind: 'line'; p: P2; d: P2; s0: number; len: number; seg: number }
+  | { kind: 'arc'; c: P2; r: number; a0: number; turn: number; beta: number; s0: number; len: number; vertex: number };
+
 export interface BaseFlangeResult {
   /** closed outline of the folded section (sketch coords) */
   outline: P2[];
@@ -340,12 +351,15 @@ export interface BaseFlangeResult {
   bends: SheetMetalBend[];
   /** flat strip outline when `flat` is requested */
   flatOutline: P2[];
+  /** mid-surface trace: straight runs and bend arcs, each mapped to its flat length */
+  pieces: MidPiece[];
 }
 
 /**
  * Folds an open polyline (sketch lines) into a sheet-metal section: thickness `t` on the
  * chosen side of the sketch, every corner rounded to inner radius `R` (SolidWorks Base
- * Flange). Returns null with an error code when a radius does not fit its segments.
+ * Flange). `radii` overrides the inner radius per chain vertex (hems). Returns null with an
+ * error code when a radius does not fit its segments.
  */
 export function baseFlangeSection(
   chain: P2[],
@@ -353,11 +367,13 @@ export function baseFlangeSection(
   R: number,
   side: 'left' | 'right' | 'mid',
   kOverride?: number,
+  radii?: number[],
 ): { result: BaseFlangeResult | null; error?: string } {
   if (chain.length < 2 || !(t > 0) || !(R >= 0)) return { result: null, error: 'sm-params' };
   const h0 = side === 'left' ? t / 2 : side === 'right' ? -t / 2 : 0;
-  const Rm = R + t / 2;
-  const kFactor = kOverride && kOverride > 0 ? kOverride : lookupSheetMetalKFactor(R / t);
+  const kOf = (r: number) => (kOverride && kOverride > 0 ? kOverride : lookupSheetMetalKFactor(r / t));
+  const kFactor = kOf(R);
+  const rAt = (i: number) => Math.max(0, radii?.[i] ?? R);
 
   const dirs: P2[] = [];
   const lens: number[] = [];
@@ -386,32 +402,43 @@ export function baseFlangeSection(
   const lastD = dirs[dirs.length - 1];
   mid.push({ x: chain[chain.length - 1].x + left(lastD).x * h0, y: chain[chain.length - 1].y + left(lastD).y * h0 });
 
-  // fillet each interior corner with the mid-surface radius Rm
-  type Sample = { p: P2; n: P2 };
-  const samples: Sample[] = [];
-  const bends: SheetMetalBend[] = [];
   const midLens = dirs.map((_, i) => Math.hypot(mid[i + 1].x - mid[i].x, mid[i + 1].y - mid[i].y));
   const tanD: number[] = new Array(chain.length).fill(0);
   const angles: number[] = new Array(chain.length).fill(0);
+  const rms: number[] = new Array(chain.length).fill(0);
   for (let i = 1; i < chain.length - 1; i++) {
     const u = dirs[i - 1], v = dirs[i];
     const beta = Math.acos(Math.max(-1, Math.min(1, u.x * v.x + u.y * v.y)));
     if (beta > (179 * Math.PI) / 180) return { result: null, error: 'sm-fold-back' };
     angles[i] = beta;
-    tanD[i] = Rm * Math.tan(beta / 2);
+    rms[i] = rAt(i) + t / 2;
+    tanD[i] = rms[i] * Math.tan(beta / 2);
   }
   for (let i = 0; i < dirs.length; i++) {
     if (tanD[i] + tanD[i + 1] > midLens[i] + 1e-6) return { result: null, error: 'sm-radius' };
   }
 
-  let straight = 0;
+  // walk the trace: straight run of every segment, then the arc of the following corner
+  type Sample = { p: P2; n: P2 };
+  const samples: Sample[] = [];
+  const bends: SheetMetalBend[] = [];
+  const pieces: MidPiece[] = [];
+  let sCur = 0;
   samples.push({ p: mid[0], n: left(dirs[0]) });
-  for (let i = 1; i < chain.length - 1; i++) {
-    const u = dirs[i - 1], v = dirs[i];
-    const beta = angles[i];
-    const t1 = { x: mid[i].x - u.x * tanD[i], y: mid[i].y - u.y * tanD[i] };
+  for (let i = 0; i < dirs.length; i++) {
+    const u = dirs[i];
+    const p = { x: mid[i].x + u.x * tanD[i], y: mid[i].y + u.y * tanD[i] };
+    const len = Math.max(0, midLens[i] - tanD[i] - tanD[i + 1]);
+    pieces.push({ kind: 'line', p, d: u, s0: sCur, len, seg: i });
+    sCur += len;
+    const j = i + 1;
+    if (j >= chain.length - 1) break;
+    const v = dirs[j];
+    const beta = angles[j];
+    const t1 = { x: mid[j].x - u.x * tanD[j], y: mid[j].y - u.y * tanD[j] };
     samples.push({ p: t1, n: left(u) });
     if (beta < 1e-6) continue;
+    const Rm = rms[j];
     const turn = Math.sign(u.x * v.y - u.y * v.x); // +1 left turn
     const nu = left(u);
     const c = { x: t1.x + nu.x * Rm * turn, y: t1.y + nu.y * Rm * turn };
@@ -419,23 +446,25 @@ export function baseFlangeSection(
     const segs = Math.max(4, Math.ceil(beta / ((7.5 * Math.PI) / 180)));
     for (let k = 1; k <= segs; k++) {
       const a = a0 + turn * (beta * k) / segs;
-      const p = { x: c.x + Rm * Math.cos(a), y: c.y + Rm * Math.sin(a) };
+      const q = { x: c.x + Rm * Math.cos(a), y: c.y + Rm * Math.sin(a) };
       // radial unit vector; the left normal of the travel direction points to the centre on left turns
       const radial = { x: Math.cos(a), y: Math.sin(a) };
-      samples.push({ p, n: turn > 0 ? { x: -radial.x, y: -radial.y } : radial });
+      samples.push({ p: q, n: turn > 0 ? { x: -radial.x, y: -radial.y } : radial });
     }
     const angleDeg = (beta * 180) / Math.PI;
-    bends.push({ angle: angleDeg, ba: calcSheetMetalBA(angleDeg, Math.max(R, 0.1), kFactor, t) });
+    const ba = calcSheetMetalBA(angleDeg, Math.max(rAt(j), 0.1), kOf(rAt(j)), t);
+    bends.push({ angle: angleDeg, ba });
+    pieces.push({ kind: 'arc', c, r: Rm, a0, turn, beta, s0: sCur, len: ba, vertex: j });
+    sCur += ba;
   }
   samples.push({ p: mid[mid.length - 1], n: left(lastD) });
-  for (let i = 0; i < dirs.length; i++) straight += midLens[i] - tanD[i] - tanD[i + 1];
 
   const ht = t / 2;
   const leftSide = samples.map((s) => ({ x: s.p.x + s.n.x * ht, y: s.p.y + s.n.y * ht }));
   const rightSide = samples.map((s) => ({ x: s.p.x - s.n.x * ht, y: s.p.y - s.n.y * ht })).reverse();
   const outline = dedupe([...leftSide, ...rightSide]);
 
-  const developedLength = straight + bends.reduce((a, b) => a + b.ba, 0);
+  const developedLength = sCur;
   const d0 = dirs[0], n0 = left(d0), s0 = mid[0];
   const flatOutline = [
     { x: s0.x + n0.x * ht, y: s0.y + n0.y * ht },
@@ -443,7 +472,408 @@ export function baseFlangeSection(
     { x: s0.x - n0.x * ht + d0.x * developedLength, y: s0.y - n0.y * ht + d0.y * developedLength },
     { x: s0.x + n0.x * ht + d0.x * developedLength, y: s0.y + n0.y * ht + d0.y * developedLength },
   ];
-  return { result: { outline, developedLength, kFactor, bends, flatOutline } };
+  return { result: { outline, developedLength, kFactor, bends, flatOutline, pieces } };
+}
+
+// ───────────────────────────── Sheet metal body: hems, edge flanges, flat pattern ─────────────────────────────
+
+/** Hem at a free end of the base flange: folded 180° back onto the material side. */
+export interface HemSpec {
+  /** return length, outer mould, mm */
+  length: number;
+  /** gap between base and return, mm (inner radius = gap / 2) */
+  gap: number;
+}
+
+/** Edge flanges on the width edges (front = end of the depth range, back = start). */
+export interface EdgeFlangeSpec {
+  sides: 'none' | 'front' | 'back' | 'both';
+  /** outer mould length measured from the base outer face, mm */
+  length: number;
+  /** bend angle, degrees (90 = square) */
+  angle: number;
+  /** sketch segment indices (0-based); empty = every segment */
+  segments: number[];
+  /** bend away from the inside of the base profile */
+  flip: boolean;
+  /** relief width at bends / miter clearance between neighbouring flanges, mm */
+  gap: number;
+}
+
+export interface SheetMetalBodyOptions {
+  thickness: number;
+  bendRadius: number;
+  side: 'left' | 'right' | 'mid';
+  kFactor?: number;
+  /** depth range along the sketch normal, mm */
+  w0: number;
+  w1: number;
+  hemStart?: HemSpec | null;
+  hemEnd?: HemSpec | null;
+  edge?: EdgeFlangeSpec | null;
+  flat: boolean;
+}
+
+export interface FlatBendLine { a: P2; b: P2; angle: number; radius: number; up: boolean }
+
+export interface SheetMetalBody {
+  /** watertight solid in the sketch frame: (x, y) sketch coords, z = depth coordinate */
+  geometry: THREE.BufferGeometry;
+  section: BaseFlangeResult;
+  /** flat pattern boundary loops, blank lower-left at (0, 0) */
+  flatLoops: P2[][];
+  bendLines: FlatBendLine[];
+  blank: { length: number; width: number };
+}
+
+/** Extends the chain with hem return legs; radii per vertex. */
+function chainWithHems(chain: P2[], t: number, R: number, side: SheetMetalBodyOptions['side'], hemStart?: HemSpec | null, hemEnd?: HemSpec | null):
+  { pts: P2[]; radii: number[]; offset: number; hems: Set<number>; error?: string } {
+  const pts = chain.map((p) => ({ ...p }));
+  const radii = pts.map(() => R);
+  const hems = new Set<number>();
+  const sigma = side === 'right' ? -1 : 1;
+  const perp = (gap: number) => gap + t + (side === 'mid' ? 0 : t);
+  const append = (hem: HemSpec, turn: number): string | undefined => {
+    const n = pts.length;
+    const a = pts[n - 2], b = pts[n - 1];
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    const d = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+    const m = { x: -d.y * turn, y: d.x * turn };
+    const gap = Math.max(0.1, hem.gap);
+    if (!(hem.length > 0) || hem.length > L) return 'sm-hem';
+    const p1 = { x: b.x + m.x * perp(gap), y: b.y + m.y * perp(gap) };
+    const p2 = { x: p1.x - d.x * hem.length, y: p1.y - d.y * hem.length };
+    pts.push(p1, p2);
+    radii[n - 1] = gap / 2;
+    radii.push(gap / 2, R);
+    return undefined;
+  };
+  let error: string | undefined;
+  if (hemEnd) error = append(hemEnd, sigma);
+  let offset = 0;
+  if (hemStart && !error) {
+    // the reversed chain keeps the material on the same physical side → opposite turn
+    pts.reverse(); radii.reverse();
+    error = append(hemStart, -sigma);
+    pts.reverse(); radii.reverse();
+    offset = 2;
+  }
+  const nSeg = pts.length - 1;
+  if (hemStart) { hems.add(0); hems.add(1); }
+  if (hemEnd) { hems.add(nSeg - 1); hems.add(nSeg - 2); }
+  return { pts, radii, offset, hems, error };
+}
+
+/**
+ * Builds the complete sheet-metal part as one watertight mesh by folding its flat pattern:
+ * the blank (developed length × depth, plus edge-flange tabs) is meshed in flat coordinates
+ * (s, w) and every vertex is mapped onto the folded mid-surface, then offset ±t/2 along the
+ * surface normal. Flat and folded states therefore share one topology, and the DXF flat
+ * pattern is exactly the meshed blank.
+ *
+ * Bend allowances: DIN 6935 (Normative Tier). Miter / relief geometry: Heuristic Tier
+ * (bisector miter of neighbouring flanges, rectangular relief of width `gap`).
+ */
+export function sheetMetalBody(chain: P2[], o: SheetMetalBodyOptions): { body: SheetMetalBody | null; error?: string } {
+  const t = o.thickness, R = o.bendRadius;
+  if (!(o.w1 - o.w0 > 0) || !(t > 0)) return { body: null, error: 'sm-params' };
+  const hem = chainWithHems(chain, t, R, o.side, o.hemStart, o.hemEnd);
+  if (hem.error) return { body: null, error: hem.error };
+  const { result, error } = baseFlangeSection(hem.pts, t, R, o.side, o.kFactor, hem.radii);
+  if (!result) return { body: null, error };
+  const pieces = result.pieces;
+  const D = result.developedLength;
+  const left = (d: P2): P2 => ({ x: -d.y, y: d.x });
+
+  // ── edge flange parameters
+  const e = o.edge && o.edge.sides !== 'none' && o.edge.length > 0 ? o.edge : null;
+  const front = !!e && (e.sides === 'front' || e.sides === 'both');
+  const back = !!e && (e.sides === 'back' || e.sides === 'both');
+  const nOrig = chain.length - 1;
+  const segSel = e ? (e.segments.length ? e.segments : [...Array(nOrig).keys()]).filter((i) => i >= 0 && i < nOrig).map((i) => i + hem.offset) : [];
+  let turnSum = 0;
+  for (let i = 1; i < chain.length - 1; i++) {
+    const ux = chain[i].x - chain[i - 1].x, uy = chain[i].y - chain[i - 1].y;
+    const vx = chain[i + 1].x - chain[i].x, vy = chain[i + 1].y - chain[i].y;
+    turnSum += Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+  }
+  const inward = turnSum > 1e-9 ? 1 : turnSum < -1e-9 ? -1 : (o.side === 'right' ? -1 : 1);
+  const sigma = inward * (e?.flip ? -1 : 1);
+  const be = e ? (Math.min(160, Math.max(1, e.angle)) * Math.PI) / 180 : 0;
+  const Rm = R + t / 2;
+  const Te = (R + t) * Math.tan(be / 2);
+  const BAe = e ? calcSheetMetalBA((be * 180) / Math.PI, Math.max(R, 0.1), o.kFactor && o.kFactor > 0 ? o.kFactor : lookupSheetMetalKFactor(R / t), t) : 0;
+  const straightE = e ? e.length - Te : 0;
+  if (e && (front || back) && segSel.length) {
+    if (straightE < 0) return { body: null, error: 'sm-edge-length' };
+    const room = o.w1 - o.w0 - (front ? Te : 0) - (back ? Te : 0);
+    if (room <= 1e-3) return { body: null, error: 'sm-edge-depth' };
+  }
+  const g = e ? Math.max(0, e.gap) : 0;
+  const wbF = o.w1 - Te, wbB = o.w0 + Te;
+
+  // h(e): rise of the tab mid-surface above the base mid-surface along the bend direction
+  const rise = (ee: number) => (ee <= BAe ? Rm * (1 - Math.cos((ee / BAe) * be)) : Rm * (1 - Math.cos(be)) + (ee - BAe) * Math.sin(be));
+
+  type Tab = { line: Extract<MidPiece, { kind: 'line' }>; prev?: Extract<MidPiece, { kind: 'arc' }>; next?: Extract<MidPiece, { kind: 'arc' }>; sMin0: number; sMax0: number; lo: (h: number) => number; hi: (h: number) => number; exA: number; exB: number };
+  const tabs: Tab[] = [];
+  if (e && (front || back)) {
+    for (const j of segSel) {
+      if (hem.hems.has(j)) continue;
+      const k = pieces.findIndex((p) => p.kind === 'line' && p.seg === j);
+      if (k < 0) continue;
+      const line = pieces[k] as Extract<MidPiece, { kind: 'line' }>;
+      const prev = pieces[k - 1]?.kind === 'arc' ? (pieces[k - 1] as Extract<MidPiece, { kind: 'arc' }>) : undefined;
+      const next = pieces[k + 1]?.kind === 'arc' ? (pieces[k + 1] as Extract<MidPiece, { kind: 'arc' }>) : undefined;
+      const sa = line.s0, sb = line.s0 + line.len;
+      const flanged = (seg: number) => segSel.includes(seg) && !hem.hems.has(seg);
+      // limit along s imposed by the corner at one end (bisector miter or clearance to the plain neighbour)
+      const cornerLimit = (arc: Extract<MidPiece, { kind: 'arc' }> | undefined, neighbour: number, h: number) => {
+        if (!arc || arc.turn !== sigma) return 0; // no corner, or flange bends away from it
+        const tanD = arc.r * Math.tan(arc.beta / 2);
+        if (flanged(neighbour)) return tanD - h * Math.tan(arc.beta / 2) - g / 2;
+        const sb2 = Math.sin(arc.beta);
+        if (sb2 < 0.02) return Infinity;
+        return tanD - Math.max(0, t + g - h * Math.cos(arc.beta)) / sb2;
+      };
+      const lo = (h: number) => Math.max(sa + (prev ? g : 0), prev ? sa - cornerLimit(prev, j - 1, h) : -Infinity);
+      const hi = (h: number) => Math.min(sb - (next ? g : 0), next ? sb + cornerLimit(next, j + 1, h) : Infinity);
+      const sMin0 = lo(0), sMax0 = hi(0);
+      if (sMax0 - sMin0 < 0.1) continue;
+      tabs.push({ line, prev, next, sMin0, sMax0, lo, hi, exA: prev ? prev.s0 : sa, exB: next ? next.s0 + next.len : sb });
+    }
+  }
+
+  // ── base grid in flat coords (s, w)
+  const sBreaks: number[] = [0, D];
+  for (const p of pieces) {
+    sBreaks.push(p.s0, p.s0 + p.len);
+    if (p.kind === 'arc') {
+      const n = Math.max(4, Math.ceil(p.beta / ((7.5 * Math.PI) / 180)));
+      for (let k = 1; k < n; k++) sBreaks.push(p.s0 + (p.len * k) / n);
+    }
+  }
+  for (const tb of tabs) sBreaks.push(tb.sMin0, tb.sMax0);
+  const uniq = (arr: number[]) => {
+    const s = [...arr].sort((a, b) => a - b);
+    const out: number[] = [];
+    for (const v of s) if (!out.length || v - out[out.length - 1] > 1e-6) out.push(v);
+    return out;
+  };
+  const S = uniq(sBreaks.filter((v) => v >= -1e-9 && v <= D + 1e-9));
+  const hasF = front && tabs.length > 0, hasB = back && tabs.length > 0;
+  const W = uniq([o.w0, o.w1, ...(hasF ? [wbF] : []), ...(hasB ? [wbB] : [])]);
+  const sIdx = (v: number) => { let bi = 0, bd = Infinity; S.forEach((x, i) => { const d = Math.abs(x - v); if (d < bd) { bd = d; bi = i; } }); return bi; };
+  const wIdx = (v: number) => { let bi = 0, bd = Infinity; W.forEach((x, i) => { const d = Math.abs(x - v); if (d < bd) { bd = d; bi = i; } }); return bi; };
+
+  // ── fold maps
+  const pieceAt = (s: number): MidPiece => {
+    for (const p of pieces) if (s <= p.s0 + p.len + 1e-9) return p;
+    return pieces[pieces.length - 1];
+  };
+  const midAt = (s: number): { p: P2; d: P2 } => {
+    if (o.flat) {
+      const l0 = pieces[0] as Extract<MidPiece, { kind: 'line' }>;
+      return { p: { x: l0.p.x + l0.d.x * s, y: l0.p.y + l0.d.y * s }, d: l0.d };
+    }
+    const pc = pieceAt(s);
+    if (pc.kind === 'line') {
+      const u = Math.min(pc.len, Math.max(0, s - pc.s0));
+      return { p: { x: pc.p.x + pc.d.x * u, y: pc.p.y + pc.d.y * u }, d: pc.d };
+    }
+    const phi = (Math.min(pc.len, Math.max(0, s - pc.s0)) / pc.len) * pc.beta;
+    const a = pc.a0 + pc.turn * phi;
+    return { p: { x: pc.c.x + pc.r * Math.cos(a), y: pc.c.y + pc.r * Math.sin(a) }, d: { x: -Math.sin(a) * pc.turn, y: Math.cos(a) * pc.turn } };
+  };
+
+  type Vtx = { f: P2; P: THREE.Vector3; n: THREE.Vector3 };
+  const verts: Vtx[] = [];
+  const baseVert = new Map<number, number>();
+  const baseV = (i: number, k: number) => {
+    const key = i * W.length + k;
+    const hit = baseVert.get(key);
+    if (hit !== undefined) return hit;
+    const m = midAt(S[i]);
+    const n = left(m.d);
+    verts.push({ f: { x: S[i], y: W[k] }, P: new THREE.Vector3(m.p.x, m.p.y, W[k]), n: new THREE.Vector3(n.x, n.y, 0) });
+    baseVert.set(key, verts.length - 1);
+    return verts.length - 1;
+  };
+  const tabV = (tb: Tab, s: number, ee: number, isFront: boolean): number => {
+    const wb = isFront ? wbF : wbB;
+    const wf = isFront ? wb + ee : wb - ee;
+    const f = { x: s, y: wf };
+    if (o.flat) {
+      const m = midAt(s);
+      const n = left(m.d);
+      verts.push({ f, P: new THREE.Vector3(m.p.x, m.p.y, wf), n: new THREE.Vector3(n.x, n.y, 0) });
+      return verts.length - 1;
+    }
+    const L = tb.line;
+    const u = s - L.s0;
+    const B = new THREE.Vector3(L.p.x + L.d.x * u, L.p.y + L.d.y * u, wb);
+    const om = new THREE.Vector3(0, 0, isFront ? 1 : -1);
+    const nl = left(L.d);
+    const m = new THREE.Vector3(nl.x * sigma, nl.y * sigma, 0);
+    const phi = ee <= BAe ? (ee / BAe) * be : be;
+    const P = B.clone().addScaledVector(om, Rm * Math.sin(phi)).addScaledVector(m, Rm * (1 - Math.cos(phi)));
+    if (ee > BAe) P.addScaledVector(om, (ee - BAe) * Math.cos(be)).addScaledVector(m, (ee - BAe) * Math.sin(be));
+    const n = om.clone().multiplyScalar(-Math.sin(phi)).addScaledVector(m, Math.cos(phi)).multiplyScalar(sigma);
+    verts.push({ f, P, n });
+    return verts.length - 1;
+  };
+
+  const tris: [number, number, number][] = [];
+  const addTri = (a: number, b: number, c: number) => {
+    const A = verts[a].f, B = verts[b].f, C = verts[c].f;
+    const area = (B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x);
+    if (Math.abs(area) < 1e-12) return;
+    tris.push(area > 0 ? [a, b, c] : [a, c, b]);
+  };
+
+  const excluded = (sm: number, wm: number) => {
+    if (hasF && wm > wbF) for (const tb of tabs) if (sm > tb.exA && sm < tb.exB) return true;
+    if (hasB && wm < wbB) for (const tb of tabs) if (sm > tb.exA && sm < tb.exB) return true;
+    return false;
+  };
+  for (let i = 0; i < S.length - 1; i++) {
+    for (let k = 0; k < W.length - 1; k++) {
+      if (excluded((S[i] + S[i + 1]) / 2, (W[k] + W[k + 1]) / 2)) continue;
+      const a = baseV(i, k), b = baseV(i + 1, k), c = baseV(i + 1, k + 1), d = baseV(i, k + 1);
+      addTri(a, b, c); addTri(a, c, d);
+    }
+  }
+
+  // ── tabs
+  const bendLines: FlatBendLine[] = [];
+  const eRows: number[] = [];
+  if (e) {
+    const nb = Math.max(4, Math.ceil(be / ((7.5 * Math.PI) / 180)));
+    for (let k = 0; k <= nb; k++) eRows.push((BAe * k) / nb);
+    const ns = straightE > 1e-6 ? 4 : 0;
+    for (let k = 1; k <= ns; k++) eRows.push(BAe + (straightE * k) / ns);
+  }
+  for (const tb of tabs) {
+    for (const isFront of [true, false]) {
+      if (isFront ? !hasF : !hasB) continue;
+      let lo0 = baseV(sIdx(tb.sMin0), wIdx(isFront ? wbF : wbB));
+      let hi0 = baseV(sIdx(tb.sMax0), wIdx(isFront ? wbF : wbB));
+      for (let r = 1; r < eRows.length; r++) {
+        const h = rise(eRows[r]);
+        const sl = tb.lo(h), sh = tb.hi(h);
+        if (sh - sl < 0.05) break;
+        const lo1 = tabV(tb, sl, eRows[r], isFront), hi1 = tabV(tb, sh, eRows[r], isFront);
+        addTri(lo0, hi0, hi1); addTri(lo0, hi1, lo1);
+        lo0 = lo1; hi0 = hi1;
+      }
+      const hm = rise(BAe / 2);
+      const wl = isFront ? wbF + BAe / 2 : wbB - BAe / 2;
+      bendLines.push({ a: { x: tb.lo(hm), y: wl }, b: { x: tb.hi(hm), y: wl }, angle: (be * 180) / Math.PI, radius: R, up: sigma > 0 });
+    }
+  }
+
+  // ── base bend lines (centre of each bend zone, across the material that is present)
+  for (const p of pieces) {
+    if (p.kind !== 'arc') continue;
+    const sc = p.s0 + p.len / 2;
+    const wa = hasB && tabs.some((tb) => sc > tb.exA && sc < tb.exB) ? wbB : o.w0;
+    const wz = hasF && tabs.some((tb) => sc > tb.exA && sc < tb.exB) ? wbF : o.w1;
+    bendLines.push({ a: { x: sc, y: wa }, b: { x: sc, y: wz }, angle: (p.beta * 180) / Math.PI, radius: p.r - t / 2, up: p.turn > 0 });
+  }
+
+  // ── solid: top (+n), bottom (−n), side walls along the flat boundary
+  const ht = t / 2;
+  const top = verts.map((v) => v.P.clone().addScaledVector(v.n, ht));
+  const bot = verts.map((v) => v.P.clone().addScaledVector(v.n, -ht));
+  const out: number[] = [];
+  const edgeSet = new Set<string>();
+  for (const [a, b, c] of tris) { edgeSet.add(`${a},${b}`); edgeSet.add(`${b},${c}`); edgeSet.add(`${c},${a}`); }
+  for (const [a, b, c] of tris) {
+    tri(out, top[a], top[c], top[b]);
+    tri(out, bot[a], bot[b], bot[c]);
+  }
+  const boundary: [number, number][] = [];
+  for (const [a, b, c] of tris) {
+    for (const [x, y] of [[a, b], [b, c], [c, a]] as [number, number][]) {
+      if (edgeSet.has(`${y},${x}`)) continue;
+      boundary.push([x, y]);
+      tri(out, top[x], top[y], bot[y]);
+      tri(out, top[x], bot[y], bot[x]);
+    }
+  }
+
+  // ── flat pattern loops from the boundary edges
+  const nextOf = new Map<number, number>();
+  for (const [x, y] of boundary) nextOf.set(x, y);
+  const seen = new Set<number>();
+  const loops: P2[][] = [];
+  for (const [x0] of boundary) {
+    if (seen.has(x0)) continue;
+    const loop: P2[] = [];
+    let cur = x0;
+    while (!seen.has(cur)) {
+      seen.add(cur);
+      loop.push({ ...verts[cur].f });
+      const nx = nextOf.get(cur);
+      if (nx === undefined) break;
+      cur = nx;
+    }
+    if (loop.length > 2) loops.push(simplifyLoop(loop));
+  }
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const l of loops) for (const p of l) { minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); }
+  const shift = (p: P2) => ({ x: p.x - minX, y: p.y - minY });
+
+  return {
+    body: {
+      geometry: soup(out),
+      section: result,
+      flatLoops: loops.map((l) => l.map(shift)),
+      bendLines: bendLines.map((b) => ({ ...b, a: shift(b.a), b: shift(b.b) })),
+      blank: { length: maxX - minX, width: maxY - minY },
+    },
+  };
+}
+
+/** Drops collinear vertices of a closed loop. */
+function simplifyLoop(l: P2[]): P2[] {
+  const out: P2[] = [];
+  for (let i = 0; i < l.length; i++) {
+    const a = l[(i - 1 + l.length) % l.length], b = l[i], c = l[(i + 1) % l.length];
+    const cr = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+    if (Math.abs(cr) > 1e-9) out.push(b);
+  }
+  return out;
+}
+
+/** Signed area of a closed loop (positive = counter-clockwise). */
+export function loopArea(l: P2[]): number {
+  let a = 0;
+  for (let i = 0; i < l.length; i++) { const p = l[i], q = l[(i + 1) % l.length]; a += p.x * q.y - q.x * p.y; }
+  return a / 2;
+}
+
+/**
+ * AutoCAD R12 DXF of a flat pattern: cut contour on 0_CUT_OUTLINE, bend centre lines on
+ * 1_BEND_UP / 2_BEND_DOWN with a callout on 4_ANNOTATION (same layers as the Sheet Metal
+ * workbench export).
+ */
+export function sheetMetalFlatDxf(flat: { flatLoops: P2[][]; bendLines: FlatBendLine[] }, thickness: number, title = 'FLAT PATTERN'): string {
+  const L: string[] = ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES'];
+  const f = (v: number) => v.toFixed(4);
+  const line = (a: P2, b: P2, layer: string, color: number) =>
+    L.push('0', 'LINE', '8', layer, '62', String(color), '10', f(a.x), '20', f(a.y), '30', '0.0', '11', f(b.x), '21', f(b.y), '31', '0.0');
+  const text = (p: P2, h: number, s: string, layer: string, color: number) =>
+    L.push('0', 'TEXT', '8', layer, '62', String(color), '10', f(p.x), '20', f(p.y), '30', '0.0', '40', h.toFixed(2), '1', s);
+  for (const loop of flat.flatLoops) for (let i = 0; i < loop.length; i++) line(loop[i], loop[(i + 1) % loop.length], '0_CUT_OUTLINE', 7);
+  flat.bendLines.forEach((b, i) => {
+    line(b.a, b.b, b.up ? '1_BEND_UP' : '2_BEND_DOWN', b.up ? 3 : 2);
+    text({ x: (b.a.x + b.b.x) / 2 + 1, y: (b.a.y + b.b.y) / 2 + 1 }, 2.5, `B${i + 1} ${b.up ? 'UP' : 'DOWN'} ${b.angle.toFixed(1)}deg R${b.radius.toFixed(2)}`, '4_ANNOTATION', b.up ? 3 : 2);
+  });
+  text({ x: 0, y: -6 }, 3, `${title} t=${thickness}`, '4_ANNOTATION', 7);
+  L.push('0', 'ENDSEC', '0', 'EOF');
+  return L.join('\n');
 }
 
 function dedupe(pts: P2[]): P2[] {

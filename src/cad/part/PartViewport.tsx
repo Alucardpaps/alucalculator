@@ -1047,6 +1047,8 @@ export function PartViewport({ doc, regen, previewTool, isTr }: PartViewportProp
   const fd = usePartStore((s) => s.featureDraft);
   const patchFeatureDraft = usePartStore((s) => s.patchFeatureDraft);
   const isHoleOrThread = fd ? (fd.feature.type === 'hole' || fd.feature.type === 'thread') : false;
+  const isShell = fd?.feature.type === 'shell';
+  const facePick = mode === 'feature' && (isHoleOrThread || isShell);
   const showPlanes = mode === 'pickPlane' || (mode === 'model' && regen.bodies.length === 0);
 
   const mouseButtons = mode === 'sketch'
@@ -1059,7 +1061,7 @@ export function PartViewport({ doc, regen, previewTool, isTr }: PartViewportProp
       camera={{ position: [1200, 1000, 1200], zoom: 2.5, near: 1, far: 8000 }}
       dpr={[1, 2]}
       onContextMenu={(e) => e.preventDefault()}
-      style={{ background: colors.bg, cursor: mode === 'sketch' && tool !== 'select' ? 'crosshair' : (mode === 'pickPlane' || (mode === 'feature' && isHoleOrThread)) ? 'pointer' : 'default' }}
+      style={{ background: colors.bg, cursor: mode === 'sketch' && tool !== 'select' ? 'crosshair' : (mode === 'pickPlane' || facePick) ? 'pointer' : 'default' }}
       gl={{ antialias: true, preserveDrawingBuffer: true }}
     >
       <ambientLight intensity={0.55} />
@@ -1083,7 +1085,7 @@ export function PartViewport({ doc, regen, previewTool, isTr }: PartViewportProp
         regen={regen}
         colors={colors}
         ghost={mode === 'sketch' || mode === 'feature'}
-        pickable={mode === 'pickPlane' || (mode === 'feature' && isHoleOrThread)}
+        pickable={mode === 'pickPlane' || facePick}
         onPickFace={(p, n) => {
           if (mode === 'pickPlane') {
             startSketch(planeFromFace(p, n), isTr ? 'Yüzey' : 'Face');
@@ -1091,6 +1093,16 @@ export function PartViewport({ doc, regen, previewTool, isTr }: PartViewportProp
             const pl = planeFromFace(p, n);
             const center = worldToSketch(pl, p);
             patchFeatureDraft({ plane: pl, planeLabel: isTr ? 'Seçili Yüzey' : 'Selected Face', center });
+          } else if (mode === 'feature' && fd?.feature.type === 'shell') {
+            // toggle the picked planar face in the shell's "faces to remove"
+            const nn = n.clone().normalize();
+            for (const k of ['x', 'y', 'z'] as const) if (Math.abs(nn[k]) < 1e-5) nn[k] = 0;
+            nn.normalize();
+            const d = nn.dot(p);
+            const picks = fd.feature.openPicks || [];
+            const same = picks.findIndex((q) => new THREE.Vector3(...q.n).dot(nn) > 0.999 && Math.abs(q.d - d) < 0.05);
+            const next = same >= 0 ? picks.filter((_, i) => i !== same) : [...picks, { n: [nn.x, nn.y, nn.z] as [number, number, number], d }];
+            patchFeatureDraft({ openPicks: next });
           }
         }}
       />

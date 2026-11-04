@@ -14,8 +14,8 @@ import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh
 import { type Sketch, emptySketch } from './sketch';
 import { detectProfiles, type ProfileRegion } from './profiles';
 import {
-  shellInnerSolid, loftSolid, coilSolid, coilValidation, baseFlangeSection, lineChain,
-  SHELL_FACE_DIRS, type ShellFace, type SheetMetalBend,
+  shellInnerSolid, loftSolid, coilSolid, coilValidation, sheetMetalBody, lineChain,
+  SHELL_FACE_DIRS, type ShellFace, type ShellOpenPlane, type SheetMetalBend, type HemSpec, type EdgeFlangeSpec, type FlatBendLine,
 } from './advancedFeatures';
 
 export type V3 = [number, number, number];
@@ -160,14 +160,18 @@ export interface ImportedSolidFeature {
   suppressed?: boolean;
 }
 
+export interface ShellPick { n: [number, number, number]; d: number }
+
 /** Hollow every body with a constant wall (SolidWorks / Inventor Shell). */
 export interface ShellFeature {
   id: string;
   type: 'shell';
   name: string;
   thickness: number;
-  /** faces removed by the shell, picked by outward direction */
+  /** faces removed by the shell, picked by outward direction (every face facing that way) */
   openFaces: ShellFace[];
+  /** faces removed by the shell, picked in the viewport: outward normal + plane offset n·p = d */
+  openPicks?: ShellPick[];
   suppressed?: boolean;
 }
 
@@ -216,6 +220,11 @@ export interface SheetMetalFeature {
   kFactor: number;
   /** show the flat pattern instead of the folded part */
   flat: boolean;
+  /** hems at the first / last free end of the chain */
+  hemStart?: HemSpec | null;
+  hemEnd?: HemSpec | null;
+  /** edge flanges on the width edges of the base flange */
+  edge?: EdgeFlangeSpec | null;
   operation: Operation;
   suppressed?: boolean;
 }
@@ -226,6 +235,10 @@ export interface SheetMetalInfo {
   bends: SheetMetalBend[];
   thickness: number;
   depth: number;
+  /** flat pattern (blank lower-left at 0,0) for the DXF export */
+  flatLoops: { x: number; y: number }[][];
+  bendLines: FlatBendLine[];
+  blank: { length: number; width: number };
 }
 
 export type Feature =
@@ -631,7 +644,10 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
     if (f.type === 'shell') {
       if (!bodies.length) { errors[f.id] = 'nothing-to-cut'; return; }
       if (!(f.thickness > 0)) { errors[f.id] = 'empty'; return; }
-      const dirs = f.openFaces.map((k) => SHELL_FACE_DIRS[k]);
+      const dirs: ShellOpenPlane[] = [
+        ...f.openFaces.map((k) => ({ n: SHELL_FACE_DIRS[k] })),
+        ...(f.openPicks || []).map((p) => ({ n: v3(p.n).normalize(), d: p.d })),
+      ];
       const inners: THREE.BufferGeometry[] = [];
       for (const b of [...bodies]) {
         // imported solids keep their source winding; the offset needs outward-facing triangles
@@ -692,16 +708,26 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
         if (!regs.length) { errors[f.id] = 'no-profile'; return; }
         const tool = extrudeRegions(sk.plane, regs, f.thickness, f.direction);
         if (!tool) { errors[f.id] = 'empty'; return; }
-        info[f.id] = { developedLength: 0, kFactor: 0, bends: [], thickness: f.thickness, depth: f.thickness };
+        const loops = regs.map((r) => r.outer);
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const l of loops) for (const p of l) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+        const flatLoops = [...loops, ...regs.flatMap((r) => r.holes)].map((l) => l.map((p) => ({ x: p.x - x0, y: p.y - y0 })));
+        info[f.id] = { developedLength: 0, kFactor: 0, bends: [], thickness: f.thickness, depth: f.thickness, flatLoops, bendLines: [], blank: { length: x1 - x0, width: y1 - y0 } };
         applyTool(f.id, tool, f.operation);
         return;
       }
-      const r = baseFlangeSection(chain.pts, f.thickness, f.bendRadius, f.side, f.kFactor);
-      if (!r.result) { errors[f.id] = r.error || 'empty'; return; }
-      info[f.id] = { developedLength: r.result.developedLength, kFactor: r.result.kFactor, bends: r.result.bends, thickness: f.thickness, depth: f.depth };
-      const region: ProfileRegion = { key: `sm-${f.id}`, outer: f.flat ? r.result.flatOutline : r.result.outline, holes: [], area: 0 };
-      const tool = extrudeRegions(sk.plane, [region], f.depth, f.direction);
-      if (!tool) { errors[f.id] = 'empty'; return; }
+      const w0 = f.direction === 'normal' ? 0 : f.direction === 'reverse' ? -f.depth : -f.depth / 2;
+      const r = sheetMetalBody(chain.pts, {
+        thickness: f.thickness, bendRadius: f.bendRadius, side: f.side, kFactor: f.kFactor,
+        w0, w1: w0 + f.depth, hemStart: f.hemStart, hemEnd: f.hemEnd, edge: f.edge, flat: f.flat,
+      });
+      if (!r.body) { errors[f.id] = r.error || 'empty'; return; }
+      const b = r.body;
+      info[f.id] = {
+        developedLength: b.section.developedLength, kFactor: b.section.kFactor, bends: b.section.bends,
+        thickness: f.thickness, depth: f.depth, flatLoops: b.flatLoops, bendLines: b.bendLines, blank: b.blank,
+      };
+      const tool = normalise(b.geometry.applyMatrix4(planeBasis(sk.plane).matrix));
       applyTool(f.id, tool, f.operation);
       return;
     }
