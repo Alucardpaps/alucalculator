@@ -283,3 +283,127 @@ describe('Shell with faces picked on the model', () => {
     expect(vPick).toBeGreaterThan(vDir + 100);
   });
 });
+
+describe('Sweep', () => {
+  // 10 × 10 square profile on the front plane, centred on the origin
+  const profile = () => sketchF('pf', ORIGIN_PLANES.XY, polySketch(rect(10, 10), true));
+
+  it('sweeps along a straight path: volume = section × length', () => {
+    const doc: PartDoc = {
+      name: 'sw',
+      features: [
+        profile(),
+        sketchF('pa', ORIGIN_PLANES.YZ, polySketch([[0, 0], [80, 0]], false)), // YZ plane x-axis = world z? → path along the plane's x direction
+        { id: 'sw', type: 'sweep', name: 'sw', profileSketchId: 'pf', pathSketchId: 'pa', twist: 0, endScale: 1, operation: 'new' },
+      ],
+    };
+    const r = regenerate(doc);
+    expect(r.errors.sw).toBeUndefined();
+    near(volumeOf(r.bodies[0].geometry), 100 * 80, 0.002);
+    expect(closedManifold(r.bodies[0].geometry)).toBe(true);
+  });
+
+  it('follows a quarter-circle path (Pappus: V = A · R · θ) and keeps volume under twist', () => {
+    // path: arc of radius 50 about (−50, 0) in the top plane, starting at the origin heading along the profile normal
+    const pathSketch = (): Sketch => {
+      let s = emptySketch('pa', 'pa');
+      const c = addPoint(s, -50, 0); s = c.sketch;
+      const a = addPoint(s, 0, 0); s = a.sketch;
+      const b = addPoint(s, -50, 50); s = b.sketch;
+      return { ...s, entities: [...s.entities, { id: 'arc1', type: 'arc', c: c.id, p1: a.id, p2: b.id }] };
+    };
+    const doc = (twist: number): PartDoc => ({
+      name: 'sw',
+      features: [
+        profile(),
+        sketchF('pa', ORIGIN_PLANES.XZ, pathSketch()),
+        { id: 'sw', type: 'sweep', name: 'sw', profileSketchId: 'pf', pathSketchId: 'pa', twist, endScale: 1, operation: 'new' },
+      ],
+    });
+    const r = regenerate(doc(0));
+    expect(r.errors.sw).toBeUndefined();
+    near(volumeOf(r.bodies[0].geometry), 100 * 50 * (Math.PI / 2), 0.005);
+    expect(closedManifold(r.bodies[0].geometry)).toBe(true);
+    near(volumeOf(regenerate(doc(90)).bodies[0].geometry), 100 * 50 * (Math.PI / 2), 0.01);
+  });
+
+  it('scales the section linearly: frustum volume', () => {
+    const doc: PartDoc = {
+      name: 'sw',
+      features: [
+        profile(),
+        sketchF('pa', ORIGIN_PLANES.YZ, polySketch([[0, 0], [60, 0]], false)),
+        { id: 'sw', type: 'sweep', name: 'sw', profileSketchId: 'pf', pathSketchId: 'pa', twist: 0, endScale: 2, operation: 'new' },
+      ],
+    };
+    // A(s) = 100·(1 + s/60)² → V = 100·60·(1 + 1 + 1/3)·… = 100·60·7/3
+    near(volumeOf(regenerate(doc).bodies[0].geometry), (100 * 60 * 7) / 3, 0.003);
+  });
+
+  it('reports a missing path', () => {
+    const doc: PartDoc = { name: 'sw', features: [profile(), sketchF('pa', ORIGIN_PLANES.YZ, emptySketch('pa', 'pa')), { id: 'sw', type: 'sweep', name: 'sw', profileSketchId: 'pf', pathSketchId: 'pa', twist: 0, endScale: 1, operation: 'new' }] };
+    expect(regenerate(doc).errors.sw).toBe('sweep-path');
+  });
+});
+
+describe('Surfaces and Thicken', () => {
+  const surf = (over: Partial<Extract<Feature, { type: 'surface' }>>): Feature => ({
+    id: 'sf', type: 'surface', name: 'sf', kind: 'extrude', sketchId: 'c', distance: 40, direction: 'normal', axis: 'Y', angle: 360, sketchIds: [], pathSketchId: '', ...over,
+  });
+  // open L-shaped curve 30 + 20 mm on the front plane
+  const curve = () => sketchF('c', ORIGIN_PLANES.XY, polySketch([[0, 20], [0, 0], [30, 0]], false));
+
+  it('extrudes an open curve into a surface (area = length × distance) and stays out of the solids', () => {
+    const r = regenerate({ name: 's', features: [curve(), surf({})] });
+    expect(r.errors.sf).toBeUndefined();
+    expect(r.bodies).toHaveLength(0);
+    expect(r.surfaces).toHaveLength(1);
+    near(r.surfaces[0].area, 50 * 40, 1e-6);
+  });
+
+  it('thickens the surface into a watertight solid (volume ≈ area × t) and consumes it', () => {
+    const r = regenerate({ name: 's', features: [curve(), surf({}), { id: 'tk', type: 'thicken', name: 'tk', surfaceId: 'sf', thickness: 2, side: 'both', operation: 'new' }] });
+    expect(r.errors.tk).toBeUndefined();
+    expect(r.surfaces).toHaveLength(0);
+    expect(closedManifold(r.bodies[0].geometry)).toBe(true);
+    // mid-surface thickening of an L: exact apart from the mitred corner
+    near(volumeOf(r.bodies[0].geometry), 50 * 40 * 2, 0.01);
+  });
+
+  it('revolves a line into a cylinder surface and thickens it outwards into a tube', () => {
+    const doc: PartDoc = {
+      name: 's',
+      features: [
+        sketchF('c', ORIGIN_PLANES.XY, polySketch([[20, 0], [20, 50]], false)),
+        surf({ kind: 'revolve', axis: 'Y', angle: 360 }),
+        { id: 'tk', type: 'thicken', name: 'tk', surfaceId: 'sf', thickness: 3, side: 'out', operation: 'new' },
+      ],
+    };
+    const r = regenerate(doc);
+    expect(r.errors.tk).toBeUndefined();
+    expect(closedManifold(r.bodies[0].geometry)).toBe(true);
+    // 96-gon tube, 20 → 23 mm radius, 50 mm long
+    near(volumeOf(r.bodies[0].geometry), Math.PI * (23 ** 2 - 20 ** 2) * 50, 0.01);
+  });
+
+  it('lofts open curves and rejects mixed open / closed sections', () => {
+    const top: PlaneFrame = { origin: [0, 0, 30], normal: [0, 0, 1], xDir: [1, 0, 0] };
+    const ok = regenerate({ name: 's', features: [
+      sketchF('a', ORIGIN_PLANES.XY, polySketch([[0, 0], [40, 0]], false)),
+      sketchF('b', top, polySketch([[0, 10], [40, 10]], false)),
+      surf({ kind: 'loft', sketchIds: ['a', 'b'] }),
+    ] });
+    expect(ok.errors.sf).toBeUndefined();
+    near(ok.surfaces[0].area, 40 * Math.hypot(30, 10), 1e-6);
+    const bad = regenerate({ name: 's', features: [
+      sketchF('a', ORIGIN_PLANES.XY, polySketch([[0, 0], [40, 0]], false)),
+      sketchF('b', top, polySketch(rect(20, 20), true)),
+      surf({ kind: 'loft', sketchIds: ['a', 'b'] }),
+    ] });
+    expect(bad.errors.sf).toBe('surf-curve');
+  });
+
+  it('needs a surface to thicken', () => {
+    expect(regenerate({ name: 's', features: [{ id: 'tk', type: 'thicken', name: 'tk', surfaceId: 'nope', thickness: 2, side: 'out', operation: 'new' }] }).errors.tk).toBe('thicken-surface');
+  });
+});

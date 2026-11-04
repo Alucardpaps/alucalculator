@@ -170,6 +170,22 @@ function Bodies({ regen, colors, ghost, pickable, onPickFace }: { regen: RegenRe
   );
 }
 
+/** Surface bodies: double-sided, translucent so solids behind stay readable. */
+function Surfaces({ regen, colors }: { regen: RegenResult; colors: PartColors }) {
+  return (
+    <>
+      {(regen.surfaces || []).map((s) => (
+        <group key={s.id}>
+          <mesh geometry={s.geometry} renderOrder={1}>
+            <meshStandardMaterial color={colors.cyan} metalness={0.1} roughness={0.6} transparent opacity={0.45} depthWrite={false} side={THREE.DoubleSide} />
+          </mesh>
+          <BodyEdges geometry={s.geometry} color={colors.cyan} />
+        </group>
+      ))}
+    </>
+  );
+}
+
 function BodyEdges({ geometry, color }: { geometry: THREE.BufferGeometry; color: string }) {
   const edges = useMemo(() => {
     const g = new THREE.BufferGeometry();
@@ -249,7 +265,7 @@ function FeatureLayer({ doc, previewTool, colors }: { doc: PartDoc; previewTool:
   const fd = usePartStore((s) => s.featureDraft);
   const toggle = usePartStore((s) => s.toggleDraftRegion);
   if (!fd) return null;
-  const directTypes = ['hole', 'thread', 'linearPattern', 'circularPattern', 'mirror', 'shell', 'loft', 'coil', 'sheetMetal'];
+  const directTypes = ['hole', 'thread', 'linearPattern', 'circularPattern', 'mirror', 'shell', 'loft', 'coil', 'sheetMetal', 'sweep', 'surface', 'thicken'];
   const isDirectTool = directTypes.includes(fd.feature.type);
   if (isDirectTool) {
     // material-adding tools preview green, removing ones (holes, cuts, shell cavity) red
@@ -1081,6 +1097,7 @@ export function PartViewport({ doc, regen, previewTool, isTr }: PartViewportProp
         </>
       )}
 
+      <Surfaces regen={regen} colors={colors} />
       <Bodies
         regen={regen}
         colors={colors}

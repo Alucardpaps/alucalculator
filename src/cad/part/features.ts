@@ -14,7 +14,7 @@ import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh
 import { type Sketch, emptySketch } from './sketch';
 import { detectProfiles, type ProfileRegion } from './profiles';
 import {
-  shellInnerSolid, loftSolid, coilSolid, coilValidation, sheetMetalBody, lineChain,
+  shellInnerSolid, loftSolid, coilSolid, coilValidation, sheetMetalBody, lineChain, curveChain, sweepSolid, sweepRows, gridMesh, gridArea, thickenGrid, loftRows, type SurfaceGrid,
   SHELL_FACE_DIRS, type ShellFace, type ShellOpenPlane, type SheetMetalBend, type HemSpec, type EdgeFlangeSpec, type FlatBendLine,
 } from './advancedFeatures';
 
@@ -229,6 +229,62 @@ export interface SheetMetalFeature {
   suppressed?: boolean;
 }
 
+/** Sweep a closed profile along a path sketch (lines / arcs / circle). */
+export interface SweepFeature {
+  id: string;
+  type: 'sweep';
+  name: string;
+  profileSketchId: string;
+  pathSketchId: string;
+  /** total twist along the path, degrees */
+  twist: number;
+  /** profile scale at the path end (1 = constant section) */
+  endScale: number;
+  operation: Operation;
+  suppressed?: boolean;
+}
+
+/** Zero-thickness surface body built from sketch curves (open or closed). */
+export interface SurfaceFeature {
+  id: string;
+  type: 'surface';
+  name: string;
+  kind: 'extrude' | 'revolve' | 'loft' | 'sweep';
+  /** generating curve (extrude / revolve / sweep profile) */
+  sketchId: string;
+  distance: number;
+  direction: ExtrudeFeature['direction'];
+  /** revolve axis: 'X' | 'Y' or a sketch line id */
+  axis: string;
+  angle: number;
+  /** loft sections, in order */
+  sketchIds: string[];
+  /** sweep path */
+  pathSketchId: string;
+  suppressed?: boolean;
+}
+
+/** Turn a surface body into a solid of constant thickness. */
+export interface ThickenFeature {
+  id: string;
+  type: 'thicken';
+  name: string;
+  /** id of the surface feature */
+  surfaceId: string;
+  thickness: number;
+  side: 'out' | 'in' | 'both';
+  operation: Operation;
+  suppressed?: boolean;
+}
+
+export interface SurfaceBody {
+  id: string;
+  featureId: string;
+  geometry: THREE.BufferGeometry;
+  grid: SurfaceGrid;
+  area: number;
+}
+
 export interface SheetMetalInfo {
   developedLength: number;
   kFactor: number;
@@ -247,6 +303,9 @@ export type Feature =
   | LoftFeature
   | CoilFeature
   | SheetMetalFeature
+  | SweepFeature
+  | SurfaceFeature
+  | ThickenFeature
   | ExtrudeFeature
   | RevolveFeature
   | HoleFeature
@@ -277,6 +336,10 @@ export interface RegenResult {
   tools: Record<string, THREE.BufferGeometry>;
   /** derived engineering data per feature (sheet-metal flat length, …) */
   info: Record<string, SheetMetalInfo>;
+  /** surface bodies still visible (those consumed by a later Thicken are dropped) */
+  surfaces: SurfaceBody[];
+  /** area of every surface feature (mm²), consumed or not */
+  surfaceAreas: Record<string, number>;
 }
 
 export const v3 = (a: V3) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -623,6 +686,13 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
   };
   const sketches = new Map<string, SketchFeature>();
   const last = upToIndex ?? doc.features.length - 1;
+  const surfaces: SurfaceBody[] = [];
+  const consumed = new Set<string>();
+  /** sketch curve chain → world points */
+  const worldCurve = (sk: SketchFeature) => {
+    const c = curveChain(sk.sketch);
+    return c ? { pts: c.pts.map((q) => sketchToWorld(sk.plane, q.x, q.y)), closed: c.closed } : null;
+  };
 
   doc.features.forEach((f, idx) => {
     if (idx > last) return;
@@ -692,6 +762,71 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
       if (!raw) { errors[f.id] = 'empty'; return; }
       raw.translate(f.center.x, f.center.y, 0);
       raw.applyMatrix4(planeBasis(f.plane).matrix);
+      applyTool(f.id, normalise(raw), f.operation);
+      return;
+    }
+
+    if (f.type === 'sweep') {
+      const ps = sketches.get(f.profileSketchId), pa = sketches.get(f.pathSketchId);
+      if (!ps || !pa) { errors[f.id] = 'sketch-missing'; return; }
+      const regs = selectRegions(ps.sketch, []);
+      if (!regs.length) { errors[f.id] = 'sweep-profile'; return; }
+      const big = regs.reduce((a, r) => (Math.abs(r.area) > Math.abs(a.area) ? r : a));
+      const path = worldCurve(pa);
+      if (!path || path.pts.length < 2) { errors[f.id] = 'sweep-path'; return; }
+      const raw = sweepSolid(big.outer.map((q) => sketchToWorld(ps.plane, q.x, q.y)), planeBasis(ps.plane).x, path.pts, path.closed, f.twist, f.endScale > 0 ? f.endScale : 1);
+      if (!raw) { errors[f.id] = 'sweep-path'; return; }
+      applyTool(f.id, normalise(raw), f.operation);
+      return;
+    }
+
+    if (f.type === 'surface') {
+      let grid: SurfaceGrid | null = null;
+      if (f.kind === 'loft') {
+        const curves = f.sketchIds.map((sid) => sketches.get(sid)).map((sk) => (sk ? worldCurve(sk) : null));
+        if (curves.length < 2 || curves.some((c) => !c) || new Set(curves.map((c) => c!.closed)).size > 1) { errors[f.id] = 'surf-curve'; return; }
+        const rows = loftRows(curves.map((c) => c!.pts), curves[0]!.closed);
+        if (!rows) { errors[f.id] = 'surf-curve'; return; }
+        grid = { rows, closedU: curves[0]!.closed, closedV: false };
+      } else {
+        const sk = sketches.get(f.sketchId);
+        if (!sk) { errors[f.id] = 'sketch-missing'; return; }
+        const c = worldCurve(sk);
+        if (!c) { errors[f.id] = 'surf-curve'; return; }
+        const b = planeBasis(sk.plane);
+        if (f.kind === 'extrude') {
+          if (!(f.distance > 0)) { errors[f.id] = 'empty'; return; }
+          const z0 = f.direction === 'normal' ? 0 : f.direction === 'reverse' ? -f.distance : -f.distance / 2;
+          grid = { rows: [z0, z0 + f.distance].map((z) => c.pts.map((p) => p.clone().addScaledVector(b.n, z))), closedU: c.closed, closedV: false };
+        } else if (f.kind === 'revolve') {
+          const ax = revolveAxis(sk.sketch, f.axis);
+          if (!ax) { errors[f.id] = 'surf-curve'; return; }
+          const o = sketchToWorld(sk.plane, ax.p.x, ax.p.y);
+          const d = b.x.clone().multiplyScalar(ax.d.x).addScaledVector(b.y, ax.d.y).normalize();
+          const full = f.angle >= 359.999;
+          const ang = (Math.min(360, Math.max(0.1, f.angle)) * Math.PI) / 180;
+          const S = Math.max(8, Math.ceil((ang / (2 * Math.PI)) * 96));
+          const rows: THREE.Vector3[][] = [];
+          for (let i = 0; i <= (full ? S - 1 : S); i++) rows.push(c.pts.map((p) => p.clone().sub(o).applyAxisAngle(d, (ang * i) / S).add(o)));
+          grid = { rows, closedU: c.closed, closedV: full };
+        } else {
+          const pa = sketches.get(f.pathSketchId);
+          const path = pa ? worldCurve(pa) : null;
+          if (!path || path.pts.length < 2) { errors[f.id] = 'sweep-path'; return; }
+          grid = { rows: sweepRows(c.pts, b.x, path.pts, path.closed).rows, closedU: c.closed, closedV: path.closed };
+        }
+      }
+      if (!grid || grid.rows.length < 2 || grid.rows[0].length < 2) { errors[f.id] = 'surf-curve'; return; }
+      surfaces.push({ id: `surf-${f.id}`, featureId: f.id, geometry: gridMesh(grid), grid, area: gridArea(grid) });
+      return;
+    }
+
+    if (f.type === 'thicken') {
+      const s = surfaces.find((x) => x.featureId === f.surfaceId);
+      if (!s) { errors[f.id] = 'thicken-surface'; return; }
+      const raw = thickenGrid(s.grid, f.thickness, f.side);
+      if (!raw) { errors[f.id] = 'empty'; return; }
+      consumed.add(s.featureId);
       applyTool(f.id, normalise(raw), f.operation);
       return;
     }
@@ -904,7 +1039,8 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
     if (!tool) { errors[f.id] = errors[f.id] || 'empty'; return; }
     applyTool(f.id, tool, f.operation);
   });
-  return { bodies, errors, tools, info };
+  const surfaceAreas = Object.fromEntries(surfaces.map((s) => [s.featureId, s.area]));
+  return { bodies, errors, tools, info, surfaces: surfaces.filter((s) => !consumed.has(s.featureId)), surfaceAreas };
 }
 
 // ───────────────────────────── doc helpers ─────────────────────────────
@@ -925,7 +1061,10 @@ export function newSketchFeature(doc: PartDoc, plane: PlaneFrame, planeLabel: st
 
 /** Features that depend on `id` (extrudes/revolves using a sketch). */
 export function dependents(doc: PartDoc, id: string): Feature[] {
-  return doc.features.filter((f) => ('sketchId' in f && f.sketchId === id) || ('targetFeatureId' in f && f.targetFeatureId === id) || (f.type === 'loft' && f.sketchIds.includes(id)));
+  return doc.features.filter((f) => ('sketchId' in f && f.sketchId === id) || ('targetFeatureId' in f && f.targetFeatureId === id) || (f.type === 'loft' && f.sketchIds.includes(id))
+    || (f.type === 'sweep' && (f.profileSketchId === id || f.pathSketchId === id))
+    || (f.type === 'surface' && (f.sketchIds.includes(id) || f.pathSketchId === id))
+    || (f.type === 'thicken' && f.surfaceId === id));
 }
 
 /** Binary STL (mm) for one or more bodies. */

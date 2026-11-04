@@ -18,7 +18,7 @@ import {
   PenLine, Box, RotateCw, Scissors, Eye, EyeOff, Download, Send, Plus, Pencil, AlertTriangle, ArrowLeftRight,
   Maximize2, Minus, CornerDownRight, Equal, GripHorizontal, GripVertical, HelpCircle, Layers,
   Sparkles, CircleDot, Disc, Grid, Repeat, FlipHorizontal, Target,
-  PackageOpen, Shapes, Waves, FoldVertical,
+  PackageOpen, Shapes, Waves, FoldVertical, Route, Layers3, SquareStack,
 } from 'lucide-react';
 import { springRateEN13906, lineChain, sheetMetalFlatDxf, type ShellFace, type EdgeFlangeSpec } from './advancedFeatures';
 import { useI18nStore } from '@/store/i18nStore';
@@ -123,6 +123,10 @@ const ERR: Record<string, [string, string]> = {
   'no-intersection': ['Gövdeyle kesişmiyor', 'Does not touch a body'],
   empty: ['Boş sonuç', 'Empty result'],
   'shell-too-thick': ['Et kalınlığı parça için fazla', 'Wall is too thick for this part'],
+  'sweep-profile': ['Profil eskizinde kapalı bir şekil yok', 'The profile sketch has no closed shape'],
+  'sweep-path': ['Yol eskizi tek bir çizgi/yay zinciri olmalı', 'The path sketch must be one chain of lines / arcs'],
+  'surf-curve': ['Eğri eskizi tek bir zincir olmalı (loft: hepsi açık ya da hepsi kapalı)', 'Curve sketch must be one chain (loft: all open or all closed)'],
+  'thicken-surface': ['Kalınlaştırılacak yüzeyi seçin', 'Pick the surface to thicken'],
   'loft-profiles': ['En az iki kapalı profil eskizi seçin', 'Pick at least two closed-profile sketches'],
   'coil-params': ['Helis değerleri pozitif olmalı', 'Helix values must be positive'],
   'coil-pitch': ['Tel çapı hatveden küçük olmalı (sarımlar çakışıyor)', 'Wire diameter must be below the pitch (coils overlap)'],
@@ -500,6 +504,9 @@ export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
       <Btn icon={<PackageOpen size={15} />} label={T(isTr, 'Kabuk', 'Shell')} disabled={!regen.bodies.length} onClick={() => st.openFeature('shell')} title={T(isTr, 'Gövdeyi sabit et kalınlığıyla boşalt', 'Hollow the body with a constant wall')} />
       <Btn icon={<Shapes size={15} />} label="Loft" disabled={sketches.length < 2} onClick={() => st.openFeature('loft')} title={T(isTr, 'İki veya daha fazla profil arasında geçişli katı', 'Blend a solid through two or more profiles')} />
       <Btn icon={<Waves size={15} />} label={T(isTr, 'Helis/Spiral', 'Helix/Spiral')} onClick={() => st.openFeature('coil')} title={T(isTr, 'Yay, helisel kanal veya düz spiral', 'Spring, helical groove or flat spiral')} />
+      <Btn icon={<Route size={15} />} label="Sweep" disabled={sketches.length < 2} onClick={() => st.openFeature('sweep')} title={T(isTr, 'Kapalı profili bir yol boyunca süpür', 'Sweep a closed profile along a path')} />
+      <Btn icon={<Layers3 size={15} />} label={T(isTr, 'Yüzey', 'Surface')} disabled={!sketches.length} onClick={() => st.openFeature('surface')} title={T(isTr, 'Eğriden yüzey: ekstrüzyon, döndürme, loft, sweep', 'Surface from curves: extrude, revolve, loft, sweep')} />
+      <Btn icon={<SquareStack size={15} />} label={T(isTr, 'Kalınlaştır', 'Thicken')} disabled={!doc.features.some((x) => x.type === 'surface')} onClick={() => st.openFeature('thicken')} title={T(isTr, 'Yüzeyi sabit kalınlıkta katıya çevir', 'Turn a surface into a solid of constant thickness')} />
       <Btn icon={<FoldVertical size={15} />} label={T(isTr, 'Sac flanş', 'Sheet flange')} disabled={!sketches.length} onClick={() => st.openFeature('sheetMetal')} title={T(isTr, 'Açık eskizden bükümlü sac (DIN 6935 açınım)', 'Folded sheet from an open sketch (DIN 6935 flat length)')} />
       <Sep />
       <Btn icon={<Grid size={15} />} label={T(isTr, 'Doğrusal Çoğalt', 'Linear Pattern')} disabled={!regen.bodies.length} onClick={() => st.openFeature('linearPattern')} />
@@ -1147,7 +1154,7 @@ export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
       );
     }
 
-    if (f.type === 'shell' || f.type === 'loft' || f.type === 'coil' || f.type === 'sheetMetal') {
+    if (f.type === 'shell' || f.type === 'loft' || f.type === 'coil' || f.type === 'sheetMetal' || f.type === 'sweep' || f.type === 'surface' || f.type === 'thicken') {
       const chip = (on: boolean) => `rounded-[var(--radius-s)] border px-1.5 py-1 text-[11px] ${on ? 'border-[var(--cyan)] bg-[var(--cyan)]/15 text-[var(--cyan)]' : 'border-[var(--line)] text-[var(--alu)] hover:bg-[var(--hover)]'}`;
       const field = (label: string, value: number, onChange: (v: number) => void, allowNegative = false, autoFocus = false) => (
         <div>
@@ -1167,16 +1174,127 @@ export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
       const title = f.type === 'shell' ? T(isTr, 'Kabuk', 'Shell')
         : f.type === 'loft' ? 'Loft'
           : f.type === 'coil' ? (f.mode === 'spiral' ? 'Spiral' : T(isTr, 'Helis / yay', 'Helix / coil'))
-            : T(isTr, 'Sac levha · taban flanşı', 'Sheet metal · base flange');
+            : f.type === 'sweep' ? 'Sweep'
+              : f.type === 'surface' ? T(isTr, 'Yüzey', 'Surface')
+                : f.type === 'thicken' ? T(isTr, 'Kalınlaştır', 'Thicken')
+                  : T(isTr, 'Sac levha · taban flanşı', 'Sheet metal · base flange');
       const icon = f.type === 'shell' ? <PackageOpen size={15} className="text-[var(--cyan)]" />
         : f.type === 'loft' ? <Shapes size={15} className="text-[var(--cyan)]" />
           : f.type === 'coil' ? <Waves size={15} className="text-[var(--cyan)]" />
-            : <FoldVertical size={15} className="text-[var(--cyan)]" />;
+            : f.type === 'sweep' ? <Route size={15} className="text-[var(--cyan)]" />
+              : f.type === 'surface' ? <Layers3 size={15} className="text-[var(--cyan)]" />
+                : f.type === 'thicken' ? <SquareStack size={15} className="text-[var(--cyan)]" />
+                  : <FoldVertical size={15} className="text-[var(--cyan)]" />;
       const profileSketches = sketches.filter((s) => detectProfiles(s.sketch).regions.length > 0);
       const smInfo = preview?.regen.info?.[f.id];
 
       let body: React.ReactNode = null;
-      if (f.type === 'shell') {
+      const sel = 'mb-2 w-full rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] px-1.5 py-1 text-[11px]';
+      const sketchSelect = (label: string, value: string, list: typeof sketches, onChange: (id: string) => void) => (
+        <>
+          <label className="mb-1 block text-[11px] text-[var(--muted)]">{label}</label>
+          <select value={value} onChange={(e) => onChange(e.target.value)} className={sel}>
+            {!list.some((s) => s.id === value) && <option value="">—</option>}
+            {list.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.planeLabel}</option>)}
+          </select>
+        </>
+      );
+      if (f.type === 'sweep') {
+        body = (
+          <>
+            {sketchSelect(T(isTr, 'Profil (kapalı şekil)', 'Profile (closed shape)'), f.profileSketchId, profileSketches, (id) => st.patchFeatureDraft({ profileSketchId: id }))}
+            {sketchSelect(T(isTr, 'Yol (çizgi / yay zinciri)', 'Path (line / arc chain)'), f.pathSketchId, sketches.filter((s) => s.id !== f.profileSketchId), (id) => st.patchFeatureDraft({ pathSketchId: id }))}
+            <div className="mb-2 grid grid-cols-2 gap-1.5">
+              {field(T(isTr, 'Burulma (°)', 'Twist (°)'), f.twist, (v) => st.patchFeatureDraft({ twist: v }), true)}
+              {field(T(isTr, 'Bitiş ölçeği', 'End scale'), f.endScale, (v) => st.patchFeatureDraft({ endScale: Math.max(0.01, v) }))}
+            </div>
+            {opRow}
+            <div className="text-[11px] text-[var(--muted)]">{T(isTr, 'Profil, yolun başlangıcına göre konumunu korur; yönelim dönmesi en az çerçeveyle (RMF) taşınır.', 'The profile keeps its position relative to the path start and is carried with rotation-minimising frames.')}</div>
+          </>
+        );
+      } else if (f.type === 'surface') {
+        const surfArea = preview?.regen.surfaceAreas?.[f.id];
+        const curSk = sketches.find((s) => s.id === f.sketchId);
+        const axisLines = curSk ? curSk.sketch.entities.filter((en) => en.type === 'line' && en.construction) : [];
+        body = (
+          <>
+            <div className="mb-2 grid grid-cols-4 gap-1">
+              {(['extrude', 'revolve', 'loft', 'sweep'] as const).map((k) => (
+                <button key={k} type="button" className={chip(f.kind === k)} onClick={() => st.patchFeatureDraft({ kind: k })}>
+                  {k === 'extrude' ? T(isTr, 'Ekstrüzyon', 'Extrude') : k === 'revolve' ? T(isTr, 'Döndür', 'Revolve') : k === 'loft' ? 'Loft' : 'Sweep'}
+                </button>
+              ))}
+            </div>
+            {f.kind !== 'loft' && sketchSelect(T(isTr, 'Eğri (açık ya da kapalı zincir)', 'Curve (open or closed chain)'), f.sketchId, sketches, (id) => st.patchFeatureDraft({ sketchId: id }))}
+            {f.kind === 'extrude' && (
+              <>
+                <div className="mb-2">{field(T(isTr, 'Mesafe (mm)', 'Distance (mm)'), f.distance, (v) => st.patchFeatureDraft({ distance: v }))}</div>
+                <div className="mb-2 flex gap-1">
+                  {(['normal', 'reverse', 'symmetric'] as const).map((d) => (
+                    <button key={d} type="button" className={`flex-1 ${chip(f.direction === d)}`} onClick={() => st.patchFeatureDraft({ direction: d })}>
+                      {d === 'normal' ? T(isTr, 'Yön 1', 'Dir 1') : d === 'reverse' ? T(isTr, 'Ters', 'Reverse') : T(isTr, 'Simetrik', 'Mid-plane')}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {f.kind === 'revolve' && (
+              <>
+                <label className="mb-1 block text-[11px] text-[var(--muted)]">{T(isTr, 'Eksen', 'Axis')}</label>
+                <select value={f.axis} onChange={(e) => st.patchFeatureDraft({ axis: e.target.value })} className={sel}>
+                  <option value="X">{T(isTr, 'Eskiz X ekseni', 'Sketch X axis')}</option>
+                  <option value="Y">{T(isTr, 'Eskiz Y ekseni', 'Sketch Y axis')}</option>
+                  {axisLines.map((en, i) => <option key={en.id} value={en.id}>{T(isTr, 'Yapı çizgisi', 'Construction line')} {i + 1}</option>)}
+                </select>
+                <div className="mb-2">{field(T(isTr, 'Açı (°)', 'Angle (°)'), f.angle, (v) => st.patchFeatureDraft({ angle: Math.max(0.1, Math.min(360, v)) }))}</div>
+              </>
+            )}
+            {f.kind === 'loft' && (
+              <>
+                <label className="mb-1 block text-[11px] text-[var(--muted)]">{T(isTr, 'Kesit eğrileri (geçmiş sırasıyla)', 'Section curves (in history order)')}</label>
+                <div className="mb-2 space-y-1">
+                  {sketches.map((s) => {
+                    const on = f.sketchIds.includes(s.id);
+                    return (
+                      <button key={s.id} type="button" className={`w-full text-left ${chip(on)}`}
+                        onClick={() => {
+                          const next = on ? f.sketchIds.filter((x) => x !== s.id) : [...f.sketchIds, s.id];
+                          const order = sketches.map((x) => x.id);
+                          st.patchFeatureDraft({ sketchIds: next.sort((a, b) => order.indexOf(a) - order.indexOf(b)) });
+                        }}>
+                        {on ? `${f.sketchIds.indexOf(s.id) + 1}. ` : ''}{s.name} · {s.planeLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+            {f.kind === 'sweep' && sketchSelect(T(isTr, 'Yol', 'Path'), f.pathSketchId, sketches.filter((s) => s.id !== f.sketchId), (id) => st.patchFeatureDraft({ pathSketchId: id }))}
+            {surfArea !== undefined && <div className="font-mono text-[11px] text-[var(--muted)]">{T(isTr, 'Yüzey alanı', 'Surface area')} = <span className="text-[var(--cyan)]">{(surfArea / 100).toFixed(2)} cm²</span></div>}
+            <div className="mt-1 text-[11px] text-[var(--muted)]">{T(isTr, 'Yüzey kalınlıksızdır; Kalınlaştır ile katıya çevirin.', 'A surface has no thickness; turn it into a solid with Thicken.')}</div>
+          </>
+        );
+      } else if (f.type === 'thicken') {
+        const surfFeatures = doc.features.filter((x) => x.type === 'surface');
+        body = (
+          <>
+            <label className="mb-1 block text-[11px] text-[var(--muted)]">{T(isTr, 'Yüzey', 'Surface')}</label>
+            <select value={f.surfaceId} onChange={(e) => st.patchFeatureDraft({ surfaceId: e.target.value })} className={sel}>
+              {!surfFeatures.some((s) => s.id === f.surfaceId) && <option value="">—</option>}
+              {surfFeatures.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            <div className="mb-2">{field(T(isTr, 'Kalınlık (mm)', 'Thickness (mm)'), f.thickness, (v) => st.patchFeatureDraft({ thickness: v }), false, true)}</div>
+            <div className="mb-2 flex gap-1">
+              {(['out', 'in', 'both'] as const).map((sd) => (
+                <button key={sd} type="button" className={`flex-1 ${chip(f.side === sd)}`} onClick={() => st.patchFeatureDraft({ side: sd })}>
+                  {sd === 'out' ? T(isTr, 'Dışa', 'Outward') : sd === 'in' ? T(isTr, 'İçe', 'Inward') : T(isTr, 'İki yöne', 'Both sides')}
+                </button>
+              ))}
+            </div>
+            {opRow}
+          </>
+        );
+      } else if (f.type === 'shell') {
         const faces: ShellFace[] = ['+Y', '-Y', '+X', '-X', '+Z', '-Z'];
         body = (
           <>
@@ -1606,6 +1724,9 @@ export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
     f.type === 'loft' ? <Shapes size={13} /> :
     f.type === 'coil' ? <Waves size={13} /> :
     f.type === 'sheetMetal' ? <FoldVertical size={13} /> :
+    f.type === 'sweep' ? <Route size={13} /> :
+    f.type === 'surface' ? <Layers3 size={13} className="text-[var(--cyan)]" /> :
+    f.type === 'thicken' ? <SquareStack size={13} /> :
     f.operation === 'cut' ? <Scissors size={13} /> : <Box size={13} />
   );
   const tree = (

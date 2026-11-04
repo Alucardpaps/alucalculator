@@ -10,6 +10,7 @@ import {
   type PartDoc, type Feature, type SketchFeature, type ExtrudeFeature, type RevolveFeature,
   type HoleFeature, type ThreadFeature, type LinearPatternFeature, type CircularPatternFeature, type MirrorFeature,
   type ShellFeature, type LoftFeature, type CoilFeature, type SheetMetalFeature, type ImportedSolidFeature,
+  type SweepFeature, type SurfaceFeature, type ThickenFeature,
   type PlaneFrame, newSketchFeature, featureId, nextName, dependents, ORIGIN_PLANES,
 } from './features';
 import {
@@ -108,9 +109,9 @@ interface PartState {
   setSelection: (ids: string[]) => void;
 
   // features
-  openFeature: (type: 'extrude' | 'revolve' | 'hole' | 'thread' | 'linearPattern' | 'circularPattern' | 'mirror' | 'shell' | 'loft' | 'coil' | 'sheetMetal', opts?: { sketchId?: string; operation?: ExtrudeFeature['operation'] }) => void;
+  openFeature: (type: 'extrude' | 'revolve' | 'hole' | 'thread' | 'linearPattern' | 'circularPattern' | 'mirror' | 'shell' | 'loft' | 'coil' | 'sheetMetal' | 'sweep' | 'surface' | 'thicken', opts?: { sketchId?: string; operation?: ExtrudeFeature['operation'] }) => void;
   editFeature: (id: string) => void;
-  patchFeatureDraft: (patch: Partial<ExtrudeFeature> | Partial<RevolveFeature> | Partial<HoleFeature> | Partial<ThreadFeature> | Partial<LinearPatternFeature> | Partial<CircularPatternFeature> | Partial<MirrorFeature> | Partial<ShellFeature> | Partial<LoftFeature> | Partial<CoilFeature> | Partial<SheetMetalFeature>) => void;
+  patchFeatureDraft: (patch: Partial<ExtrudeFeature> | Partial<RevolveFeature> | Partial<HoleFeature> | Partial<ThreadFeature> | Partial<LinearPatternFeature> | Partial<CircularPatternFeature> | Partial<MirrorFeature> | Partial<ShellFeature> | Partial<LoftFeature> | Partial<CoilFeature> | Partial<SheetMetalFeature> | Partial<SweepFeature> | Partial<SurfaceFeature> | Partial<ThickenFeature>) => void;
   toggleDraftRegion: (key: string) => void;
   applyFeature: () => void;
   cancelFeature: () => void;
@@ -324,6 +325,44 @@ export const usePartStore = create<PartState>((set, get) => ({
       // newest two profile sketches, in history order
       const withProfile = allSketches.filter((s) => detectProfiles(s.sketch).regions.length > 0);
       const feature: LoftFeature = { id: featureId('lf'), type: 'loft', name: nextName(doc, 'Loft'), sketchIds: withProfile.slice(-2).map((s) => s.id), operation: hasSolids ? 'join' : 'new' };
+      blur();
+      set({ mode: 'feature', featureDraft: { editingId: null, feature } });
+      return;
+    }
+
+    if (type === 'sweep') {
+      // newest closed profile as section, newest other sketch as path
+      const withProfile = allSketches.filter((s) => detectProfiles(s.sketch).regions.length > 0);
+      const profile = withProfile[withProfile.length - 1];
+      const path = [...allSketches].reverse().find((s) => s.id !== profile?.id);
+      const feature: SweepFeature = {
+        id: featureId('sw'), type: 'sweep', name: nextName(doc, 'Sweep'),
+        profileSketchId: profile?.id ?? '', pathSketchId: path?.id ?? '', twist: 0, endScale: 1, operation: hasSolids ? 'join' : 'new',
+      };
+      blur();
+      set({ mode: 'feature', featureDraft: { editingId: null, feature } });
+      return;
+    }
+
+    if (type === 'surface') {
+      const sel = allSketches.find((s) => s.id === get().selectedFeatureId) || allSketches[allSketches.length - 1];
+      const other = [...allSketches].reverse().find((s) => s.id !== sel?.id);
+      const feature: SurfaceFeature = {
+        id: featureId('sf'), type: 'surface', name: nextName(doc, 'Surface'), kind: 'extrude',
+        sketchId: opts?.sketchId || sel?.id || '', distance: 30, direction: 'normal', axis: 'Y', angle: 360,
+        sketchIds: allSketches.slice(-2).map((s) => s.id), pathSketchId: other?.id ?? '',
+      };
+      blur();
+      set({ mode: 'feature', featureDraft: { editingId: null, feature } });
+      return;
+    }
+
+    if (type === 'thicken') {
+      const surf = [...doc.features].reverse().find((f) => f.type === 'surface' && !f.suppressed);
+      const feature: ThickenFeature = {
+        id: featureId('tk'), type: 'thicken', name: nextName(doc, 'Thicken'), surfaceId: surf?.id ?? '',
+        thickness: 2, side: 'out', operation: hasSolids ? 'join' : 'new',
+      };
       blur();
       set({ mode: 'feature', featureDraft: { editingId: null, feature } });
       return;

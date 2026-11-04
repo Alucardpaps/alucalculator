@@ -12,6 +12,7 @@
  */
 import * as THREE from 'three';
 import { calcSheetMetalBA, lookupSheetMetalKFactor } from '@/design-studio/sheetMetalEngine';
+import { sampleEntity, type Sketch, type SkEntity } from './sketch';
 
 type P2 = { x: number; y: number };
 
@@ -916,4 +917,294 @@ export function lineChain(
   const pts = order.map((id) => points[id]);
   if (pts.some((p) => !p)) return null;
   return { pts: pts.map((p) => ({ x: p.x, y: p.y })), closed };
+}
+
+// ───────────────────────────── Curves, sweep and surfaces ─────────────────────────────
+
+type V3 = THREE.Vector3;
+
+/**
+ * Orders the non-construction lines and arcs of a sketch into one sampled polyline (sketch
+ * coords). A lone circle is a closed loop. Null when the curves branch or are disconnected.
+ */
+export function curveChain(s: Sketch): { pts: P2[]; closed: boolean } | null {
+  const ents = s.entities.filter((e) => !e.construction && (e.type === 'line' || e.type === 'arc' || e.type === 'circle'));
+  if (!ents.length) return null;
+  const circle = ents.find((e) => e.type === 'circle');
+  if (circle) {
+    if (ents.length !== 1) return null;
+    const pts = sampleEntity(s, circle, 96);
+    pts.pop();
+    return { pts, closed: true };
+  }
+  const segs = ents as Extract<SkEntity, { type: 'line' | 'arc' }>[];
+  const adj = new Map<string, number[]>();
+  const add = (p: string, i: number) => { const l = adj.get(p); if (l) l.push(i); else adj.set(p, [i]); };
+  segs.forEach((e, i) => { add(e.p1, i); add(e.p2, i); });
+  for (const v of adj.values()) if (v.length > 2) return null;
+  const ends = [...adj.entries()].filter(([, v]) => v.length === 1).map(([k]) => k);
+  const closed = ends.length === 0;
+  if (!closed && ends.length !== 2) return null;
+  const used = new Set<number>();
+  const out: P2[] = [];
+  let cur = closed ? segs[0].p1 : ends[0];
+  for (;;) {
+    const i = (adj.get(cur) || []).find((k) => !used.has(k));
+    if (i === undefined) break;
+    used.add(i);
+    const e = segs[i];
+    let pts = sampleEntity(s, e, 96);
+    if (e.p1 !== cur) pts = pts.reverse();
+    out.push(...(out.length ? pts.slice(1) : pts));
+    cur = e.p1 === cur ? e.p2 : e.p1;
+  }
+  if (used.size !== segs.length || out.length < 2) return null;
+  if (closed) out.pop();
+  return { pts: out, closed };
+}
+
+function pathTangents(path: V3[], closed: boolean): V3[] {
+  const n = path.length;
+  return path.map((_, i) => {
+    const a = closed ? path[(i - 1 + n) % n] : path[Math.max(0, i - 1)];
+    const b = closed ? path[(i + 1) % n] : path[Math.min(n - 1, i + 1)];
+    return b.clone().sub(a).normalize();
+  });
+}
+
+/**
+ * Rotation-minimising frames by the double-reflection method (Wang, Jüttler, Zheng & Liu,
+ * ACM TOG 27(1), 2008) — Scientific Tier. Returns the transported reference vector per
+ * sample; a closed path spreads the holonomy mismatch linearly so the ends meet.
+ */
+export function rmFrames(path: V3[], closed: boolean, r0: V3): { t: V3[]; r: V3[] } {
+  const n = path.length;
+  const t = pathTangents(path, closed);
+  const r: V3[] = [r0.clone().addScaledVector(t[0], -r0.dot(t[0])).normalize()];
+  const step = (i: number, j: number, ri: V3): V3 => {
+    const v1 = path[j].clone().sub(path[i]);
+    const c1 = v1.dot(v1);
+    if (c1 < 1e-18) return ri.clone();
+    const rL = ri.clone().addScaledVector(v1, (-2 / c1) * v1.dot(ri));
+    const tL = t[i].clone().addScaledVector(v1, (-2 / c1) * v1.dot(t[i]));
+    const v2 = t[j].clone().sub(tL);
+    const c2 = v2.dot(v2);
+    return c2 < 1e-18 ? rL : rL.addScaledVector(v2, (-2 / c2) * v2.dot(rL));
+  };
+  for (let i = 0; i < n - 1; i++) r.push(step(i, i + 1, r[i]));
+  if (closed && n > 2) {
+    const back = step(n - 1, 0, r[n - 1]);
+    const alpha = Math.atan2(new THREE.Vector3().crossVectors(back, r[0]).dot(t[0]), back.dot(r[0]));
+    const cum = [0];
+    for (let i = 1; i < n; i++) cum.push(cum[i - 1] + path[i].distanceTo(path[i - 1]));
+    const L = cum[n - 1] + path[0].distanceTo(path[n - 1]);
+    for (let i = 1; i < n; i++) r[i].applyAxisAngle(t[i], (alpha * cum[i]) / L);
+  }
+  return { t, r };
+}
+
+/**
+ * Places a profile (world points) along a path: rows[i] = profile at path sample i. The
+ * profile keeps its position relative to the path start; `twistDeg` and `endScale` grow
+ * linearly with arc length.
+ */
+export function sweepRows(profile: V3[], profileX: V3, pathIn: V3[], closedPath: boolean, twistDeg = 0, endScale = 1): { rows: V3[][]; t: V3[]; ccw: boolean } {
+  // twisted / tapered sections need fine stations: ruled faces between rotated sections
+  // lose ~(Δθ)² of volume, so keep Δθ ≤ 1° and ≥ 64 stations, splitting every path segment
+  // proportionally (original corners stay stations)
+  let path = pathIn;
+  if (Math.abs(twistDeg) > 1e-9 || Math.abs(endScale - 1) > 1e-9) {
+    const want = Math.min(720, Math.max(64, Math.ceil(Math.abs(twistDeg))));
+    const segs = closedPath ? pathIn.length : pathIn.length - 1;
+    const lens = Array.from({ length: segs }, (_, i) => pathIn[i].distanceTo(pathIn[(i + 1) % pathIn.length]));
+    const total = lens.reduce((a, b) => a + b, 0) || 1;
+    path = [];
+    for (let i = 0; i < segs; i++) {
+      const k = Math.max(1, Math.ceil((lens[i] / total) * want));
+      for (let q = 0; q < k; q++) path.push(pathIn[i].clone().lerp(pathIn[(i + 1) % pathIn.length], q / k));
+    }
+    if (!closedPath) path.push(pathIn[pathIn.length - 1].clone());
+  }
+  const t0 = pathTangents(path, closedPath)[0];
+  let x0 = profileX.clone().addScaledVector(t0, -profileX.dot(t0));
+  if (x0.lengthSq() < 1e-10) x0 = new THREE.Vector3(1, 0, 0).addScaledVector(t0, -t0.x);
+  if (x0.lengthSq() < 1e-10) x0 = new THREE.Vector3(0, 1, 0).addScaledVector(t0, -t0.y);
+  x0.normalize();
+  const { t, r } = rmFrames(path, closedPath, x0);
+  const anchor = path[0];
+  const y0 = new THREE.Vector3().crossVectors(t[0], r[0]);
+  const uv = profile.map((q) => { const d = q.clone().sub(anchor); return { u: d.dot(r[0]), v: d.dot(y0) }; });
+  let area = 0;
+  for (let j = 0; j < uv.length; j++) { const a = uv[j], b = uv[(j + 1) % uv.length]; area += a.u * b.v - b.u * a.v; }
+  const n = path.length;
+  const cum = [0];
+  for (let i = 1; i < n; i++) cum.push(cum[i - 1] + path[i].distanceTo(path[i - 1]));
+  const L = (closedPath ? cum[n - 1] + path[0].distanceTo(path[n - 1]) : cum[n - 1]) || 1;
+  const tw = (twistDeg * Math.PI) / 180;
+  const rows = path.map((p, i) => {
+    const f = cum[i] / L;
+    const th = tw * f, k = 1 + (endScale - 1) * f;
+    const X = r[i], Y = new THREE.Vector3().crossVectors(t[i], X);
+    const c = Math.cos(th), s = Math.sin(th);
+    return uv.map(({ u, v }) => p.clone().addScaledVector(X, k * (u * c - v * s)).addScaledVector(Y, k * (u * s + v * c)));
+  });
+  return { rows, t, ccw: area > 0 };
+}
+
+/** Swept solid of a closed profile; open paths get flat end caps. */
+export function sweepSolid(profile: V3[], profileX: V3, path: V3[], closedPath: boolean, twistDeg = 0, endScale = 1): THREE.BufferGeometry | null {
+  if (profile.length < 3 || path.length < 2) return null;
+  let sw = sweepRows(profile, profileX, path, closedPath, twistDeg, endScale);
+  // side quads face outwards when the profile runs counter-clockwise about the tangent
+  if (!sw.ccw) sw = sweepRows([...profile].reverse(), profileX, path, closedPath, twistDeg, endScale);
+  const { rows, t } = sw;
+  const m = rows[0].length, nr = rows.length;
+  const out: number[] = [];
+  const last = closedPath ? nr : nr - 1;
+  for (let i = 0; i < last; i++) {
+    const A = rows[i], B = rows[(i + 1) % nr];
+    for (let j = 0; j < m; j++) {
+      const a = A[j], b = A[(j + 1) % m], c = B[(j + 1) % m], d = B[j];
+      tri(out, a, b, c);
+      tri(out, a, c, d);
+    }
+  }
+  if (!closedPath) {
+    capTriangles(out, rows[0], t[0].clone().negate());
+    capTriangles(out, rows[nr - 1], t[nr - 1]);
+  }
+  return soup(out);
+}
+
+/**
+ * Structured surface: rows[i][j] — j runs along the generating curve (u), i along the
+ * extrusion / revolution / loft / sweep direction (v).
+ */
+export interface SurfaceGrid { rows: V3[][]; closedU: boolean; closedV: boolean }
+
+function gridCells(g: SurfaceGrid): [number, number, number, number][] {
+  const nr = g.rows.length, m = g.rows[0].length;
+  const idx = (i: number, j: number) => (i % nr) * m + (j % m);
+  const cells: [number, number, number, number][] = [];
+  for (let i = 0; i < (g.closedV ? nr : nr - 1); i++)
+    for (let j = 0; j < (g.closedU ? m : m - 1); j++) cells.push([idx(i, j), idx(i, j + 1), idx(i + 1, j + 1), idx(i + 1, j)]);
+  return cells;
+}
+
+/** Triangle mesh of a surface for display. */
+export function gridMesh(g: SurfaceGrid): THREE.BufferGeometry {
+  const P = g.rows.flat();
+  const out: number[] = [];
+  for (const [a, b, c, d] of gridCells(g)) { tri(out, P[a], P[b], P[c]); tri(out, P[a], P[c], P[d]); }
+  const geo = soup(out);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Surface area, mm². */
+export function gridArea(g: SurfaceGrid): number {
+  const P = g.rows.flat();
+  let A = 0;
+  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  for (const [a, b, c, d] of gridCells(g)) {
+    A += 0.5 * e1.subVectors(P[b], P[a]).cross(e2.subVectors(P[c], P[a])).length();
+    A += 0.5 * e1.subVectors(P[c], P[a]).cross(e2.subVectors(P[d], P[a])).length();
+  }
+  return A;
+}
+
+/**
+ * Thicken (SolidWorks Thicken / Inventor Thicken-Offset): offsets the surface along its
+ * vertex normals and closes the open boundaries with side walls → watertight solid.
+ * 'out' grows along du×dv, 'in' against it, 'both' half each way. Heuristic Tier.
+ */
+export function thickenGrid(g: SurfaceGrid, thickness: number, side: 'out' | 'in' | 'both'): THREE.BufferGeometry | null {
+  const nr = g.rows.length, m = g.rows[0]?.length ?? 0;
+  if (nr < 2 || m < 2 || !(thickness > 0)) return null;
+  const P = g.rows.flat();
+  const cells = gridCells(g);
+  // facet normals (du × dv) of every cell, then a mitred unit offset per vertex: the
+  // displacement d with nᵢ·d = 1 for each distinct adjacent facet, so offset faces stay
+  // parallel to the facets (exact for prismatic surfaces, like the Shell offset)
+  const cellN = cells.map(([a, b, c, d]) => new THREE.Vector3().subVectors(P[c], P[a]).cross(new THREE.Vector3().subVectors(P[d], P[b])).normalize());
+  const around: number[][] = P.map(() => []);
+  cells.forEach((q, k) => { for (const v of q) around[v].push(k); });
+  const centroid = centroidOf(P.map((p) => p.clone()));
+  let sense = 0;
+  cells.forEach(([a], k) => { if (Number.isFinite(cellN[k].x)) sense += cellN[k].dot(P[a].clone().sub(centroid)); });
+  const flip = sense < 0 ? -1 : 1; // 'out' points away from the surface centroid
+  const D: V3[] = P.map((_, v) => {
+    const ns: V3[] = [];
+    for (const k of around[v]) {
+      const n = cellN[k];
+      if (!Number.isFinite(n.x) || n.lengthSq() < 0.5) continue;
+      if (!ns.some((q) => q.dot(n) > 0.99999)) ns.push(n.clone().multiplyScalar(flip));
+    }
+    if (!ns.length) return new THREE.Vector3();
+    const pick = [ns[0]];
+    let best = -1, bestV = 1 - 1e-6;
+    ns.forEach((q, i) => { const val = Math.abs(q.dot(pick[0])); if (val < bestV) { bestV = val; best = i; } });
+    if (best >= 0) pick.push(ns[best]);
+    const d = solvePlanes(pick, pick.map(() => 1));
+    if (d.length() > 4) d.setLength(4);
+    return d;
+  });
+  const o1 = side === 'out' ? thickness : side === 'in' ? 0 : thickness / 2;
+  const o0 = o1 - thickness;
+  const top = P.map((p, k) => p.clone().addScaledVector(D[k], o1));
+  const bot = P.map((p, k) => p.clone().addScaledVector(D[k], o0));
+  const out: number[] = [];
+  const edges = new Set<string>();
+  const tris: [number, number, number][] = [];
+  for (const [a, b, c, d] of gridCells(g)) tris.push([a, b, c], [a, c, d]);
+  for (const [a, b, c] of tris) { edges.add(`${a},${b}`); edges.add(`${b},${c}`); edges.add(`${c},${a}`); }
+  for (const [a, b, c] of tris) { tri(out, top[a], top[b], top[c]); tri(out, bot[a], bot[c], bot[b]); }
+  for (const [a, b, c] of tris) {
+    for (const [x, y] of [[a, b], [b, c], [c, a]] as [number, number][]) {
+      if (edges.has(`${y},${x}`)) continue;
+      tri(out, top[x], bot[x], bot[y]);
+      tri(out, top[x], bot[y], top[y]);
+    }
+  }
+  return soup(out);
+}
+
+/** Resamples an open polyline to `m` points by arc length (ends kept). */
+export function resampleOpen(pts: V3[], m: number): V3[] {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+  const L = cum[cum.length - 1];
+  const res: V3[] = [];
+  let seg = 0;
+  for (let k = 0; k < m; k++) {
+    const s = (L * k) / (m - 1);
+    while (seg < pts.length - 2 && cum[seg + 1] < s) seg++;
+    const f = (s - cum[seg]) / Math.max(1e-12, cum[seg + 1] - cum[seg]);
+    res.push(pts[seg].clone().lerp(pts[seg + 1], Math.min(1, Math.max(0, f))));
+  }
+  return res;
+}
+
+/** Ruled surface rows through curves (all open or all closed), aligned to avoid twisting. */
+export function loftRows(curves: V3[][], closed: boolean, samples = 72): V3[][] | null {
+  if (curves.length < 2) return null;
+  const rows = curves.map((c) => (closed ? resampleLoop(c, samples) : resampleOpen(c, samples)));
+  for (let i = 1; i < rows.length; i++) {
+    const prev = rows[i - 1], cur = rows[i];
+    if (!closed) {
+      const keep = prev[0].distanceTo(cur[0]) + prev[samples - 1].distanceTo(cur[samples - 1]);
+      const flip = prev[0].distanceTo(cur[samples - 1]) + prev[samples - 1].distanceTo(cur[0]);
+      if (flip < keep) rows[i] = cur.reverse();
+      continue;
+    }
+    if (newellNormal(cur).dot(newellNormal(prev)) < 0) cur.reverse();
+    let bestS = 0, bestE = Infinity;
+    for (let s = 0; s < samples; s++) {
+      let e = 0;
+      for (let j = 0; j < samples; j += 3) e += cur[(j + s) % samples].distanceToSquared(prev[j]);
+      if (e < bestE) { bestE = e; bestS = s; }
+    }
+    rows[i] = cur.slice(bestS).concat(cur.slice(0, bestS));
+  }
+  return rows;
 }
