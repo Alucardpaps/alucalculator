@@ -31,7 +31,7 @@ import { useI18nStore } from '@/store/i18nStore';
 import { extractPartFeatures, classifyFeatureFromRaycast, classifySurfaceFaceFromLocalNormal, inferSmartMateKind, getValidMateKinds } from './assembly/featureExtractor';
 import type { MateFeature, MateKind } from './assembly/mateTypes';
 import { FOUR_PICK_MATES } from './assembly/mateTypes';
-import { detectMeshFeature, matchCatalogueFeature, liveFeature } from './assembly/mateGeometry';
+import { detectMeshFeature, matchCatalogueFeature, liveFeature, featureRegion, featureToLocal, atHoleRim } from './assembly/mateGeometry';
 import { resolveDraftFeature } from './designStore';
 
 /** Edge / wire overlays are drawn for looks only; they must never steal a pick from the solid. */
@@ -46,6 +46,70 @@ function meshHit(e: { point: THREE.Vector3; face?: THREE.Face | null; faceIndex?
   if (e.face && (!mesh || e.object === mesh)) return { point: e.point, face: e.face, faceIndex: e.faceIndex ?? null };
   const i = e.intersections?.find((x) => x.object === mesh && x.face);
   return i ? { point: i.point, face: i.face!, faceIndex: i.faceIndex ?? null } : null;
+}
+
+/** What to light up for a picked mate feature: the mesh face it was picked on (feature id → face). */
+const mateHighlights = new Map<string, { feat: MateFeature; seed: number | null }>();
+
+/**
+ * The face to highlight for a pick. The mesh's own face is exact; a catalogue feature can sit in
+ * a different frame than the mesh, so it is only used when the mesh face is something else
+ * (e.g. a click next to a hole opening that snapped to the hole).
+ */
+function highlightFor(hit: MeshHit, mesh: THREE.Mesh, part: DesignPart, chosen: MateFeature): { feat: MateFeature; seed: number | null } {
+  const own = hit.faceIndex !== null && mesh.geometry
+    ? detectMeshFeature(mesh.geometry as THREE.BufferGeometry, hit.faceIndex, part.id, 10)
+    : null;
+  return own && own.kind === chosen.kind ? { feat: own, seed: hit.faceIndex } : { feat: chosen, seed: null };
+}
+
+/**
+ * Lights up exactly the mesh face of a mate feature: a translucent fill (drawn over the solid)
+ * plus its boundary edges as thick lines. Rendered inside the part mesh, so it follows the part.
+ */
+function MateFaceHighlight({ geometry, part, feature, seed, color, strong }: {
+  geometry: THREE.BufferGeometry; part: DesignPart; feature: MateFeature; seed: number | null; color: string; strong?: boolean;
+}) {
+  const region = useMemo(
+    () => featureRegion(geometry, featureToLocal(part, feature), seed),
+    // pose only matters for catalogue (world) features
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [geometry, feature, seed, feature.frame === 'local' ? 0 : `${part.position.x},${part.position.y},${part.position.z},${part.rotation.x},${part.rotation.y},${part.rotation.z}`],
+  );
+  const fillGeo = useMemo(() => {
+    if (!region) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(region.fill, 3));
+    return g;
+  }, [region]);
+  useEffect(() => () => fillGeo?.dispose(), [fillGeo]);
+  const segments = useMemo(() => {
+    if (!region || region.edges.length < 6) return null;
+    const pts: [number, number, number][] = [];
+    for (let i = 0; i < region.edges.length; i += 3) pts.push([region.edges[i], region.edges[i + 1], region.edges[i + 2]]);
+    return pts;
+  }, [region]);
+  if (!fillGeo) return null;
+  return (
+    <group>
+      <mesh geometry={fillGeo} raycast={noRaycast} renderOrder={30}>
+        <meshBasicMaterial
+          color={color}
+          transparent
+          opacity={strong ? 0.6 : 0.45}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+          polygonOffset
+          polygonOffsetFactor={-4}
+          polygonOffsetUnits={-4}
+          toneMapped={false}
+        />
+      </mesh>
+      {segments && (
+        <Line points={segments} segments color={color} lineWidth={strong ? 3.5 : 2.5} depthTest={false} renderOrder={31} toneMapped={false} raycast={noRaycast} />
+      )}
+    </group>
+  );
 }
 
 type MeshHit = { point: THREE.Vector3; face: THREE.Face; faceIndex: number | null };
@@ -79,10 +143,12 @@ function pickMateFeature(e: { point: THREE.Vector3; face?: THREE.Face | null; fa
     ? detectMeshFeature(mesh.geometry as THREE.BufferGeometry, e.faceIndex, part.id, 10)
     : null;
   if (!picked) return catalogue;
-  // a click on the face right at a hole opening means the hole (catalogue snap ≈ one diameter)
-  if (picked.kind === 'planar-face' && catalogue?.kind === 'hole-axis') return catalogue;
+  // a click on the face right at a hole opening means the hole
+  if (picked.kind === 'planar-face' && catalogue?.kind === 'hole-axis' && e.face && atHoleRim(e.point, e.face, mesh, catalogue)) return catalogue;
   return matchCatalogueFeature(part, picked);
 }
+
+
 
 /** Puts a picked feature into the next free mate selection and commits when the mate is complete. */
 function pushMatePick(part: DesignPart, feat: MateFeature): { committed: boolean; kind: MateKind; partAName: string } | null {
@@ -482,6 +548,21 @@ function SolidMesh({
 
   const meshRef = useRef<THREE.Mesh>(null);
   const hoverPickRef = useRef<{ fi: number; part: string; feat: MateFeature | null }>({ fi: -2, part: '', feat: null });
+  // mate mode: face under the cursor (seed = picked triangle) and this part's picks in the open mate
+  const [mateHover, setMateHover] = useState<{ feat: MateFeature; seed: number | null; id: string } | null>(null);
+  const mateDraft = useDesignStore((s) => (s.tool === 'mate' ? s.activeMateDraft : null));
+  const matePicks = useMemo(() => {
+    if (!mateDraft) return [];
+    const out: { feat: MateFeature; key: string }[] = [];
+    const add = (pid: string | null | undefined, f: MateFeature | null | undefined, key: string) => {
+      if (pid === part.id && f) out.push({ feat: f, key });
+    };
+    add(mateDraft.partAId, mateDraft.featureA, 'a');
+    add(mateDraft.partAId, mateDraft.featureA2, 'a2');
+    add(mateDraft.partBId, mateDraft.featureB, 'b');
+    add(mateDraft.partBId, mateDraft.featureB2, 'b2');
+    return out;
+  }, [mateDraft, part.id]);
   const isPointerDownRef = useRef(false);
 
   // Generate base geometry (with dense subdivision if sculpt mode is active and boolean CSG cuts)
@@ -771,7 +852,8 @@ function SolidMesh({
   const scale: [number, number, number] = [part.scale.x, part.scale.y, part.scale.z];
 
   const color = isGhost ? '#94a3b8' : part.color;
-  const emissive = isSelected ? '#1e3a8a' : '#000000';
+  // the part the cursor is on while mating glows, so it is clear which part a click will pick
+  const emissive = tool === 'mate' && mateHover ? '#0b5563' : isSelected ? '#1e3a8a' : '#000000';
 
   // If Ghost mode for non-isolated part in assembly or Autodesk Inventor in-place part edit mode
   if (isGhost) {
@@ -1103,6 +1185,7 @@ function SolidMesh({
 
             const selectedFeature = pickMateFeature(hit, mesh, part);
             if (!selectedFeature) return;
+            mateHighlights.set(selectedFeature.id, highlightFor(hit, mesh, part, selectedFeature));
             const r = pushMatePick(part, selectedFeature);
             select(part.id);
             if (r?.committed) {
@@ -1154,6 +1237,8 @@ function SolidMesh({
             const fi = (hoverHit.faceIndex ?? -1) * (e.nativeEvent.altKey ? -1 : 1) - (e.nativeEvent.altKey ? 1 : 0);
             if (hoverPickRef.current.fi !== fi || hoverPickRef.current.part !== part.id) {
               hoverPickRef.current = { fi, part: part.id, feat: pickMateFeature(hoverHit, meshRef.current, part) };
+              const hf = hoverPickRef.current.feat;
+              setMateHover(hf ? { ...highlightFor(hoverHit, meshRef.current, part, hf), id: hf.id } : null);
             }
             const feat = hoverPickRef.current.feat;
             if (feat) {
@@ -1168,6 +1253,8 @@ function SolidMesh({
           isPointerDownRef.current = false;
           if (tool === 'mate') {
             onHoverMateFeature?.(null);
+            hoverPickRef.current = { fi: -2, part: '', feat: null };
+            setMateHover(null);
           }
         }}
       >
@@ -1237,14 +1324,23 @@ function SolidMesh({
           />
         )}
 
-        {/* Edge Highlights */}
-        {(showCadEdges || renderMode === 'edges' || isSelected) && (
+        {/* Edge Highlights (also outline the part under the cursor while mating) */}
+        {(showCadEdges || renderMode === 'edges' || isSelected || (tool === 'mate' && mateHover)) && (
           <CADEdges
             geometry={geom}
             threshold={38}
-            color={isSelected ? '#00e5ff' : '#475569'}
+            color={isSelected || (tool === 'mate' && mateHover) ? '#00e5ff' : '#475569'}
             clippingPlanes={clippingPlanes}
           />
+        )}
+
+        {/* Mate selection: the exact face (fill + outline) — picked faces cyan, candidate green */}
+        {tool === 'mate' && matePicks.map(({ feat, key }) => {
+          const hl = mateHighlights.get(feat.id) ?? { feat, seed: null };
+          return <MateFaceHighlight key={key} geometry={geom} part={part} feature={hl.feat} seed={hl.seed} color="#3ad0e6" strong />;
+        })}
+        {tool === 'mate' && mateHover && !matePicks.some((m) => m.feat.id === mateHover.id) && (
+          <MateFaceHighlight geometry={geom} part={part} feature={mateHover.feat} seed={mateHover.seed} color="#3dd68c" />
         )}
 
         {/* 3D Mesh Wireframe Triangles Overlay */}
@@ -1779,14 +1875,13 @@ function AssemblyMatesVisualizerLayer({
       {/* ─── 2. LIVE DRAFT ENTITY 1 MARKER (CYAN) ─── */}
       {draftA && (
         <group position={draftA.pos}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[0.3, 0.45, 32]} />
-            <meshBasicMaterial color="#3ad0e6" side={THREE.DoubleSide} transparent opacity={0.9} depthTest={false} />
-          </mesh>
-          <mesh>
-            <sphereGeometry args={[0.09, 16, 16]} />
-            <meshBasicMaterial color="#3ad0e6" depthTest={false} />
-          </mesh>
+          {/* faces and holes light up on the mesh itself (MateFaceHighlight); slots keep a marker */}
+          {draftA.feature.kind === 'slot-channel' && (
+            <mesh rotation={[-Math.PI / 2, 0, 0]}>
+              <ringGeometry args={[0.3, 0.45, 32]} />
+              <meshBasicMaterial color="#3ad0e6" side={THREE.DoubleSide} transparent opacity={0.9} depthTest={false} />
+            </mesh>
+          )}
 
           {/* Callout badge */}
           <Html position={[0, 0.5, 0]} center pointerEvents="none" style={{ pointerEvents: 'none' }}>
@@ -1800,6 +1895,7 @@ function AssemblyMatesVisualizerLayer({
       {/* ─── 3. LIVE HOVER CANDIDATE MARKER & LASER LINE ─── */}
       {hoverB && (
         <group position={hoverB.pos}>
+          {hoverB.feature.kind === 'slot-channel' && (
           <mesh rotation={[-Math.PI / 2, 0, 0]}>
             <ringGeometry args={[0.32, 0.48, 32]} />
             <meshBasicMaterial
@@ -1810,10 +1906,7 @@ function AssemblyMatesVisualizerLayer({
               depthTest={false}
             />
           </mesh>
-          <mesh>
-            <sphereGeometry args={[0.08, 16, 16]} />
-            <meshBasicMaterial color={hoverB.isEntity1 ? '#3ad0e6' : '#3dd68c'} depthTest={false} />
-          </mesh>
+          )}
 
           {/* Connecting Laser Guide from Entity 1 to Candidate Entity 2 */}
           {draftA && !hoverB.isEntity1 && (

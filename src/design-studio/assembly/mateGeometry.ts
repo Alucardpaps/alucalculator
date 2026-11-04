@@ -353,3 +353,120 @@ export function matchCatalogueFeature(part: DesignPart, picked: MateFeature): Ma
 }
 
 export type { SlotChannelFeature };
+
+// ───────────────────────────── selection highlight ─────────────────────────────
+
+/** World-space (catalogue) feature → the part's own frame, so it can be matched against the mesh. */
+export function featureToLocal(part: DesignPart, feat: MateFeature): MateFeature {
+  if (feat.frame === 'local') return feat;
+  const pos = part.position || { x: 0, y: 0, z: 0 };
+  const qi = partQuat(part).invert();
+  const s = scaleOf(part);
+  const pt = (p: Point3D) => toP(toV(p).sub(new THREE.Vector3(pos.x, pos.y, pos.z)).applyQuaternion(qi).divide(s));
+  const dir = (d: Point3D) => toP(worldDirToPart(part, toV(d)));
+  if (feat.kind === 'hole-axis') return { ...feat, frame: 'local', center: pt(feat.center), axis: dir(feat.axis) };
+  if (feat.kind === 'planar-face') return { ...feat, frame: 'local', origin: pt(feat.origin), normal: dir(feat.normal) };
+  return { ...feat, frame: 'local', center: pt(feat.center), direction: dir(feat.direction), normal: dir(feat.normal) };
+}
+
+export interface FeatureRegion {
+  /** Triangle soup of the selected face, mesh-local units. */
+  fill: Float32Array;
+  /** Boundary edges of that face as line-segment pairs, mesh-local units. */
+  edges: Float32Array;
+}
+
+const regionCache = new WeakMap<THREE.BufferGeometry, Map<string, FeatureRegion | null>>();
+
+/**
+ * The mesh triangles that make up a mate feature (local frame, mm) — used to light up exactly the
+ * picked face and its outline. Grown from the picked triangle when it belongs to the feature,
+ * otherwise every triangle on the feature's plane / cylinder.
+ */
+export function featureRegion(geometry: THREE.BufferGeometry, feat: MateFeature, seed: number | null, unitToMm = 10): FeatureRegion | null {
+  if (feat.frame !== 'local' || feat.kind === 'slot-channel') return null;
+  const key = `${feat.id}|${seed ?? -1}|${feat.kind === 'planar-face' ? `${r3(feat.normal.x)},${r3(feat.normal.y)},${r3(feat.normal.z)},${r3(feat.origin.x)},${r3(feat.origin.y)},${r3(feat.origin.z)}` : `${r3(feat.center.x)},${r3(feat.center.y)},${r3(feat.center.z)},${r3(feat.radius)}`}`;
+  let byGeo = regionCache.get(geometry);
+  if (!byGeo) { byGeo = new Map(); regionCache.set(geometry, byGeo); }
+  if (byGeo.has(key)) return byGeo.get(key)!;
+
+  const m = triMesh(geometry);
+  const nTri = m.areas.length;
+  const centroid = (t: number) => {
+    const [a, b, c] = m.tri(t);
+    return new THREE.Vector3().add(m.pos[a]).add(m.pos[b]).add(m.pos[c]).divideScalar(3);
+  };
+  let accept: (t: number) => boolean;
+  if (feat.kind === 'planar-face') {
+    const n = toV(feat.normal).normalize();
+    const d = n.dot(toV(feat.origin).divideScalar(unitToMm));
+    const tol = Math.max(1e-3, 2e-3 * (geometry.boundingSphere?.radius || 10));
+    accept = (t) => m.areas[t] > 0 && m.normals[t].dot(n) > 0.999 && Math.abs(n.dot(centroid(t)) - d) < tol;
+  } else {
+    const ax = toV(feat.axis).normalize();
+    const c = toV(feat.center).divideScalar(unitToMm);
+    const r = feat.radius / unitToMm;
+    const half = feat.depth ? feat.depth / unitToMm / 2 + 1e-3 : Infinity;
+    accept = (t) => {
+      if (m.areas[t] <= 0 || Math.abs(m.normals[t].dot(ax)) > 0.25) return false;
+      const v = centroid(t).sub(c);
+      const h = v.dot(ax);
+      if (Math.abs(h) > half) return false;
+      const radial = v.addScaledVector(ax, -h).length();
+      return Math.abs(radial - r) < Math.max(0.1 * r, 1e-3);
+    };
+  }
+
+  let tris: number[];
+  if (seed !== null && seed >= 0 && seed < nTri && accept(seed)) {
+    tris = grow(m, seed, (_, b) => accept(b), 20000);
+  } else {
+    tris = [];
+    for (let t = 0; t < nTri; t++) if (accept(t)) tris.push(t);
+  }
+  if (!tris.length) { byGeo.set(key, null); return null; }
+
+  const fill = new Float32Array(tris.length * 9);
+  const edgeCount = new Map<string, [number, number, number]>();
+  tris.forEach((t, i) => {
+    const tr = m.tri(t);
+    for (let k = 0; k < 3; k++) {
+      const p = m.pos[tr[k]];
+      fill.set([p.x, p.y, p.z], i * 9 + k * 3);
+      const a = tr[k], b = tr[(k + 1) % 3];
+      const ek = a < b ? `${a}|${b}` : `${b}|${a}`;
+      const e = edgeCount.get(ek);
+      if (e) e[2]++; else edgeCount.set(ek, [a, b, 1]);
+    }
+  });
+  const seg: number[] = [];
+  for (const [a, b, n] of edgeCount.values()) {
+    if (n !== 1) continue;
+    seg.push(m.pos[a].x, m.pos[a].y, m.pos[a].z, m.pos[b].x, m.pos[b].y, m.pos[b].z);
+  }
+  const region = { fill, edges: new Float32Array(seg) };
+  byGeo.set(key, region);
+  return region;
+}
+
+/**
+ * True when a click on a planar face sits on the rim of an open hole of that face: just outside
+ * the hole radius, and with no material inside the circle (a pitch circle or shaft outline is
+ * not a hole — clicking a gear's face must give the face, not the gear axis).
+ */
+export function atHoleRim(point: THREE.Vector3, face: THREE.Face, mesh: THREE.Mesh, hole: HoleAxisFeature): boolean {
+  const n = face.normal.clone().transformDirection(mesh.matrixWorld);
+  const axis = new THREE.Vector3(hole.axis.x, hole.axis.y, hole.axis.z).normalize();
+  if (Math.abs(axis.dot(n)) < 0.95) return false;
+  const c = new THREE.Vector3(hole.center.x, hole.center.y, hole.center.z).divideScalar(10); // mm → scene cm
+  const r = hole.radius / 10;
+  const v = point.clone().sub(c);
+  const inPlane = v.clone().addScaledVector(n, -v.dot(n));
+  const d = inPlane.length();
+  if (d < r * 0.97 || d > r + Math.max(0.2, 0.3 * r)) return false;
+  // probe inside the circle: material there means this circle is not an opening
+  const u = d > 1e-6 ? inPlane.divideScalar(d) : new THREE.Vector3(1, 0, 0);
+  const probe = c.clone().addScaledVector(n, v.dot(n)).addScaledVector(u, r * 0.85);
+  const ray = new THREE.Raycaster(probe.clone().addScaledVector(n, 0.05), n.clone().negate(), 0, 0.1);
+  return ray.intersectObject(mesh, false).length === 0;
+}

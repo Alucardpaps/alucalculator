@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { DesignPart } from '@/design-studio/designStore';
 import type { MateConstraint, MateFeature, HoleAxisFeature, PlanarFaceFeature } from '@/design-studio/assembly/mateTypes';
 import { solveAssemblyMates, prepareMate } from '@/design-studio/assembly/mateSolver';
-import { detectMeshFeature, liveFeature, partDirToWorld, partQuat, twistAngle, toV } from '@/design-studio/assembly/mateGeometry';
+import { detectMeshFeature, liveFeature, partDirToWorld, partQuat, twistAngle, toV, atHoleRim } from '@/design-studio/assembly/mateGeometry';
 import { localToWorld } from '@/design-studio/assembly/featureExtractor';
 
 const part = (id: string, over: Partial<DesignPart> = {}): DesignPart => ({
@@ -199,5 +199,27 @@ describe('Mechanical (motion) mates', () => {
     const R = out.find((p) => p.id === 'R')!;
     expect(Math.abs(R.position.x)).toBeCloseTo(Math.PI * 10, 3);
     expect(R.position.y).toBeCloseTo(-10, 4);
+  });
+});
+
+describe('Hole-opening snap only for real openings', () => {
+  // disc Ø72 with a Ø18 bore, 2 cm thick, axis +Y (scene units = cm)
+  const shape = new THREE.Shape().absarc(0, 0, 3.6, 0, Math.PI * 2, false);
+  shape.holes.push(new THREE.Path().absarc(0, 0, 0.9, 0, Math.PI * 2, true));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: 2, bevelEnabled: false, curveSegments: 48 });
+  g.rotateX(-Math.PI / 2); // extrusion along +Y, top face at y = 2
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial());
+  mesh.updateMatrixWorld(true);
+  const top = { a: 0, b: 1, c: 2, materialIndex: 0, normal: new THREE.Vector3(0, 1, 0) } as THREE.Face;
+  const hole = (r: number): HoleAxisFeature => ({ kind: 'hole-axis', id: 'h', name: 'h', center: { x: 0, y: 10, z: 0 }, axis: { x: 0, y: 1, z: 0 }, radius: r, depth: 20 });
+
+  it('snaps a click next to the bore to the bore', () => {
+    expect(atHoleRim(new THREE.Vector3(1.0, 2, 0), top, mesh, hole(9))).toBe(true);
+  });
+  it('keeps the face when the circle is a pitch circle with material inside', () => {
+    expect(atHoleRim(new THREE.Vector3(3.7, 2, 0), top, mesh, hole(36))).toBe(false);
+  });
+  it('keeps the face for clicks far from the bore', () => {
+    expect(atHoleRim(new THREE.Vector3(2.5, 2, 0), top, mesh, hole(9))).toBe(false);
   });
 });
