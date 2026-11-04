@@ -45,6 +45,7 @@ import {
   ExternalLink,
   Download,
   GraduationCap,
+  FileText,
 } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
@@ -872,6 +873,11 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
         onSelectWorkbench={(wb) => {
           setCurrentWorkbench(wb);
           if (wb === 'cad') {
+            const ds = useDesignStore.getState();
+            const selId = ds.selectedId;
+            if (selId) {
+              ds.openPartStudioForPart(selId);
+            }
             setPartStudioOpen(true);
             setPartStudioOpenStore(true);
             setWeldStudioOpenStore(false);
@@ -1185,19 +1191,24 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                     <button
                       type="button"
                       onClick={() => {
+                        const ds = useDesignStore.getState();
+                        const selId = ds.selectedId;
+                        if (selId) {
+                          ds.openPartStudioForPart(selId);
+                        }
                         setCadMode('part');
                         setCurrentWorkbench('cad');
                         setPartStudioOpen(true);
                         setPartStudioOpenStore(true);
                       }}
-                      className={`px-3 py-1 rounded-[var(--radius-s)] font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${
+                      className={`px-3 py-1 rounded-[var(--radius-s)] font-extrabold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
                         cadMode === 'part'
-                          ? 'bg-[var(--cyan)] text-black '
-                          : 'text-slate-300 hover:text-white hover:bg-white/5'
+                          ? 'bg-[var(--cyan)] text-[var(--accent-ink)] '
+                          : 'text-[var(--alu)] hover:text-[var(--ink)] hover:bg-[var(--bg-2)]'
                       }`}
                       title="1. Mod: Parça Stüdyosu (Parametrik Eskiz & B-Rep Katı Modelleme)"
                     >
-                      <Box size={13} className={cadMode === 'part' ? 'text-black' : 'text-[var(--cyan)]'} />
+                      <Box size={13} className={cadMode === 'part' ? 'text-[var(--accent-ink)]' : 'text-[var(--cyan)]'} />
                       <span>{t12(language, '1. PART STUDIO', '1. PARÇA STÜDYOSU')}</span>
                     </button>
 
@@ -1209,18 +1220,18 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         setCurrentWorkbench('weldment');
                         setWeldStudioOpenStore(true);
                       }}
-                      className={`px-3 py-1 rounded-[var(--radius-s)] font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${
+                      className={`px-3 py-1 rounded-[var(--radius-s)] font-extrabold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
                         cadMode === 'weldment'
                           ? 'bg-[var(--cyan)] text-[var(--accent-ink)] '
-                          : 'text-slate-300 hover:text-white hover:bg-white/5'
+                          : 'text-[var(--alu)] hover:text-[var(--ink)] hover:bg-[var(--bg-2)]'
                       }`}
                       title="2. Mod: Kaynak Stüdyosu (ISO 2553 Kaynaklı Çatma, Ekstrüzyon & Talaşlı İşleme)"
                     >
-                      <Flame size={13} className={cadMode === 'weldment' ? 'text-black' : 'text-amber-400'} />
+                      <Flame size={13} className={cadMode === 'weldment' ? 'text-[var(--accent-ink)]' : 'text-[var(--warn)]'} />
                       <span>{t12(language, '2. WELD STUDIO', '2. KAYNAK STÜDYOSU')}</span>
                       {weldBeads.length > 0 && (
                         <span className={`text-[9px] px-1 py-0.2 rounded font-black ${
-                          cadMode === 'weldment' ? 'bg-black/30 text-amber-900' : 'bg-amber-500/20 text-amber-300'
+                          cadMode === 'weldment' ? 'bg-black/25 text-[var(--accent-ink)]' : 'bg-[var(--warn)]/15 text-[var(--warn)]'
                         }`}>
                           {weldBeads.length}
                         </span>
@@ -1237,22 +1248,38 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         setPartStudioOpenStore(false);
                         setWeldStudioOpenStore(false);
                       }}
-                      className={`px-3 py-1 rounded-[var(--radius-s)] font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${
+                      className={`px-3 py-1 rounded-[var(--radius-s)] font-extrabold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
                         cadMode === 'assembly'
                           ? 'bg-[var(--cyan)] text-[var(--accent-ink)] '
-                          : 'text-slate-300 hover:text-white hover:bg-white/5'
+                          : 'text-[var(--alu)] hover:text-[var(--ink)] hover:bg-[var(--bg-2)]'
                       }`}
                       title="3. Mod: Mekanik Montaj ve Kinematik (Sadece İlişkiler / Montaj / Mate)"
                     >
-                      <Layers size={13} className={cadMode === 'assembly' ? 'text-black' : 'text-emerald-400'} />
+                      <Layers size={13} className={cadMode === 'assembly' ? 'text-[var(--accent-ink)]' : 'text-[var(--ok)]'} />
                       <span>{t12(language, '3. ASSEMBLY', '3. MONTAJ')}</span>
                       {mates.length > 0 && (
                         <span className={`text-[9px] px-1 py-0.2 rounded font-black ${
-                          cadMode === 'assembly' ? 'bg-black/30 text-emerald-900' : 'bg-emerald-500/20 text-emerald-300'
+                          cadMode === 'assembly' ? 'bg-black/25 text-[var(--accent-ink)]' : 'bg-[var(--ok)]/15 text-[var(--ok)]'
                         }`}>
                           {mates.length}
                         </span>
                       )}
+                    </button>
+                  
+                    {/* Mode 4: TEKNİK RESİM -> ISO 128 drawing of the current part / assembly */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPartStudioOpen(false);
+                        setPartStudioOpenStore(false);
+                        setWeldStudioOpenStore(false);
+                        setCurrentWorkbench('drawing');
+                      }}
+                      className="px-3 py-1 rounded-[var(--radius-s)] font-extrabold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer text-[var(--alu)] hover:text-[var(--ink)] hover:bg-[var(--bg-2)]"
+                      title={t12(language, '4. Drawing: ISO 128 / ISO 7200 sheet of the active part or assembly', '4. Teknik Resim: aktif parça veya montajın ISO 128 / ISO 7200 paftası')}
+                    >
+                      <FileText size={13} className="text-[var(--cyan)]" />
+                      <span>{t12(language, '4. DRAWING', '4. TEKNİK RESİM')}</span>
                     </button>
                   </div>
 
@@ -1558,8 +1585,8 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
             </div>
           )}
 
-          {/* Bottom-Left HUD: Camera Views + Render Style Switcher + Explode Slider */}
-          <div className="absolute bottom-3 left-3 z-20 flex flex-wrap items-center gap-1.5 p-1.5 rounded-[var(--radius-s)] bg-[var(--bg-0)]/95 border border-[var(--line)] text-[9.5px]">
+          {/* Bottom-Right HUD: Camera Views + Render Style Switcher + Explode Slider */}
+          <div className="absolute bottom-3 right-3 z-20 flex flex-wrap items-center gap-1.5 p-1.5 rounded-[var(--radius-s)] bg-[var(--bg-0)]/95 border border-[var(--line)] text-[9.5px] shadow-lg">
             <div className="flex items-center gap-1">
               <button
                 onClick={() => triggerCameraView('iso')}

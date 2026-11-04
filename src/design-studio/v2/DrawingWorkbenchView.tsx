@@ -24,6 +24,11 @@ import {
   RotateCcw,
   Check,
   Move,
+  Sparkles,
+  Tag,
+  Wand2,
+  Edit3,
+  Info,
 } from 'lucide-react';
 
 const SHEET_DIMENSIONS: Record<'A4' | 'A3' | 'A2', { w: number; h: number }> = {
@@ -36,11 +41,18 @@ import { t12 } from '@/locales/t12';
 import { useDesignStore, type DesignPart } from '@/design-studio/designStore';
 import {
   generateTechnicalDrawingSVG,
+  formatDrawingScale,
   type DrawingSheetConfig,
   type DrawingTemplateStyle,
   type DrawingColorTheme,
 } from '@/design-studio/technicalDrawingGenerator';
+import {
+  generateAiDrawingDetailsWithLLM,
+  generateDeterministicDrawingDetails,
+  type AiDrawingDetailingResult,
+} from '@/design-studio/aiDrawingCopilot';
 import { calculateAssemblyMassProperties } from '@/design-studio/materialsEngine';
+import { resolvePartMaterial, defaultProcessSpec } from '@/design-studio/partMaterial';
 import { downloadFile } from '@/design-studio/exporter';
 
 // Dynamic 2D AluCAD Drafting Engine
@@ -74,8 +86,24 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
   const [projection, setProjection] = useState<'first-angle' | 'third-angle'>('first-angle');
   const [colorTheme, setColorTheme] = useState<DrawingColorTheme>('blueprint');
   const [templateStyle, setTemplateStyle] = useState<DrawingTemplateStyle>('iso7200');
-  const [drawingScale, setDrawingScale] = useState<number>(1);
+  // 0 = automatic ISO 5455 scale that fits the sheet
+  const [drawingScale, setDrawingScale] = useState<number>(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  // Optional AI Detailing & Balloon Controls
+  const [showAiModal, setShowAiModal] = useState<boolean>(false);
+  const [isAiLoading, setIsAiLoading] = useState<boolean>(false);
+  const [aiDetails, setAiDetails] = useState<AiDrawingDetailingResult | null>(null);
+  const [aiApplied, setAiApplied] = useState<boolean>(false);
+  const [showBalloons, setShowBalloons] = useState<boolean>(false);
+
+  // User-customizable Title Block / Specs
+  const [customMaterial, setCustomMaterial] = useState<string>('');
+  const [customHeatTreatment, setCustomHeatTreatment] = useState<string>('');
+  const [customSurfaceFinish, setCustomSurfaceFinish] = useState<string>('');
+  const [customTolerance, setCustomTolerance] = useState<string>('');
+  const [customSurfaceTreatment, setCustomSurfaceTreatment] = useState<string>('');
+  const [customNotes, setCustomNotes] = useState<string[] | undefined>(undefined);
 
   // Interactive Pan & Zoom Canvas State
   const containerRef = useRef<HTMLDivElement>(null);
@@ -330,15 +358,35 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
     });
   };
 
-  const massProps = useMemo(() => {
-    return calculateAssemblyMassProperties(parts);
-  }, [parts]);
-
   const activeParts = useMemo(() => {
     if (targetPartId === 'all') return parts;
     const p = parts.find((pt) => pt.id === targetPartId);
     return p ? [p] : parts;
   }, [parts, targetPartId]);
+
+  // Mass of what is actually on the sheet (a single-part drawing used to show the whole assembly mass).
+  const massProps = useMemo(() => calculateAssemblyMassProperties(activeParts), [activeParts]);
+
+  const isSinglePartSheet = targetPartId !== 'all' || parts.length === 1;
+  const resolvedMaterial = useMemo(
+    () => (isSinglePartSheet ? resolvePartMaterial(activeParts[0]) : null),
+    [isSinglePartSheet, activeParts],
+  );
+  const defaultProcess = useMemo(
+    () => (resolvedMaterial ? defaultProcessSpec(resolvedMaterial, language) : { heatTreatment: '-', surfaceTreatment: '-' }),
+    [resolvedMaterial, language],
+  );
+
+  // Title-block overrides belong to the part they were written for.
+  useEffect(() => {
+    setCustomMaterial('');
+    setCustomHeatTreatment('');
+    setCustomSurfaceFinish('');
+    setCustomTolerance('');
+    setCustomSurfaceTreatment('');
+    setCustomNotes(undefined);
+    setAiApplied(false);
+  }, [targetPartId]);
 
   // Generate Technical Drawing SVG
   const drawingSvgString = useMemo(() => {
@@ -349,14 +397,20 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
       scale: drawingScale,
       projectName: projectName || 'ALUCALC_PROJECT',
       partName: targetPartId === 'all' ? (parts.length > 1 ? 'ASSEMBLY' : parts[0]?.name || 'PART') : activeParts[0]?.name || 'PART',
-      materialName: 'EN AW-6061-T6 (AlMg1SiCu)',
+      materialName: customMaterial || (resolvedMaterial ? resolvedMaterial.designation : t12(language, 'See BOM', 'Bkz. Malzeme Listesi')),
+      heatTreatment: customHeatTreatment || defaultProcess.heatTreatment,
+      surfaceFinish: customSurfaceFinish || 'Ra 3.2 μm',
+      tolerance: customTolerance || 'ISO 2768-mK',
+      surfaceTreatment: customSurfaceTreatment || defaultProcess.surfaceTreatment,
+      notes: customNotes,
+      aiDetailed: aiApplied,
       author: 'AluCAD OS Engineer',
       date: new Date().toISOString().split('T')[0],
       templateStyle,
       colorTheme,
       lang: language,
       showBomTable: targetPartId === 'all' && parts.length > 1,
-      showBalloons: targetPartId === 'all' && parts.length > 1,
+      showBalloons: showBalloons && targetPartId === 'all' && parts.length > 1,
     };
 
     try {
@@ -365,11 +419,64 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
       console.error('Error generating technical drawing SVG:', err);
       return '';
     }
-  }, [activeParts, massProps, parts, targetPartId, sheetSize, projection, drawingScale, projectName, templateStyle, colorTheme, language]);
+  }, [
+    activeParts,
+    massProps,
+    parts,
+    targetPartId,
+    sheetSize,
+    projection,
+    drawingScale,
+    projectName,
+    templateStyle,
+    colorTheme,
+    language,
+    customMaterial,
+    customHeatTreatment,
+    customSurfaceFinish,
+    customTolerance,
+    customSurfaceTreatment,
+    customNotes,
+    aiApplied,
+    showBalloons,
+    resolvedMaterial,
+    defaultProcess,
+  ]);
 
   const ping = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 2500);
+  };
+
+  const handleOpenAiModal = async (deepPrompt: boolean = false) => {
+    setIsAiLoading(true);
+    try {
+      const result = deepPrompt
+        ? await generateAiDrawingDetailsWithLLM(activeParts, language)
+        : generateDeterministicDrawingDetails(activeParts, language);
+      setAiDetails(result);
+      setShowAiModal(true);
+    } catch (err) {
+      console.error('AI Detailing Error:', err);
+      const fallback = generateDeterministicDrawingDetails(activeParts, language);
+      setAiDetails(fallback);
+      setShowAiModal(true);
+    } finally {
+      setIsAiLoading(false);
+    }
+  };
+
+  const handleApplyAiDetails = () => {
+    if (!aiDetails) return;
+    setCustomMaterial(aiDetails.materialName);
+    setCustomHeatTreatment(aiDetails.heatTreatment);
+    setCustomSurfaceFinish(aiDetails.surfaceFinish);
+    setCustomTolerance(aiDetails.tolerance);
+    setCustomSurfaceTreatment(aiDetails.surfaceTreatment);
+    setCustomNotes(aiDetails.manufacturingNotes);
+    setAiApplied(true);
+    setShowAiModal(false);
+    ping(t12(language, '✨ AI Manufacturing & Tolerance Detailing Applied!', '✨ AI İmalat ve Tolerans Detayları Teknik Resme Uygulandı!'));
   };
 
   const handleDownloadSVG = () => {
@@ -520,12 +627,11 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
                 className="bg-transparent text-[9.5px] text-[var(--cyan)] font-bold outline-none cursor-pointer"
                 title={t12(language, 'Drawing Projection Scale', 'Teknik Resim Görünüş Ölçeği')}
               >
-                <option value={1} className="bg-[var(--bg-1)] text-white">1:1 (Standart)</option>
-                <option value={1.25} className="bg-[var(--bg-1)] text-white">1.25x (Geniş)</option>
-                <option value={1.5} className="bg-[var(--bg-1)] text-white">1.5x (Büyük)</option>
-                <option value={2} className="bg-[var(--bg-1)] text-white">2:1 (2x Detay)</option>
-                <option value={0.75} className="bg-[var(--bg-1)] text-white">1:1.3 (Kompakt)</option>
-                <option value={0.5} className="bg-[var(--bg-1)] text-white">1:2 (Küçük)</option>
+                {/* ISO 5455 scales; a scale that does not fit the sheet falls back to Auto and the title block shows the real one. */}
+                <option value={0} className="bg-[var(--bg-1)] text-[var(--ink)]">{t12(language, 'Auto (ISO 5455)', 'Otomatik (ISO 5455)')}</option>
+                {[5, 2, 1, 0.5, 0.4, 0.2, 0.1, 0.05].map((s) => (
+                  <option key={s} value={s} className="bg-[var(--bg-1)] text-[var(--ink)]">{formatDrawingScale(s)}</option>
+                ))}
               </select>
             </div>
           </div>
@@ -573,6 +679,33 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
                   1:1
                 </button>
               </div>
+
+              {/* Balloons Toggle (Assembly mode only) */}
+              {targetPartId === 'all' && parts.length > 1 && (
+                <button
+                  onClick={() => setShowBalloons(!showBalloons)}
+                  className={`px-2 py-1 rounded-[var(--radius-s)] border text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition-all ${
+                    showBalloons
+                      ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300'
+                      : 'bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border-[var(--line)] text-slate-400'
+                  }`}
+                  title={t12(language, 'Toggle BOM Item Balloons on Isometric View', 'İzometrik Görünüşte Parça Poz Numarası Balonlarını Aç/Kapat')}
+                >
+                  <Tag size={11} className={showBalloons ? 'text-cyan-400' : 'text-slate-400'} />
+                  <span>{showBalloons ? t12(language, 'Balloons: ON', 'Balonlar: Açık') : t12(language, 'Balloons: OFF', 'Balonlar: Kapalı')}</span>
+                </button>
+              )}
+
+              {/* ✨ AI Auto-Detailing & Smart Dimensions Button */}
+              <button
+                onClick={() => handleOpenAiModal(false)}
+                disabled={isAiLoading}
+                className="px-2.5 py-1 rounded-[var(--radius-s)] bg-gradient-to-r from-cyan-500/20 to-blue-600/30 hover:from-cyan-500/30 hover:to-blue-600/40 border border-cyan-400 text-cyan-300 text-[9.5px] font-bold flex items-center gap-1.5 cursor-pointer shadow-sm transition-all"
+                title={t12(language, 'AI Auto-Dimension & Engineering Detailing (Material, Heat Treatment, Roughness, Tolerances)', 'Yapay Zeka Otomatik Ölçülendirme ve İmalat Detayları')}
+              >
+                <Sparkles size={12} className={isAiLoading ? 'animate-spin text-cyan-400' : 'animate-pulse text-cyan-400'} />
+                <span>{isAiLoading ? t12(language, 'AI Analyzing...', 'AI Analiz Ediyor...') : t12(language, '✨ AI AUTO-DETAIL', '✨ AI AKILLI TEKNİK RESİM')}</span>
+              </button>
 
               <button
                 onClick={handleDownloadSVG}
@@ -714,6 +847,181 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
           </div>
         )}
       </div>
+      {/* ─── AI TECHNICAL DETAILING REVIEW MODAL ─── */}
+      {showAiModal && aiDetails && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 animate-in fade-in">
+          <div className="relative w-full max-w-2xl rounded-[var(--radius-m)] border border-cyan-500/40 bg-[var(--bg-1)] p-5 shadow-2xl flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 rounded-md bg-cyan-500/20 border border-cyan-400 text-cyan-300">
+                  <Sparkles size={16} />
+                </div>
+                <div>
+                  <h3 className="text-xs font-bold text-white tracking-wide">
+                    {t12(language, 'AI TECHNICAL DRAWING & MANUFACTURING SPECIFICATION', 'YAPAY ZEKA TEKNİK RESİM VE İMALAT DETAYLANDIRMASI')}
+                  </h3>
+                  <p className="text-[10px] text-cyan-400 font-medium">
+                    ISO 128 • ISO 7200 • ISO 2768-mK • ISO 1302 • DIN / EN Normative Spec
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowAiModal(false)}
+                className="p-1 rounded text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Target & Rationale Badge */}
+            <div className="flex flex-col gap-1.5 rounded-[var(--radius-s)] bg-[var(--bg-0)] p-2.5 border border-[var(--line)]">
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="font-bold text-slate-300">
+                  🎯 {t12(language, 'Target Component:', 'Hedef Parça:')} <span className="text-white">{aiDetails.partName}</span>
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-[9px] font-bold">
+                  {aiDetails.isAssembly ? t12(language, 'Assembly Mode', 'Montaj Modu') : t12(language, 'Single Part Mode', 'Tek Parça Modu')}
+                </span>
+              </div>
+              <p className="text-[9.5px] text-slate-400 italic">
+                &ldquo;{aiDetails.engineeringRationale}&rdquo;
+              </p>
+            </div>
+
+            {/* Form Fields Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[10.5px]">
+              {/* Material */}
+              <div className="flex flex-col gap-1">
+                <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                  {t12(language, 'Material (ISO / DIN / EN)', 'Malzeme (Standart Tanım)')}
+                </label>
+                <input
+                  type="text"
+                  value={aiDetails.materialName}
+                  onChange={(e) => setAiDetails({ ...aiDetails, materialName: e.target.value })}
+                  className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-2.5 py-1.5 text-white font-mono text-[10px] outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              {/* Heat Treatment */}
+              <div className="flex flex-col gap-1">
+                <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                  {t12(language, 'Heat Treatment & Hardness', 'Isıl İşlem & Sertlik Değeri')}
+                </label>
+                <input
+                  type="text"
+                  value={aiDetails.heatTreatment}
+                  onChange={(e) => setAiDetails({ ...aiDetails, heatTreatment: e.target.value })}
+                  className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-2.5 py-1.5 text-white font-mono text-[10px] outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              {/* Surface Finish */}
+              <div className="flex flex-col gap-1">
+                <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                  {t12(language, 'Surface Roughness (ISO 1302)', 'Yüzey Hassaslığı (Pürüzlülük)')}
+                </label>
+                <input
+                  type="text"
+                  value={aiDetails.surfaceFinish}
+                  onChange={(e) => setAiDetails({ ...aiDetails, surfaceFinish: e.target.value })}
+                  className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-2.5 py-1.5 text-white font-mono text-[10px] outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              {/* Tolerances */}
+              <div className="flex flex-col gap-1">
+                <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                  {t12(language, 'General & Fit Tolerances', 'Genel ve Boyut Toleransları')}
+                </label>
+                <input
+                  type="text"
+                  value={aiDetails.tolerance}
+                  onChange={(e) => setAiDetails({ ...aiDetails, tolerance: e.target.value })}
+                  className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-2.5 py-1.5 text-white font-mono text-[10px] outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              {/* Surface Treatment */}
+              <div className="flex flex-col gap-1 md:col-span-2">
+                <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                  {t12(language, 'Surface Protection / Coating', 'Yüzey Koruma / Kaplama')}
+                </label>
+                <input
+                  type="text"
+                  value={aiDetails.surfaceTreatment}
+                  onChange={(e) => setAiDetails({ ...aiDetails, surfaceTreatment: e.target.value })}
+                  className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-2.5 py-1.5 text-white font-mono text-[10px] outline-none focus:border-cyan-400"
+                />
+              </div>
+            </div>
+
+            {/* Critical Dimensions Readout */}
+            {aiDetails.criticalDimensions.length > 0 && (
+              <div className="flex flex-col gap-1.5 rounded-[var(--radius-s)] bg-[var(--bg-0)] p-2.5 border border-[var(--line)]">
+                <span className="text-[9px] font-bold text-slate-400 uppercase">
+                  📏 {t12(language, 'Auto-Calculated Functional Dimensions & Fits:', 'Otomatik Alınan Ölçüler ve Alıştırmalar:')}
+                </span>
+                <div className="flex flex-wrap gap-2 text-[10px]">
+                  {aiDetails.criticalDimensions.map((dim, i) => (
+                    <div key={i} className="px-2 py-1 rounded bg-[var(--bg-2)] border border-[var(--line)] flex items-center gap-1.5">
+                      <span className="text-slate-400">{dim.label}:</span>
+                      <span className="text-cyan-300 font-bold">{dim.value}</span>
+                      {dim.fit && <span className="text-amber-400 font-bold text-[9px]">({dim.fit})</span>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Manufacturing Notes List */}
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                📝 {t12(language, 'Standard Manufacturing Notes (Antet Notları):', 'Standart İmalat ve Kontrol Notları:')}
+              </label>
+              <textarea
+                rows={4}
+                value={aiDetails.manufacturingNotes.join('\n')}
+                onChange={(e) => setAiDetails({ ...aiDetails, manufacturingNotes: e.target.value.split('\n') })}
+                className="w-full rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] p-2 text-white font-mono text-[9.5px] outline-none focus:border-cyan-400 resize-none leading-relaxed"
+              />
+            </div>
+
+            {/* Modal Actions */}
+            <div className="flex items-center justify-between border-t border-[var(--line)] pt-3">
+              <button
+                type="button"
+                onClick={() => handleOpenAiModal(true)}
+                disabled={isAiLoading}
+                className="px-2.5 py-1.5 rounded-[var(--radius-s)] bg-white/5 hover:bg-white/10 border border-[var(--line)] text-slate-300 text-[10px] font-bold flex items-center gap-1.5 cursor-pointer"
+                title="Use connected LLM Copilot for contextual reasoning"
+              >
+                <Wand2 size={12} className="text-cyan-400" />
+                <span>{t12(language, 'Deep Copilot AI Analysis', 'Derin AI Copilot Analizi')}</span>
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAiModal(false)}
+                  className="px-3 py-1.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-slate-300 text-[10px] font-bold cursor-pointer"
+                >
+                  {t12(language, 'Cancel', 'İptal')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApplyAiDetails}
+                  className="px-4 py-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:opacity-90 text-black text-[10px] font-bold flex items-center gap-1.5 cursor-pointer shadow-md"
+                >
+                  <Check size={12} />
+                  <span>{t12(language, 'Apply to 2D Drawing', 'Antete ve Çizime Uygula')}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

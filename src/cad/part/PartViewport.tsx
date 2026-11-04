@@ -113,7 +113,7 @@ function CameraRig({ regen, sketchPlane }: { regen: RegenResult; sketchPlane: Pl
       fromZ: camera.zoom, toZ: zoom,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [req.n]);
+  }, [req.n, regen.bodies.length]);
 
   useFrame((_, dt) => {
     const a = anim.current;

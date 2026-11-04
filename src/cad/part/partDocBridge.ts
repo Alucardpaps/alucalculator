@@ -22,6 +22,7 @@ import { usePartStore } from './partStore';
 import { useDesignStore, customCADGeometries, type DesignPart } from '@/design-studio/designStore';
 import { createCustomGeometry } from '@/design-studio/geometryFactory';
 import { buildSheetMetal3DGeometry } from '@/design-studio/sheetMetalEngine';
+import { loadCADGeometry } from '@/design-studio/cadGeometryStorage';
 
 /**
  * Ensures a DesignPart has a valid PartDoc. If part already has a saved PartDoc,
@@ -198,6 +199,78 @@ export function createOrGetPartDoc(part: DesignPart): PartDoc {
  * and imported models so the exact model from the assembly is displayed as an
  * authentic, editable Solid Body in Part Studio.
  */
+/**
+ * Prepares and normalizes geometry for Part Studio:
+ * 1. Scales from assembly units (cm) to Part Studio units (mm) if needed.
+ * 2. Centers the solid at local (0, 0, 0) so the origin planes (Front, Top, Right)
+ *    cleanly intersect the part for sketching and feature modeling.
+ */
+export function prepareStudioGeometry(actualGeom: THREE.BufferGeometry, part: DesignPart): THREE.BufferGeometry {
+  const studioGeom = actualGeom.clone();
+  studioGeom.computeBoundingBox();
+  const bb = studioGeom.boundingBox;
+  if (bb) {
+    const size = bb.getSize(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z);
+    const pDim = Math.max(
+      Number(part.params?.width) || 0,
+      Number(part.params?.height) || 0,
+      Number(part.params?.depth) || 0,
+      Number(part.params?.diameter) || 0,
+      Number(part.params?.sheetMetalSpec?.length) || 0
+    );
+    // Assembly space uses cm (mm/10); PartStudio uses mm.
+    if (pDim > 0 && maxDim > 0 && pDim / maxDim > 3) {
+      studioGeom.scale(10, 10, 10);
+    } else if (maxDim > 0 && maxDim < 15 && (!pDim || pDim < 5)) {
+      studioGeom.scale(10, 10, 10);
+    }
+  }
+
+  // Center the geometry around (0,0,0) in Part Studio space so Front/Top/Right planes pass through it
+  studioGeom.computeBoundingBox();
+  if (studioGeom.boundingBox) {
+    const center = new THREE.Vector3();
+    studioGeom.boundingBox.getCenter(center);
+    studioGeom.translate(-center.x, -center.y, -center.z);
+  }
+
+  studioGeom.computeVertexNormals();
+  studioGeom.computeBoundingBox();
+  studioGeom.computeBoundingSphere();
+  return studioGeom;
+}
+
+export function resolvePartGeometry(part: DesignPart): THREE.BufferGeometry | null {
+  const ds = useDesignStore.getState();
+  let actualGeom: THREE.BufferGeometry | null = null;
+
+  if (part.params?.sheetMetalSpec) {
+    try {
+      actualGeom = buildSheetMetal3DGeometry(part.params.sheetMetalSpec, 0);
+    } catch {}
+  }
+  if (!actualGeom && customCADGeometries.has(part.id)) {
+    actualGeom = customCADGeometries.get(part.id) || null;
+  }
+  if (!actualGeom && part.customGeometry) {
+    if ((part.customGeometry as THREE.BufferGeometry).isBufferGeometry) {
+      actualGeom = part.customGeometry as THREE.BufferGeometry;
+    } else if ((part.customGeometry as any).attributes?.position) {
+      actualGeom = part.customGeometry as THREE.BufferGeometry;
+    }
+  }
+  if (!actualGeom && ds.customGeometries && ds.customGeometries[part.id]) {
+    actualGeom = ds.customGeometries[part.id];
+  }
+  if (!actualGeom) {
+    try {
+      actualGeom = createCustomGeometry(part, false, part.holes || [], part.cuts || []);
+    } catch {}
+  }
+  return actualGeom;
+}
+
 export function openPartInPartStudio(
   partOrId: DesignPart | string,
   opts?: {
@@ -215,7 +288,25 @@ export function openPartInPartStudio(
   const partStore = usePartStore.getState();
   partStore.setLinkedPartId(part.id);
 
-  // 1. If part has a pre-existing parametric feature history, use it directly
+  // Extract base geometry
+  const actualGeom = resolvePartGeometry(part);
+  let studioGeom: THREE.BufferGeometry | null = null;
+  if (actualGeom) {
+    studioGeom = prepareStudioGeometry(actualGeom, part);
+    partStore.setBaseGeometry(studioGeom);
+  } else {
+    // Attempt asynchronous load from IndexedDB for imported CAD / STEP models
+    loadCADGeometry(part.id).then((loaded) => {
+      if (loaded) {
+        customCADGeometries.set(part.id, loaded);
+        const prepared = prepareStudioGeometry(loaded, part);
+        usePartStore.getState().setBaseGeometry(prepared);
+        usePartStore.getState().requestView('fit');
+      }
+    }).catch(() => {});
+  }
+
+  // 1. If part has pre-existing feature history:
   if (part.partDoc && Array.isArray(part.partDoc.features) && part.partDoc.features.length > 0) {
     let partDoc: PartDoc;
     try {
@@ -224,8 +315,19 @@ export function openPartInPartStudio(
       partDoc = part.partDoc;
     }
 
+    const hasImportedSolid = partDoc.features.some((f) => f.type === 'importedSolid');
+    if (!hasImportedSolid && studioGeom) {
+      const solidFeat: ImportedSolidFeature = {
+        id: featureId('solid'),
+        type: 'importedSolid',
+        name: `${part.name || 'Solid'} (Katı Gövde)`,
+        partId: part.id,
+      };
+      partDoc.features.unshift(solidFeat);
+    }
+    partDoc.linkedPartId = part.id;
     partStore.setDoc(partDoc);
-    partStore.setBaseGeometry(null);
+    partStore.setLinkedPartId(part.id);
 
     if (opts?.featureId) {
       if (opts.featureSubtype === 'sketch') {
@@ -241,95 +343,32 @@ export function openPartInPartStudio(
       if (lastSolid) partStore.editFeature(lastSolid.id);
     }
 
+    partStore.requestView('fit');
     ds.setPartStudioOpen(true);
     ds.setWeldStudioOpen(false);
     return partDoc;
   }
 
-  // 2. Otherwise, extract the ACTUAL 3D assembly geometry of this part
-  let actualGeom: THREE.BufferGeometry | null = null;
-
-  if (part.params?.sheetMetalSpec) {
-    try {
-      actualGeom = buildSheetMetal3DGeometry(part.params.sheetMetalSpec, 0);
-    } catch (err) {
-      console.warn('Failed to build sheet metal geometry for part:', err);
-    }
-  }
-
-  if (!actualGeom && customCADGeometries.has(part.id)) {
-    actualGeom = customCADGeometries.get(part.id) || null;
-  }
-
-  if (!actualGeom && part.customGeometry) {
-    if ((part.customGeometry as THREE.BufferGeometry).isBufferGeometry) {
-      actualGeom = part.customGeometry as THREE.BufferGeometry;
-    } else if (part.customGeometry.attributes?.position) {
-      actualGeom = part.customGeometry as THREE.BufferGeometry;
-    }
-  }
-
-  if (!actualGeom && ds.customGeometries && ds.customGeometries[part.id]) {
-    actualGeom = ds.customGeometries[part.id];
-  }
-
-  if (!actualGeom) {
-    try {
-      actualGeom = createCustomGeometry(part, false, part.holes || [], part.cuts || []);
-    } catch (err) {
-      console.warn('Failed to create custom geometry for assembly part:', err);
-    }
-  }
-
-  if (actualGeom) {
-    const studioGeom = actualGeom.clone();
-    studioGeom.computeBoundingBox();
-    const bb = studioGeom.boundingBox;
-    if (bb) {
-      const size = bb.getSize(new THREE.Vector3());
-      const maxDim = Math.max(size.x, size.y, size.z);
-      const pDim = Math.max(
-        Number(part.params?.width) || 0,
-        Number(part.params?.height) || 0,
-        Number(part.params?.depth) || 0,
-        Number(part.params?.diameter) || 0,
-        Number(part.params?.sheetMetalSpec?.length) || 0
-      );
-      // Assembly space uses cm (mm/10); PartStudio uses mm.
-      // If maxDim is ~10x smaller than nominal dimensions or typical scale, scale by 10.
-      if (pDim > 0 && maxDim > 0 && pDim / maxDim > 3) {
-        studioGeom.scale(10, 10, 10);
-      } else if (maxDim > 0 && maxDim < 15 && (!pDim || pDim < 5)) {
-        studioGeom.scale(10, 10, 10);
-      }
-    }
-    studioGeom.computeVertexNormals();
-    studioGeom.computeBoundingBox();
-    studioGeom.computeBoundingSphere();
-    partStore.setBaseGeometry(studioGeom);
-  } else {
-    partStore.setBaseGeometry(null);
-  }
-
+  // 2. Otherwise create a clean PartDoc with an importedSolid feature
   const features: (SketchFeature | ExtrudeFeature | ImportedSolidFeature)[] = [];
-  if (actualGeom) {
-    const solidFeat: ImportedSolidFeature = {
-      id: featureId('solid'),
-      type: 'importedSolid',
-      name: `${part.name || 'Solid'} (Katı Gövde)`,
-    };
-    features.push(solidFeat);
-  }
+  const solidFeat: ImportedSolidFeature = {
+    id: featureId('solid'),
+    type: 'importedSolid',
+    name: `${part.name || 'Solid'} (Katı Gövde)`,
+    partId: part.id,
+  };
+  features.push(solidFeat);
 
   const cleanDoc: PartDoc = {
     name: part.name || 'Part',
     features,
+    linkedPartId: part.id,
   };
   partStore.setDoc(cleanDoc);
+  partStore.setLinkedPartId(part.id);
+  partStore.requestView('fit');
 
-  // Open Part Studio in DesignStore
   ds.setPartStudioOpen(true);
   ds.setWeldStudioOpen(false);
-
   return cleanDoc;
 }

@@ -241,6 +241,12 @@ export function calculateIso6336Mesh(input: Iso6336MeshInput): Iso6336MeshResult
     if (!Number.isFinite(input.rpmPinion) || input.rpmPinion <= 0) {
         validationErrors.push('Pinion speed (rpmPinion) must be strictly positive.');
     }
+    if (input.alphaNDeg !== undefined && (!Number.isFinite(input.alphaNDeg) || input.alphaNDeg < 10 || input.alphaNDeg > 35)) {
+        validationErrors.push('Normal pressure angle (alphaNDeg) must be between 10° and 35° per ISO 6336-1.');
+    }
+    if (input.betaDeg !== undefined && (!Number.isFinite(input.betaDeg) || Math.abs(input.betaDeg) > 45)) {
+        validationErrors.push('Helix angle (|betaDeg|) exceeds ISO 6336 validity limit of 45°.');
+    }
 
     if (validationErrors.length > 0) {
         return {
@@ -388,9 +394,15 @@ export function calculateIso6336Mesh(input: Iso6336MeshInput): Iso6336MeshResult
 
     const targetMet = SH1 >= targetSH && SH2 >= targetSH && SF1 >= targetSF && SF2 >= targetSF;
     let status: Iso6336MeshResult['status'];
-    if (targetMet) status = 'safe';
-    else if (SH1 >= 1.0 && SH2 >= 1.0 && SF1 >= 1.0 && SF2 >= 1.0) status = 'marginal';
-    else status = 'unsafe';
+    if (epsilonAlpha < 1.0) {
+        status = 'out_of_scope';
+    } else if (targetMet) {
+        status = 'safe';
+    } else if (SH1 >= 1.0 && SH2 >= 1.0 && SF1 >= 1.0 && SF2 >= 1.0) {
+        status = 'marginal';
+    } else {
+        status = 'unsafe';
+    }
 
     let criticalFactor = 'Bending (pinion)';
     if (SH <= SF1 && SH <= SF2) {

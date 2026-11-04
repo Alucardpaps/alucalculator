@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { DesignPart, customCADGeometries } from './designStore';
 import { MassProperties } from './materialsEngine';
 import { createCustomGeometry } from './geometryFactory';
+import { resolvePartMaterial, defaultProcessSpec } from './partMaterial';
 
 import { ISO_METRIC_HOLES, type HoleItem, type SurfaceCutItem, type SurfaceFace } from './holeStandards';
 import { Language } from '../store/i18nStore';
@@ -29,6 +30,10 @@ export interface DrawingSheetConfig {
   revision?: string;
   tolerance?: string;
   surfaceFinish?: string;
+  heatTreatment?: string;
+  surfaceTreatment?: string;
+  geometricTolerance?: string;
+  aiDetailed?: boolean;
   notes?: string[];
   templateStyle?: DrawingTemplateStyle;
   colorTheme?: DrawingColorTheme;
@@ -38,6 +43,8 @@ export interface DrawingSheetConfig {
   showExplodedView?: boolean;
   showSectionView?: boolean;
   showMeshWireframe?: boolean;
+  /** ISO 128-2 type 02 dashed hidden lines in the orthographic views (default: single parts only). */
+  showHiddenLines?: boolean;
   explodeFactor?: number;
 }
 
@@ -85,6 +92,7 @@ export function getPartDimensionsAndMass(part: DesignPart): {
   sortedDims: [number, number, number];
 } {
   const p = part.params || {};
+  const rho = resolvePartMaterial(part).density;
 
   // 1. Parametric shapes with explicit params
   if (part.kind === 'box' || part.kind === 'plate') {
@@ -94,7 +102,7 @@ export function getPartDimensionsAndMass(part: DesignPart): {
     const sorted: [number, number, number] = [w, h, d].sort((a, b) => b - a) as [number, number, number];
     let mass = 0.15;
     if (p.width && p.height && p.depth) {
-      mass = Number(((p.width * p.height * p.depth * 2.7) / 1000000).toFixed(3));
+      mass = Number(((p.width * p.height * p.depth * rho) / 1000000).toFixed(3));
     }
     return { dimStr: `${w}×${h}×${d}`, unitMassKg: Math.max(0.01, mass), sortedDims: sorted };
   } else if (part.kind === 'cylinder' || part.kind === 'tube' || part.kind === 'pulley') {
@@ -103,12 +111,12 @@ export function getPartDimensionsAndMass(part: DesignPart): {
     const sorted: [number, number, number] = [dia, dia, h].sort((a, b) => b - a) as [number, number, number];
     let mass = 0.15;
     if (dia && h) {
-      mass = Number(((Math.PI * (dia / 2) * (dia / 2) * h * 2.7) / 1000000).toFixed(3));
+      mass = Number(((Math.PI * (dia / 2) * (dia / 2) * h * rho) / 1000000).toFixed(3));
     }
     return { dimStr: `Ø${dia}×${h}`, unitMassKg: Math.max(0.01, mass), sortedDims: sorted };
   } else if (part.kind === 'sphere') {
     const dia = Math.round((p.radius || 25) * 2);
-    const mass = Number((((4 / 3) * Math.PI * Math.pow(dia / 2, 3) * 2.7) / 1000000).toFixed(3));
+    const mass = Number((((4 / 3) * Math.PI * Math.pow(dia / 2, 3) * rho) / 1000000).toFixed(3));
     return { dimStr: `Ø${dia}`, unitMassKg: Math.max(0.01, mass), sortedDims: [dia, dia, dia] };
   } else if (part.kind === 't-slot') {
     const s = p.series || 20;
@@ -134,7 +142,7 @@ export function getPartDimensionsAndMass(part: DesignPart): {
         const d = Math.round(size.z * 10 * sz * 10) / 10;
         const sorted: [number, number, number] = [w, h, d].sort((a, b) => b - a) as [number, number, number];
         const approxVolCm3 = (sorted[0] * sorted[1] * sorted[2]) / 1000;
-        const mass = Number(((approxVolCm3 * 2.7 * 0.45) / 1000).toFixed(3));
+        const mass = Number(((approxVolCm3 * rho * 0.45) / 1000).toFixed(3));
         return {
           dimStr: `${Math.round(sorted[0])}×${Math.round(sorted[1])}×${Math.round(sorted[2])}`,
           unitMassKg: Math.max(0.005, mass),
@@ -179,7 +187,7 @@ export function extractAssemblyBom(parts: DesignPart[], defaultMaterial = 'Alumi
       name: cleanName || `Component ${poz}`,
       kind: part.kind,
       qty: count,
-      material: (part as any).material || defaultMaterial,
+      material: (part as any).material || resolvePartMaterial(part).designation.split(' (')[0] || defaultMaterial,
       dimensions: dimStr,
       unitMassKg,
       totalMassKg: Number((unitMassKg * count).toFixed(3)),
@@ -193,6 +201,7 @@ export function extractAssemblyBom(parts: DesignPart[], defaultMaterial = 'Alumi
 export interface FeatureScheduleItem {
   tag: string; // "H1", "H2", "C1", etc.
   partName: string;
+  partId?: string;
   kind: 'hole' | 'cut' | 'bore';
   face: SurfaceFace;
   x: number; // mm
@@ -224,7 +233,8 @@ export function getDrawingI18n(lang: string = 'en') {
     views: {
       front: t12(lang, 'FRONT VIEW', 'ÖN GÖRÜNÜŞ'),
       top: t12(lang, 'TOP VIEW', 'ÜST GÖRÜNÜŞ'),
-      side: t12(lang, 'RIGHT SIDE VIEW', 'YAN GÖRÜNÜŞ (SAĞ)'),
+      side: t12(lang, 'RIGHT SIDE VIEW', 'SAĞ YAN GÖRÜNÜŞ'),
+      sideLeft: t12(lang, 'VIEW FROM LEFT', 'SOL YAN GÖRÜNÜŞ'),
       isometric: t12(lang, '3D ISOMETRIC PROJECTION', '3D İZOMETRİK PROJEKSİYON'),
     },
     notes: {
@@ -405,6 +415,7 @@ export function extractFeatureSchedule(parts: DesignPart[], lang: string = 'en')
         items.push({
           tag: `H${holeIdx++}`,
           partName: part.name,
+          partId: part.id,
           kind: 'hole',
           face: h.face || 'top',
           x: Math.round(h.x * 10) / 10,
@@ -443,6 +454,7 @@ export function extractFeatureSchedule(parts: DesignPart[], lang: string = 'en')
         items.push({
           tag: `C${cutIdx++}`,
           partName: part.name,
+          partId: part.id,
           kind: 'cut',
           face: c.face || 'top',
           x: Math.round(c.x * 10) / 10,
@@ -463,6 +475,7 @@ export function extractFeatureSchedule(parts: DesignPart[], lang: string = 'en')
         tag: `H${holeIdx++}`,
         partName: part.name,
         kind: 'bore',
+        partId: part.id,
         face: 'top',
         x: 0,
         y: 0,
@@ -481,6 +494,7 @@ export function extractFeatureSchedule(parts: DesignPart[], lang: string = 'en')
         tag: `H${holeIdx++}`,
         partName: part.name,
         kind: 'bore',
+        partId: part.id,
         face: 'top',
         x: 0,
         y: 0,
@@ -503,6 +517,7 @@ export function extractFeatureSchedule(parts: DesignPart[], lang: string = 'en')
         tag: `H${holeIdx++}`,
         partName: part.name,
         kind: 'bore',
+        partId: part.id,
         face: 'top',
         x: 0,
         y: 0,
@@ -519,6 +534,7 @@ export function extractFeatureSchedule(parts: DesignPart[], lang: string = 'en')
         tag: `H${holeIdx++}`,
         partName: part.name,
         kind: 'bore',
+        partId: part.id,
         face: 'top',
         x: 0,
         y: 0,
@@ -537,6 +553,32 @@ export function extractFeatureSchedule(parts: DesignPart[], lang: string = 'en')
 
 function getGeometryForPart(part: DesignPart): THREE.BufferGeometry {
   return createCustomGeometry(part);
+}
+
+function escapeXml(s: string): string {
+  return (s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/**
+ * Fits a single-line SVG label into `maxW` sheet units: shrinks the font down to `minSize`,
+ * then truncates with an ellipsis. Width is estimated (0.58 em per glyph) since no DOM is available.
+ */
+export function fitSvgText(raw: string, maxW: number, size: number, minSize = size * 0.8): { text: string; size: number } {
+  const CHAR_W = 0.58;
+  const s = raw ?? '';
+  if (s.length * CHAR_W * size <= maxW) return { text: escapeXml(s), size };
+  const shrunk = maxW / (s.length * CHAR_W);
+  if (shrunk >= minSize) return { text: escapeXml(s), size: Number(shrunk.toFixed(2)) };
+  const maxChars = Math.max(1, Math.floor(maxW / (CHAR_W * minSize)) - 1);
+  return { text: escapeXml(`${s.slice(0, maxChars).trimEnd()}…`), size: minSize };
+}
+
+/** ISO 5455 notation: 1:1, 1:2.5, 5:1 … */
+export function formatDrawingScale(scale: number): string {
+  if (!(scale > 0)) return '1:1';
+  if (Math.abs(scale - 1) < 1e-9) return '1:1';
+  if (scale > 1) return `${Number(scale.toFixed(2))}:1`;
+  return `1:${Number((1 / scale).toFixed(2))}`;
 }
 
 
@@ -568,38 +610,51 @@ export function generateTechnicalDrawingSVG(
   }
 
   const triangles: Triangle3D[] = [];
+  // One tessellation per part per sheet (balloons used to re-tessellate every BOM instance).
+  const geomCache = new Map<string, THREE.BufferGeometry>();
+  const geomFor = (part: DesignPart): THREE.BufferGeometry => {
+    let g = geomCache.get(part.id);
+    if (!g) { g = getGeometryForPart(part); geomCache.set(part.id, g); }
+    return g;
+  };
   let minX = Infinity, maxX = -Infinity;
   let minY = Infinity, maxY = -Infinity;
   let minZ = Infinity, maxZ = -Infinity;
 
   const totalParts = partsToDraw.length;
-  // Adaptive triangle & CPU budgeting per part for massive assemblies (up to 10,000 parts)
-  const maxTrisPerPart = totalParts > 2000
-    ? 8
-    : totalParts > 500
-      ? 16
-      : totalParts > 150
-        ? 40
-        : totalParts > 50
-          ? 100
-          : totalParts > 15
-            ? 300
-            : 3000;
-  const MAX_GLOBAL_TRIANGLES = totalParts > 2000 ? 12000 : totalParts > 150 ? 14000 : 35000;
+  // Dense assemblies keep the committed 12k/14k budget: every view now also runs hidden-line removal.
+  const MAX_GLOBAL_TRIANGLES = totalParts > 2000 ? 12000 : totalParts > 150 ? 14000 : 40000;
 
-  for (const part of partsToDraw) {
+  // In assemblies, sort parts by importance (bounding scale descending)
+  // so major structural housings, covers, shafts, and gears get continuous geometry first
+  const sortedParts = totalParts > 1
+    ? [...partsToDraw].sort((a, b) => {
+        const da = Math.hypot(a.scale?.x || 1, a.scale?.y || 1, a.scale?.z || 1);
+        const db = Math.hypot(b.scale?.x || 1, b.scale?.y || 1, b.scale?.z || 1);
+        return db - da;
+      })
+    : partsToDraw;
+
+  for (const part of sortedParts) {
     if (!part.visible) continue;
     if (triangles.length >= MAX_GLOBAL_TRIANGLES) break;
 
-    const geom = getGeometryForPart(part);
+    // Filter out micro-hardware if assembly is very dense (> 50 parts) to avoid ink blob clutter
+    if (totalParts > 50) {
+      const isFastener = (part.kind || '').includes('bolt') || (part.kind || '').includes('screw') || (part.kind || '').includes('nut') || (part.kind || '').includes('pin') || (part.kind || '').includes('washer');
+      if (isFastener && triangles.length > 16000) {
+        continue;
+      }
+    }
+
+    const geom = geomFor(part);
     const posAttr = geom.attributes.position;
     if (!posAttr) continue;
 
     const index = geom.index;
-    const totalPartTris = index ? Math.floor(index.count / 3) : Math.floor(posAttr.count / 3);
-    const triStep = totalPartTris > maxTrisPerPart
-      ? Math.ceil(totalPartTris / maxTrisPerPart)
-      : 1;
+    // CRITICAL: NEVER stride through triangles (triStep = 1 always) to preserve 2-manifold
+    // mesh topology so shared edges cancel out and only true outer silhouette contours are drawn.
+    const triStep = 1;
 
     const partPos = [part.position.x / 10, part.position.y / 10, part.position.z / 10];
     const partRot = [
@@ -620,6 +675,10 @@ export function generateTechnicalDrawingSVG(
     const v0 = new THREE.Vector3();
     const v1 = new THREE.Vector3();
     const v2 = new THREE.Vector3();
+    const normAttr = geom.attributes.normal;
+    const normalMatrix = new THREE.Matrix3().getNormalMatrix(matrix);
+    const attrN = new THREE.Vector3();
+    const tmpN = new THREE.Vector3();
 
     const getVertex = (idx: number, dest: THREE.Vector3) => {
       dest.fromBufferAttribute(posAttr, idx);
@@ -648,12 +707,29 @@ export function generateTechnicalDrawingSVG(
 
       const edge1 = new THREE.Vector3().subVectors(v1, v0);
       const edge2 = new THREE.Vector3().subVectors(v2, v0);
-      const normal = new THREE.Vector3().crossVectors(edge1, edge2).normalize();
+      const normal = new THREE.Vector3().crossVectors(edge1, edge2);
+      // CSG output contains zero-area slivers: they carry no surface but create bogus edges.
+      if (normal.lengthSq() < 1e-10 * Math.max(1, edge1.lengthSq() * edge2.lengthSq())) continue;
+      normal.normalize();
+
+      // ...and a few triangles with flipped winding. Trust the stored vertex normals for
+      // orientation, otherwise a flipped bottom face counts as "facing up" and leaks lines.
+      let flip = false;
+      if (normAttr) {
+        attrN.fromBufferAttribute(normAttr, i0)
+          .add(tmpN.fromBufferAttribute(normAttr, i1))
+          .add(tmpN.fromBufferAttribute(normAttr, i2))
+          .applyMatrix3(normalMatrix);
+        if (attrN.lengthSq() > 1e-6 && attrN.dot(normal) < 0) {
+          normal.negate();
+          flip = true;
+        }
+      }
 
       triangles.push({
         p0: [v0.x, v0.y, v0.z],
-        p1: [v1.x, v1.y, v1.z],
-        p2: [v2.x, v2.y, v2.z],
+        p1: flip ? [v2.x, v2.y, v2.z] : [v1.x, v1.y, v1.z],
+        p2: flip ? [v1.x, v1.y, v1.z] : [v2.x, v2.y, v2.z],
         normal: [normal.x, normal.y, normal.z],
         color: part.color || '#94a3b8',
         partId: part.id,
@@ -688,7 +764,7 @@ export function generateTechnicalDrawingSVG(
     projection: config.projection || 'first-angle',
     projectName: config.projectName || 'ALU-CAD PROJECT',
     partName: config.partName || defaultPartName,
-    materialName: config.materialName || t12(i18n.lang, 'Aluminum 6061-T6', 'Alüminyum 6061-T6'),
+    materialName: config.materialName || (isAssembly ? t12(i18n.lang, 'See BOM', 'Bkz. Malzeme Listesi') : resolvePartMaterial(partsToDraw[0]).designation),
     massKg: massProps.massKg,
     author: config.author || 'Design Engineer',
     approver: config.approver || 'Lead QA',
@@ -699,6 +775,10 @@ export function generateTechnicalDrawingSVG(
     revision: config.revision || '01',
     tolerance: config.tolerance || 'ISO 2768-m',
     surfaceFinish: config.surfaceFinish || 'Ra 1.6 μm',
+    heatTreatment: config.heatTreatment || (isAssembly ? '-' : defaultProcessSpec(resolvePartMaterial(partsToDraw[0]), lang).heatTreatment),
+    surfaceTreatment: config.surfaceTreatment || (isAssembly ? '-' : defaultProcessSpec(resolvePartMaterial(partsToDraw[0]), lang).surfaceTreatment),
+    geometricTolerance: config.geometricTolerance || 'ISO 1101',
+    aiDetailed: config.aiDetailed || false,
     notes: config.notes && config.notes.length > 0 ? config.notes : i18n.notes.default,
     templateStyle: config.templateStyle || 'iso7200',
     colorTheme: config.colorTheme || 'classic',
@@ -722,31 +802,116 @@ export function generateTechnicalDrawingSVG(
   const antetBg = isThemeBlueprint ? '#040d1a' : isThemeDark ? '#020617' : '#ffffff';
   const centerlineColor = isThemeBlueprint ? '#f43f5e' : isThemeDark ? '#f43f5e' : '#e11d48';
 
-  const maxDim = Math.max(dimW, dimH, dimD);
-  const userScale = config.scale && config.scale > 0 ? config.scale : 1.0;
-  const baseScaleFactor = isA2 ? 0.16 : 0.22;
-  const viewScale = ((sheetW * baseScaleFactor) / (maxDim || 50)) * userScale;
-
-  const showSectionView = cfg.showSectionView ?? (isAssembly || isA2);
-  const showExplodedView = cfg.showExplodedView ?? (isAssembly && (isA2 || (config.explodeFactor && config.explodeFactor > 0)));
-  const showBomTable = cfg.showBomTable ?? (isAssembly || isA2);
-  const showBalloons = cfg.showBalloons ?? isAssembly;
+  const showSectionView = config.showSectionView ?? (isAssembly || isA2);
+  const showExplodedView = config.showExplodedView ?? (isAssembly && (isA2 || (config.explodeFactor && config.explodeFactor > 0)));
+  const showBomTable = config.showBomTable ?? (isAssembly || isA2);
+  const showBalloons = config.showBalloons ?? isAssembly;
+  const showHiddenLines = config.showHiddenLines ?? !isAssembly;
   const explodeFactor = config.explodeFactor ?? 45;
+  const isFirstAngle = cfg.projection !== 'third-angle';
+  // ISO 5456-2: first-angle places the view from the LEFT on the right of the front view.
+  const sideView: 'left' | 'right' = isFirstAngle ? 'left' : 'right';
 
-  const frontX = isA2 ? sheetW * 0.20 : sheetW * 0.22;
-  const frontY = isA2 ? sheetH * 0.65 : sheetH * 0.58;
+  // ── Sheet layout: orthographic group on the left, iso / tables in the right column ──
+  const featureSchedule = extractFeatureSchedule(partsToDraw, lang);
+  const uniqueFormulaCount = (() => {
+    const seen = new Set<string>();
+    for (const f of extractManufacturingFormulas(partsToDraw, lang)) {
+      seen.add(`${f.partName}-${f.label}`);
+      if (seen.size >= 6) break;
+    }
+    return seen.size;
+  })();
+  const holeTblBlockH = featureSchedule.length > 0 ? 20 + Math.min(featureSchedule.length, 5) * 15 + 16 : 0;
+  const formulaTblBlockH = uniqueFormulaCount > 0 ? 20 + uniqueFormulaCount * 15 + 16 : 0;
+  const bomMaxRows = isA2 ? 24 : isA3 ? 16 : 10;
+  const bomRowCount = Math.min(extractAssemblyBom(partsToDraw, cfg.materialName).length, bomMaxRows);
+  const bomBlockH = showBomTable && bomRowCount > 0 ? 14 + 22 + bomRowCount * 17 : 0;
+
+  const titleBlockH = 110;
+  const rightColW = showBomTable ? (isA2 ? 580 : 490) : (isA2 ? 520 : isA3 ? 470 : 380);
+  const orthoX0 = margin + 48;
+  const orthoX1 = sheetW - margin - rightColW - 28;
+  const orthoY0 = margin + 40;
+  const orthoY1 = sheetH - margin - 100; // general notes live below
+  const viewGap = isA2 ? 84 : 68;
+
+  // ISO 5455 preferred scales (+ 1:2.5 / 1:25 intermediates)
+  // ISO 5455 preferred series plus the permitted 1:2.5 / 1:3 / 1:4 intermediates (and their decades).
+  const STANDARD_SCALES = [50, 20, 10, 5, 2, 1, 0.5, 0.4, 1 / 3, 0.25, 0.2, 0.1, 0.05, 0.04, 1 / 30, 0.025, 0.02, 0.01, 0.005, 0.002, 0.001];
+  const unitsPerMm = sheetW / (isA2 ? 594 : isA3 ? 420 : 297);
+  const lowerRowMm = showSectionView ? Math.max(dimD, dimH) : dimD;
+  const fitScale = Math.max(
+    1e-4,
+    Math.min(
+      (orthoX1 - orthoX0 - viewGap) / Math.max(1, dimW + dimD),
+      (orthoY1 - orthoY0 - viewGap) / Math.max(1, dimH + lowerRowMm),
+    ),
+  );
+  const requestedScale = config.scale && config.scale > 0 ? config.scale : 0;
+  const drawingScale = requestedScale && requestedScale * unitsPerMm <= fitScale * 1.02
+    ? requestedScale
+    : (STANDARD_SCALES.find((s) => s * unitsPerMm <= fitScale) ?? STANDARD_SCALES[STANDARD_SCALES.length - 1]);
+  cfg.scale = drawingScale;
+  const viewScale = drawingScale * unitsPerMm;
+
+  const sw = dimW * viewScale;
+  const sh = dimH * viewScale;
+  const sd = dimD * viewScale;
+  const lowerRowPx = lowerRowMm * viewScale;
+  const groupW = sw + viewGap + sd;
+  const groupH = sh + viewGap + lowerRowPx;
+  const groupX0 = orthoX0 + Math.max(0, (orthoX1 - orthoX0 - groupW) / 2);
+  const groupY0 = orthoY0 + Math.max(0, (orthoY1 - orthoY0 - groupH) / 2);
+
+  const frontX = groupX0 + sw / 2;
+  const frontY = isFirstAngle ? groupY0 + sh / 2 : groupY0 + lowerRowPx + viewGap + sh / 2;
   const topX = frontX;
-  const topY = isA2 ? sheetH * 0.24 : sheetH * 0.24;
-  const rightX = isA2 ? sheetW * 0.44 : sheetW * 0.44;
+  // First angle: plan below the front view; third angle: plan above it.
+  const topY = isFirstAngle ? groupY0 + sh + viewGap + lowerRowPx / 2 : groupY0 + lowerRowPx / 2;
+  const rightX = groupX0 + sw + viewGap + sd / 2;
   const rightY = frontY;
   const secX = rightX;
   const secY = topY;
-  const isoX = isA2
-    ? sheetW * 0.72
-    : (showBomTable ? sheetW * 0.73 : sheetW * 0.76);
-  const isoY = isA2
-    ? (showBomTable ? sheetH * 0.62 : sheetH * 0.60)
-    : (showBomTable ? sheetH * 0.58 : sheetH * 0.26);
+
+  // Isometric box: right column between BOM (top) and the table stack above the title block.
+  const isoDirX = new THREE.Vector3(Math.cos(Math.PI / 4), 0, Math.sin(Math.PI / 4));
+  const isoCorners: number[][] = [];
+  for (const x of [minX, maxX]) for (const y of [minY, maxY]) for (const z of [minZ, maxZ]) isoCorners.push([x - centerX, y - centerY, z - centerZ]);
+  const isoRX = 35.264 * (Math.PI / 180);
+  let isoMinU = Infinity, isoMaxU = -Infinity, isoMinV = Infinity, isoMaxV = -Infinity;
+  for (const [x, y, z] of isoCorners) {
+    const u = x * isoDirX.x + z * isoDirX.z;
+    const zy = -x * Math.sin(Math.PI / 4) + z * Math.cos(Math.PI / 4);
+    const v = y * Math.cos(isoRX) - zy * Math.sin(isoRX);
+    isoMinU = Math.min(isoMinU, u); isoMaxU = Math.max(isoMaxU, u);
+    isoMinV = Math.min(isoMinV, v); isoMaxV = Math.max(isoMaxV, v);
+  }
+  const explodeGrowth = showExplodedView ? 1 + explodeFactor / 100 : 1;
+  const isoW1 = Math.max(1, (isoMaxU - isoMinU) * explodeGrowth);
+  const isoH1 = Math.max(1, (isoMaxV - isoMinV) * explodeGrowth);
+
+  const colX0 = sheetW - margin - rightColW;
+  const colBox = {
+    x0: colX0, x1: sheetW - margin - 10,
+    y0: (bomBlockH > 0 ? margin + 26 + bomBlockH + 26 : margin + 30),
+    y1: sheetH - margin - titleBlockH - holeTblBlockH - formulaTblBlockH - 22,
+  };
+  // Free quadrant of the orthographic group (no section view): below the side view (1st angle) / above it (3rd).
+  const quadBox = {
+    x0: rightX - sd / 2 - 10, x1: orthoX1 + 20,
+    y0: isFirstAngle ? topY - lowerRowPx / 2 - 10 : orthoY0,
+    y1: isFirstAngle ? orthoY1 : topY + lowerRowPx / 2 + 10,
+  };
+  const boxArea = (b: { x0: number; x1: number; y0: number; y1: number }) => Math.max(0, b.x1 - b.x0) * Math.max(0, b.y1 - b.y0 - 30);
+  const isoBox = !showSectionView && boxArea(quadBox) > boxArea(colBox) * 1.2 ? quadBox : colBox;
+  const isoBoxW = Math.max(80, isoBox.x1 - isoBox.x0);
+  const isoBoxH = Math.max(80, isoBox.y1 - isoBox.y0 - 30);
+  const isoViewScale = Math.min(viewScale * (isA2 ? 0.72 : 0.85), (isoBoxW * 0.82) / isoW1, (isoBoxH * 0.82) / isoH1);
+  const isoX = (isoBox.x0 + isoBox.x1) / 2;
+  const isoY = isoBox.y0 + 30 + isoBoxH / 2;
+  // Title sits on the box top edge so balloons (kept inside the box) never cross it.
+  const isoTitleY = -isoBoxH / 2 - 12;
 
   // Build Exploded Triangles for Exploded Assembly View (only when exploded view is active)
   const explodedTriangles: Triangle3D[] = [];
@@ -787,32 +952,69 @@ export function generateTechnicalDrawingSVG(
   const cosX = Math.cos(isoRotX), sinX = Math.sin(isoRotX);
   const cosY = Math.cos(isoRotY), sinY = Math.sin(isoRotY);
 
+  // Topological edge ids computed once and shared by every view (the exploded triangle list is
+  // index-aligned with `triangles`), instead of rebuilding ~3 string keys per triangle per view.
+  const triEdgeIds = new Int32Array(triangles.length * 3);
+  {
+    const ids = new Map<string, number>();
+    const q = (v: number) => Math.round(v * 5);
+    for (let i = 0; i < triangles.length; i++) {
+      const t = triangles[i];
+      const pts = [t.p0, t.p1, t.p2];
+      for (let e = 0; e < 3; e++) {
+        const pA = pts[e], pB = pts[(e + 1) % 3];
+        const kA = `${q(pA[0])},${q(pA[1])},${q(pA[2])}`;
+        const kB = `${q(pB[0])},${q(pB[1])},${q(pB[2])}`;
+        const key = kA < kB ? `${kA}_${kB}` : `${kB}_${kA}`;
+        let id = ids.get(key);
+        if (id === undefined) { id = ids.size; ids.set(key, id); }
+        triEdgeIds[i * 3 + e] = id;
+      }
+    }
+  }
+
   function projectView(
-    viewType: 'front' | 'top' | 'right' | 'iso' | 'exploded' | 'section-a',
+    viewType: 'front' | 'top' | 'right' | 'left' | 'iso' | 'exploded' | 'section-a',
     sunLightDir: THREE.Vector3,
     trisSource: Triangle3D[] = (viewType === 'exploded' ? explodedTriangles : triangles)
   ): string {
     const polys: Array<{ pts: string; fill: string; depth: number }> = [];
-    const edgeMap = new Map<string, {
-      x0: number; y0: number;
-      x1: number; y1: number;
+    const edgeMap = new Map<number, {
+      x0: number; y0: number; z0: number;
+      x1: number; y1: number; z1: number;
+      a3: [number, number, number];
+      b3: [number, number, number];
       norm1: THREE.Vector3;
       norm2?: THREE.Vector3;
       count: number;
       isCutEdge?: boolean;
     }>();
+    const isPictorial = viewType === 'iso' || viewType === 'exploded';
 
-    const scaleFactor = (viewType === 'iso' || viewType === 'exploded') ? (isA2 ? 0.72 : 0.85) : 1.0;
+    // Direction towards the observer; faces pointing away are culled so that
+    // edges between front- and back-facing triangles become true silhouettes.
+    const viewDir = viewType === 'front'
+      ? new THREE.Vector3(0, 0, 1)
+      : viewType === 'top'
+        ? new THREE.Vector3(0, 1, 0)
+        : viewType === 'right'
+          ? new THREE.Vector3(1, 0, 0)
+          : viewType === 'left' || viewType === 'section-a'
+            ? new THREE.Vector3(-1, 0, 0)
+            : new THREE.Vector3(-sinY * cosX, sinX, cosY * cosX).normalize();
 
+    // Screen x/y in sheet units, third component = depth towards the observer (mm, larger = nearer).
     const projectVertex = (p: [number, number, number]): [number, number, number] => {
       if (viewType === 'front') {
         return [(p[0] - centerX) * viewScale, -(p[1] - centerY) * viewScale, p[2]];
       } else if (viewType === 'top') {
         return [(p[0] - centerX) * viewScale, (p[2] - centerZ) * viewScale, p[1]];
       } else if (viewType === 'right') {
-        return [(p[2] - centerZ) * viewScale, -(p[1] - centerY) * viewScale, p[0]];
-      } else if (viewType === 'section-a') {
-        return [(p[2] - centerZ) * viewScale, -(p[1] - centerY) * viewScale, p[0]];
+        // Observer on +X looking towards -X: screen-right is -Z.
+        return [-(p[2] - centerZ) * viewScale, -(p[1] - centerY) * viewScale, p[0]];
+      } else if (viewType === 'left' || viewType === 'section-a') {
+        // Observer on -X looking towards +X (also the A-A section viewing direction): screen-right is +Z.
+        return [(p[2] - centerZ) * viewScale, -(p[1] - centerY) * viewScale, -p[0]];
       } else {
         // iso or exploded
         const rx = p[0] - centerX;
@@ -822,7 +1024,7 @@ export function generateTechnicalDrawingSVG(
         const z_y = -rx * sinY + rz * cosY;
         const y_x = ry * cosX - z_y * sinX;
         const z_x = ry * sinX + z_y * cosX;
-        return [x_y * viewScale * scaleFactor, -y_x * viewScale * scaleFactor, z_x];
+        return [x_y * isoViewScale, -y_x * isoViewScale, z_x];
       }
     };
 
@@ -830,14 +1032,14 @@ export function generateTechnicalDrawingSVG(
     const polyBudget = 3200;
     const polyStride = trisSource.length > polyBudget ? Math.ceil(trisSource.length / polyBudget) : 1;
     let triIndex = 0;
+    // Front-facing triangles: kept for coplanar-chord rejection and the depth buffer.
+    const keptTris: Triangle3D[] = [];
+    const zTris: number[] = []; // x0,y0,z0, x1,y1,z1, x2,y2,z2 in projected space
 
     for (const tri of trisSource) {
       triIndex++;
       const norm = new THREE.Vector3(tri.normal[0], tri.normal[1], tri.normal[2]);
 
-      if (viewType === 'front' && norm.z < -0.05) continue;
-      if (viewType === 'top' && norm.y < -0.05) continue;
-      if (viewType === 'right' && norm.x < -0.05) continue;
       if (viewType === 'section-a') {
         const d0 = tri.p0[0] - centerX;
         const d1 = tri.p1[0] - centerX;
@@ -872,9 +1074,14 @@ export function generateTechnicalDrawingSVG(
         }
       }
 
+      if (norm.dot(viewDir) < -0.05) continue;
+      keptTris.push(tri);
+
       const v0 = projectVertex(tri.p0);
       const v1 = projectVertex(tri.p1);
       const v2 = projectVertex(tri.p2);
+      // The A-A section relies on culling + hatching; only projections get hidden-line removal.
+      if (viewType !== 'section-a') zTris.push(v0[0], v0[1], v0[2], v1[0], v1[1], v1[2], v2[0], v2[1], v2[2]);
 
       const isCutFace = viewType === 'section-a' && Math.abs(tri.p0[0] - centerX) < 2.5 && Math.abs(tri.p1[0] - centerX) < 2.5 && Math.abs(tri.p2[0] - centerX) < 2.5;
 
@@ -890,9 +1097,15 @@ export function generateTechnicalDrawingSVG(
           if (isCutFace) {
             fillColor = 'url(#isoHatch45)';
           } else if (isThemeBlueprint) {
-            fillColor = `rgba(56, 189, 248, ${0.15 + lightDot * 0.45})`;
+            const r = Math.round(11 + lightDot * 24);
+            const g = Math.round(28 + lightDot * 52);
+            const b = Math.round(62 + lightDot * 80);
+            fillColor = `rgb(${r}, ${g}, ${b})`;
           } else if (isThemeDark) {
-            fillColor = `rgba(56, 189, 248, ${0.1 + lightDot * 0.4})`;
+            const r = Math.round(14 + lightDot * 24);
+            const g = Math.round(20 + lightDot * 32);
+            const b = Math.round(32 + lightDot * 48);
+            fillColor = `rgb(${r}, ${g}, ${b})`;
           } else {
             const shade = Math.round(245 - (1 - lightDot) * 45);
             fillColor = `rgb(${shade}, ${shade}, ${shade + 4})`;
@@ -907,14 +1120,7 @@ export function generateTechnicalDrawingSVG(
       }
 
       // Edge collector
-      const addEdge = (pA: [number, number, number], pB: [number, number, number], va: [number, number, number], vb: [number, number, number]) => {
-        const prec = 5;
-        const x0 = Math.round(pA[0] * prec), y0 = Math.round(pA[1] * prec), z0 = Math.round(pA[2] * prec);
-        const x1 = Math.round(pB[0] * prec), y1 = Math.round(pB[1] * prec), z1 = Math.round(pB[2] * prec);
-        const isSmaller = x0 < x1 || (x0 === x1 && (y0 < y1 || (y0 === y1 && z0 < z1)));
-        const edgeKey = isSmaller
-          ? `${x0},${y0},${z0}_${x1},${y1},${z1}`
-          : `${x1},${y1},${z1}_${x0},${y0},${z0}`;
+      const addEdge = (edgeKey: number, pA: [number, number, number], pB: [number, number, number], va: [number, number, number], vb: [number, number, number]) => {
 
         const existing = edgeMap.get(edgeKey);
         if (existing) {
@@ -922,8 +1128,9 @@ export function generateTechnicalDrawingSVG(
           existing.norm2 = norm;
         } else {
           edgeMap.set(edgeKey, {
-            x0: va[0], y0: va[1],
-            x1: vb[0], y1: vb[1],
+            x0: va[0], y0: va[1], z0: va[2],
+            x1: vb[0], y1: vb[1], z1: vb[2],
+            a3: pA, b3: pB,
             norm1: norm,
             count: 1,
             isCutEdge: viewType === 'section-a' && Math.abs(pA[0] - centerX) < 2.5 && Math.abs(pB[0] - centerX) < 2.5
@@ -931,11 +1138,12 @@ export function generateTechnicalDrawingSVG(
         }
       };
 
-      if (!isSubpixel) {
-        addEdge(tri.p0, tri.p1, v0, v1);
-        addEdge(tri.p1, tri.p2, v1, v2);
-        addEdge(tri.p2, tri.p0, v2, v0);
-      }
+      // Edges are collected even for sub-pixel / edge-on triangles: skipping them broke
+      // edge pairing and turned shared edges into false silhouettes.
+      const eBase = (triIndex - 1) * 3;
+      addEdge(triEdgeIds[eBase], tri.p0, tri.p1, v0, v1);
+      addEdge(triEdgeIds[eBase + 1], tri.p1, tri.p2, v1, v2);
+      addEdge(triEdgeIds[eBase + 2], tri.p2, tri.p0, v2, v0);
     }
 
     polys.sort((a, b) => a.depth - b.depth);
@@ -1053,15 +1261,224 @@ export function generateTechnicalDrawingSVG(
     const silhouetteLines: string[] = [];
     const featureLines: string[] = [];
     const wireLines: string[] = [];
-    const showWire = cfg.showMeshWireframe === true;
+    const hiddenLines: string[] = [];
+    const showWire = config.showMeshWireframe === true;
+    const drawHidden = showHiddenLines && (viewType === 'front' || viewType === 'top' || viewType === 'right' || viewType === 'left');
 
-    const viewDir = viewType === 'front'
-      ? new THREE.Vector3(0, 0, 1)
-      : viewType === 'top'
-        ? new THREE.Vector3(0, 1, 0)
-        : viewType === 'right' || viewType === 'section-a'
-          ? new THREE.Vector3(1, 0, 0)
-          : new THREE.Vector3(sinY * cosX, sinX, cosY * cosX).normalize();
+    // ── Coplanar-chord rejection ──
+    // Tessellation chords and CSG T-junction seams lie inside one flat face: both sides of the
+    // edge are covered by coplanar triangles. Real outlines have only one covered side.
+    const modelSize = Math.max(dimW, dimH, dimD, 1);
+    const planeTol = Math.max(0.02, modelSize * 2e-4);
+    const nKey = (n: THREE.Vector3) => `${Math.round(n.x * 100)},${Math.round(n.y * 100)},${Math.round(n.z * 100)}`;
+    const planeBuckets = new Map<string, number[]>();
+    keptTris.forEach((t, idx) => {
+      const n = new THREE.Vector3(t.normal[0], t.normal[1], t.normal[2]);
+      const key = `${nKey(n)}|${Math.round(n.x * t.p0[0] + n.y * t.p0[1] + n.z * t.p0[2])}`;
+      const bucket = planeBuckets.get(key);
+      if (bucket) bucket.push(idx); else planeBuckets.set(key, [idx]);
+    });
+    const pointInTri = (q: THREE.Vector3, t: Triangle3D): boolean => {
+      const ax = t.p0[0], ay = t.p0[1], az = t.p0[2];
+      const v0x = t.p2[0] - ax, v0y = t.p2[1] - ay, v0z = t.p2[2] - az;
+      const v1x = t.p1[0] - ax, v1y = t.p1[1] - ay, v1z = t.p1[2] - az;
+      const v2x = q.x - ax, v2y = q.y - ay, v2z = q.z - az;
+      const d00 = v0x * v0x + v0y * v0y + v0z * v0z;
+      const d01 = v0x * v1x + v0y * v1y + v0z * v1z;
+      const d02 = v0x * v2x + v0y * v2y + v0z * v2z;
+      const d11 = v1x * v1x + v1y * v1y + v1z * v1z;
+      const d12 = v1x * v2x + v1y * v2y + v1z * v2z;
+      const denom = d00 * d11 - d01 * d01;
+      if (Math.abs(denom) < 1e-12) return false;
+      const u = (d11 * d02 - d01 * d12) / denom;
+      const v = (d00 * d12 - d01 * d02) / denom;
+      return u >= -1e-4 && v >= -1e-4 && u + v <= 1 + 1e-4;
+    };
+    // Each plane bucket gets a lazily built 2D grid (dominant normal axis dropped), so a large
+    // flat face with thousands of triangles (gear faces, CSG plates) is not scanned linearly.
+    interface PlaneGrid { ua: 0 | 1 | 2; va: 0 | 1 | 2; u0: number; v0: number; inv: number; nu: number; nv: number; cells: Map<number, number[]> }
+    const planeGrids = new Map<string, PlaneGrid>();
+    const gridFor = (key: string, bucket: number[], n: THREE.Vector3): PlaneGrid => {
+      let g = planeGrids.get(key);
+      if (g) return g;
+      const an = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)];
+      const drop = an[0] >= an[1] && an[0] >= an[2] ? 0 : an[1] >= an[2] ? 1 : 2;
+      const ua = (drop === 0 ? 1 : 0) as 0 | 1 | 2;
+      const va = (drop === 2 ? 1 : 2) as 0 | 1 | 2;
+      let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+      for (const ti of bucket) {
+        const t = keptTris[ti];
+        for (const p of [t.p0, t.p1, t.p2]) {
+          if (p[ua] < u0) u0 = p[ua];
+          if (p[ua] > u1) u1 = p[ua];
+          if (p[va] < v0) v0 = p[va];
+          if (p[va] > v1) v1 = p[va];
+        }
+      }
+      const side = Math.max(1, Math.ceil(Math.sqrt(bucket.length)));
+      const inv = 1 / Math.max(1e-3, Math.max(u1 - u0, v1 - v0) / side);
+      const nu = Math.max(1, Math.ceil((u1 - u0) * inv) + 1);
+      const nv = Math.max(1, Math.ceil((v1 - v0) * inv) + 1);
+      const cells = new Map<number, number[]>();
+      for (const ti of bucket) {
+        const t = keptTris[ti];
+        const cu0 = Math.floor((Math.min(t.p0[ua], t.p1[ua], t.p2[ua]) - u0) * inv);
+        const cu1 = Math.floor((Math.max(t.p0[ua], t.p1[ua], t.p2[ua]) - u0) * inv);
+        const cv0 = Math.floor((Math.min(t.p0[va], t.p1[va], t.p2[va]) - v0) * inv);
+        const cv1 = Math.floor((Math.max(t.p0[va], t.p1[va], t.p2[va]) - v0) * inv);
+        for (let cu = cu0; cu <= cu1; cu++) {
+          for (let cv = cv0; cv <= cv1; cv++) {
+            const k = cv * nu + cu;
+            const list = cells.get(k);
+            if (list) list.push(ti); else cells.set(k, [ti]);
+          }
+        }
+      }
+      g = { ua, va, u0, v0, inv, nu, nv, cells };
+      planeGrids.set(key, g);
+      return g;
+    };
+    const coveredInPlane = (q: THREE.Vector3, n: THREE.Vector3): boolean => {
+      const d = n.dot(q);
+      const base = nKey(n);
+      const dr = Math.round(d);
+      const qa = [q.x, q.y, q.z];
+      for (const dd of [dr, dr - 1, dr + 1]) {
+        const key = `${base}|${dd}`;
+        const bucket = planeBuckets.get(key);
+        if (!bucket) continue;
+        const g = gridFor(key, bucket, n);
+        const cu = Math.floor((qa[g.ua] - g.u0) * g.inv);
+        const cv = Math.floor((qa[g.va] - g.v0) * g.inv);
+        if (cu < 0 || cv < 0 || cu >= g.nu || cv >= g.nv) continue;
+        const cand = g.cells.get(cv * g.nu + cu);
+        if (!cand) continue;
+        for (const ti of cand) {
+          const t = keptTris[ti];
+          if (Math.abs(n.x * t.p0[0] + n.y * t.p0[1] + n.z * t.p0[2] - d) > planeTol) continue;
+          if (pointInTri(q, t)) return true;
+        }
+      }
+      return false;
+    };
+    const _m = new THREE.Vector3();
+    const _dir = new THREE.Vector3();
+    const _perp = new THREE.Vector3();
+    const _q = new THREE.Vector3();
+    const isInteriorChord = (a: [number, number, number], b: [number, number, number], n: THREE.Vector3): boolean => {
+      _dir.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      const len = _dir.length();
+      if (len < 1e-6) return true;
+      _perp.crossVectors(n, _dir).normalize();
+      _m.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+      const eps = Math.max(0.01, Math.min(len * 0.05, modelSize * 4e-4));
+      return coveredInPlane(_q.copy(_m).addScaledVector(_perp, eps), n)
+        && coveredInPlane(_q.copy(_m).addScaledVector(_perp, -eps), n);
+    };
+
+    // ── Hidden-line removal with a software depth buffer ──
+    let zbx0 = Infinity, zby0 = Infinity, zbx1 = -Infinity, zby1 = -Infinity;
+    for (let i = 0; i < zTris.length; i += 3) {
+      if (zTris[i] < zbx0) zbx0 = zTris[i];
+      if (zTris[i] > zbx1) zbx1 = zTris[i];
+      if (zTris[i + 1] < zby0) zby0 = zTris[i + 1];
+      if (zTris[i + 1] > zby1) zby1 = zTris[i + 1];
+    }
+    // Coarser buffer for dense assemblies keeps a 500-part sheet interactive.
+    const zTarget = totalParts > 150 ? 340 : totalParts > 50 ? 440 : 600;
+    const zRes = zTris.length > 0 ? Math.min(1.5, zTarget / Math.max(1, zbx1 - zbx0, zby1 - zby0)) : 1;
+    const zW = zTris.length > 0 ? Math.ceil((zbx1 - zbx0) * zRes) + 3 : 1;
+    const zH = zTris.length > 0 ? Math.ceil((zby1 - zby0) * zRes) + 3 : 1;
+    const zbuf = new Float32Array(zW * zH).fill(-Infinity);
+    for (let i = 0; i < zTris.length; i += 9) {
+      const x0 = (zTris[i] - zbx0) * zRes + 1, y0 = (zTris[i + 1] - zby0) * zRes + 1, z0 = zTris[i + 2];
+      const x1 = (zTris[i + 3] - zbx0) * zRes + 1, y1 = (zTris[i + 4] - zby0) * zRes + 1, z1 = zTris[i + 5];
+      const x2 = (zTris[i + 6] - zbx0) * zRes + 1, y2 = (zTris[i + 7] - zby0) * zRes + 1, z2 = zTris[i + 8];
+      const area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+      if (Math.abs(area) < 1e-9) continue;
+      const minPx = Math.max(0, Math.floor(Math.min(x0, x1, x2)));
+      const maxPx = Math.min(zW - 1, Math.ceil(Math.max(x0, x1, x2)));
+      const minPy = Math.max(0, Math.floor(Math.min(y0, y1, y2)));
+      const maxPy = Math.min(zH - 1, Math.ceil(Math.max(y0, y1, y2)));
+      // Barycentric weights are affine in (x, y). Per row, solve w0, w1, w2 >= 0 for the exact
+      // pixel span instead of walking the bounding box (thin gear-face fan triangles have huge boxes).
+      const inv = 1 / area;
+      const dw0x = -(y2 - y1) * inv, dw1x = -(y0 - y2) * inv, dw2x = -(dw0x + dw1x);
+      const tol = 1e-6;
+      for (let py = minPy; py <= maxPy; py++) {
+        const sy = py + 0.5;
+        const sx0 = minPx + 0.5;
+        const w0r = ((x1 - sx0) * (y2 - sy) - (x2 - sx0) * (y1 - sy)) * inv;
+        const w1r = ((x2 - sx0) * (y0 - sy) - (x0 - sx0) * (y2 - sy)) * inv;
+        const w2r = 1 - w0r - w1r;
+        let lo = 0, hi = maxPx - minPx;
+        if (dw0x > 1e-12) lo = Math.max(lo, Math.ceil((-tol - w0r) / dw0x));
+        else if (dw0x < -1e-12) hi = Math.min(hi, Math.floor((-tol - w0r) / dw0x));
+        else if (w0r < -tol) continue;
+        if (dw1x > 1e-12) lo = Math.max(lo, Math.ceil((-tol - w1r) / dw1x));
+        else if (dw1x < -1e-12) hi = Math.min(hi, Math.floor((-tol - w1r) / dw1x));
+        else if (w1r < -tol) continue;
+        if (dw2x > 1e-12) lo = Math.max(lo, Math.ceil((-tol - w2r) / dw2x));
+        else if (dw2x < -1e-12) hi = Math.min(hi, Math.floor((-tol - w2r) / dw2x));
+        else if (w2r < -tol) continue;
+        if (lo > hi) continue;
+        let w0 = w0r + dw0x * lo, w1 = w1r + dw1x * lo;
+        let row = py * zW + minPx + lo;
+        for (let k = lo; k <= hi; k++, row++, w0 += dw0x, w1 += dw1x) {
+          const z = w0 * z0 + w1 * z1 + (1 - w0 - w1) * z2;
+          if (z > zbuf[row]) zbuf[row] = z;
+        }
+      }
+    }
+    const zEps = Math.max(0.05, modelSize * 0.006);
+    // A sample is visible when ANY pixel of its 3×3 neighbourhood is not covered by a nearer
+    // surface — tolerant of the edge's own faces rasterizing around it.
+    const isVisibleAt = (x: number, y: number, z: number): boolean => {
+      const cx = Math.floor((x - zbx0) * zRes + 1);
+      const cy = Math.floor((y - zby0) * zRes + 1);
+      if (cx < 1 || cy < 1 || cx >= zW - 1 || cy >= zH - 1) return true;
+      const limit = z + zEps;
+      for (let py = cy - 1; py <= cy + 1; py++) {
+        const row = py * zW;
+        if (zbuf[row + cx - 1] <= limit || zbuf[row + cx] <= limit || zbuf[row + cx + 1] <= limit) return true;
+      }
+      return false;
+    };
+
+    const visibleW = isPictorial ? 0.8 : 1.05;
+    const emitted = new Set<string>();
+    const pushWithHlr = (e: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }, out: string[]) => {
+      const dx = e.x1 - e.x0, dy = e.y1 - e.y0;
+      const len = Math.hypot(dx, dy);
+      if (len < 0.25) return;
+      const n = Math.min(totalParts > 150 ? 8 : totalParts > 50 ? 16 : 32, Math.max(2, Math.ceil((len * zRes) / 2.5)));
+      let runStart = 0;
+      let runVis = isVisibleAt(e.x0 + dx * (0.5 / n), e.y0 + dy * (0.5 / n), e.z0 + (e.z1 - e.z0) * (0.5 / n));
+      const flush = (tA: number, tB: number, vis: boolean) => {
+        const ax = (e.x0 + dx * tA).toFixed(1), ay = (e.y0 + dy * tA).toFixed(1);
+        const bx = (e.x0 + dx * tB).toFixed(1), by = (e.y0 + dy * tB).toFixed(1);
+        // Edge-on faces project several 3D edges onto the same 2D segment — emit it once.
+        const a = `${ax},${ay}`, b = `${bx},${by}`;
+        const key = `${vis ? 'v' : 'h'}|${a < b ? `${a}|${b}` : `${b}|${a}`}`;
+        if (emitted.has(key)) return;
+        emitted.add(key);
+        if (vis) {
+          out.push(`<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${primaryStroke}" stroke-width="${visibleW}" stroke-linecap="round" />`);
+        } else if (drawHidden) {
+          hiddenLines.push(`<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${primaryStroke}" stroke-width="0.55" stroke-dasharray="3.5,2" stroke-opacity="0.75" />`);
+        }
+      };
+      for (let k = 1; k < n; k++) {
+        const t = (k + 0.5) / n;
+        const vis = isVisibleAt(e.x0 + dx * t, e.y0 + dy * t, e.z0 + (e.z1 - e.z0) * t);
+        if (vis !== runVis) {
+          flush(runStart / n, k / n, runVis);
+          runStart = k;
+          runVis = vis;
+        }
+      }
+      flush(runStart / n, 1, runVis);
+    };
 
     for (const [, edge] of edgeMap) {
       if (edge.isCutEdge) {
@@ -1070,19 +1487,16 @@ export function generateTechnicalDrawingSVG(
       }
 
       if (edge.count === 1) {
-        // Silhouette contour:
-        // Filter out coplanar interior tessellation chords on planar faces looking directly at the camera
-        const isPlanarFacing = Math.abs(edge.norm1.dot(viewDir)) > 0.82;
-        if (!isPlanarFacing || showWire) {
-          silhouetteLines.push(`<line x1="${edge.x0.toFixed(1)}" y1="${edge.y0.toFixed(1)}" x2="${edge.x1.toFixed(1)}" y2="${edge.y1.toFixed(1)}" stroke="${primaryStroke}" stroke-width="${(viewType === 'iso' || viewType === 'exploded') ? 0.9 : 1.1}" stroke-linecap="round" />`);
+        // Silhouette (front/back face boundary) or open boundary — unless it is a chord inside a flat face.
+        if (showWire || !isInteriorChord(edge.a3, edge.b3, edge.norm1)) {
+          pushWithHlr(edge, silhouetteLines);
         }
       } else if (edge.norm2) {
         const dot = edge.norm1.dot(edge.norm2);
         if (dot < 0.85) {
           // Sharp dihedral feature edge (dihedral angle >= 32 deg)
-          featureLines.push(`<line x1="${edge.x0.toFixed(1)}" y1="${edge.y0.toFixed(1)}" x2="${edge.x1.toFixed(1)}" y2="${edge.y1.toFixed(1)}" stroke="${primaryStroke}" stroke-width="${(viewType === 'iso' || viewType === 'exploded') ? 0.6 : 0.75}" stroke-linecap="round" />`);
+          pushWithHlr(edge, featureLines);
         } else if (showWire) {
-          // Optional wireframe mesh lines
           wireLines.push(`<line x1="${edge.x0.toFixed(1)}" y1="${edge.y0.toFixed(1)}" x2="${edge.x1.toFixed(1)}" y2="${edge.y1.toFixed(1)}" stroke="${secondaryStroke}" stroke-width="0.35" stroke-opacity="0.35" />`);
         }
       }
@@ -1090,6 +1504,8 @@ export function generateTechnicalDrawingSVG(
 
     const MAX_EDGE_LINES = 4000;
     const finalEdgeLines: string[] = [
+      // Hidden first so coincident visible outlines paint over them (ISO 128-2 precedence).
+      ...hiddenLines.slice(0, 1200),
       ...cutEdgeLines,
       ...silhouetteLines.slice(0, 2500),
       ...featureLines.slice(0, Math.max(0, MAX_EDGE_LINES - cutEdgeLines.length - Math.min(2500, silhouetteLines.length))),
@@ -1124,13 +1540,10 @@ export function generateTechnicalDrawingSVG(
 
   const frontSvg = projectView('front', sunDirFront);
   const topSvg = projectView('top', sunDirTop);
-  const rightSvg = projectView('right', sunDirRight);
+  const rightSvg = projectView(sideView, sideView === 'left' ? new THREE.Vector3(-0.8, 0.4, 0.3).normalize() : sunDirRight);
   const isoSvg = projectView(showExplodedView ? 'exploded' : 'iso', sunDirIso);
-  const secSvg = showSectionView ? projectView('section-a', sunDirRight) : '';
+  const secSvg = showSectionView ? projectView('section-a', new THREE.Vector3(-0.8, 0.4, 0.3).normalize()) : '';
 
-  const sw = dimW * viewScale;
-  const sh = dimH * viewScale;
-  const sd = dimD * viewScale;
 
   // Title Block (Antet)
   const renderTitleBlock = (): string => {
@@ -1139,57 +1552,90 @@ export function generateTechnicalDrawingSVG(
     const bx = sheetW - margin - bw;
     const by = sheetH - margin - bh;
 
+    const fitted = (raw: string, maxW: number, size: number, minSize: number, attrs: string, x: number, y: number) => {
+      const f = fitSvgText(raw, maxW, size, minSize);
+      return `<text x="${x}" y="${y}" font-size="${f.size}" ${attrs}>${f.text}</text>`;
+    };
+    const specRow = (label: string, value: string, y: number) => `
+      <text x="198" y="${y}" font-size="6.8" font-weight="700" fill="${textSecondary}">${escapeXml(label)}</text>
+      ${fitted(value || '-', 112, 7.5, 6, `font-weight="700" fill="${textPrimary}"`, 262, y)}`;
+
     return `
     <!-- ISO 7200 TITLE BLOCK -->
     <g transform="translate(${bx}, ${by})">
       <rect x="0" y="0" width="${bw}" height="${bh}" fill="${antetBg}" stroke="${primaryStroke}" stroke-width="1.8" rx="3" />
-      <line x1="0" y1="28" x2="${bw}" y2="28" stroke="${primaryStroke}" stroke-width="1" />
-      <line x1="0" y1="56" x2="${bw}" y2="56" stroke="${primaryStroke}" stroke-width="1" />
+      <line x1="0" y1="24" x2="${bw}" y2="24" stroke="${primaryStroke}" stroke-width="1" />
+      <line x1="0" y1="56" x2="190" y2="56" stroke="${primaryStroke}" stroke-width="0.8" />
       <line x1="0" y1="84" x2="${bw}" y2="84" stroke="${primaryStroke}" stroke-width="1" />
-      <line x1="190" y1="28" x2="190" y2="${bh}" stroke="${primaryStroke}" stroke-width="1" />
-      <line x1="285" y1="56" x2="285" y2="${bh}" stroke="${primaryStroke}" stroke-width="1" />
+      <line x1="190" y1="24" x2="190" y2="${bh}" stroke="${primaryStroke}" stroke-width="1" />
+      <line x1="285" y1="84" x2="285" y2="${bh}" stroke="${primaryStroke}" stroke-width="0.8" />
 
-      <!-- Company & Project -->
-      <text x="12" y="18" font-size="10.5" font-weight="900" fill="${textPrimary}">${cfg.companyName}</text>
-      <text x="${bw - 12}" y="18" text-anchor="end" font-size="8.5" font-weight="700" fill="${textSecondary}">${cfg.drawingNumber}</text>
+      <!-- Company and drawing number -->
+      ${fitted(cfg.companyName || '', cfg.aiDetailed ? 160 : 250, 10.5, 8, `font-weight="900" fill="${textPrimary}"`, 12, 16)}
+      ${cfg.aiDetailed ? `
+      <rect x="178" y="6" width="108" height="13" rx="2" fill="none" stroke="${primaryStroke}" stroke-width="0.8" />
+      <text x="232" y="15.5" text-anchor="middle" font-size="6.6" font-weight="800" fill="${primaryStroke}">${escapeXml(t12(i18n.lang, 'AI-ASSISTED SPEC', 'AI DESTEKLİ SPEK'))}</text>
+      ` : ''}
+      <text x="${bw - 10}" y="16" text-anchor="end" font-size="8.5" font-weight="700" fill="${textSecondary}">${escapeXml(cfg.drawingNumber || '')}</text>
 
-      <!-- Project & Part Name -->
-      <text x="12" y="35" font-size="7.5" font-weight="700" fill="${textSecondary}">PROJ: ${cfg.projectName}</text>
-      <text x="12" y="48" font-size="10" font-weight="700" fill="${textPrimary}">${cfg.partName}</text>
-      <text x="12" y="72" font-size="8" fill="${textSecondary}">${i18n.titleBlock.material}: <tspan font-weight="700" fill="${textPrimary}">${cfg.materialName}</tspan></text>
-      <text x="12" y="98" font-size="8" fill="${textSecondary}">${i18n.titleBlock.weight}: <tspan font-weight="700" fill="${textPrimary}">${cfg.massKg} kg (${massProps.massGrams} g)</tspan></text>
+      <!-- Project and part name -->
+      ${fitted(`${i18n.titleBlock.project}: ${cfg.projectName}`, 170, 7.2, 6, `font-weight="700" fill="${textSecondary}"`, 10, 35)}
+      ${fitted(cfg.partName, 172, 10, 6.8, `font-weight="700" fill="${textPrimary}"`, 10, 50)}
+      <text x="10" y="66" font-size="6.8" font-weight="700" fill="${textSecondary}">${escapeXml(i18n.titleBlock.material)}</text>
+      ${fitted(cfg.materialName, 172, 8.5, 6.4, `font-weight="700" fill="${textPrimary}"`, 10, 78)}
 
-      <!-- Standards & Meta -->
-      <text x="198" y="46" font-size="8" fill="${textSecondary}">${i18n.titleBlock.tolerance}: <tspan font-weight="700" fill="${textPrimary}">${cfg.tolerance}</tspan></text>
-      <text x="198" y="72" font-size="8" fill="${textSecondary}">${i18n.titleBlock.scale}: <tspan font-weight="700" fill="${textPrimary}">${cfg.scale === 1 ? '1:1' : cfg.scale < 1 ? `1:${Math.round(1 / cfg.scale)}` : `${cfg.scale}:1`}</tspan></text>
-      <text x="292" y="72" font-size="8" fill="${textSecondary}">${i18n.titleBlock.size}: ${cfg.sheetSize}</text>
-      <text x="198" y="98" font-size="8" fill="${textSecondary}">${i18n.titleBlock.date}: ${cfg.date}</text>
-      <text x="292" y="98" font-size="8" fill="${textSecondary}">${i18n.titleBlock.rev}: ${cfg.revision}</text>
+      <!-- Normative specification -->
+      ${specRow(i18n.titleBlock.tolerance, cfg.tolerance || '', 37)}
+      ${specRow(t12(i18n.lang, 'ROUGHNESS', 'PÜRÜZLÜLÜK'), cfg.surfaceFinish || 'Ra 1.6 μm', 50)}
+      ${specRow(t12(i18n.lang, 'HEAT TREAT.', 'ISIL İŞLEM'), cfg.heatTreatment || '-', 63)}
+      ${specRow(i18n.titleBlock.surface, cfg.surfaceTreatment || '-', 76)}
+
+      <!-- Mass / scale / sheet / date / revision -->
+      <text x="10" y="94" font-size="6.8" font-weight="700" fill="${textSecondary}">${escapeXml(i18n.titleBlock.weight)}</text>
+      <text x="10" y="105" font-size="8.5" font-weight="700" fill="${textPrimary}">${cfg.massKg} kg (${massProps.massGrams} g)</text>
+      <text x="198" y="96" font-size="7.5" fill="${textSecondary}">${escapeXml(i18n.titleBlock.scale)}: <tspan font-weight="700" fill="${textPrimary}">${formatDrawingScale(cfg.scale)}</tspan></text>
+      <text x="292" y="96" font-size="7.5" fill="${textSecondary}">${escapeXml(i18n.titleBlock.size)}: <tspan font-weight="700" fill="${textPrimary}">${cfg.sheetSize}</tspan></text>
+      <text x="198" y="106" font-size="7.5" fill="${textSecondary}">${escapeXml(i18n.titleBlock.date)}: ${cfg.date}</text>
+      <text x="292" y="106" font-size="7.5" fill="${textSecondary}">${escapeXml(i18n.titleBlock.rev)}: ${escapeXml(cfg.revision || '')} · ${isFirstAngle ? 'ISO-E' : 'ISO-A'}</text>
     </g>`;
   };
 
-  const featureSchedule = extractFeatureSchedule(partsToDraw, lang);
 
   function generateViewHoleAnnotations(viewType: 'top' | 'front' | 'right'): string {
     const svgElements: string[] = [];
-    const relevantFeatures = featureSchedule.filter((f) => {
-      if (viewType === 'top') return f.face === 'top' || f.face === 'bottom';
-      if (viewType === 'front') return f.face === 'front' || f.face === 'back';
-      if (viewType === 'right') return f.face === 'right' || f.face === 'left';
-      return false;
-    });
+    // Feature coordinates are part-local (face plane). Place each one through the owning part's
+    // rotation + position, and show it in the view its face actually looks at.
+    const FACE_FRAME: Record<string, { n: [number, number, number]; at: (x: number, y: number) => [number, number, number] }> = {
+      top: { n: [0, 1, 0], at: (x, y) => [x, 0, y] },
+      bottom: { n: [0, -1, 0], at: (x, y) => [x, 0, y] },
+      front: { n: [0, 0, 1], at: (x, y) => [x, y, 0] },
+      back: { n: [0, 0, -1], at: (x, y) => [x, y, 0] },
+      right: { n: [1, 0, 0], at: (x, y) => [0, y, x] },
+      left: { n: [-1, 0, 0], at: (x, y) => [0, y, x] },
+    };
+    const placed: Array<{ f: FeatureScheduleItem; px: number; py: number }> = [];
+    for (const f of featureSchedule) {
+      const frame = FACE_FRAME[f.face] || FACE_FRAME.top;
+      const part = partsToDraw.find((p) => p.id === f.partId);
+      const rot = part?.rotation || { x: 0, y: 0, z: 0 };
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((rot.x * Math.PI) / 180, (rot.y * Math.PI) / 180, (rot.z * Math.PI) / 180, 'XYZ'));
+      const n = new THREE.Vector3(...frame.n).applyQuaternion(q);
+      const an = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)];
+      const faceView = an[1] >= an[0] && an[1] >= an[2] ? 'top' : an[2] >= an[0] ? 'front' : 'right';
+      if (faceView !== viewType) continue;
+      const w = new THREE.Vector3(...frame.at(f.x, f.y))
+        .multiply(new THREE.Vector3(part?.scale?.x ?? 1, part?.scale?.y ?? 1, part?.scale?.z ?? 1))
+        .applyQuaternion(q)
+        .add(new THREE.Vector3(part?.position.x ?? centerX, part?.position.y ?? centerY, part?.position.z ?? centerZ));
+      const dx = w.x - centerX, dy = w.y - centerY, dz = w.z - centerZ;
+      if (viewType === 'top') placed.push({ f, px: dx * viewScale, py: dz * viewScale });
+      else if (viewType === 'front') placed.push({ f, px: dx * viewScale, py: -dy * viewScale });
+      else placed.push({ f, px: (sideView === 'right' ? -dz : dz) * viewScale, py: -dy * viewScale });
+    }
 
-    if (relevantFeatures.length === 0) return '';
+    if (placed.length === 0) return '';
 
-    for (const f of relevantFeatures) {
-      let px = 0, py = 0;
-      if (viewType === 'top') {
-        px = f.x * viewScale; py = f.y * viewScale;
-      } else if (viewType === 'front') {
-        px = f.x * viewScale; py = -f.y * viewScale;
-      } else if (viewType === 'right') {
-        px = f.x * viewScale; py = -f.y * viewScale;
-      }
+    for (const { f, px, py } of placed) {
 
       const nomDia = f.diameter || 6;
       const rPx = Math.max(2.5, (nomDia / 2) * viewScale);
@@ -1235,23 +1681,32 @@ export function generateTechnicalDrawingSVG(
       const px = part.position.x;
       const py = part.position.y;
       const pz = part.position.z;
-      const rx = part.rotation?.x || 0;
-
-      // When rx === 90, axial normal is Y. Top view is Face View, Front/Right/Section are Elevation Views.
-      // When rx === 0, axial normal is Z. Front view is Face View, Top/Right/Section are Elevation Views.
-      const isAxialFaceView = (rx === 90 && viewType === 'top') || (rx === 0 && viewType === 'front');
-      const isSideElevationView = (rx === 90 && (viewType === 'front' || viewType === 'right' || viewType === 'section-a')) ||
-                                  (rx === 0 && (viewType === 'top' || viewType === 'right' || viewType === 'section-a'));
+      // The gear blank is modelled around its local Y axis (finishAxialSolid); rotate it into world space and
+      // classify each view (face view = axis along the line of sight, elevation = axis in the
+      // drawing plane). Previously only rotation.x ∈ {0, 90} was handled, so gears turned about
+      // Y got a pitch circle drawn over their side elevation.
+      const rot = part.rotation || { x: 0, y: 0, z: 0 };
+      const axisW = new THREE.Vector3(0, 1, 0).applyEuler(
+        new THREE.Euler((rot.x * Math.PI) / 180, (rot.y * Math.PI) / 180, (rot.z * Math.PI) / 180, 'XYZ'),
+      );
+      const screenOf = (wx: number, wy: number, wz: number): [number, number] => {
+        if (viewType === 'front') return [wx, -wy];
+        if (viewType === 'top') return [wx, wz];
+        if (viewType === 'right' && sideView === 'right') return [-wz, -wy];
+        return [wz, -wy]; // left side view and the A-A section look towards +X
+      };
+      const lineOfSight = viewType === 'front' ? new THREE.Vector3(0, 0, 1)
+        : viewType === 'top' ? new THREE.Vector3(0, 1, 0)
+          : new THREE.Vector3(1, 0, 0);
+      const axialDot = Math.abs(axisW.dot(lineOfSight));
+      const isAxialFaceView = axialDot > 0.9;
+      const isSideElevationView = axialDot < 0.1;
+      const [centerSx, centerSy] = screenOf(px - centerX, py - centerY, pz - centerZ);
+      const [axisSx, axisSy] = screenOf(axisW.x, axisW.y, axisW.z);
 
       if (isAxialFaceView) {
-        let cx = 0, cy = 0;
-        if (rx === 90 && viewType === 'top') {
-          cx = (px - centerX) * viewScale;
-          cy = (pz - centerZ) * viewScale;
-        } else if (rx === 0 && viewType === 'front') {
-          cx = (px - centerX) * viewScale;
-          cy = -(py - centerY) * viewScale;
-        }
+        const cx = centerSx * viewScale;
+        const cy = centerSy * viewScale;
 
         const rp = (d / 2) * viewScale;
         const rf = (df / 2) * viewScale;
@@ -1286,26 +1741,18 @@ export function generateTechnicalDrawingSVG(
           `);
         }
 
-        // 5. ISO 2203 Gear Callout
-        svgElements.push(`
+        // 5. ISO 2203 Gear Callout — part drawings only; on assembly sheets the BOM carries the
+        // gear data and the callouts were printed across neighbouring components.
+        if (!isAssembly) svgElements.push(`
           <text x="${cx.toFixed(1)}" y="${(cy - ra - 7).toFixed(1)}" text-anchor="middle" font-size="8.5" font-weight="900" fill="${primaryStroke}">
             mn=${m} z=${z} d=Ø${d.toFixed(1)} da=Ø${da.toFixed(1)}${conicalLock ? ` [KTR CLAMPEX® ${conicalLock.model}]` : (hasKeyway ? ' [DIN 6885-1]' : '')}
           </text>
         `);
       } else if (isSideElevationView) {
         // Elevation view: draw ISO 2203 pitch cylinder lines (two dash-dot lines)
-        let cx = 0, cy = 0;
-        let axisIsHorizontal = true;
-
-        if (rx === 90 && (viewType === 'front' || viewType === 'right' || viewType === 'section-a')) {
-          cx = (px - centerX) * viewScale;
-          cy = -(py - centerY) * viewScale;
-          axisIsHorizontal = false;
-        } else {
-          cx = (px - centerX) * viewScale;
-          cy = (pz - centerZ) * viewScale;
-          axisIsHorizontal = true;
-        }
+        const cx = centerSx * viewScale;
+        const cy = centerSy * viewScale;
+        const axisIsHorizontal = Math.abs(axisSx) >= Math.abs(axisSy);
 
         const rp = (d / 2) * viewScale;
         const rf = (df / 2) * viewScale;
@@ -1320,10 +1767,10 @@ export function generateTechnicalDrawingSVG(
           `);
         } else {
           svgElements.push(`
-            <line x1="${(cx - rp).toFixed(1)}" y1="${(cy - halfW - 4).toFixed(1)}" x2="${(cx - rp).toFixed(1)}" y2="${(cy - halfW - 4).toFixed(1)}" stroke="${centerlineColor}" stroke-width="0.8" stroke-dasharray="10,3,2,3" />
-            <line x1="${(cx + rp).toFixed(1)}" y1="${(cy - halfW - 4).toFixed(1)}" x2="${(cx + rp).toFixed(1)}" y2="${(cy - halfW - 4).toFixed(1)}" stroke="${centerlineColor}" stroke-width="0.8" stroke-dasharray="10,3,2,3" />
-            <line x1="${(cx - rf).toFixed(1)}" y1="${(cy - halfW - 4).toFixed(1)}" x2="${(cx - rf).toFixed(1)}" y2="${(cy - halfW - 4).toFixed(1)}" stroke="${secondaryStroke}" stroke-width="0.6" stroke-dasharray="4,4" />
-            <line x1="${(cx + rf).toFixed(1)}" y1="${(cy - halfW - 4).toFixed(1)}" x2="${(cx + rf).toFixed(1)}" y2="${(cy - halfW - 4).toFixed(1)}" stroke="${secondaryStroke}" stroke-width="0.6" stroke-dasharray="4,4" />
+            <line x1="${(cx - rp).toFixed(1)}" y1="${(cy - halfW - 4).toFixed(1)}" x2="${(cx - rp).toFixed(1)}" y2="${(cy + halfW + 4).toFixed(1)}" stroke="${centerlineColor}" stroke-width="0.8" stroke-dasharray="10,3,2,3" />
+            <line x1="${(cx + rp).toFixed(1)}" y1="${(cy - halfW - 4).toFixed(1)}" x2="${(cx + rp).toFixed(1)}" y2="${(cy + halfW + 4).toFixed(1)}" stroke="${centerlineColor}" stroke-width="0.8" stroke-dasharray="10,3,2,3" />
+            <line x1="${(cx - rf).toFixed(1)}" y1="${(cy - halfW - 4).toFixed(1)}" x2="${(cx - rf).toFixed(1)}" y2="${(cy + halfW + 4).toFixed(1)}" stroke="${secondaryStroke}" stroke-width="0.6" stroke-dasharray="4,4" />
+            <line x1="${(cx + rf).toFixed(1)}" y1="${(cy - halfW - 4).toFixed(1)}" x2="${(cx + rf).toFixed(1)}" y2="${(cy + halfW + 4).toFixed(1)}" stroke="${secondaryStroke}" stroke-width="0.6" stroke-dasharray="4,4" />
           `);
         }
       }
@@ -1375,8 +1822,8 @@ export function generateTechnicalDrawingSVG(
         <text x="${colX[1] + 4}" y="${ry + 10.5}" font-size="7.5" font-weight="700" fill="${textSecondary}">${faceLabel}</text>
         <text x="${colX[2] + 24}" y="${ry + 10.5}" text-anchor="middle" font-size="8" font-family="monospace" font-weight="700" fill="${textPrimary}">${f.x > 0 ? '+' + f.x : f.x}</text>
         <text x="${colX[3] + 24}" y="${ry + 10.5}" text-anchor="middle" font-size="8" font-family="monospace" font-weight="700" fill="${textPrimary}">${f.y > 0 ? '+' + f.y : f.y}</text>
-        <text x="${colX[4] + 4}" y="${ry + 10.5}" font-size="7.5" font-weight="600" fill="${textPrimary}">${f.spec}</text>
-        <text x="${colX[5] + 4}" y="${ry + 10.5}" font-size="7.5" font-weight="700" fill="${textSecondary}">${f.depth}</text>
+        <text x="${colX[4] + 4}" y="${ry + 10.5}" font-size="7.5" font-weight="600" fill="${textPrimary}">${escapeXml(f.spec)}</text>
+        <text x="${colX[5] + 4}" y="${ry + 10.5}" font-size="7.5" font-weight="700" fill="${textSecondary}">${escapeXml(f.depth)}</text>
       `;
     }
 
@@ -1400,7 +1847,7 @@ export function generateTechnicalDrawingSVG(
         ${colLines}
 
         <text x="0" y="-5" font-size="8.5" font-weight="900" fill="${primaryStroke}" letter-spacing="0.5">
-          ${i18n.holeSchedule.title(featureSchedule.length)}
+          ${escapeXml(i18n.holeSchedule.title(featureSchedule.length))}
         </text>
       </g>
     `;
@@ -1474,7 +1921,7 @@ export function generateTechnicalDrawingSVG(
         ${colLines}
 
         <text x="0" y="-5" font-size="8.5" font-weight="900" fill="${primaryStroke}" letter-spacing="0.5">
-          ${i18n.mfgTable.title(uniqueFormulas.length)}
+          ${escapeXml(i18n.mfgTable.title(uniqueFormulas.length))}
         </text>
       </g>
     `;
@@ -1493,7 +1940,7 @@ export function generateTechnicalDrawingSVG(
 
     // Top right position on sheet
     const tblX = sheetW - margin - tblW;
-    const tblY = margin + 14;
+    const tblY = margin + 26;
 
     const colX = isA2
       ? [0, 42, 200, 246, 376, 496, tblW]
@@ -1508,9 +1955,9 @@ export function generateTechnicalDrawingSVG(
       const row = bomRows[idx];
       const ry = headerH + idx * rowH;
       const bg = idx % 2 === 0 ? rowBgEven : rowBgOdd;
-      const cleanName = (row.name || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const cleanMat = (row.material || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const cleanDim = (row.dimensions || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const fName = fitSvgText(row.name || '', colX[2] - colX[1] - 10, 8, 6.2);
+      const fMat = fitSvgText(row.material || '', colX[4] - colX[3] - 10, 7.5, 6);
+      const fDim = fitSvgText(row.dimensions || '', colX[5] - colX[4] - 10, 7.5, 6);
 
       rowsSvg += `
         <rect x="0" y="${ry}" width="${tblW}" height="${rowH}" fill="${bg}" />
@@ -1521,16 +1968,16 @@ export function generateTechnicalDrawingSVG(
         <text x="${colX[0] + (colX[1] - colX[0]) / 2}" y="${ry + rowH / 2 + 3}" text-anchor="middle" font-size="8" font-weight="900" fill="${isThemeBlueprint ? '#38bdf8' : '#0284c7'}">${row.poz}</text>
 
         <!-- Description / Name -->
-        <text x="${colX[1] + 6}" y="${ry + rowH / 2 + 3}" font-size="8" font-weight="700" fill="${textPrimary}">${cleanName}</text>
+        <text x="${colX[1] + 6}" y="${ry + rowH / 2 + 3}" font-size="${fName.size}" font-weight="700" fill="${textPrimary}">${fName.text}</text>
 
         <!-- Qty -->
         <text x="${colX[2] + (colX[3] - colX[2]) / 2}" y="${ry + rowH / 2 + 3}" text-anchor="middle" font-size="8" font-weight="800" fill="${textPrimary}">${row.qty}</text>
 
         <!-- Material -->
-        <text x="${colX[3] + 6}" y="${ry + rowH / 2 + 3}" font-size="7.5" font-weight="600" fill="${textSecondary}">${cleanMat}</text>
+        <text x="${colX[3] + 6}" y="${ry + rowH / 2 + 3}" font-size="${fMat.size}" font-weight="600" fill="${textSecondary}">${fMat.text}</text>
 
         <!-- Dimensions -->
-        <text x="${colX[4] + 6}" y="${ry + rowH / 2 + 3}" font-size="7.5" font-family="monospace" font-weight="600" fill="${textSecondary}">${cleanDim}</text>
+        <text x="${colX[4] + 6}" y="${ry + rowH / 2 + 3}" font-size="${fDim.size}" font-family="monospace" font-weight="600" fill="${textSecondary}">${fDim.text}</text>
 
         <!-- Mass -->
         <text x="${colX[5] + 6}" y="${ry + rowH / 2 + 3}" font-size="7.5" font-family="monospace" font-weight="700" fill="${textPrimary}">${row.totalMassKg} kg</text>
@@ -1581,7 +2028,7 @@ export function generateTechnicalDrawingSVG(
         ${colLines}
 
         <text x="0" y="-6" font-size="9" font-weight="900" fill="${primaryStroke}" letter-spacing="0.5">
-          ${titleStr}
+          ${escapeXml(titleStr)}
         </text>
       </g>
     `;
@@ -1591,8 +2038,7 @@ export function generateTechnicalDrawingSVG(
     if (!showBalloons || !isAssembly || bomRows.length === 0) return '';
 
     const balloonElements: string[] = [];
-    const scaleFactor = isA2 ? 0.72 : 0.85;
-    const maxBalloons = isA2 ? 30 : 22;
+    const maxBalloons = isA2 ? 14 : 10;
     const rowsToAnnotate = bomRows.slice(0, maxBalloons);
 
     // 1. Gather representative visible parts and their 2D projected coordinates
@@ -1621,22 +2067,46 @@ export function generateTechnicalDrawingSVG(
       let bestScore = -Infinity;
       let bestVX = 0, bestVY = 0, bestVZ = 0;
 
-      for (const part of matchingParts) {
+      // A dozen instances are enough to pick a well-exposed leader anchor (a 240-needle row used to tessellate every needle).
+      for (const part of matchingParts.slice(0, 12)) {
         const off = (showExplodedView && partExplodedOffsets.get(part.id)) || new THREE.Vector3(0, 0, 0);
-        const px = part.position.x + off.x;
-        const py = part.position.y + off.y;
-        const pz = part.position.z + off.z;
+        const partPos = [part.position.x / 10, part.position.y / 10, part.position.z / 10];
+        const partRot = [
+          (part.rotation.x * Math.PI) / 180,
+          (part.rotation.y * Math.PI) / 180,
+          (part.rotation.z * Math.PI) / 180,
+        ];
+        const sx = part.scale?.x ?? 1;
+        const sy = part.scale?.y ?? 1;
+        const sz = part.scale?.z ?? 1;
+        const euler = new THREE.Euler(partRot[0], partRot[1], partRot[2], 'XYZ');
+        const matrix = new THREE.Matrix4().compose(
+          new THREE.Vector3(partPos[0], partPos[1], partPos[2]),
+          new THREE.Quaternion().setFromEuler(euler),
+          new THREE.Vector3(sx, sy, sz)
+        );
 
-        const rx = px - centerX;
-        const ry = py - centerY;
-        const rz = pz - centerZ;
+        const geom = geomFor(part);
+        if (!geom.boundingBox) geom.computeBoundingBox();
+        const bbox = geom.boundingBox;
+        const localPt = bbox ? bbox.getCenter(new THREE.Vector3()) : new THREE.Vector3();
+        if (bbox) {
+          localPt.x += (bbox.max.x - bbox.min.x) * 0.2;
+          localPt.y += (bbox.max.y - bbox.min.y) * 0.2;
+        }
+        localPt.applyMatrix4(matrix).multiplyScalar(10);
+        localPt.add(off);
+
+        const rx = localPt.x - centerX;
+        const ry = localPt.y - centerY;
+        const rz = localPt.z - centerZ;
         const x_y = rx * cosY + rz * sinY;
         const z_y = -rx * sinY + rz * cosY;
         const y_x = ry * cosX - z_y * sinX;
         const z_x = ry * sinX + z_y * cosX;
 
-        const vX = x_y * viewScale * scaleFactor;
-        const vY = -y_x * viewScale * scaleFactor;
+        const vX = x_y * isoViewScale;
+        const vY = -y_x * isoViewScale;
         const vZ = z_x;
 
         // Favor parts further from assembly center and in foreground (higher vZ)
@@ -1674,8 +2144,10 @@ export function generateTechnicalDrawingSVG(
     }
 
     const orbitRadius = Math.max(maxProjectedRadius + (isA2 ? 55 : 45), isA2 ? 160 : 120);
-    const Rx = orbitRadius * 1.22; // Aspect ratio wider than tall for drawing sheets
-    const Ry = orbitRadius * 0.92;
+    // Wider than tall for drawing sheets, clamped to the iso box so balloons stay clear of the
+    // BOM, the schedules and the view title.
+    const Rx = Math.max(maxProjectedRadius + 18, Math.min(orbitRadius * 1.22, isoBoxW / 2 - 16));
+    const Ry = Math.max(maxProjectedRadius * 0.7 + 14, Math.min(orbitRadius * 0.92, isoBoxH / 2 - 16));
     const totalCount = candidates.length;
 
     // 4. Distribute balloon positions monotonically along the elliptical perimeter
@@ -1719,7 +2191,10 @@ export function generateTechnicalDrawingSVG(
   const notesSvg = cfg.notes && cfg.notes.length > 0 ? `
     <g transform="translate(${margin + 15}, ${sheetH - margin - 75})">
       <text x="0" y="0" font-size="8.5" font-weight="800" fill="${textPrimary}">${i18n.notes.title}</text>
-      ${cfg.notes.map((n, idx) => `<text x="5" y="${13 + idx * 11}" font-size="7.5" fill="${textSecondary}">${n}</text>`).join('\n')}
+      ${cfg.notes.slice(0, 6).map((n, idx) => {
+        const f = fitSvgText(n, orthoX1 - margin - 20, 7.5, 6.2);
+        return `<text x="5" y="${13 + idx * 10}" font-size="${f.size}" fill="${textSecondary}">${f.text}</text>`;
+      }).join('\n')}
     </g>` : '';
 
   const gridCoordsSvg = `
@@ -1795,7 +2270,7 @@ export function generateTechnicalDrawingSVG(
 
   <!-- 2. TOP VIEW -->
   <g transform="translate(${topX}, ${topY})">
-    <text x="0" y="${-sd / 2 - 22}" text-anchor="middle" font-size="11.5" font-weight="900" fill="${textPrimary}">${i18n.views.top}</text>
+    <text x="0" y="${isFirstAngle ? sd / 2 + 30 : -sd / 2 - 22}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${textPrimary}">${i18n.views.top}</text>
     ${topSvg}
     ${topViewGearsSvg}
 
@@ -1813,7 +2288,7 @@ export function generateTechnicalDrawingSVG(
 
   <!-- 3. RIGHT SIDE VIEW -->
   <g transform="translate(${rightX}, ${rightY})">
-    <text x="0" y="${sh / 2 + 38}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${textPrimary}">${i18n.views.side}</text>
+    <text x="0" y="${sh / 2 + 38}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${textPrimary}">${sideView === 'left' ? i18n.views.sideLeft : i18n.views.side}</text>
     ${rightSvg}
     ${rightViewGearsSvg}
 
@@ -1827,7 +2302,7 @@ export function generateTechnicalDrawingSVG(
   ${showSectionView ? `
   <g transform="translate(${secX}, ${secY})">
     <text x="0" y="${sh / 2 + 38}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${primaryStroke}">
-      ${t12(i18n.lang, 'SECTION VIEW A-A (1:1)', 'A-A KESİT GÖRÜNÜŞÜ (1:1)')}
+      ${t12(i18n.lang, `SECTION VIEW A-A (${formatDrawingScale(drawingScale)})`, `A-A KESİT GÖRÜNÜŞÜ (${formatDrawingScale(drawingScale)})`)}
     </text>
     ${secSvg}
     ${secViewGearsSvg}
@@ -1839,9 +2314,9 @@ export function generateTechnicalDrawingSVG(
 
   <!-- 5. 3D ISOMETRIC / EXPLODED PROJECTION WITH BALLOONS -->
   <g transform="translate(${isoX}, ${isoY})">
-    <text x="0" y="${-Math.min(220, Math.max(70, sh * 0.55 + 24))}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${textPrimary}">
+    <text x="0" y="${isoTitleY.toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${textPrimary}">
       ${showExplodedView
-        ? t12(i18n.lang, 'EXPLODED ASSEMBLY VIEW & ITEM BALLOONS', 'PATLATILMIŞ MONTAJ GÖRÜNÜMÜ & PARÇA POZLARI')
+        ? escapeXml(t12(i18n.lang, 'EXPLODED ASSEMBLY VIEW & ITEM BALLOONS', 'PATLATILMIŞ MONTAJ GÖRÜNÜMÜ & PARÇA POZLARI'))
         : i18n.views.isometric}
     </text>
     ${isoSvg}

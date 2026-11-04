@@ -152,6 +152,7 @@ export interface ImportedSolidFeature {
   id: string;
   type: 'importedSolid';
   name: string;
+  partId?: string;
   suppressed?: boolean;
 }
 
@@ -169,6 +170,7 @@ export type Feature =
 export interface PartDoc {
   name: string;
   features: Feature[];
+  linkedPartId?: string;
 }
 
 export interface Body {

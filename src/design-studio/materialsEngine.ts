@@ -1,6 +1,7 @@
 'use client';
 
 import { getCanonicalById } from '@/materials/canonical';
+import { resolvePartMaterial } from './partMaterial';
 
 export interface EngineeringMaterial {
   id: string;
@@ -234,10 +235,19 @@ export function calculateAssemblyMassProperties(
     params: Record<string, number>;
     position: { x: number; y: number; z: number };
     materialId?: string;
+    name?: string;
+    kind?: string;
     scale?: { x: number; y: number; z: number };
   }>,
   defaultMaterialId = 'al-6061-t6'
 ): MassProperties {
+  // Catalogue entry first, then grade from name / materialId / kind — steel and cast-iron
+  // ids missing from ENGINEERING_MATERIALS used to silently fall back to aluminium density.
+  const densityOf = (part: { materialId?: string; name?: string; kind?: string }): number => {
+    const cat = ENGINEERING_MATERIALS.find((m) => m.id === (part.materialId || (part.name || part.kind ? '' : defaultMaterialId)));
+    return cat ? cat.density : resolvePartMaterial(part).density;
+  };
+
   let totalVolMm3 = 0;
   let totalMassG = 0;
   let totalAreaMm2 = 0;
@@ -259,7 +269,7 @@ export function calculateAssemblyMassProperties(
     // Approximate part dimensions in mm
     const w = (p.width || p.length || 40) * sx;
     const h = (p.height || 40) * sy;
-    const d = (p.depth || p.radius ? (p.radius || 20) * 2 : 20) * sz;
+    const d = (p.depth || (p.radius ? p.radius * 2 : 20)) * sz;
 
     // Bounding limits
     const px = part.position.x;
@@ -284,9 +294,7 @@ export function calculateAssemblyMassProperties(
       area = p.sectionAreaMm2 * 2 + peri * len;
     } else if (p.massPerM && (p.length || p.extrudeDepth)) {
       const lenM = ((p.length || p.extrudeDepth) * sy) / 1000;
-      const matForLin = ENGINEERING_MATERIALS.find((m) => m.id === (part.materialId || defaultMaterialId))
-        || ENGINEERING_MATERIALS[0];
-      vol = (p.massPerM * lenM * 1000) / Math.max(0.1, matForLin.density) * 1000;
+      vol = (p.massPerM * lenM * 1000) / Math.max(0.1, densityOf(part)) * 1000;
     } else if (p.radius && !p.width) {
       // Cylinder / Tube approx
       const r = (p.radius || 20) * sx;
@@ -295,11 +303,8 @@ export function calculateAssemblyMassProperties(
       area = 2 * Math.PI * r * len + 2 * Math.PI * r * r;
     }
 
-    const mat = ENGINEERING_MATERIALS.find((m) => m.id === (part.materialId || defaultMaterialId)) 
-      || ENGINEERING_MATERIALS[0];
-
     const volCm3 = vol / 1000; // 1 cm^3 = 1000 mm^3
-    const massG = volCm3 * mat.density;
+    const massG = volCm3 * densityOf(part);
 
     totalVolMm3 += vol;
     totalMassG += massG;

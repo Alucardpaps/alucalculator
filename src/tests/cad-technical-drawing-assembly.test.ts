@@ -270,15 +270,17 @@ describe('CAD Technical Drawing Assembly Engine (ISO 128 / ISO 7573)', () => {
       showExplodedView: true,
     });
 
-    // Sheet height on A3 is 840. When BOM table is present, isoY must be at ~0.58 * 840 = 487 (below BOM ~328, above antet ~725)
-    // Verify the isometric / exploded view group translation coordinate
+    // The iso box is laid out between the BOM table bottom and the title block (A3: antet top at 710).
     const match = svg.match(/<!-- 5\. 3D ISOMETRIC \/ EXPLODED PROJECTION WITH BALLOONS -->\s*<g transform="translate\(([\d.]+),\s*([\d.]+)\)"/);
+    const bom = svg.match(/<!-- BOM TABLE -->\s*<g transform="translate\(([\d.]+),\s*([\d.]+)\)">\s*<rect x="0" y="0" width="[\d.]+" height="([\d.]+)"/);
     expect(match).not.toBeNull();
-    if (match) {
+    expect(bom).not.toBeNull();
+    if (match && bom) {
       const isoY = parseFloat(match[2]);
-      // Must be well below BOM table bottom (~328)
-      expect(isoY).toBeGreaterThan(450);
-      // Must be above Title Block top (~725)
+      const bomBottom = parseFloat(bom[2]) + parseFloat(bom[3]);
+      // Must be well below the BOM table bottom
+      expect(isoY).toBeGreaterThan(bomBottom + 40);
+      // Must be above Title Block top
       expect(isoY).toBeLessThan(650);
     }
   });

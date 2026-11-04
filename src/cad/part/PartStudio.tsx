@@ -31,7 +31,10 @@ import {
 import { deleteEntities, remainingDof, solveSketch, skId, type SkConstraint } from './sketch';
 import { detectProfiles } from './profiles';
 import { DynamicBlockConfigurator } from '@/cad/components/DynamicBlockConfigurator';
-import { useDesignStore } from '@/design-studio/designStore';
+import { useDesignStore, customCADGeometries } from '@/design-studio/designStore';
+import { loadCADGeometry } from '@/design-studio/cadGeometryStorage';
+import { prepareStudioGeometry, resolvePartGeometry } from './partDocBridge';
+import { createCustomGeometry } from '@/design-studio/geometryFactory';
 import { ISO_METRIC_HOLES } from '@/design-studio/holeStandards';
 
 const PartViewport = dynamic(() => import('./PartViewport').then((m) => m.PartViewport), { ssr: false });
@@ -54,7 +57,13 @@ function Btn({ icon, label, onClick, active, disabled, title, tone, kbd }: { ico
       disabled={disabled}
       title={(title || label || '') + (kbd ? `  (${kbd})` : '')}
       className={`flex min-w-[44px] flex-col items-center gap-0.5 rounded-[var(--radius-s)] border px-1.5 py-1 text-[10px] leading-tight transition-colors disabled:opacity-35 ${
-        active ? 'border-[var(--cyan)] bg-[var(--cyan)]/15 text-[var(--cyan)]' : `border-transparent text-[var(--alu)] hover:bg-[var(--hover)] hover:text-[var(--ink)] ${toneCls}`
+        // Filled tones must not also carry the neutral text colour — both utilities competed and the
+        // accent button's label rendered grey-on-blue (unreadable in light themes).
+        active
+          ? 'border-[var(--cyan)] bg-[var(--cyan)]/15 text-[var(--cyan)]'
+          : tone === 'ok' || tone === 'accent'
+            ? `${toneCls} hover:opacity-90`
+            : `border-transparent hover:bg-[var(--hover)] ${tone === 'bad' ? toneCls : 'text-[var(--alu)] hover:text-[var(--ink)]'}`
       }`}
     >
       <span className="flex h-4 items-center">{icon}</span>
@@ -137,7 +146,44 @@ export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
   const ping = (m: string) => { setToast(m); window.setTimeout(() => setToast((t) => (t === m ? null : t)), 2600); };
 
   // ── regeneration (committed doc) ──
-  const regen = useMemo(() => regenerate(doc), [doc]);
+  const baseGeometry = st.baseGeometry;
+  useEffect(() => {
+    const linkedId = st.linkedPartId || doc.linkedPartId;
+    if (!st.baseGeometry) {
+      const ds = useDesignStore.getState();
+      const part = (linkedId ? ds.parts.find((p) => p.id === linkedId) : null)
+        || (doc.name ? ds.parts.find((p) => p.name === doc.name || doc.name.startsWith(p.name) || p.name.startsWith(doc.name)) : null);
+      if (part) {
+        if (!st.linkedPartId) st.setLinkedPartId(part.id);
+        const actual = resolvePartGeometry(part);
+        if (actual) {
+          const studioGeom = prepareStudioGeometry(actual, part);
+          st.setBaseGeometry(studioGeom);
+          st.requestView('fit');
+        } else {
+          loadCADGeometry(part.id).then((loaded) => {
+            if (loaded) {
+              customCADGeometries.set(part.id, loaded);
+              const studioGeom = prepareStudioGeometry(loaded, part);
+              st.setBaseGeometry(studioGeom);
+              st.requestView('fit');
+            } else {
+              try {
+                const fb = createCustomGeometry(part);
+                if (fb) {
+                  const studioGeom = prepareStudioGeometry(fb, part);
+                  st.setBaseGeometry(studioGeom);
+                  st.requestView('fit');
+                }
+              } catch {}
+            }
+          }).catch(() => {});
+        }
+      }
+    }
+  }, [st.baseGeometry, st.linkedPartId, doc, st]);
+
+  const regen = useMemo(() => regenerate(doc, undefined, baseGeometry), [doc, baseGeometry]);
 
   // ── feature preview (debounced) ──
   const [preview, setPreview] = useState<{ regen: ReturnType<typeof regenerate>; tool: THREE.BufferGeometry | null } | null>(null);
@@ -146,11 +192,11 @@ export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
     const id = window.setTimeout(() => {
       const f = featureDraft.feature;
       const features = featureDraft.editingId ? doc.features.map((x) => (x.id === featureDraft.editingId ? f : x)) : [...doc.features, f];
-      const r = regenerate({ ...doc, features });
+      const r = regenerate({ ...doc, features }, undefined, baseGeometry);
       setPreview({ regen: r, tool: r.tools[f.id] ?? null });
     }, 120);
     return () => window.clearTimeout(id);
-  }, [mode, featureDraft, doc]);
+  }, [mode, featureDraft, doc, baseGeometry]);
 
   const shownRegen = mode === 'feature' && preview ? preview.regen : regen;
 
@@ -1079,6 +1125,7 @@ export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
     const lines = sk ? sk.sketch.entities.filter((e) => e.type === 'line') : [];
     const prof = sk ? detectProfiles(sk.sketch) : null;
     const availableRegions = prof?.regions || [];
+    const selectedRegionKeys = f.regionKeys || [];
     const opBtn = (op: Operation, label: string) => (
       <button type="button" onClick={() => st.patchFeatureDraft({ operation: op })} className={`flex-1 rounded-[var(--radius-s)] border px-1 py-1 text-[11px] ${f.operation === op ? 'border-[var(--cyan)] bg-[var(--cyan)]/15 text-[var(--cyan)]' : 'border-[var(--line)] text-[var(--alu)] hover:bg-[var(--hover)]'}`}>{label}</button>
     );
@@ -1146,7 +1193,7 @@ export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
             </span>
             <span className="font-mono text-[10px] text-[var(--muted)]">
               {availableRegions.length > 0
-                ? `${f.regionKeys.length === 0 ? T(isTr, 'Tümü (Oto)', 'All (Auto)') : `${f.regionKeys.filter((k) => k !== '__none__').length}/${availableRegions.length}`} (${availableRegions.length} ${T(isTr, 'profil', 'prof')})`
+                ? `${selectedRegionKeys.length === 0 ? T(isTr, 'Tümü (Oto)', 'All (Auto)') : `${selectedRegionKeys.filter((k) => k !== '__none__').length}/${availableRegions.length}`} (${availableRegions.length} ${T(isTr, 'profil', 'prof')})`
                 : T(isTr, 'Profil yok', 'No profile')}
             </span>
           </div>
@@ -1166,7 +1213,7 @@ export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
               type="button"
               onClick={() => st.patchFeatureDraft({ regionKeys: [] })}
               className={`flex-1 rounded-[var(--radius-s)] border px-1.5 py-1 text-[10px] font-medium ${
-                f.regionKeys.length === 0
+                selectedRegionKeys.length === 0
                   ? 'border-[var(--cyan)] bg-[var(--cyan)]/15 text-[var(--cyan)]'
                   : 'border-[var(--line)] bg-[var(--bg-1)] text-[var(--alu)] hover:bg-[var(--hover)]'
               }`}
@@ -1174,7 +1221,7 @@ export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
             >
               {T(isTr, 'Otomatik', 'Auto')}
             </button>
-            {f.regionKeys.length > 0 && (
+            {selectedRegionKeys.length > 0 && (
               <button
                 type="button"
                 onClick={() => st.patchFeatureDraft({ regionKeys: ['__none__'] })}
@@ -1190,12 +1237,12 @@ export function PartStudio({ onClose, onSendBodies }: PartStudioProps) {
           {availableRegions.length > 0 ? (
             <div className="max-h-36 space-y-1 overflow-y-auto pr-0.5">
               {availableRegions.map((r, idx) => {
-                const isChecked = f.regionKeys.length === 0 || f.regionKeys.includes(r.key);
+                const isChecked = selectedRegionKeys.length === 0 || selectedRegionKeys.includes(r.key);
                 const toggle = () => {
-                  if (f.regionKeys.length === 0) {
+                  if (selectedRegionKeys.length === 0) {
                     st.patchFeatureDraft({ regionKeys: [r.key] });
                   } else {
-                    const activeKeys = f.regionKeys.filter((k) => k !== '__none__');
+                    const activeKeys = selectedRegionKeys.filter((k) => k !== '__none__');
                     const next = activeKeys.includes(r.key)
                       ? activeKeys.filter((k) => k !== r.key)
                       : [...activeKeys, r.key];

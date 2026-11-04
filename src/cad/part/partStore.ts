@@ -398,7 +398,7 @@ export const usePartStore = create<PartState>((set, get) => ({
   toggleDraftRegion: (key) => {
     const d = get().featureDraft;
     if (!d || !('regionKeys' in d.feature)) return;
-    const active = d.feature.regionKeys.filter((k) => k !== '__none__');
+    const active = (d.feature.regionKeys || []).filter((k) => k !== '__none__');
     const keys = active.includes(key) ? active.filter((k) => k !== key) : [...active, key];
     get().patchFeatureDraft({ regionKeys: keys.length === 0 ? ['__none__'] : keys });
   },
