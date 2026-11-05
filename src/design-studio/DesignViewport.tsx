@@ -3969,6 +3969,10 @@ export function DesignViewport() {
     mateId: string;
   }) => {
     setLastMatedInfo({ ...info, time: Date.now() });
+  // Editing inside a part (dimension handles, hole markers, face guide, cut previews) belongs to
+  // Part Studio and machining; the assembly and the weldment only place and join parts.
+  const viewCadMode = useDesignStore((s) => s.cadMode);
+  const partOverlays = viewCadMode !== 'assembly' && viewCadMode !== 'weldment';
     setSelectedMateId(info.mateId);
   }, [setSelectedMateId]);
 
@@ -4150,13 +4154,13 @@ export function DesignViewport() {
         <AssemblyMatesVisualizerLayer hoveredMateFeature={hoveredMateFeature} />
 
         {/* 3D Fastener Holes & Collision Visualization Layer */}
-        <FastenerHolesLayer />
+        {partOverlays && <FastenerHolesLayer />}
 
         {/* 3D Active Face Guide & Origin Layer */}
-        <ActiveFaceGuideLayer />
+        {partOverlays && <ActiveFaceGuideLayer />}
 
         {/* 3D Surface Cuts Outline Preview Layer */}
-        <SurfaceCutsPreviewLayer />
+        {partOverlays && <SurfaceCutsPreviewLayer />}
 
         {/* 3D Cuttable Weldments & Seams Layer (Mode 2) */}
         <WeldmentsLayer />
@@ -4166,7 +4170,7 @@ export function DesignViewport() {
 
 
         {/* SolidWorks Instant3D Dimension Callouts on Selected / In-Place Edited Part */}
-        {selectedPart && !isSketchMode && !isSculptMode && showInstantDims && (
+        {selectedPart && partOverlays && !isSketchMode && !isSculptMode && showInstantDims && (
           <group
             position={[selectedPart.position.x / 10, selectedPart.position.y / 10, selectedPart.position.z / 10]}
             rotation={[
