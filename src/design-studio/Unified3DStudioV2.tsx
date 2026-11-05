@@ -604,8 +604,15 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
           useDesignStore.getState().setTool('scale');
           ping(t12(language, 'Scale Gizmo Activated (R)', '3D Ölçekleme Gizmosu Aktif (R)'));
         }
-      } else if (e.key === 'j' || e.key === 'J') {
+      } else if ((e.key === 'j' || e.key === 'J' || e.key === 'c' || e.key === 'C') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        // C (or J): mate wizard
         useDesignStore.getState().openMateModal();
+        ping(t12(language, 'Mate wizard (C)', 'İlişki sihirbazı (C)'));
+      } else if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        // M: measure
+        const st = useDesignStore.getState();
+        st.setTool(st.tool === 'measure' ? 'select' : 'measure');
+        ping(st.tool === 'measure' ? t12(language, 'Measure off', 'Ölçüm kapandı') : t12(language, 'Measure (M): click two points', 'Ölçüm (M): iki nokta tıklayın'));
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         if (useDesignStore.getState().selectedId) {
           useDesignStore.getState().deleteSelected();
@@ -1571,7 +1578,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
               )}
 
               {/* Live DFM Machinability Health Indicator & In-Canvas Design Doctor */}
-              {currentWorkbench === 'cad' && cadMode !== 'assembly' && tool !== 'mate' && (
+              {currentWorkbench === 'cad' && cadMode === 'part' && tool !== 'mate' && (
                 <>
                   {selected && <DfmHealthIndicator selectedPart={selected} />}
                   <DesignDoctorHud onNotification={ping} />
@@ -1579,7 +1586,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
               )}
 
               {/* Next-Gen Direct Face Modeling Capsule (Push-Pull & Smart Stamps) */}
-              {currentWorkbench === 'cad' && cadMode !== 'assembly' && selected && (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'hole') && (
+              {currentWorkbench === 'cad' && cadMode === 'part' && selected && (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'hole') && (
                 <DirectFaceModelingBar
                   activeFace={activeFace || 'top'}
                   selectedPart={selected}

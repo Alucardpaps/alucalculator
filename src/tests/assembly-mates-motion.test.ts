@@ -223,3 +223,24 @@ describe('Hole-opening snap only for real openings', () => {
     expect(atHoleRim(new THREE.Vector3(2.5, 2, 0), top, mesh, hole(9))).toBe(false);
   });
 });
+
+describe('Over-constraint detection', () => {
+  it('flags a mate between two fixed parts that cannot be met', () => {
+    const A = part('A', { grounded: true });
+    const B = part('B', { grounded: true, position: { x: 0, y: 50, z: 0 } });
+    const r = solve([A, B], [mate('coincident', 'A', face('a', [0, 10, 0], [0, 1, 0]), 'B', face('b', [0, 0, 0], [0, -1, 0]))]);
+    expect(r.result.overconstrainedMates).toHaveLength(1);
+  });
+
+  it('a second, contradicting distance mate breaks the assembly; a consistent one does not', () => {
+    const A = part('A', { grounded: true });
+    const B = part('B', { position: { x: 0, y: 40, z: 0 } });
+    const top = face('top', [0, 10, 0], [0, 1, 0]);
+    const bottom = face('bottom', [0, 0, 0], [0, -1, 0]);
+    const first = mate('coincident', 'A', top, 'B', bottom);
+    const ok = solve([A, B], [first, mate('parallel', 'A', top, 'B', bottom)]);
+    expect(ok.result.overconstrainedMates).toHaveLength(0);
+    const bad = solve([A, B], [first, mate('distance', 'A', top, 'B', bottom, { offset: 25 })]);
+    expect(bad.result.overconstrainedMates.length).toBeGreaterThan(0);
+  });
+});

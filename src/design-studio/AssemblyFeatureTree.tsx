@@ -42,6 +42,7 @@ import { useI18nStore } from '@/store/i18nStore';
 import { MateDriveControl } from './assembly/MateDriveControl';
 import { t12 } from '@/locales/t12';
 import type { SurfaceCutItem, HoleItem } from './holeStandards';
+import { MateConflictSummary } from './assembly/MateConflictPanel';
 
 interface AssemblyFeatureTreeProps {
   maximized?: boolean;
@@ -758,6 +759,7 @@ export function AssemblyFeatureTree({
               {/* Mates Content */}
               {matesExpanded && (
                 <div className="p-1 space-y-1">
+                  <MateConflictSummary />
                   {mates.length === 0 ? (
                     <div className="px-2 py-2 text-[8px] text-[var(--alu-dim)] italic text-center">
                       {t12(

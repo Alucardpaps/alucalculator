@@ -35,6 +35,7 @@ import { t12 } from '@/locales/t12';
 import { extractPartFeatures, inferSmartMateKind, getValidMateKinds } from './assembly/featureExtractor';
 import type { MateKind } from './assembly/mateTypes';
 import { useDraggableDialog } from './useDraggableDialog';
+import { MateConflictDialog } from './assembly/MateConflictPanel';
 
 export function AssemblyMateModal() {
   const { language } = useI18nStore();
@@ -246,7 +247,8 @@ export function AssemblyMateModal() {
 
   const handleApply = () => {
     const success = commitMateDraft();
-    if (!success) {
+    // an over-constraining mate opens the conflict panel instead
+    if (!success && !useDesignStore.getState().mateConflict) {
       alert(
         t12(
           language,
@@ -324,6 +326,8 @@ export function AssemblyMateModal() {
       {/* ─── EXPANDED BODY ─── */}
       {!isCollapsed && (
         <div className="p-3 space-y-3 max-h-[calc(100vh-14rem)] overflow-y-auto custom-scrollbar">
+          <MateConflictDialog />
+
           {/* 1. MATE SELECTIONS (SEÇİLEN ÖĞELER - GÖRSEL 3D ODAKLI) */}
           <div className="space-y-2 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-0)] p-2">
             <div className="text-[9px] font-bold uppercase tracking-wider text-[var(--cyan)] flex items-center justify-between">

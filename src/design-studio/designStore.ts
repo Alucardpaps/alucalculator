@@ -665,6 +665,12 @@ interface DesignState {
   updateMateParams: (mateId: string, patch: Partial<Pick<MateConstraint, 'drive' | 'angle' | 'ratio' | 'pitch' | 'offset'>>) => void;
   /** result of the last mate solve (conflicts are shown in the mate tree) */
   lastMateResult: MateSolveResult | null;
+  /** A mate the user tried to add that would over-constrain the assembly, waiting for a decision. */
+  mateConflict: { mate: MateConstraint; conflicting: string[] } | null;
+  /** cancel: drop the new mate · keep-suppressed: add it suppressed · replace: suppress the conflicting mates and add it */
+  resolveMateConflict: (choice: 'cancel' | 'keep-suppressed' | 'replace') => void;
+  /** Suppresses the newest conflicting mates until the assembly solves cleanly; returns their ids. */
+  autoFixMateConflicts: () => string[];
   clearMates: () => void;
   setMates: (mates: MateConstraint[]) => void;
   applyMates: () => void;
@@ -1193,6 +1199,15 @@ export const useDesignStore = create<DesignState>()(
       suppressed: false,
     }, parts);
 
+    // over-constraint check before the mate goes in: which mates break only because of it
+    const before = new Set(solveAssemblyMates(parts, get().mates).result.overconstrainedMates);
+    const trial = solveAssemblyMates(parts, [...get().mates, newMate]).result.overconstrainedMates;
+    const broken = trial.filter((id) => !before.has(id));
+    if (broken.length) {
+      set({ mateConflict: { mate: newMate, conflicting: broken.filter((id) => id !== mateId) } });
+      return false;
+    }
+
     get().addMate(newMate);
     set({
       selectedMateId: mateId,
@@ -1257,6 +1272,43 @@ export const useDesignStore = create<DesignState>()(
     get().applyMates();
   },
   lastMateResult: null,
+  mateConflict: null,
+  resolveMateConflict: (choice) => {
+    const c = get().mateConflict;
+    if (!c) return;
+    // whatever the choice, the picks are used up: start the next mate from empty selections
+    set((st) => ({
+      mateConflict: null,
+      activeMateDraft: st.activeMateDraft && {
+        ...st.activeMateDraft,
+        partAId: null, featureAId: null, featureAName: null, featureA: null, featureA2: null,
+        partBId: null, featureBId: null, featureBName: null, featureB: null, featureB2: null,
+      },
+    }));
+    if (choice === 'cancel') { get().applyMates(); return; }
+    get().pushHistory();
+    if (choice === 'replace') {
+      set((st) => ({ mates: st.mates.map((m) => (c.conflicting.includes(m.id) ? { ...m, suppressed: true } : m)) }));
+    }
+    get().addMate(choice === 'keep-suppressed' ? { ...c.mate, suppressed: true } : c.mate);
+    set({ selectedMateId: c.mate.id });
+  },
+  autoFixMateConflicts: () => {
+    const fixed: string[] = [];
+    for (let guard = 0; guard < 50; guard++) {
+      const { parts, mates } = get();
+      const bad = new Set(solveAssemblyMates(parts, mates).result.overconstrainedMates);
+      if (!bad.size) break;
+      // the newest conflicting mate is the most likely mistake (mates are kept in creation order)
+      const newest = [...mates].reverse().find((m) => bad.has(m.id) && !m.suppressed);
+      if (!newest) break;
+      if (!fixed.length) get().pushHistory();
+      fixed.push(newest.id);
+      set((st) => ({ mates: st.mates.map((m) => (m.id === newest.id ? { ...m, suppressed: true } : m)) }));
+    }
+    get().applyMates();
+    return fixed;
+  },
   clearMates: () => set({ mates: [], selectedMateId: null }),
   setMates: (mates) => set({ mates }),
   applyMates: () => {

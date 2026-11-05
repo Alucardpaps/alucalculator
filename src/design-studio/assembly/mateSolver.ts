@@ -213,7 +213,15 @@ export function solveAssemblyMates(
     }
   }
 
-  const overconstrained = [...moved.entries()].filter(([, v]) => v > 1).map(([id]) => id);
+  // Residual check: the passes above never move a mate whose parts are both fixed, so measure
+  // the basic mates geometrically as well (direction-sign agnostic, like the mate definitions).
+  const violated = new Set([...moved.entries()].filter(([, v]) => v > 1).map(([id]) => id));
+  for (const mate of activeMates) {
+    if (violated.has(mate.id)) continue;
+    const r = mateResidual(mate, partMap.get(mate.partAId)!, partMap.get(mate.partBId)!);
+    if (r && (r.mm > TOL_MM * 5 || r.rad > TOL_RAD * 5)) violated.add(mate.id);
+  }
+  const overconstrained = [...violated];
   return {
     parts: Array.from(partMap.values()),
     result: {
@@ -225,6 +233,29 @@ export function solveAssemblyMates(
       overconstrainedMates: overconstrained,
     },
   };
+}
+
+/**
+ * Geometric error of the basic mates (null = kind not measured here): distance error in mm and
+ * angular error in rad. Used to report mates that cannot be satisfied.
+ */
+export function mateResidual(mate: MateConstraint, A: DesignPart, B: DesignPart): { mm: number; rad: number } | null {
+  const fA = liveFeature(A, mate.featureA), fB = liveFeature(B, mate.featureB);
+  const nA = dirOf(fA), nB = dirOf(fB);
+  const cos = Math.min(1, Math.abs(nA.dot(nB)));
+  const parallelErr = Math.acos(cos);
+  if ((mate.kind === 'coincident' || mate.kind === 'distance') && isPlane(fA) && isPlane(fB)) {
+    const want = mate.kind === 'distance' ? Math.abs(mate.offset ?? 10) : Math.abs(mate.offset || 0);
+    const gap = Math.abs(nA.dot(toV(fB.origin).sub(toV(fA.origin))));
+    return { mm: Math.abs(gap - want), rad: parallelErr };
+  }
+  if (mate.kind === 'concentric' && isAxis(fA) && isAxis(fB)) {
+    const d = toV(fB.center).sub(toV(fA.center));
+    return { mm: d.addScaledVector(nA, -d.dot(nA)).length(), rad: parallelErr };
+  }
+  if (mate.kind === 'parallel') return { mm: 0, rad: parallelErr };
+  if (mate.kind === 'perpendicular') return { mm: 0, rad: Math.abs(Math.PI / 2 - Math.acos(Math.min(1, Math.abs(nA.dot(nB))))) };
+  return null;
 }
 
 /** Solves one mate by moving `target`; returns false when the feature pair does not fit the mate. */
