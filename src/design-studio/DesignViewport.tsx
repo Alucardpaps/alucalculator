@@ -602,11 +602,11 @@ function SolidMesh({
   const meshRef = useRef<THREE.Mesh>(null);
   const hoverPickRef = useRef<{ fi: number; part: string; feat: MateFeature | null }>({ fi: -2, part: '', feat: null });
   // mate mode: face under the cursor (seed = picked triangle) and this part's picks in the open mate
-  const [mateHover, setMateHover] = useState<{ feat: MateFeature; seed: number | null; id: string } | null>(null);
-  const mateDraft = useDesignStore((s) => (s.tool === 'mate' ? s.activeMateDraft : null));
   const dragMode = useDesignStore((s) => s.cadMode);
   const dragEnabled = tool === 'select' && (dragMode === 'assembly' || dragMode === 'weldment');
   const startPartDrag = usePartDrag(part, dragEnabled);
+  const [mateHover, setMateHover] = useState<{ feat: MateFeature; seed: number | null; id: string } | null>(null);
+  const mateDraft = useDesignStore((s) => (s.tool === 'mate' ? s.activeMateDraft : null));
   const matePicks = useMemo(() => {
     if (!mateDraft) return [];
     const out: { feat: MateFeature; key: string }[] = [];
@@ -1267,6 +1267,7 @@ function SolidMesh({
         }}
         onPointerDown={(e) => {
           if (isSketchMode) return;
+          if (!isSculptMode) startPartDrag(e);
           if (isSculptMode && isSelected) {
             e.stopPropagation();
             isPointerDownRef.current = true;
@@ -1277,6 +1278,10 @@ function SolidMesh({
         }}
         onPointerMove={(e) => {
           if (isSketchMode) return;
+          // hand cursor on parts that can be dragged, "no" cursor on fixed / mated ones
+          if (dragEnabled && e.buttons === 0) {
+            document.body.style.cursor = dragBlock(useDesignStore.getState(), part.id) ? 'not-allowed' : 'grab';
+          }
           if (isSculptMode && isSelected && isPointerDownRef.current) {
             e.stopPropagation();
             if (e.point && e.face?.normal) {
@@ -1296,7 +1301,6 @@ function SolidMesh({
               const hf = hoverPickRef.current.feat;
               setMateHover(hf ? { ...highlightFor(hoverHit, meshRef.current, part, hf), id: hf.id } : null);
             }
-          if (!isSculptMode) startPartDrag(e);
             const feat = hoverPickRef.current.feat;
             if (feat) {
               onHoverMateFeature?.({ part, feature: feat, point: e.point.clone() });
@@ -1307,11 +1311,8 @@ function SolidMesh({
           isPointerDownRef.current = false;
         }}
         onPointerLeave={() => {
-          // hand cursor on parts that can be dragged, "no" cursor on fixed / mated ones
-          if (dragEnabled && e.buttons === 0) {
-            document.body.style.cursor = dragBlock(useDesignStore.getState(), part.id) ? 'not-allowed' : 'grab';
-          }
           isPointerDownRef.current = false;
+          if (dragEnabled) document.body.style.cursor = '';
           if (tool === 'mate') {
             onHoverMateFeature?.(null);
             hoverPickRef.current = { fi: -2, part: '', feat: null };
@@ -1356,7 +1357,6 @@ function SolidMesh({
             side={THREE.DoubleSide}
             emissive={emissive}
             clippingPlanes={clippingPlanes}
-          if (dragEnabled) document.body.style.cursor = '';
             clipShadows
           />
         ) : renderMode === 'matcap' ? (
@@ -3913,6 +3913,10 @@ export function DesignViewport() {
   const [filletRadiusInput, setFilletRadiusInput] = useState<number>(5);
 
   const [showInstantDims, setShowInstantDims] = useState(true);
+  // Editing inside a part (dimension handles, hole markers, face guide, cut previews) belongs to
+  // Part Studio and machining; the assembly and the weldment only place and join parts.
+  const viewCadMode = useDesignStore((s) => s.cadMode);
+  const partOverlays = viewCadMode !== 'assembly' && viewCadMode !== 'weldment';
 
   const selectedPart = parts.find((p) => p.id === selectedId) || (editingPartId ? parts.find((p) => p.id === editingPartId) : null);
   const isSketchMode = tool === 'sketch-add' || tool === 'sketch-cut' || tool === 'sketch-loft';
@@ -3969,10 +3973,6 @@ export function DesignViewport() {
     mateId: string;
   }) => {
     setLastMatedInfo({ ...info, time: Date.now() });
-  // Editing inside a part (dimension handles, hole markers, face guide, cut previews) belongs to
-  // Part Studio and machining; the assembly and the weldment only place and join parts.
-  const viewCadMode = useDesignStore((s) => s.cadMode);
-  const partOverlays = viewCadMode !== 'assembly' && viewCadMode !== 'weldment';
     setSelectedMateId(info.mateId);
   }, [setSelectedMateId]);
 
