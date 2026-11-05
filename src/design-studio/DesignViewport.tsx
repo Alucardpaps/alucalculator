@@ -3,7 +3,7 @@
 import React, { useMemo, useRef, useState, useEffect, useCallback } from 'react';
 import * as THREE from 'three';
 import '@/lib/three-cleanup';
-import { Canvas, useThree } from '@react-three/fiber';
+import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls, Grid, TransformControls, Line, Html } from '@react-three/drei';
 import {
   useDesignStore,
@@ -32,6 +32,7 @@ import { extractPartFeatures, classifyFeatureFromRaycast, classifySurfaceFaceFro
 import type { MateFeature, MateKind } from './assembly/mateTypes';
 import { FOUR_PICK_MATES } from './assembly/mateTypes';
 import { detectMeshFeature, matchCatalogueFeature, liveFeature, featureRegion, featureToLocal, atHoleRim } from './assembly/mateGeometry';
+import { dragBlock } from './assembly/partDrag';
 import { resolveDraftFeature } from './designStore';
 
 /** Edge / wire overlays are drawn for looks only; they must never steal a pick from the solid. */
@@ -110,6 +111,58 @@ function MateFaceHighlight({ geometry, part, feature, seed, color, strong }: {
       )}
     </group>
   );
+}
+
+/**
+ * Assembly / weldment: a free part follows the mouse on the camera-facing plane through the grab
+ * point. Grounded, locked and mated parts stay put (the camera orbits instead).
+ */
+function usePartDrag(part: DesignPart, enabled: boolean) {
+  const { camera, gl, controls } = useThree() as unknown as { camera: THREE.Camera; gl: THREE.WebGLRenderer; controls: { enabled: boolean } | null };
+  return useCallback((e: ThreeEvent<PointerEvent>) => {
+    if (!enabled || e.nativeEvent.button !== 0) return;
+    const st = useDesignStore.getState();
+    if (dragBlock(st, part.id) !== null) return;
+    e.stopPropagation();
+    const n = new THREE.Vector3();
+    camera.getWorldDirection(n);
+    const start = e.point.clone();
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, start);
+    const startPos = { ...part.position };
+    const rect = gl.domElement.getBoundingClientRect();
+    const ray = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    const hit = new THREE.Vector3();
+    const sx = e.nativeEvent.clientX, sy = e.nativeEvent.clientY;
+    let dragging = false;
+    if (controls) controls.enabled = false;
+    const move = (ev: PointerEvent) => {
+      if (!dragging) {
+        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return; // a click stays a click
+        dragging = true;
+        const s = useDesignStore.getState();
+        s.pushHistory();
+        s.select(part.id);
+        gl.domElement.style.cursor = 'grabbing';
+      }
+      ndc.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      if (!ray.ray.intersectPlane(plane, hit)) return;
+      const d = hit.sub(start).multiplyScalar(10); // scene cm → mm
+      useDesignStore.getState().updateSelectedTransform({
+        position: { x: Math.round(startPos.x + d.x), y: Math.round(startPos.y + d.y), z: Math.round(startPos.z + d.z) },
+      });
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (controls) controls.enabled = true;
+      gl.domElement.style.cursor = '';
+      if (dragging) useDesignStore.getState().applyMates();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }, [enabled, part.id, part.position, camera, gl, controls]);
 }
 
 type MeshHit = { point: THREE.Vector3; face: THREE.Face; faceIndex: number | null };
@@ -551,6 +604,9 @@ function SolidMesh({
   // mate mode: face under the cursor (seed = picked triangle) and this part's picks in the open mate
   const [mateHover, setMateHover] = useState<{ feat: MateFeature; seed: number | null; id: string } | null>(null);
   const mateDraft = useDesignStore((s) => (s.tool === 'mate' ? s.activeMateDraft : null));
+  const dragMode = useDesignStore((s) => s.cadMode);
+  const dragEnabled = tool === 'select' && (dragMode === 'assembly' || dragMode === 'weldment');
+  const startPartDrag = usePartDrag(part, dragEnabled);
   const matePicks = useMemo(() => {
     if (!mateDraft) return [];
     const out: { feat: MateFeature; key: string }[] = [];
@@ -1240,6 +1296,7 @@ function SolidMesh({
               const hf = hoverPickRef.current.feat;
               setMateHover(hf ? { ...highlightFor(hoverHit, meshRef.current, part, hf), id: hf.id } : null);
             }
+          if (!isSculptMode) startPartDrag(e);
             const feat = hoverPickRef.current.feat;
             if (feat) {
               onHoverMateFeature?.({ part, feature: feat, point: e.point.clone() });
@@ -1250,6 +1307,10 @@ function SolidMesh({
           isPointerDownRef.current = false;
         }}
         onPointerLeave={() => {
+          // hand cursor on parts that can be dragged, "no" cursor on fixed / mated ones
+          if (dragEnabled && e.buttons === 0) {
+            document.body.style.cursor = dragBlock(useDesignStore.getState(), part.id) ? 'not-allowed' : 'grab';
+          }
           isPointerDownRef.current = false;
           if (tool === 'mate') {
             onHoverMateFeature?.(null);
@@ -1295,6 +1356,7 @@ function SolidMesh({
             side={THREE.DoubleSide}
             emissive={emissive}
             clippingPlanes={clippingPlanes}
+          if (dragEnabled) document.body.style.cursor = '';
             clipShadows
           />
         ) : renderMode === 'matcap' ? (
