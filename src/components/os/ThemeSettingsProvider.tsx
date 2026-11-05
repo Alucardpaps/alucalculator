@@ -11,7 +11,9 @@ export function ThemeSettingsProvider() {
     useThemeSystemSync();
     const { language, setLanguage } = useI18nStore();
 
-    // Sync store translations reactively on client-side mount (with URL parameter support ?lang= or ?locale=)
+    // ?lang= / ?locale= overrides the saved choice. The saved (or system) language itself is applied
+    // by the store on rehydration — re-setting `language` here would write the hydration-time
+    // default ('en') back over the user's choice on every reload.
     useEffect(() => {
         if (typeof window !== 'undefined') {
             const params = new URLSearchParams(window.location.search);
@@ -19,13 +21,9 @@ export function ThemeSettingsProvider() {
             const validLangs = ['en', 'tr', 'de', 'es', 'fr', 'it', 'pt', 'ru', 'zh', 'ja', 'ko', 'ar'];
             if (queryLang && validLangs.includes(queryLang)) {
                 setLanguage(queryLang as any);
-                return;
-            }
-            if (language) {
-                setLanguage(language);
             }
         }
-    }, [language, setLanguage]);
+    }, [setLanguage]);
 
     useEffect(() => {
         const doc = document.documentElement;
