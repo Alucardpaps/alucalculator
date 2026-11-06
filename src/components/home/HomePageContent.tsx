@@ -3,7 +3,7 @@
 /**
  * Home — a calm, mascot-centred landing page (v6).
  *
- * AeGiS hovers over a slowly turning rotary table in the middle of the page and reacts
+ * AeGiS hovers over a heavy machined display pedestal in the middle of the page and reacts
  * to the ask box: it looks down at the box while you type, speaks when it finds matching
  * calculations and thinks when it does not (Enter then hands the question to the AeGiS
  * chat). Below it: one question, one box and a dock with the five workspaces.
@@ -16,60 +16,11 @@ import { Box, Calculator, CornerDownLeft, GraduationCap, PenTool, Search, Workfl
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 import { AegisHeroCard } from '@/components/home/AegisHeroCard';
+import { DisplayPedestal } from '@/components/home/DisplayPedestal';
 import { AegisMascot, type AegisPose } from '@/components/copilot/AegisMascot';
 import { solverCount } from '@/lib/registry/calculatorRegistry';
 import { searchTools } from '@/lib/search/toolSearch';
 import styles from './HomeStage.module.css';
-
-// ─── the rotary table under AeGiS ───────────────────────────────────────────
-
-const MINOR_TICKS = Array.from({ length: 72 }, (_, i) => i * 5).filter((a) => a % 30 !== 0);
-const MAJOR_TICKS = Array.from({ length: 12 }, (_, i) => i * 30);
-const T_SLOTS = [45, 135, 225, 315];
-
-const RotaryTable = React.memo(function RotaryTable() {
-  const gid = useId().replace(/[^a-zA-Z0-9]/g, '');
-  return (
-    <div aria-hidden className={styles.dial}>
-      <svg viewBox="-200 -200 400 400" className={styles.layer}>
-        <defs>
-          <radialGradient id={`${gid}-glow`}>
-            <stop offset="0" style={{ stopColor: 'var(--cyan)', stopOpacity: 0.2 }} />
-            <stop offset="0.5" style={{ stopColor: 'var(--cyan)', stopOpacity: 0.06 }} />
-            <stop offset="1" style={{ stopColor: 'var(--cyan)', stopOpacity: 0 }} />
-          </radialGradient>
-        </defs>
-        <circle r="200" fill={`url(#${gid}-glow)`} />
-        <circle r="194" fill="none" style={{ stroke: 'var(--line-strong)' }} strokeWidth="1.4" />
-      </svg>
-      <div className={styles.rotor}>
-        <svg viewBox="-200 -200 400 400" className={styles.layer}>
-          <g style={{ stroke: 'var(--line-strong)' }} strokeWidth="1.6" strokeLinecap="round">
-            {MINOR_TICKS.map((a) => (
-              <line key={a} x1="0" y1="-187" x2="0" y2="-178" transform={`rotate(${a})`} />
-            ))}
-          </g>
-          <g style={{ stroke: 'var(--alu-dim)' }} strokeWidth="2.4" strokeLinecap="round">
-            {MAJOR_TICKS.map((a) => (
-              <line key={a} x1="0" y1="-187" x2="0" y2="-166" transform={`rotate(${a})`} />
-            ))}
-          </g>
-          <circle r="140" fill="none" style={{ stroke: 'var(--line-strong)' }} strokeWidth="1.4" strokeDasharray="2 9" strokeLinecap="round" />
-          <g fill="none" style={{ stroke: 'var(--line-strong)' }} strokeWidth="1.4">
-            {T_SLOTS.map((a) => (
-              <rect key={a} x="-6" y="-128" width="12" height="54" rx="6" transform={`rotate(${a})`} />
-            ))}
-          </g>
-          <circle r="64" fill="none" style={{ stroke: 'var(--accent-line)' }} strokeWidth="1.8" />
-        </svg>
-      </div>
-      {/* fixed index mark at the front edge */}
-      <svg viewBox="-200 -200 400 400" className={styles.layer}>
-        <path d="M 0 180 L -9 198 L 9 198 Z" style={{ fill: 'var(--cyan)' }} />
-      </svg>
-    </div>
-  );
-});
 
 // ─── workspaces dock ────────────────────────────────────────────────────────
 
@@ -151,7 +102,7 @@ export function HomePageContent() {
       className={`relative isolate flex min-h-[calc(100svh-53px-80px)] shrink-0 flex-col items-center justify-center overflow-x-clip px-4 text-center sm:min-h-[calc(100svh-53px)] ${styles.page}`}
     >
       <div className={styles.stage}>
-        <RotaryTable />
+        <DisplayPedestal />
         <AegisHeroCard
           size={styles.mascot}
           greet

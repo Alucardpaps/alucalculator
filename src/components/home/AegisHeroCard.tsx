@@ -299,32 +299,35 @@ function AegisHeroCardImpl({ size = 260, lookAt = null, greet = false, forcedPos
       className={`relative flex w-full flex-col items-center justify-end select-none ${className}`}
       style={fluid ? undefined : { minHeight: (size as number) + 70 }}
     >
-      <button
-        type="button"
-        onClick={toggleSound}
-        className="absolute right-0 top-0 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-        aria-label={sound ? (isTr ? 'Maskot seslerini kapat' : 'Mute mascot sounds') : isTr ? 'Maskot seslerini aç' : 'Unmute mascot sounds'}
-        title={sound ? (isTr ? 'Sesleri kapat' : 'Mute') : isTr ? 'Sesleri aç' : 'Unmute'}
-      >
-        {sound ? <Volume2 size={14} /> : <VolumeX size={14} />}
-      </button>
-
-      {/* speech bubble */}
+      {/* speech bubble; the mute toggle hangs off its right edge so it belongs to AeGiS's voice */}
       <div className="relative z-20 flex h-[64px] w-full items-end justify-center">
-        {bubble && (
-          <div
-            key={bubble}
-            role="status"
-            aria-live="polite"
-            className="relative max-w-[320px] rounded-[var(--radius-l)] border border-[var(--line-strong)] bg-[var(--bg-1)] px-4 py-2.5 text-center text-[13px] leading-snug text-[var(--ink)] shadow-[var(--shadow-2)] animate-in fade-in zoom-in-95 duration-200"
+        <div className="relative max-w-[calc(100%-80px)]">
+          {bubble && (
+            <div
+              key={bubble}
+              role="status"
+              aria-live="polite"
+              className="relative max-w-[320px] rounded-[var(--radius-l)] border border-[var(--line-strong)] bg-[var(--bg-1)] px-4 py-2.5 text-center text-[13px] leading-snug text-[var(--ink)] shadow-[var(--shadow-2)] animate-in fade-in zoom-in-95 duration-200"
+            >
+              {bubble}
+              <span
+                aria-hidden
+                className="absolute -bottom-[6px] left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b border-r border-[var(--line-strong)] bg-[var(--bg-1)]"
+              />
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={toggleSound}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)] focus-visible:[box-shadow:var(--focus-ring)] ${
+              bubble ? 'absolute bottom-[3px] left-full ml-1.5' : ''
+            }`}
+            aria-label={sound ? (isTr ? 'Maskot seslerini kapat' : 'Mute mascot sounds') : isTr ? 'Maskot seslerini aç' : 'Unmute mascot sounds'}
+            title={sound ? (isTr ? 'Sesleri kapat' : 'Mute') : isTr ? 'Sesleri aç' : 'Unmute'}
           >
-            {bubble}
-            <span
-              aria-hidden
-              className="absolute -bottom-[6px] left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b border-r border-[var(--line-strong)] bg-[var(--bg-1)]"
-            />
-          </div>
-        )}
+            {sound ? <Volume2 size={14} /> : <VolumeX size={14} />}
+          </button>
+        </div>
       </div>
 
       <div
