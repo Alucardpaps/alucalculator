@@ -8,7 +8,7 @@ import {
   regenerate, volumeOf, ORIGIN_PLANES,
   type PartDoc, type SketchFeature, type PlaneFrame, type Feature,
 } from '@/cad/part/features';
-import { emptySketch, addPoint, addLine, type Sketch } from '@/cad/part/sketch';
+import { emptySketch, addPoint, addLine, addCircle, type Sketch } from '@/cad/part/sketch';
 import * as THREE from 'three';
 import { springRateEN13906, baseFlangeSection, lineChain, sheetMetalBody, sheetMetalFlatDxf, loopArea } from '@/cad/part/advancedFeatures';
 import { lookupSheetMetalKFactor } from '@/design-studio/sheetMetalEngine';
@@ -281,6 +281,49 @@ describe('Shell with faces picked on the model', () => {
     const vDir = volumeOf(byDir.bodies[0].geometry), vPick = volumeOf(byPick.bodies[0].geometry);
     // keeping the y = 40 shoulder closed leaves its 2 mm wall in place
     expect(vPick).toBeGreaterThan(vDir + 100);
+  });
+});
+
+describe('Shell openings on curved bodies', () => {
+  // C ring: 10 × 10 section, radius 20…30, revolved 270° about Y
+  const ring = (shell: Feature): PartDoc => ({ name: 'r', features: [
+    sketchF('s1', ORIGIN_PLANES.XY, polySketch([[20, 0], [30, 0], [30, 10], [20, 10]], true)),
+    { id: 'rv', type: 'revolve', name: 'rv', sketchId: 's1', regionKeys: [], axis: 'Y', angle: 270, operation: 'new' },
+    shell,
+  ] });
+
+  it('opens an end face of a revolved ring flush, with no slit at the opening', () => {
+    const closed = regenerate(ring({ id: 'sh', type: 'shell', name: 'sh', thickness: 2, openFaces: [] }));
+    const open = regenerate(ring({ id: 'sh', type: 'shell', name: 'sh', thickness: 2, openFaces: [], openPicks: [{ n: [0, 0, 1], d: 0 }] }));
+    expect(open.errors.sh).toBeUndefined();
+    expect(closedManifold(open.bodies[0].geometry)).toBe(true);
+    // removing the end face takes away exactly its 2 mm wall over the 6 × 6 cavity section
+    expect(volumeOf(closed.bodies[0].geometry) - volumeOf(open.bodies[0].geometry)).toBeCloseTo(6 * 6 * 2, 0);
+    // the cavity preview stops at the opening plane instead of poking through it
+    expect(volumeOf(open.tools.sh) - volumeOf(closed.tools.sh)).toBeCloseTo(6 * 6 * 2, 0);
+  });
+
+  it('opens the top of a cylinder into a watertight cup', () => {
+    let s = emptySketch('c', 'c');
+    s = addCircle(s, { x: 0, y: 0 }, 20).sketch;
+    const r = regenerate({ name: 'cup', features: [
+      sketchF('s1', ORIGIN_PLANES.XZ, s),
+      { id: 'e1', type: 'extrude', name: 'e1', sketchId: 's1', regionKeys: [], distance: 30, direction: 'normal', operation: 'new' },
+      { id: 'sh', type: 'shell', name: 'sh', thickness: 2, openFaces: [], openPicks: [{ n: [0, 1, 0], d: 30 }] },
+    ] });
+    expect(r.errors.sh).toBeUndefined();
+    expect(closedManifold(r.bodies[0].geometry)).toBe(true);
+    near(volumeOf(r.bodies[0].geometry), Math.PI * (20 ** 2 * 30 - 18 ** 2 * 28), 0.01);
+  });
+
+  it('keeps cut blocks watertight when a face is removed', () => {
+    const cut: Feature[] = [
+      sketchF('s2', ORIGIN_PLANES.XY, polySketch(rect(10, 10).map(([x, y]) => [x, y + 20] as [number, number]), true)),
+      { id: 'c1', type: 'extrude', name: 'c1', sketchId: 's2', regionKeys: [], distance: 40, direction: 'symmetric', operation: 'cut' },
+    ];
+    const r = regenerate(blockDoc([...cut, { id: 'sh', type: 'shell', name: 'sh', thickness: 1.5, openFaces: ['-Y'] }]));
+    expect(r.errors.sh).toBeUndefined();
+    expect(closedManifold(r.bodies[0].geometry)).toBe(true);
   });
 });
 

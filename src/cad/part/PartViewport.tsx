@@ -16,8 +16,12 @@ import { OrbitControls, Line, Html } from '@react-three/drei';
 import { usePartStore, activeSketchFeature, type SketchTool } from './partStore';
 import {
   type PartDoc, type RegenResult, type SketchFeature, type PlaneFrame,
-  ORIGIN_PLANES, type OriginPlaneId, planeBasis, worldToSketch, planeFromFace, sketchToWorld, featureEdges,
+  ORIGIN_PLANES, type OriginPlaneId, planeBasis, worldToSketch, planeFromFace, sketchToWorld, featureEdges, regenerate, v3,
 } from './features';
+import { chainFromPick, sameChain } from './dressFeatures';
+import { classifyAt, PLANE_CONSTRAINTS, type RefEntity } from './refGeometry';
+import { massProperties } from './inspect';
+import { buildTemplate } from './templates';
 import {
   type Sketch, type SkEntity, type SkConstraint, sampleEntity, distanceToEntity, addPoint, addPointEntity, addLine, addRectangle,
   addCircle, arcFrom3Points, skId, solveSketch, sketchBounds, ORIGIN_ID, arcSweep, mergePoints,
@@ -133,8 +137,9 @@ function CameraRig({ regen, sketchPlane }: { regen: RegenResult; sketchPlane: Pl
 
 // ───────────────────────────── bodies ─────────────────────────────
 
-function Bodies({ regen, colors, ghost, pickable, onPickFace }: { regen: RegenResult; colors: PartColors; ghost: boolean; pickable: boolean; onPickFace: (p: THREE.Vector3, n: THREE.Vector3) => void }) {
+function Bodies({ regen, colors, ghost, pickable, onPickFace, onHover, clip }: { regen: RegenResult; colors: PartColors; ghost: boolean; pickable: boolean; onPickFace: (p: THREE.Vector3, n: THREE.Vector3, ray: THREE.Ray) => void; onHover?: (ray: THREE.Ray | null) => void; clip?: THREE.Plane | null }) {
   const [hover, setHover] = useState<string | null>(null);
+  const planes = clip ? [clip] : [];
   return (
     <>
       {regen.bodies.map((b) => (
@@ -142,12 +147,12 @@ function Bodies({ regen, colors, ghost, pickable, onPickFace }: { regen: RegenRe
           <mesh
             geometry={b.geometry}
             userData={{ isBody: true }}
-            onPointerMove={pickable ? (e) => { e.stopPropagation(); setHover(b.id); } : undefined}
-            onPointerOut={pickable ? () => setHover(null) : undefined}
+            onPointerMove={pickable ? (e) => { e.stopPropagation(); if (onHover) onHover(e.ray.clone()); else setHover(b.id); } : undefined}
+            onPointerOut={pickable ? () => { setHover(null); onHover?.(null); } : undefined}
             onClick={pickable ? (e) => {
               e.stopPropagation();
               if (!e.face) return;
-              onPickFace(e.point.clone(), e.face.normal.clone());
+              onPickFace(e.point.clone(), e.face.normal.clone(), e.ray.clone());
             } : undefined}
           >
             <meshStandardMaterial
@@ -160,10 +165,17 @@ function Bodies({ regen, colors, ghost, pickable, onPickFace }: { regen: RegenRe
               polygonOffset
               polygonOffsetFactor={1}
               polygonOffsetUnits={1}
-              side={THREE.DoubleSide}
+              side={clip ? THREE.FrontSide : THREE.DoubleSide}
+              clippingPlanes={planes}
             />
           </mesh>
-          <BodyEdges geometry={b.geometry} color={ghost ? colors.muted : colors.ink} />
+          {/* section view: the inside seen through the cut reads as a solid cap */}
+          {clip && (
+            <mesh geometry={b.geometry} renderOrder={-1}>
+              <meshBasicMaterial color={colors.warn} side={THREE.BackSide} clippingPlanes={planes} />
+            </mesh>
+          )}
+          <BodyEdges geometry={b.geometry} color={ghost ? colors.muted : colors.ink} clip={clip} />
         </group>
       ))}
     </>
@@ -186,7 +198,7 @@ function Surfaces({ regen, colors }: { regen: RegenResult; colors: PartColors })
   );
 }
 
-function BodyEdges({ geometry, color }: { geometry: THREE.BufferGeometry; color: string }) {
+function BodyEdges({ geometry, color, clip }: { geometry: THREE.BufferGeometry; color: string; clip?: THREE.Plane | null }) {
   const edges = useMemo(() => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(featureEdges(geometry, 25), 3));
@@ -194,7 +206,7 @@ function BodyEdges({ geometry, color }: { geometry: THREE.BufferGeometry; color:
   }, [geometry]);
   return (
     <lineSegments geometry={edges}>
-      <lineBasicMaterial color={color} />
+      <lineBasicMaterial color={color} clippingPlanes={clip ? [clip] : []} />
     </lineSegments>
   );
 }
@@ -247,6 +259,104 @@ function OriginPlanes({ colors, pickable, isTr }: { colors: PartColors; pickable
   );
 }
 
+// ───────────────────────────── reference geometry ─────────────────────────────
+
+/** Reference planes (pickable for a new sketch), axes and points. */
+function RefLayer({ doc, regen, colors, pickable }: { doc: PartDoc; regen: RegenResult; colors: PartColors; pickable: boolean }) {
+  const startSketch = usePartStore((s) => s.startSketch);
+  const [hover, setHover] = useState<string | null>(null);
+  const S = useMemo(() => {
+    const box = new THREE.Box3();
+    for (const b of regen.bodies) { b.geometry.computeBoundingBox(); box.union(b.geometry.boundingBox!); }
+    return box.isEmpty() ? 40 : Math.max(20, box.getSize(new THREE.Vector3()).length() * 0.45);
+  }, [regen.bodies]);
+  const draft = usePartStore((s) => s.featureDraft);
+  const name = (id: string) => (draft?.feature.id === id ? draft.feature.name : doc.features.find((x) => x.id === id)?.name ?? id);
+  return (
+    <>
+      {Object.entries(regen.refs || {}).map(([id, r]) => {
+        const on = hover === id;
+        if (r.kind === 'plane') return (
+          <OnPlane key={id} plane={r.frame}>
+            <mesh
+              onPointerMove={pickable ? (e) => { if (e.intersections.some((i) => i.object.userData?.isBody)) return; e.stopPropagation(); setHover(id); } : undefined}
+              onPointerOut={pickable ? () => setHover((h) => (h === id ? null : h)) : undefined}
+              onClick={pickable ? (e) => { if (e.intersections.some((i) => i.object.userData?.isBody)) return; e.stopPropagation(); startSketch(r.frame, name(id), id); } : undefined}
+            >
+              <planeGeometry args={[S * 2, S * 2]} />
+              <meshBasicMaterial color={colors.cyan} transparent opacity={on ? 0.22 : pickable ? 0.1 : 0.05} side={THREE.DoubleSide} depthWrite={false} />
+            </mesh>
+            <Line points={[[-S, -S, 0], [S, -S, 0], [S, S, 0], [-S, S, 0], [-S, -S, 0]]} color={colors.cyan} lineWidth={on ? 2 : 1} dashed dashSize={4} gapSize={3} />
+            <Html position={[-S + 2, S - 2, 0]} style={{ pointerEvents: 'none' }}>
+              <div className="whitespace-nowrap rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-1)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--cyan)]">{name(id)}</div>
+            </Html>
+          </OnPlane>
+        );
+        if (r.kind === 'axis') {
+          const p = v3(r.p), d = v3(r.d).normalize();
+          const a = p.clone().addScaledVector(d, -S), b = p.clone().addScaledVector(d, S);
+          return (
+            <group key={id}>
+              <Line points={[a.toArray() as [number, number, number], b.toArray() as [number, number, number]]} color={colors.cyan} lineWidth={1.5} dashed dashSize={6} gapSize={2} />
+              <Html position={b.toArray() as [number, number, number]} style={{ pointerEvents: 'none' }}>
+                <div className="whitespace-nowrap font-mono text-[10px] text-[var(--cyan)]">{name(id)}</div>
+              </Html>
+            </group>
+          );
+        }
+        return (
+          <group key={id} position={r.p}>
+            <mesh><sphereGeometry args={[Math.max(0.6, S * 0.012), 12, 8]} /><meshBasicMaterial color={colors.cyan} /></mesh>
+            <Html position={[1.5, 1.5, 0]} style={{ pointerEvents: 'none' }}>
+              <div className="whitespace-nowrap font-mono text-[10px] text-[var(--cyan)]">{name(id)}</div>
+            </Html>
+          </group>
+        );
+      })}
+    </>
+  );
+}
+
+/** Hover glow of the reference under the cursor, and markers of the picked references. */
+function RefPickLayer({ hover, picked, colors }: { hover: { ent: RefEntity; glow: number[] } | null; picked: RefEntity[]; colors: PartColors }) {
+  const glowGeom = useMemo(() => {
+    if (!hover || hover.ent.pick?.as !== 'face' || !hover.glow.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(hover.glow, 3));
+    return g;
+  }, [hover]);
+  const marker = (e: RefEntity, key: string, color: string) => {
+    if (e.kind === 'point') return <mesh key={key} position={e.p}><sphereGeometry args={[1.2, 12, 8]} /><meshBasicMaterial color={color} depthTest={false} /></mesh>;
+    if (e.kind === 'line' || e.kind === 'cylinder') {
+      const p = new THREE.Vector3(...e.p), d = new THREE.Vector3(...e.d).normalize();
+      const a = e.kind === 'line' && e.a ? e.a : p.clone().addScaledVector(d, -40).toArray() as [number, number, number];
+      const b = e.kind === 'line' && e.b ? e.b : p.clone().addScaledVector(d, 40).toArray() as [number, number, number];
+      return <Line key={key} points={[a, b]} color={color} lineWidth={3} depthTest={false} renderOrder={4} dashed={e.kind === 'cylinder'} dashSize={4} gapSize={2} />;
+    }
+    if (e.kind === 'circle') {
+      const c = new THREE.Vector3(...e.c), n = new THREE.Vector3(...e.n).normalize();
+      const x = new THREE.Vector3(Math.abs(n.x) < 0.9 ? 1 : 0, Math.abs(n.x) < 0.9 ? 0 : 1, 0); x.addScaledVector(n, -x.dot(n)).normalize();
+      const y = new THREE.Vector3().crossVectors(n, x);
+      const pts = Array.from({ length: 65 }, (_, i) => { const t = (i / 64) * Math.PI * 2; return c.clone().addScaledVector(x, e.r * Math.cos(t)).addScaledVector(y, e.r * Math.sin(t)).toArray() as [number, number, number]; });
+      return <Line key={key} points={pts} color={color} lineWidth={3} depthTest={false} renderOrder={4} />;
+    }
+    if (e.kind === 'curve') return <Line key={key} points={(e.closed ? [...e.pts, e.pts[0]] : e.pts) as [number, number, number][]} color={color} lineWidth={3} depthTest={false} renderOrder={4} />;
+    const o = e.centroid ?? e.frame.origin;
+    return <mesh key={key} position={o}><sphereGeometry args={[1.4, 12, 8]} /><meshBasicMaterial color={color} depthTest={false} /></mesh>;
+  };
+  return (
+    <>
+      {picked.map((e, i) => marker(e, `p${i}`, colors.warn))}
+      {glowGeom && (
+        <mesh geometry={glowGeom} renderOrder={3}>
+          <meshBasicMaterial color={colors.cyan} transparent opacity={0.55} depthTest={false} side={THREE.DoubleSide} />
+        </mesh>
+      )}
+      {hover && hover.ent.pick?.as !== 'face' && marker(hover.ent, 'h', colors.cyan)}
+    </>
+  );
+}
+
 // ───────────────────────────── passive sketch display ─────────────────────────────
 
 function SketchWire({ sk, colors, dim }: { sk: Sketch; colors: PartColors; dim?: boolean }) {
@@ -265,11 +375,20 @@ function FeatureLayer({ doc, previewTool, colors }: { doc: PartDoc; previewTool:
   const fd = usePartStore((s) => s.featureDraft);
   const toggle = usePartStore((s) => s.toggleDraftRegion);
   if (!fd) return null;
-  const directTypes = ['hole', 'thread', 'linearPattern', 'circularPattern', 'mirror', 'shell', 'loft', 'coil', 'sheetMetal', 'sweep', 'surface', 'thicken'];
+  const directTypes = ['hole', 'thread', 'linearPattern', 'circularPattern', 'mirror', 'shell', 'loft', 'coil', 'sheetMetal', 'sweep', 'surface', 'thicken', 'draft', 'rib', 'refPlane', 'refAxis', 'refPoint'];
   const isDirectTool = directTypes.includes(fd.feature.type);
+  if (fd.feature.type === 'fillet') {
+    return (
+      <>
+        {fd.feature.edges.map((e, i) => (
+          <Line key={i} points={(e.closed ? [...e.pts, e.pts[0]] : e.pts) as [number, number, number][]} color={colors.warn} lineWidth={3} depthTest={false} renderOrder={3} />
+        ))}
+      </>
+    );
+  }
   if (isDirectTool) {
     // material-adding tools preview green, removing ones (holes, cuts, shell cavity) red
-    const adds = 'operation' in fd.feature && fd.feature.operation !== 'cut';
+    const adds = fd.feature.type === 'rib' || ('operation' in fd.feature && fd.feature.operation !== 'cut');
     return previewTool ? (
       <mesh geometry={previewTool} renderOrder={2}>
         <meshStandardMaterial color={adds ? colors.ok : colors.bad} transparent opacity={0.55} depthWrite={false} side={THREE.DoubleSide} />
@@ -1064,7 +1183,62 @@ export function PartViewport({ doc, regen, previewTool, isTr }: PartViewportProp
   const patchFeatureDraft = usePartStore((s) => s.patchFeatureDraft);
   const isHoleOrThread = fd ? (fd.feature.type === 'hole' || fd.feature.type === 'thread') : false;
   const isShell = fd?.feature.type === 'shell';
-  const facePick = mode === 'feature' && (isHoleOrThread || isShell);
+  const isRefFeat = fd?.feature.type === 'refPlane' || fd?.feature.type === 'refAxis' || fd?.feature.type === 'refPoint';
+  const refsPick = !!fd && isRefFeat && (fd.feature as { mode?: string }).mode === 'refs';
+  const pickOnBase = fd?.feature.type === 'fillet' || fd?.feature.type === 'draft' || isRefFeat;
+  const [hoverRef, setHoverRef] = useState<{ ent: RefEntity; glow: number[] } | null>(null);
+  const hoverAt = useRef(0);
+  useEffect(() => { if (!refsPick && !(mode === 'model' && usePartStore.getState().inspect === 'measure')) setHoverRef(null); }, [refsPick, mode]);
+  const facePick = mode === 'feature' && (isHoleOrThread || isShell || pickOnBase);
+  const baseGeometry = usePartStore((s) => s.baseGeometry);
+  const editingId = fd?.editingId ?? null;
+  // fillet edges / draft faces are picked on the bodies as they were before this feature
+  const pickBase = useMemo(() => {
+    if (mode !== 'feature' || !pickOnBase) return null;
+    const idx = editingId ? doc.features.findIndex((x) => x.id === editingId) : -1;
+    const r = regenerate(doc, idx >= 0 ? idx - 1 : undefined, baseGeometry);
+    return r.bodies.map((b) => ({ geometry: b.geometry, mesh: new THREE.Mesh(b.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), edges: featureEdges(b.geometry, 25) }));
+  }, [mode, pickOnBase, editingId, doc, baseGeometry]);
+  const inspect = usePartStore((s) => s.inspect);
+  const measurePicks = usePartStore((s) => s.measurePicks);
+  const addMeasurePick = usePartStore((s) => s.addMeasurePick);
+  const section = usePartStore((s) => s.section);
+  const templateFace = usePartStore((s) => s.templateFace);
+  const facePickTpl = mode === 'model' && !!templateFace;
+  const measuring = (mode === 'model' && inspect === 'measure') || facePickTpl;
+  // current bodies for measuring (no feature in progress)
+  const liveBodies = useMemo(() => (measuring ? regen.bodies.map((b) => ({ geometry: b.geometry, mesh: new THREE.Mesh(b.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), edges: featureEdges(b.geometry, 25) })) : []), [measuring, regen.bodies]);
+  const castLive = (ray: THREE.Ray) => {
+    const rc = new THREE.Raycaster(ray.origin, ray.direction);
+    const hits = rc.intersectObjects(liveBodies.map((b) => b.mesh), false);
+    if (!hits.length) return null;
+    const b = liveBodies.find((x) => x.mesh === hits[0].object)!;
+    return classifyAt(b.geometry, b.edges, hits[0].point);
+  };
+  const cg = useMemo(() => (mode === 'model' && inspect === 'mass' && regen.bodies.length ? massProperties(regen.bodies.map((b) => b.geometry)).cg : null), [mode, inspect, regen.bodies]);
+  const clip = useMemo(() => {
+    if (!section.on) return null;
+    const pl = section.plane in ORIGIN_PLANES ? ORIGIN_PLANES[section.plane as OriginPlaneId] : (() => { const r = regen.refs?.[section.plane]; return r && r.kind === 'plane' ? r.frame : null; })();
+    if (!pl) return null;
+    const n = new THREE.Vector3(...pl.normal).normalize();
+    const d = n.dot(new THREE.Vector3(...pl.origin)) + section.offset;
+    // keep the side behind the plane (n·p ≤ d); flip keeps the front
+    return section.flip ? new THREE.Plane(n, -d) : new THREE.Plane(n.clone().negate(), d);
+  }, [section, regen.refs]);
+  const castBase = (ray: THREE.Ray) => {
+    if (!pickBase) return null;
+    const rc = new THREE.Raycaster(ray.origin, ray.direction);
+    const hits = rc.intersectObjects(pickBase.map((b) => b.mesh), false);
+    if (!hits.length || !hits[0].face) return null;
+    const i = pickBase.findIndex((b) => b.mesh === hits[0].object);
+    return { geometry: pickBase[i].geometry, point: hits[0].point, normal: hits[0].face.normal.clone(), edges: pickBase[i].edges, size: (() => { const g = pickBase[i].geometry; g.computeBoundingBox(); return g.boundingBox!.getSize(new THREE.Vector3()).length(); })() };
+  };
+  const planePick = (n0: THREE.Vector3, p: THREE.Vector3) => {
+    const nn = n0.clone().normalize();
+    for (const k of ['x', 'y', 'z'] as const) if (Math.abs(nn[k]) < 1e-5) nn[k] = 0;
+    nn.normalize();
+    return { n: [nn.x, nn.y, nn.z] as [number, number, number], d: nn.dot(p) };
+  };
   const showPlanes = mode === 'pickPlane' || (mode === 'model' && regen.bodies.length === 0);
 
   const mouseButtons = mode === 'sketch'
@@ -1079,6 +1253,7 @@ export function PartViewport({ doc, regen, previewTool, isTr }: PartViewportProp
       onContextMenu={(e) => e.preventDefault()}
       style={{ background: colors.bg, cursor: mode === 'sketch' && tool !== 'select' ? 'crosshair' : (mode === 'pickPlane' || facePick) ? 'pointer' : 'default' }}
       gl={{ antialias: true, preserveDrawingBuffer: true }}
+      onCreated={({ gl }) => { gl.localClippingEnabled = true; }}
     >
       <ambientLight intensity={0.55} />
       <hemisphereLight args={['#ffffff', '#444444', 0.5]} />
@@ -1102,8 +1277,87 @@ export function PartViewport({ doc, regen, previewTool, isTr }: PartViewportProp
         regen={regen}
         colors={colors}
         ghost={mode === 'sketch' || mode === 'feature'}
-        pickable={mode === 'pickPlane' || facePick}
-        onPickFace={(p, n) => {
+        pickable={mode === 'pickPlane' || facePick || measuring}
+        clip={clip}
+        onHover={measuring ? (ray) => {
+          if (!ray) { setHoverRef(null); return; }
+          const now = performance.now();
+          if (now - hoverAt.current < 60) return;
+          hoverAt.current = now;
+          setHoverRef(castLive(ray));
+        } : refsPick ? (ray) => {
+          if (!ray) { setHoverRef(null); return; }
+          const now = performance.now();
+          if (now - hoverAt.current < 60) return;
+          hoverAt.current = now;
+          const hit = castBase(ray);
+          setHoverRef(hit ? classifyAt(hit.geometry, hit.edges, hit.point) : null);
+        } : undefined}
+        onPickFace={(p, n, ray) => {
+          if (facePickTpl && templateFace) {
+            const found = castLive(ray);
+            if (!found || found.ent.kind !== 'plane') return;
+            // sketch frame on the face; the face's extent in it gives the template its defaults
+            const pl = planeFromFace(new THREE.Vector3(...(found.ent.centroid ?? found.ent.frame.origin)), new THREE.Vector3(...found.ent.frame.normal));
+            let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+            for (let i = 0; i < found.glow.length; i += 3) {
+              const q = worldToSketch(pl, new THREE.Vector3(found.glow[i], found.glow[i + 1], found.glow[i + 2]));
+              x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y);
+            }
+            const st = usePartStore.getState();
+            const feats = buildTemplate(st.doc, templateFace.id, templateFace.values, { plane: pl, label: isTr ? 'Yüz' : 'Face', bounds: { x0, y0, x1, y1 } });
+            if (feats) st.setDoc({ ...st.doc, features: [...st.doc.features, ...feats] });
+            st.setTemplateFace(null);
+            return;
+          }
+          if (measuring) {
+            const found = castLive(ray);
+            if (found) addMeasurePick(found);
+            return;
+          }
+          if (mode === 'feature' && fd && pickOnBase) {
+            const hit = castBase(ray);
+            if (!hit) return;
+            if (refsPick && (fd.feature.type === 'refPlane' || fd.feature.type === 'refAxis' || fd.feature.type === 'refPoint')) {
+              const found = classifyAt(hit.geometry, hit.edges, hit.point);
+              if (!found) return;
+              const ent = found.ent;
+              // the same vertex / edge / face twice adds nothing
+              const sig = (e: RefEntity) => JSON.stringify({ ...e, pick: undefined, label: undefined });
+              const have = fd.feature.type === 'refPlane' ? (fd.feature.refs || []).map((r) => r.ent) : fd.feature.refs || [];
+              if (have.some((e) => sig(e) === sig(ent))) return;
+              if (fd.feature.type === 'refPlane') {
+                const cur = fd.feature.refs || [];
+                if (cur.length >= 3) return;
+                // a point added to an offset plane makes it "parallel through the point" (SolidWorks)
+                const next = cur.map((r) => (ent.kind === 'point' && r.c === 'offset' ? { ...r, c: 'parallel' as const } : r));
+                // a second face picked next to an offset face → mid-plane between them
+                const both = ent.kind === 'plane' && next.length === 1 && next[0].ent.kind === 'plane' && next[0].c === 'offset';
+                patchFeatureDraft({ refs: both ? [{ ...next[0], c: 'mid' }, { ent, c: 'mid' }] : [...next, { ent, c: PLANE_CONSTRAINTS[ent.kind][0] }] });
+              } else {
+                const cur = fd.feature.refs || [];
+                if (cur.length >= 2) return;
+                patchFeatureDraft({ refs: [...cur, ent] });
+              }
+              return;
+            }
+            if (fd.feature.type === 'fillet') {
+              // nearest feature edge to the click, grown along tangent neighbours
+              const chain = chainFromPick(hit.edges, hit.point, Math.max(1.5, fd.feature.radius, hit.size * 0.04));
+              if (!chain) return;
+              const cur = fd.feature.edges;
+              const same = cur.findIndex((c) => sameChain(c, chain));
+              patchFeatureDraft({ edges: same >= 0 ? cur.filter((_, i) => i !== same) : [...cur, chain] });
+            } else if (fd.feature.type === 'draft') {
+              const pk = planePick(hit.normal, hit.point);
+              const cur = fd.feature.faces;
+              const same = cur.findIndex((q) => new THREE.Vector3(...q.n).dot(new THREE.Vector3(...pk.n)) > 0.999 && Math.abs(q.d - pk.d) < 0.05);
+              patchFeatureDraft({ faces: same >= 0 ? cur.filter((_, i) => i !== same) : [...cur, pk] });
+            } else if (fd.feature.type === 'refPlane') {
+              patchFeatureDraft({ base: 'face', baseFrame: planeFromFace(hit.point, hit.normal) });
+            }
+            return;
+          }
           if (mode === 'pickPlane') {
             startSketch(planeFromFace(p, n), isTr ? 'Yüzey' : 'Face');
           } else if (mode === 'feature' && isHoleOrThread) {
@@ -1124,6 +1378,18 @@ export function PartViewport({ doc, regen, previewTool, isTr }: PartViewportProp
         }}
       />
 
+      {mode !== 'sketch' && <RefLayer doc={doc} regen={regen} colors={colors} pickable={mode === 'pickPlane'} />}
+      {measuring && <RefPickLayer hover={facePickTpl && hoverRef?.ent.kind !== 'plane' ? null : hoverRef} colors={colors} picked={facePickTpl ? [] : measurePicks.map((m) => m.ent)} />}
+      {cg && (
+        <group position={cg}>
+          <mesh><sphereGeometry args={[1.6, 16, 12]} /><meshBasicMaterial color={colors.bad} depthTest={false} /></mesh>
+          <Html position={[2, 2, 0]} style={{ pointerEvents: 'none' }}>
+            <div className="whitespace-nowrap rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-1)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink)]">CG</div>
+          </Html>
+        </group>
+      )}
+      {refsPick && fd && <RefPickLayer hover={hoverRef} colors={colors}
+        picked={fd.feature.type === 'refPlane' ? (fd.feature.refs || []).map((r) => r.ent) : (fd.feature.type === 'refAxis' || fd.feature.type === 'refPoint') ? fd.feature.refs || [] : []} />}
       {mode === 'model' && doc.features.map((f) => (f.type === 'sketch' && f.visible ? (
         <OnPlane key={f.id} plane={f.plane}><SketchWire sk={f.sketch} colors={colors} dim /></OnPlane>
       ) : null))}

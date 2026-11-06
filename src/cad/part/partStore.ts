@@ -11,8 +11,15 @@ import {
   type HoleFeature, type ThreadFeature, type LinearPatternFeature, type CircularPatternFeature, type MirrorFeature,
   type ShellFeature, type LoftFeature, type CoilFeature, type SheetMetalFeature, type ImportedSolidFeature,
   type SweepFeature, type SurfaceFeature, type ThickenFeature,
+  type FilletFeature, type DraftFeature, type RibFeature, type RefPlaneFeature, type RefAxisFeature, type RefPointFeature,
+  type CombineFeature, type SplitFeature, type MoveBodyFeature, type ScaleBodyFeature,
   type PlaneFrame, newSketchFeature, featureId, nextName, dependents, ORIGIN_PLANES,
 } from './features';
+import { curveChain } from './advancedFeatures';
+import type { RefEntity } from './refGeometry';
+
+export type InspectMode = 'none' | 'measure' | 'mass';
+export interface SectionState { on: boolean; plane: string; offset: number; flip: boolean }
 import {
   type Sketch, cloneSketch, solveSketch,
   applyLinearPatternToSketch, applyCircularPatternToSketch, applyPointPatternToSketch,
@@ -92,7 +99,8 @@ interface PartState {
 
   // sketch session
   beginPickPlane: () => void;
-  startSketch: (plane: PlaneFrame, label: string) => void;
+  /** `planeRef`: reference plane id the sketch follows */
+  startSketch: (plane: PlaneFrame, label: string, planeRef?: string) => void;
   editSketch: (featureId: string) => void;
   finishSketch: () => { featureId: string; hasProfile: boolean; isNew: boolean } | null;
   cancelSketch: () => void;
@@ -109,9 +117,13 @@ interface PartState {
   setSelection: (ids: string[]) => void;
 
   // features
-  openFeature: (type: 'extrude' | 'revolve' | 'hole' | 'thread' | 'linearPattern' | 'circularPattern' | 'mirror' | 'shell' | 'loft' | 'coil' | 'sheetMetal' | 'sweep' | 'surface' | 'thicken', opts?: { sketchId?: string; operation?: ExtrudeFeature['operation'] }) => void;
+  openFeature: (type: 'extrude' | 'revolve' | 'hole' | 'thread' | 'linearPattern' | 'circularPattern' | 'mirror' | 'shell' | 'loft' | 'coil' | 'sheetMetal' | 'sweep' | 'surface' | 'thicken'
+    | 'fillet' | 'chamfer' | 'draft' | 'rib' | 'refPlane' | 'refAxis' | 'refPoint'
+    | 'combine' | 'split' | 'moveBody' | 'scaleBody', opts?: { sketchId?: string; operation?: ExtrudeFeature['operation'] }) => void;
   editFeature: (id: string) => void;
-  patchFeatureDraft: (patch: Partial<ExtrudeFeature> | Partial<RevolveFeature> | Partial<HoleFeature> | Partial<ThreadFeature> | Partial<LinearPatternFeature> | Partial<CircularPatternFeature> | Partial<MirrorFeature> | Partial<ShellFeature> | Partial<LoftFeature> | Partial<CoilFeature> | Partial<SheetMetalFeature> | Partial<SweepFeature> | Partial<SurfaceFeature> | Partial<ThickenFeature>) => void;
+  patchFeatureDraft: (patch: Partial<ExtrudeFeature> | Partial<RevolveFeature> | Partial<HoleFeature> | Partial<ThreadFeature> | Partial<LinearPatternFeature> | Partial<CircularPatternFeature> | Partial<MirrorFeature> | Partial<ShellFeature> | Partial<LoftFeature> | Partial<CoilFeature> | Partial<SheetMetalFeature> | Partial<SweepFeature> | Partial<SurfaceFeature> | Partial<ThickenFeature>
+    | Partial<FilletFeature> | Partial<DraftFeature> | Partial<RibFeature> | Partial<RefPlaneFeature> | Partial<RefAxisFeature> | Partial<RefPointFeature>
+    | Partial<CombineFeature> | Partial<SplitFeature> | Partial<MoveBodyFeature> | Partial<ScaleBodyFeature>) => void;
   toggleDraftRegion: (key: string) => void;
   applyFeature: () => void;
   cancelFeature: () => void;
@@ -125,6 +137,21 @@ interface PartState {
   stampDynamicBlock: (blockId: string, center?: { x: number; y: number }, params?: Record<string, any>) => void;
 
   requestView: (p: ViewPreset) => void;
+
+  // inspection (not part of the history)
+  inspect: InspectMode;
+  setInspect: (m: InspectMode) => void;
+  /** measure picks (up to two) with their face triangles for areas */
+  measurePicks: { ent: RefEntity; glow: number[] }[];
+  addMeasurePick: (p: { ent: RefEntity; glow: number[] }) => void;
+  clearMeasure: () => void;
+  materialId: string;
+  setMaterialId: (id: string) => void;
+  section: SectionState;
+  /** a face template waiting for its face to be picked on the model */
+  templateFace: { id: string; values: Record<string, number> } | null;
+  setTemplateFace: (t: { id: string; values: Record<string, number> } | null) => void;
+  setSection: (p: Partial<SectionState>) => void;
 }
 
 const isSketch = (f: Feature): f is SketchFeature => f.type === 'sketch';
@@ -202,9 +229,9 @@ export const usePartStore = create<PartState>((set, get) => ({
   selectFeature: (selectedFeatureId) => set({ selectedFeatureId }),
   setLinkedPartId: (linkedPartId) => set({ linkedPartId }),
   beginPickPlane: () => set({ mode: 'pickPlane', featureDraft: null }),
-  startSketch: (plane, label) => {
+  startSketch: (plane, label, planeRef) => {
     const doc = get().doc;
-    const f = newSketchFeature(doc, plane, label, 'Sketch');
+    const f = { ...newSketchFeature(doc, plane, label, 'Sketch'), ...(planeRef ? { planeRef } : {}) };
     // sketch is added to the doc on finish; keep it as a pending feature
     set({
       mode: 'sketch', sketchFeatureId: f.id, draft: f.sketch, draftPast: [], draftFuture: [], selection: [], tool: 'line',
@@ -313,6 +340,76 @@ export const usePartStore = create<PartState>((set, get) => ({
     const blur = () => { if (typeof document !== 'undefined') (document.activeElement as HTMLElement | null)?.blur?.(); };
     const allSketches = doc.features.filter(isSketch);
     const hasSolids = doc.features.some((f) => f.type !== 'sketch' && !f.suppressed);
+
+    const open = (feature: FeatureDraft['feature']) => { blur(); set({ mode: 'feature', featureDraft: { editingId: null, feature } }); };
+    const selId = get().selectedFeatureId;
+
+    if (type === 'fillet' || type === 'chamfer') {
+      const feature: FilletFeature = {
+        id: featureId('fl'), type: 'fillet', name: nextName(doc, type === 'fillet' ? 'Fillet' : 'Chamfer'),
+        kind: type, radius: type === 'fillet' ? 3 : 2, edges: [],
+      };
+      open(feature);
+      return;
+    }
+
+    if (type === 'draft') {
+      const feature: DraftFeature = { id: featureId('dr'), type: 'draft', name: nextName(doc, 'Draft'), angle: 3, neutralPlane: 'XZ', reverse: false, faces: [] };
+      open(feature);
+      return;
+    }
+
+    if (type === 'rib') {
+      // newest sketch with an open curve chain
+      const openSk = [...allSketches].reverse().filter((x) => { const c = curveChain(x.sketch); return c && !c.closed; });
+      const sk = openSk.find((x) => x.id === selId) || openSk[0];
+      const feature: RibFeature = { id: featureId('rb'), type: 'rib', name: nextName(doc, 'Rib'), sketchId: opts?.sketchId || sk?.id || '', thickness: 3, flip: false };
+      open(feature);
+      return;
+    }
+
+    if (type === 'refPlane') {
+      const sel = doc.features.find((x) => x.id === selId && x.type === 'refPlane');
+      const feature: RefPlaneFeature = { id: featureId('rp'), type: 'refPlane', name: nextName(doc, 'Plane'), base: sel?.id || 'XY', mode: 'refs', offset: 20, angle: 30, axis: 'x', refs: [], flip: false };
+      open(feature);
+      return;
+    }
+
+    if (type === 'refAxis') {
+      const feature: RefAxisFeature = { id: featureId('ax'), type: 'refAxis', name: nextName(doc, 'Axis'), mode: 'refs', originAxis: 'Y', planeA: 'XY', planeB: 'YZ', p1: [0, 0, 0], p2: [0, 10, 0], refs: [] };
+      open(feature);
+      return;
+    }
+
+    if (type === 'combine') {
+      const feature: CombineFeature = { id: featureId('cb'), type: 'combine', name: nextName(doc, 'Combine'), op: 'add', mainBodyId: 'body-1', toolBodyIds: [] };
+      open(feature);
+      return;
+    }
+
+    if (type === 'split') {
+      const feature: SplitFeature = { id: featureId('spl'), type: 'split', name: nextName(doc, 'Split'), plane: 'XY', bodyIds: [], keep: 'both' };
+      open(feature);
+      return;
+    }
+
+    if (type === 'moveBody') {
+      const feature: MoveBodyFeature = { id: featureId('mv'), type: 'moveBody', name: nextName(doc, 'Move'), bodyIds: [], copy: false, translate: [20, 0, 0], axis: 'Y', angle: 0 };
+      open(feature);
+      return;
+    }
+
+    if (type === 'scaleBody') {
+      const feature: ScaleBodyFeature = { id: featureId('scl'), type: 'scaleBody', name: nextName(doc, 'Scale'), bodyIds: [], factor: 1.5, perAxis: null, about: 'centroid' };
+      open(feature);
+      return;
+    }
+
+    if (type === 'refPoint') {
+      const feature: RefPointFeature = { id: featureId('pt'), type: 'refPoint', name: nextName(doc, 'Point'), p: [0, 0, 0], mode: 'refs', refs: [], along: 0.5, alongMm: false };
+      open(feature);
+      return;
+    }
 
     if (type === 'shell') {
       const feature: ShellFeature = { id: featureId('sh'), type: 'shell', name: nextName(doc, 'Shell'), thickness: 2, openFaces: [], openPicks: [] };
@@ -477,6 +574,10 @@ export const usePartStore = create<PartState>((set, get) => ({
         if (/^(Cut|Extrude)\d+$/.test(next.name)) next.name = nextName(get().doc, base);
       }
     }
+    // Fillet <-> Chamfer keeps an automatic name in step with the kind
+    if (next.type === 'fillet' && d.feature.type === 'fillet' && next.kind !== d.feature.kind && !d.editingId && /^(Fillet|Chamfer)\d+$/.test(next.name)) {
+      next.name = nextName(get().doc, next.kind === 'fillet' ? 'Fillet' : 'Chamfer');
+    }
     set({ featureDraft: { ...d, feature: next } });
   },
   toggleDraftRegion: (key) => {
@@ -534,6 +635,19 @@ export const usePartStore = create<PartState>((set, get) => ({
   },
 
   requestView: (preset) => set((s) => ({ viewRequest: { preset, n: s.viewRequest.n + 1 } })),
+
+  inspect: 'none',
+  setInspect: (inspect) => set((s) => ({ inspect: s.inspect === inspect ? 'none' : inspect, measurePicks: [] })),
+  measurePicks: [],
+  // a third pick starts a new measurement
+  addMeasurePick: (p) => set((s) => ({ measurePicks: s.measurePicks.length >= 2 ? [p] : [...s.measurePicks, p] })),
+  clearMeasure: () => set({ measurePicks: [] }),
+  materialId: 'steel-s235',
+  setMaterialId: (materialId) => set({ materialId }),
+  section: { on: false, plane: 'XY', offset: 0, flip: false },
+  setSection: (p) => set((s) => ({ section: { ...s.section, ...p } })),
+  templateFace: null,
+  setTemplateFace: (templateFace) => set({ templateFace, inspect: 'none', measurePicks: [] }),
 }));
 
 export const activeSketchFeature = (st: PartState): SketchFeature | null => {

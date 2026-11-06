@@ -5,7 +5,8 @@
  *
  * Methodology:
  *  - Shell: mitered planar offset (each vertex moves to the intersection of its offset
- *    face planes) — Heuristic Tier, regression-tested in src/tests/part-advanced-features.test.ts.
+ *    face planes), skins and rim walls stitched directly on a T-junction-free triangulation —
+ *    Heuristic Tier, regression-tested in src/tests/part-advanced-features.test.ts.
  *  - Coil spring rate: EN 13906-1:2013 §9.2, R = G·d⁴ / (8·D³·n) — Normative Tier.
  *  - Sheet metal developed length: DIN 6935:2011-10 bend allowance
  *    BA = π·β/180·(R + k·t) with the DIN 6935 k table — Normative Tier.
@@ -16,11 +17,11 @@ import { sampleEntity, type Sketch, type SkEntity } from './sketch';
 
 type P2 = { x: number; y: number };
 
-const tri = (out: number[], a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => {
+export const tri = (out: number[], a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => {
   out.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
 };
 
-const soup = (pos: number[]) => {
+export const soup = (pos: number[]) => {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   return g;
@@ -37,7 +38,7 @@ export const SHELL_FACE_DIRS: Record<ShellFace, THREE.Vector3> = {
 };
 
 /** Minimum-norm displacement d with nᵢ·d = bᵢ for up to three independent planes. */
-function solvePlanes(ns: THREE.Vector3[], bs: number[]): THREE.Vector3 {
+export function solvePlanes(ns: THREE.Vector3[], bs: number[]): THREE.Vector3 {
   if (ns.length === 1) return ns[0].clone().multiplyScalar(bs[0]);
   if (ns.length === 2) {
     const g = ns[0].dot(ns[1]);
@@ -156,6 +157,177 @@ export function shellInnerSolid(g: THREE.BufferGeometry, thickness: number, open
   return soup(out);
 }
 
+/**
+ * CSG output carries T-junctions: a vertex in the middle of a neighbour's edge. The mitred
+ * offset moves the edge ends and the T-vertex by different plane sets, so an offset skin
+ * built on that triangulation cracks open along the edge. Split every triangle at the
+ * vertices lying inside its edges, so each edge meets exactly one reversed twin.
+ */
+export function conformTJunctions(g: THREE.BufferGeometry, eps: number): THREE.BufferGeometry {
+  const vk = (p: THREE.Vector3) => `${Math.round(p.x / eps)},${Math.round(p.y / eps)},${Math.round(p.z / eps)}`;
+  const g0 = g.getAttribute('position');
+  const Q = (i: number) => new THREE.Vector3().fromBufferAttribute(g0, i);
+  // drop collinear slivers first: the edge they bridged then shows up as a lone edge with
+  // a T-vertex and is split below, which closes the mesh without zero-area faces
+  const kept: number[] = [];
+  let dropped = false;
+  for (let i = 0; i < g0.count; i += 3) {
+    const a = Q(i), b = Q(i + 1), c = Q(i + 2);
+    const L = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a));
+    if (new THREE.Triangle(a, b, c).getArea() < eps * L) { dropped = true; continue; }
+    tri(kept, a, b, c);
+  }
+  const src = dropped ? soup(kept) : g;
+  const pos = src.getAttribute('position');
+  const P = (i: number) => new THREE.Vector3().fromBufferAttribute(pos, i);
+  const directed = new Set<string>();
+  for (let i = 0; i < pos.count; i += 3) for (let j = 0; j < 3; j++) directed.add(`${vk(P(i + j))}|${vk(P(i + (j + 1) % 3))}`);
+  // only edges without a reversed twin can carry a T-vertex
+  const lone = new Set<string>();
+  for (const e of directed) { const [a, b] = e.split('|'); if (a !== b && !directed.has(`${b}|${a}`)) lone.add(e); }
+  if (!lone.size) return src;
+
+  const uniq = new Map<string, THREE.Vector3>();
+  for (let i = 0; i < pos.count; i++) { const p = P(i); uniq.set(vk(p), p); }
+  // cells about one typical edge long keep the per-cell vertex lists short on dense meshes
+  const lens: number[] = [];
+  for (let i = 0; i < pos.count && lens.length < 6000; i += 3) lens.push(P(i).distanceTo(P(i + 1)));
+  lens.sort((x, y) => x - y);
+  const cell = Math.max(lens[Math.floor(lens.length / 2)] || 1, eps * 8);
+  const ci = (v: number) => Math.floor(v / cell);
+  const grid = new Map<string, THREE.Vector3[]>();
+  for (const p of uniq.values()) {
+    // registered in every cell within half a cell, so a sample within cell/2 always finds it
+    for (let x = ci(p.x - cell / 2); x <= ci(p.x + cell / 2); x++)
+      for (let y = ci(p.y - cell / 2); y <= ci(p.y + cell / 2); y++)
+        for (let z = ci(p.z - cell / 2); z <= ci(p.z + cell / 2); z++) {
+          const c = `${x},${y},${z}`;
+          const l = grid.get(c);
+          if (l) l.push(p); else grid.set(c, [p]);
+        }
+  }
+  /** vertex strictly inside segment a–b nearest to a, if any */
+  const inside = (a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3 | null => {
+    const d = b.clone().sub(a);
+    const L = d.length();
+    if (L < eps * 4) return null;
+    d.divideScalar(L);
+    let best: THREE.Vector3 | null = null, bestT = Infinity;
+    const steps = Math.ceil(L / (cell / 2));
+    const seen = new Set<THREE.Vector3>();
+    for (let s = 0; s <= steps; s++) {
+      const sp = a.clone().addScaledVector(d, (L * s) / steps);
+      for (const m of grid.get(`${ci(sp.x)},${ci(sp.y)},${ci(sp.z)}`) || []) {
+        if (seen.has(m)) continue;
+        seen.add(m);
+        const t = m.clone().sub(a).dot(d);
+        if (t <= eps * 4 || t >= L - eps * 4 || t >= bestT) continue;
+        if (a.clone().addScaledVector(d, t).distanceToSquared(m) > eps * eps * 16) continue;
+        best = m; bestT = t;
+      }
+      if (best) break;
+    }
+    return best;
+  };
+  const out: number[] = [];
+  /** `f`: which of the edges a→b, b→c, c→a still need checking (pieces of lone edges) */
+  const split = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, f: [boolean, boolean, boolean], depth: number) => {
+    if (depth < 64) {
+      const v = [a, b, c];
+      for (let k = 0; k < 3; k++) {
+        if (!f[k]) continue;
+        const p = v[k], q = v[(k + 1) % 3], r = v[(k + 2) % 3];
+        const m = inside(p, q);
+        if (!m) continue;
+        // p→m and m→q keep checking; the new diagonal m→r is a shared interior edge
+        split(p, m, r, [true, false, f[(k + 2) % 3]], depth + 1);
+        split(m, q, r, [true, f[(k + 1) % 3], false], depth + 1);
+        return;
+      }
+    }
+    tri(out, a, b, c);
+  };
+  for (let i = 0; i < pos.count; i += 3) {
+    const k = [vk(P(i)), vk(P(i + 1)), vk(P(i + 2))];
+    const fl: [boolean, boolean, boolean] = [lone.has(`${k[0]}|${k[1]}`), lone.has(`${k[1]}|${k[2]}`), lone.has(`${k[2]}|${k[0]}`)];
+    if (fl[0] || fl[1] || fl[2]) split(P(i), P(i + 1), P(i + 2), fl, 0);
+    else tri(out, P(i), P(i + 1), P(i + 2));
+  }
+  return soup(out);
+}
+
+/**
+ * Shell built directly, without CSG: the outer skin minus the removed faces, the inner
+ * offset skin (reversed) and a rim wall along every edge where a removed face met a kept one.
+ * The inner skin is the offset with the removed planes held at zero offset, so the rim
+ * vertices stay in the opening plane and the walls close the opening flush, like SolidWorks.
+ * Inner and outer skins share the source triangulation, so the result is watertight by
+ * construction — subtracting a padded inner solid instead left slits along the opening edge
+ * wherever the CSG met the coplanar opening face. Returns the solid and the cavity (the inner
+ * solid, flush with the opening) for the preview.
+ */
+export function shellSolid(g: THREE.BufferGeometry, thickness: number, openPlanes: ShellOpenPlane[]): { solid: THREE.BufferGeometry; cavity: THREE.BufferGeometry } | null {
+  const raw = g.index ? g.toNonIndexed() : g;
+  raw.computeBoundingBox();
+  const size = raw.boundingBox!.getSize(new THREE.Vector3());
+  const eps = Math.max(size.x, size.y, size.z, 1e-6) * 1e-5;
+  const src = conformTJunctions(raw, eps);
+  const cavity = shellInnerSolid(src, thickness, openPlanes, 0);
+  if (!cavity) return null;
+  const pos = src.getAttribute('position');
+  const inn = cavity.getAttribute('position');
+  const planeTol = Math.max(eps * 10, 1e-3);
+  const P = (i: number) => new THREE.Vector3().fromBufferAttribute(pos, i);
+  const Q = (i: number) => new THREE.Vector3().fromBufferAttribute(inn, i);
+  const vk = (p: THREE.Vector3) => `${Math.round(p.x / eps)},${Math.round(p.y / eps)},${Math.round(p.z / eps)}`;
+
+  const kept: number[] = [];
+  const removed: THREE.Triangle[] = [];
+  for (let t = 0; t < pos.count / 3; t++) {
+    const tr = new THREE.Triangle(P(3 * t), P(3 * t + 1), P(3 * t + 2));
+    const n = tr.getNormal(new THREE.Vector3());
+    const open = n.lengthSq() > 0.5 && openPlanes.some((q) => q.n.dot(n) > 0.999 && (q.d === undefined || Math.abs(q.n.dot(tr.a) - q.d) < planeTol));
+    if (open) removed.push(tr); else kept.push(t);
+  }
+  const boxes = removed.map((tr) => new THREE.Box3().setFromPoints([tr.a, tr.b, tr.c]).expandByScalar(eps * 4));
+  const closest = new THREE.Vector3();
+  // an unmatched kept edge is an opening rim when it runs along a removed triangle
+  // (other unmatched edges are CSG T-junctions inside the kept skin)
+  const onRemoved = (p: THREE.Vector3) => removed.some((tr, i) => boxes[i].containsPoint(p) && tr.closestPointToPoint(p, closest).distanceToSquared(p) < eps * eps * 16);
+  if (kept.length === pos.count / 3) {
+    // nothing removed: outer skin + reversed inner skin (closed hollow)
+    const out: number[] = [];
+    for (const t of kept) {
+      tri(out, P(3 * t), P(3 * t + 1), P(3 * t + 2));
+      tri(out, Q(3 * t), Q(3 * t + 2), Q(3 * t + 1));
+    }
+    return { solid: soup(out), cavity };
+  }
+
+  // directed edges of the kept triangles; an edge without its reverse borders a removed face
+  const edges = new Set<string>();
+  for (const t of kept) for (let j = 0; j < 3; j++) edges.add(`${vk(P(3 * t + j))}|${vk(P(3 * t + (j + 1) % 3))}`);
+  const out: number[] = [];
+  const minArea = eps * eps;
+  const wall = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => {
+    if (new THREE.Triangle(a, b, c).getArea() > minArea) tri(out, a, b, c);
+  };
+  for (const t of kept) {
+    tri(out, P(3 * t), P(3 * t + 1), P(3 * t + 2));
+    tri(out, Q(3 * t), Q(3 * t + 2), Q(3 * t + 1));
+    for (let j = 0; j < 3; j++) {
+      const ia = 3 * t + j, ib = 3 * t + (j + 1) % 3;
+      const a = P(ia), b = P(ib);
+      if (edges.has(`${vk(b)}|${vk(a)}`)) continue;
+      if (!onRemoved(a.clone().lerp(b, 0.5))) continue;
+      const a2 = Q(ia), b2 = Q(ib);
+      wall(b, a, a2);
+      wall(b, a2, b2);
+    }
+  }
+  return { solid: soup(out), cavity };
+}
+
 // ───────────────────────────── Loft ─────────────────────────────
 
 function resampleLoop(loop: THREE.Vector3[], m: number): THREE.Vector3[] {
@@ -176,7 +348,7 @@ function resampleLoop(loop: THREE.Vector3[], m: number): THREE.Vector3[] {
 
 const centroidOf = (pts: THREE.Vector3[]) => pts.reduce((a, p) => a.add(p), new THREE.Vector3()).divideScalar(pts.length);
 
-function newellNormal(pts: THREE.Vector3[]) {
+export function newellNormal(pts: THREE.Vector3[]) {
   const n = new THREE.Vector3();
   for (let i = 0; i < pts.length; i++) {
     const a = pts[i], b = pts[(i + 1) % pts.length];
@@ -187,7 +359,7 @@ function newellNormal(pts: THREE.Vector3[]) {
   return n.normalize();
 }
 
-function capTriangles(out: number[], loop: THREE.Vector3[], outward: THREE.Vector3) {
+export function capTriangles(out: number[], loop: THREE.Vector3[], outward: THREE.Vector3) {
   const n = newellNormal(loop);
   const x = new THREE.Vector3().subVectors(loop[1], loop[0]);
   x.addScaledVector(n, -x.dot(n)).normalize();
