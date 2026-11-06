@@ -23,7 +23,15 @@ import {
   updateSketchEntityGeometry,
 } from './sketchContourEngine';
 import type { WeldBead, WeldJointType } from './weldments/weldmentTypes';
-import { detectWeldableJoint } from './weldments/weldmentEngine';
+import { detectWeldableJoint, applyWeldBeadEdit, throatFromSize } from './weldments/weldmentEngine';
+import { computeFaceJoint, jointToRef, type JointFailure } from './weldments/weldJoint';
+import { WELDMENT_RIGID_NAME, isWeldment, weldmentMembers, rigidMateOf, buildRigidMates, rigidFollow } from './weldments/weldmentAssembly';
+import { featureRegion, featureToLocal, liveFeature, partPointToWorld } from './assembly/mateGeometry';
+import type { PlanarFaceFeature } from './assembly/mateTypes';
+import type { PartDoc } from '@/cad/part/features';
+
+/** Outcome of a face pick in weld mode (shown as a toast in Weld Studio). */
+export type WeldPickNotice = 'pick-second' | 'placed' | 'not-planar' | 'not-member' | 'no-weldment' | JointFailure;
 import { openPartInPartStudio } from '@/cad/part/partDocBridge';
 
 export interface MateDraft {
@@ -423,6 +431,10 @@ export interface SubAssembly {
   locked: boolean;
   expanded: boolean;
   parentId?: string | null;
+  /** Weldment sub-assembly: members are welded and act as one rigid body outside Weld Studio. */
+  weldment?: boolean;
+  /** Weldment post-weld feature history (Part Studio document, weldment frame — see weldmentFeatures.ts). */
+  weldmentDoc?: PartDoc;
 }
 
 export interface DesignPart {
@@ -707,6 +719,54 @@ interface DesignState {
   cutWeldBead: (weldId: string, cut: SurfaceCutItem) => void;
   drillWeldBeadHole: (weldId: string, hole: HoleItem) => void;
   loadSampleWeldedChassis: () => void;
+  // Part-editor-style weld editing (Weld Studio inspector)
+  /** Selects a weld bead and clears the part selection, so the inspector shows one object. */
+  selectWeldBead: (id: string | null) => void;
+  /** Validated edit: clamps sizes, keeps leg z and throat a consistent (see applyWeldBeadEdit). */
+  editWeldBead: (id: string, patch: Partial<WeldBead>) => void;
+  /** Merges partial position / rotation into a weld bead, like updateSelectedTransform for parts. */
+  setWeldBeadTransform: (id: string, patch: { position?: Partial<Point3D>; rotation?: Partial<Point3D> }) => void;
+  /** Clones a weld bead (offset along its length axis) and selects the copy. */
+  duplicateWeldBead: (id: string) => string | null;
+  /** Removes one post-weld machining cut or hole from a weld bead. */
+  removeWeldBeadFeature: (weldId: string, kind: 'cut' | 'hole', featureId: string) => void;
+  // Weldment = sub-assembly (see weldments/weldmentAssembly.ts)
+  /** Weldment shown in Weld Studio (new welds and member lists use it). */
+  activeWeldmentId: string | null;
+  /** Weldment whose rigid locks are released for editing (Weld Studio open on it). */
+  editingWeldmentId: string | null;
+  createWeldment: (name?: string, partIds?: string[]) => string;
+  setActiveWeldment: (id: string | null) => void;
+  addPartsToWeldment: (weldmentId: string, partIds: string[]) => void;
+  removePartFromWeldment: (partId: string) => void;
+  /** Releases the weldment's rigid locks so members can be mated; null = end editing. */
+  beginWeldmentEdit: (id: string | null) => void;
+  endWeldmentEdit: () => void;
+  /** Re-captures the rigid lock mates of a weldment at the members' current poses. */
+  rigidifyWeldment: (id: string) => void;
+  /** Stores the weldment's post-weld feature history (imported solids are rebuilt on open). */
+  setWeldmentDoc: (weldmentId: string, doc: PartDoc) => void;
+  // Open a sub-assembly on its own (Part Studio-style isolated editing)
+  /** Sub-assembly opened in isolation: only its parts (and nested sub-assemblies) are shown. */
+  openSubAssemblyId: string | null;
+  /** Opens a sub-assembly on its own; a weldment opens in Weld Studio. */
+  openSubAssembly: (id: string) => void;
+  closeSubAssembly: () => void;
+  // Face-picked welds
+  weldPick: { type: WeldJointType | null; first: { partId: string; face: PlanarFaceFeature; seed: number | null } | null } | null;
+  weldPickNotice: { code: WeldPickNotice; at: number } | null;
+  startWeldPick: (type?: WeldJointType | null) => void;
+  cancelWeldPick: () => void;
+  /** Feeds one face pick; the second pick creates the bead or reports why it cannot. */
+  pickWeldFace: (partId: string, face: MateFeature | null, seed?: number | null) => WeldPickNotice;
+  /** Weld bead along the line where two picked faces meet (fillet / butt), or the reason it fails. */
+  addWeldBetweenFaces: (
+    partAId: string,
+    faceA: PlanarFaceFeature,
+    partBId: string,
+    faceB: PlanarFaceFeature,
+    opts?: { type?: WeldJointType | null; seedA?: number | null; seedB?: number | null; legSizeMm?: number },
+  ) => { ok: true; id: string } | { ok: false; reason: JointFailure | 'not-member' | 'no-weldment' };
 
   // 3D Sheet Metal Studio Modal Actions & State
   showSheetMetalModal: boolean;
@@ -1438,6 +1498,257 @@ export const useDesignStore = create<DesignState>()(
     }));
   },
   clearWeldBeads: () => set({ weldBeads: [], selectedWeldId: null }),
+  selectWeldBead: (id) => {
+    if (id && !get().weldBeads.some((w) => w.id === id)) return;
+    if (id) get().select(null);
+    set({ selectedWeldId: id });
+  },
+  editWeldBead: (id, patch) => {
+    set((s) => ({
+      weldBeads: s.weldBeads.map((w) => (w.id === id ? applyWeldBeadEdit(w, patch) : w)),
+    }));
+  },
+  setWeldBeadTransform: (id, patch) => {
+    const fin = (v: Partial<Point3D> | undefined) =>
+      Object.fromEntries(Object.entries(v || {}).filter(([, n]) => typeof n === 'number' && Number.isFinite(n)));
+    set((s) => ({
+      weldBeads: s.weldBeads.map((w) =>
+        w.id === id
+          ? {
+              ...w,
+              position: { ...w.position, ...fin(patch.position) },
+              rotation: { ...w.rotation, ...fin(patch.rotation) },
+            }
+          : w
+      ),
+    }));
+  },
+  duplicateWeldBead: (id) => {
+    const src = get().weldBeads.find((w) => w.id === id);
+    if (!src) return null;
+    get().pushHistory();
+    const newId = `weld-${Date.now().toString(36)}-${++seq}`;
+    // Offset along the bead's local length axis (Z) by its length plus a 10 mm gap.
+    const step = (src.lengthMm || 80) + 10;
+    const ry = ((src.rotation?.y || 0) * Math.PI) / 180;
+    const copy: WeldBead = {
+      ...src,
+      id: newId,
+      name: `${src.name} (2)`,
+      position: {
+        x: Math.round((src.position.x + Math.sin(ry) * step) * 10) / 10,
+        y: src.position.y,
+        z: Math.round((src.position.z + Math.cos(ry) * step) * 10) / 10,
+      },
+      rotation: { ...src.rotation },
+      cuts: [],
+      holes: [],
+      createdAt: Date.now(),
+    };
+    get().select(null);
+    set((s) => ({ weldBeads: [...s.weldBeads, copy], selectedWeldId: newId }));
+    return newId;
+  },
+  removeWeldBeadFeature: (weldId, kind, featureId) => {
+    get().pushHistory();
+    set((s) => ({
+      weldBeads: s.weldBeads.map((w) => {
+        if (w.id !== weldId) return w;
+        return kind === 'cut'
+          ? { ...w, cuts: (w.cuts || []).filter((c) => c.id !== featureId) }
+          : { ...w, holes: (w.holes || []).filter((h) => h.id !== featureId) };
+      }),
+    }));
+  },
+
+  // ─── Weldment = sub-assembly ───
+  activeWeldmentId: null,
+  editingWeldmentId: null,
+  createWeldment: (name, partIds = []) => {
+    get().pushHistory();
+    const n = get().subAssemblies.filter((sa) => isWeldment(sa)).length + 1;
+    const id = get().addSubAssembly(name || `Kaynaklı Montaj ${n}`);
+    const ids = new Set(partIds);
+    set((s) => ({
+      subAssemblies: s.subAssemblies.map((sa) => (sa.id === id ? { ...sa, weldment: true } : sa)),
+      parts: s.parts.map((p) => (ids.has(p.id) ? { ...p, subAssemblyId: id } : p)),
+      activeWeldmentId: id,
+    }));
+    if (get().isWeldStudioOpen) get().beginWeldmentEdit(id);
+    else get().rigidifyWeldment(id);
+    return id;
+  },
+  setActiveWeldment: (id) => {
+    if (id && !isWeldment(get().subAssemblies.find((sa) => sa.id === id))) return;
+    set({ activeWeldmentId: id, weldPick: get().weldPick ? { type: get().weldPick!.type, first: null } : null });
+    if (get().isWeldStudioOpen) get().beginWeldmentEdit(id);
+  },
+  addPartsToWeldment: (weldmentId, partIds) => {
+    if (!isWeldment(get().subAssemblies.find((sa) => sa.id === weldmentId))) return;
+    get().pushHistory();
+    const ids = new Set(partIds);
+    // a part leaving another weldment drops that weldment's rigid locks
+    set((s) => ({
+      parts: s.parts.map((p) => (ids.has(p.id) ? { ...p, subAssemblyId: weldmentId } : p)),
+      mates: s.mates.filter((m) => !(m.name === WELDMENT_RIGID_NAME && (ids.has(m.partAId) || ids.has(m.partBId)))),
+    }));
+    if (get().editingWeldmentId !== weldmentId) get().rigidifyWeldment(weldmentId);
+  },
+  removePartFromWeldment: (partId) => {
+    const part = get().parts.find((p) => p.id === partId);
+    const wid = part?.subAssemblyId;
+    if (!part || !wid || !isWeldment(get().subAssemblies.find((sa) => sa.id === wid))) return;
+    get().pushHistory();
+    set((s) => ({
+      parts: s.parts.map((p) => (p.id === partId ? { ...p, subAssemblyId: null } : p)),
+      mates: s.mates.filter((m) => !(m.name === WELDMENT_RIGID_NAME && (m.partAId === partId || m.partBId === partId))),
+    }));
+    if (get().editingWeldmentId !== wid) get().rigidifyWeldment(wid);
+  },
+  rigidifyWeldment: (id) => {
+    const { parts, mates } = get();
+    const members = new Set(weldmentMembers(parts, id).map((p) => p.id));
+    const kept = mates.filter((m) => !rigidMateOf(m, members));
+    const rigid = buildRigidMates(parts, id, () => `mate-wrigid-${Date.now().toString(36)}-${++seq}`);
+    set({ mates: [...kept, ...rigid] });
+  },
+  beginWeldmentEdit: (id) => {
+    const cur = get().editingWeldmentId;
+    if (cur && cur !== id) get().endWeldmentEdit();
+    if (!id) return;
+    const members = new Set(weldmentMembers(get().parts, id).map((p) => p.id));
+    set((s) => ({
+      editingWeldmentId: id,
+      activeWeldmentId: id,
+      mates: s.mates.map((m) => (rigidMateOf(m, members) ? { ...m, suppressed: true } : m)),
+    }));
+  },
+  endWeldmentEdit: () => {
+    const id = get().editingWeldmentId;
+    if (!id) return;
+    set({ editingWeldmentId: null, weldPick: null });
+    // members may have been re-mated: the weldment becomes rigid again in its new shape
+    get().rigidifyWeldment(id);
+  },
+
+  setWeldmentDoc: (weldmentId, doc) => {
+    if (!isWeldment(get().subAssemblies.find((sa) => sa.id === weldmentId))) return;
+    get().pushHistory();
+    // only the post-weld features are stored; the member / bead solids are rebuilt from the scene
+    const features = JSON.parse(JSON.stringify(doc.features.filter((f) => f.type !== 'importedSolid')));
+    set((s) => ({
+      subAssemblies: s.subAssemblies.map((sa) => (sa.id === weldmentId ? { ...sa, weldmentDoc: { name: doc.name, features } } : sa)),
+    }));
+  },
+  openSubAssemblyId: null,
+  openSubAssembly: (id) => {
+    const sa = get().subAssemblies.find((x) => x.id === id);
+    if (!sa) return;
+    if (isWeldment(sa)) {
+      get().select(null);
+      set({ openSubAssemblyId: null, activeWeldmentId: id });
+      get().setWeldStudioOpen(true);
+      get().beginWeldmentEdit(id);
+      return;
+    }
+    get().select(null);
+    set({ openSubAssemblyId: id, selectedWeldId: null });
+  },
+  closeSubAssembly: () => {
+    get().select(null);
+    set({ openSubAssemblyId: null });
+  },
+
+  // ─── Face-picked welds ───
+  weldPick: null,
+  weldPickNotice: null,
+  startWeldPick: (type = null) => set({ weldPick: { type, first: null }, weldPickNotice: null, tool: 'select' }),
+  cancelWeldPick: () => set({ weldPick: null }),
+  pickWeldFace: (partId, face, seed = null) => {
+    const notice = (code: WeldPickNotice) => {
+      set({ weldPickNotice: { code, at: Date.now() } });
+      return code;
+    };
+    const st = get();
+    const pick = st.weldPick;
+    if (!pick) return notice('no-weldment');
+    if (!face || face.kind !== 'planar-face') return notice('not-planar');
+    const wid = st.activeWeldmentId;
+    if (!wid) return notice('no-weldment');
+    const part = st.parts.find((p) => p.id === partId);
+    if (!part || part.subAssemblyId !== wid) return notice('not-member');
+    const local = (face.frame === 'local' ? face : featureToLocal(part, face)) as PlanarFaceFeature;
+    if (!pick.first || pick.first.partId === partId) {
+      set({ weldPick: { type: pick.type, first: { partId, face: local, seed } } });
+      return notice('pick-second');
+    }
+    const r = st.addWeldBetweenFaces(pick.first.partId, pick.first.face, partId, local, { type: pick.type, seedA: pick.first.seed, seedB: seed });
+    if (!r.ok) return notice(r.reason as WeldPickNotice);
+    set({ weldPick: { type: pick.type, first: null } });
+    return notice('placed');
+  },
+  addWeldBetweenFaces: (partAId, faceA, partBId, faceB, opts = {}) => {
+    const st = get();
+    const A = st.parts.find((p) => p.id === partAId);
+    const B = st.parts.find((p) => p.id === partBId);
+    if (!A || !B || A.id === B.id) return { ok: false, reason: 'same-part' };
+    const wid = st.activeWeldmentId;
+    if (!wid) return { ok: false, reason: 'no-weldment' };
+    if (A.subAssemblyId !== wid || B.subAssemblyId !== wid) return { ok: false, reason: 'not-member' };
+    const fA = (faceA.frame === 'local' ? faceA : featureToLocal(A, faceA)) as PlanarFaceFeature;
+    const fB = (faceB.frame === 'local' ? faceB : featureToLocal(B, faceB)) as PlanarFaceFeature;
+
+    // the picked faces as world-space triangle soups (mesh units are cm, part-local mm = ×10)
+    const soup = (part: DesignPart, face: PlanarFaceFeature, seed: number | null | undefined) => {
+      const g = createCustomGeometry(part);
+      g.computeBoundingSphere();
+      const reg = featureRegion(g, face, seed ?? null);
+      g.dispose();
+      if (!reg) return null;
+      const tris = new Float32Array(reg.fill.length);
+      for (let i = 0; i < reg.fill.length; i += 3) {
+        const w = partPointToWorld(part, { x: reg.fill[i] * 10, y: reg.fill[i + 1] * 10, z: reg.fill[i + 2] * 10 });
+        tris[i] = w.x; tris[i + 1] = w.y; tris[i + 2] = w.z;
+      }
+      const live = liveFeature(part, face) as PlanarFaceFeature;
+      return {
+        tris,
+        normal: new THREE.Vector3(live.normal.x, live.normal.y, live.normal.z),
+        origin: new THREE.Vector3(live.origin.x, live.origin.y, live.origin.z),
+      };
+    };
+    const sA = soup(A, fA, opts.seedA);
+    const sB = soup(B, fB, opts.seedB);
+    if (!sA || !sB) return { ok: false, reason: 'not-planar' };
+    const j = computeFaceJoint(sA, sB);
+    if (!j.ok) return { ok: false, reason: j.reason };
+
+    const type: WeldJointType = j.config === 'butt' ? (opts.type === 'bevel' ? 'bevel' : 'butt') : opts.type === 'seam' ? 'seam' : 'fillet';
+    const leg = opts.legSizeMm ?? 6;
+    const mid = j.start.clone().add(j.end).multiplyScalar(0.5);
+    const n = st.weldBeads.length + 1;
+    const id = get().addWeldBead({
+      name: `${type === 'fillet' || type === 'seam' ? 'Köşe' : 'Alın'} Kaynağı ${n}: ${A.name} ↔ ${B.name}`,
+      type,
+      standard: 'ISO 2553',
+      partAId: A.id,
+      partBId: B.id,
+      position: { x: Math.round(mid.x * 10) / 10, y: Math.round(mid.y * 10) / 10, z: Math.round(mid.z * 10) / 10 },
+      rotation: { x: 0, y: 0, z: 0 },
+      legSizeMm: leg,
+      throatThicknessA: throatFromSize(type, leg),
+      lengthMm: Math.round(j.lengthMm * 10) / 10,
+      ...(type === 'butt' || type === 'bevel'
+        ? { grooveAngleDeg: type === 'bevel' ? 45 : 60, rootOpeningMm: Math.min(10, j.rootGapMm ?? 0) }
+        : {}),
+      material: 'ER70S-6',
+      color: '#f59e0b',
+    });
+    set((s) => ({ weldBeads: s.weldBeads.map((w) => (w.id === id ? { ...w, joint: jointToRef(A, fA, fB, j, B) } : w)) }));
+    get().select(null);
+    set({ selectedWeldId: id });
+    return { ok: true, id };
+  },
   autoWeldAdjacentParts: (partAId, partBId, legSizeMm = 6, type = 'fillet') => {
     const { parts } = get();
     const partA = parts.find((p) => p.id === partAId);
@@ -2247,6 +2558,14 @@ export const useDesignStore = create<DesignState>()(
     if (!id) return;
     const part = get().parts.find((p) => p.id === id);
     if (part?.grounded || part?.locked) return; // Autodesk Inventor: Grounded components are anchored in place
+    // a rigid weldment with a grounded / locked member is anchored as a whole
+    const rigidWid = part?.subAssemblyId;
+    if (
+      rigidWid &&
+      rigidWid !== get().editingWeldmentId &&
+      isWeldment(get().subAssemblies.find((sa) => sa.id === rigidWid)) &&
+      get().parts.some((p) => p.subAssemblyId === rigidWid && (p.grounded || p.locked))
+    ) return;
     set((s) => ({
       parts: s.parts.map((p) => (p.id === id ? {
         ...p,
@@ -2255,6 +2574,14 @@ export const useDesignStore = create<DesignState>()(
         scale: { ...p.scale, ...(patch.scale || {}) },
       } : p)),
     }));
+    // A weldment outside Weld Studio is one rigid body: the other members follow this move.
+    const wid = part?.subAssemblyId;
+    if (part && wid && wid !== get().editingWeldmentId && isWeldment(get().subAssemblies.find((sa) => sa.id === wid))) {
+      const after = get().parts.find((p) => p.id === id)!;
+      set((s) => ({
+        parts: s.parts.map((p) => (p.id !== id && p.subAssemblyId === wid ? rigidFollow(part, after, p) : p)),
+      }));
+    }
   },
   bakeScaleToParams: (partId: string) => {
     const state = get();
@@ -2611,8 +2938,27 @@ export const useDesignStore = create<DesignState>()(
     }));
   },
   movePartToSubAssembly: (partId, subAssemblyId) => {
+    const { parts, subAssemblies } = get();
+    const part = parts.find((p) => p.id === partId);
+    if (!part) return;
+    // An unknown folder id must not orphan the part: it would vanish from the tree.
+    const target = subAssemblyId ? subAssemblies.find((sa) => sa.id === subAssemblyId) : null;
+    if (subAssemblyId && !target) return;
+    if ((part.subAssemblyId || null) === (subAssemblyId || null)) return;
+    get().pushHistory();
+    // Mates reference part ids, so they survive the move untouched. A part dropped into a
+    // hidden or locked folder takes on that state, like a SolidWorks/Inventor sub-assembly.
     set((s) => ({
-      parts: s.parts.map((p) => (p.id === partId ? { ...p, subAssemblyId } : p)),
+      parts: s.parts.map((p) =>
+        p.id === partId
+          ? {
+              ...p,
+              subAssemblyId: subAssemblyId || null,
+              ...(target && !target.visible ? { visible: false } : {}),
+              ...(target?.locked ? { locked: true } : {}),
+            }
+          : p
+      ),
     }));
   },
   toggleSubAssemblyVisible: (id) => {

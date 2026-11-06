@@ -39,6 +39,7 @@ import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 import { useDesignStore, type DesignTool } from '@/design-studio/designStore';
 import { SaveStatusIndicator } from '@/cad/components/SaveStatusIndicator';
+import { StudioFileMenu } from '@/design-studio/fileio/StudioFileMenu';
 
 export type V2WorkbenchId =
   | 'cad'
@@ -121,6 +122,9 @@ export function WorkbenchHeader({
               className="w-full bg-transparent text-[10.5px] font-bold text-white placeholder-slate-500 outline-none truncate"
             />
           </div>
+
+          {/* File / Dosya: save & open .aluproj / .aluasm / .alupart */}
+          <StudioFileMenu />
 
           <span className="hidden md:inline-block text-[9px] px-1.5 py-0.5 rounded bg-[var(--bg-2)] border border-[var(--line)] text-[var(--alu-dim)]">
             {parts.length} {t12(language, 'Parts', 'Parça')}

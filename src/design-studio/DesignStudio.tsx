@@ -17,6 +17,7 @@ import { kindLabel, PART_COLORS, useDesignStore, DEFAULT_DEMO_PART, type DesignK
 import { exportPartsToSTL, downloadFile } from './exporter';
 import { loadCADFile } from './cadImporter';
 import { ENGINEERING_MATERIALS, calculateAssemblyMassProperties } from './materialsEngine';
+import { getReportBranding } from '@/lib/report/reportBranding';
 import { generateTechnicalDrawingSVG, generateBatchDrawingsHTML, type DrawingTemplateStyle, type DrawingColorTheme } from './technicalDrawingGenerator';
 import { generateAssemblyStep, generateStepBox, generateStepPlateWithHole, generateStepShaft, downloadStepFile } from '@/engines/cad/StepBRepExporter';
 import { useLicenseStore } from '@/store/licenseStore';
@@ -319,10 +320,10 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
   // Custom 2D Drawing Template & Batch PDF State
   const [templateStyle, setTemplateStyle] = useState<DrawingTemplateStyle>('iso7200');
   const [colorTheme, setColorTheme] = useState<DrawingColorTheme>('classic');
-  const [companyName, setCompanyName] = useState('ALUCALCULATOR CAD SYSTEMS');
-  const [companySubtext, setCompanySubtext] = useState('Precision Engineering & Manufacturing');
-  const [drawingAuthor, setDrawingAuthor] = useState('Design Engineer');
-  const [drawingApprover, setDrawingApprover] = useState('Quality Assurance');
+  const [companyName, setCompanyName] = useState(() => getReportBranding().companyName || 'ALUCALCULATOR CAD SYSTEMS');
+  const [companySubtext, setCompanySubtext] = useState(() => getReportBranding().companyLine || 'Precision Engineering & Manufacturing');
+  const [drawingAuthor, setDrawingAuthor] = useState(() => getReportBranding().designedBy || 'Design Engineer');
+  const [drawingApprover, setDrawingApprover] = useState(() => getReportBranding().approvedBy || 'Quality Assurance');
   const [drawingRevision, setDrawingRevision] = useState('01');
   const [drawingTolerance, setDrawingTolerance] = useState('ISO 2768-m');
   const [drawingSurfaceFinish, setDrawingSurfaceFinish] = useState('Ra 1.6 μm');

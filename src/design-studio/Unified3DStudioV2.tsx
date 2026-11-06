@@ -78,6 +78,13 @@ import { ShapeCatalogModal } from '@/design-studio/ShapeCatalogModal';
 import { AssemblyBomModal } from '@/design-studio/AssemblyBomModal';
 import { AssemblyMateModal } from '@/design-studio/AssemblyMateModal';
 import { WeldmentModal } from './weldments/WeldmentModal';
+import {
+  STUDIO_MATERIALS,
+  PART_COLOR_SWATCHES,
+  PartParamsEditor,
+  QuickEdgeBar,
+  TransformFields,
+} from './inspector/InspectorControls';
 import { ModalTransformHud } from './v2/ModalTransformHud';
 import { SolidWorksShortcutHud } from './v2/SolidWorksShortcutHud';
 import { DesignDoctorHud } from './v2/DesignDoctorHud';
@@ -120,6 +127,7 @@ import {
 // Dynamic 3D Viewport with Three.js / WebGL / OrbitControls
 const PartStudioHost = dynamic(() => import('./v2/PartStudioHost').then((m) => m.PartStudioHost), { ssr: false });
 const WeldStudioHost = dynamic(() => import('./weldments/WeldStudioHost').then((m) => m.WeldStudioHost), { ssr: false });
+const SubAssemblyStudio = dynamic(() => import('./SubAssemblyStudio').then((m) => m.SubAssemblyStudio), { ssr: false });
 const DesignViewport = dynamic(
   () => import('@/design-studio/DesignViewport').then((m) => m.DesignViewport || m.default),
   {
@@ -158,14 +166,6 @@ const QUICK_PRIMITIVES: Array<{
   { kind: 'tslot-40', labelEn: '40x40 T-Slot', labelTr: '40x40 Sigma', icon: '📏' },
 ];
 
-const STUDIO_MATERIALS = [
-  { id: 'al-6061-t6', label: 'EN AW-6061 T6 Aluminum (2.70 g/cm³)', color: '#6b9fff' },
-  { id: 'al-7075-t6', label: 'EN AW-7075 T6 Aerospace Alu (2.81 g/cm³)', color: '#22d3ee' },
-  { id: 'steel-s355', label: 'EN 10025 S355J2 Structural Steel (7.85 g/cm³)', color: '#94a3b8' },
-  { id: 'steel-c45', label: 'EN 10083 C45E / 42CrMo4 Shaft Steel (7.85 g/cm³)', color: '#34d399' },
-  { id: 'ss-316l', label: 'AISI 316L Stainless Steel (8.00 g/cm³)', color: '#cbd5e1' },
-  { id: 'ti-6al-4v', label: 'Ti-6Al-4V Grade 5 Titanium (4.43 g/cm³)', color: '#c084fc' },
-];
 
 export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props) {
   const { language } = useI18nStore();
@@ -205,6 +205,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
   const isPartStudioOpenStore = useDesignStore((s) => s.isPartStudioOpen);
   const setPartStudioOpenStore = useDesignStore((s) => s.setPartStudioOpen);
   const isWeldStudioOpenStore = useDesignStore((s) => s.isWeldStudioOpen);
+  const openSubAssemblyId = useDesignStore((s) => s.openSubAssemblyId);
   const setWeldStudioOpenStore = useDesignStore((s) => s.setWeldStudioOpen);
   const [partStudioOpen, setPartStudioOpen] = useState<boolean>(false);
   const [aegisHandover, setAegisHandover] = useState<{ prompt: string; key: number } | null>(null);
@@ -1185,6 +1186,8 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
               setCurrentWorkbench('assembly');
               useDesignStore.getState().setCadMode('assembly');
             }} />
+          ) : openSubAssemblyId ? (
+            <SubAssemblyStudio />
           ) : currentWorkbench === 'drawing' ? (
             <DrawingWorkbenchView onClose={() => setCurrentWorkbench('cad')} />
           ) : currentWorkbench === 'factory' ? (
@@ -1844,16 +1847,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                       {/* Quick Color Swatches & CoG Toggle */}
                       <div className="flex items-center justify-between pt-1">
                         <div className="flex items-center gap-1">
-                          {[
-                            '#6b9fff',
-                            '#22d3ee',
-                            '#34d399',
-                            '#fbbf24',
-                            '#f97316',
-                            '#c084fc',
-                            '#f43f5e',
-                            '#94a3b8',
-                          ].map((col) => (
+                          {PART_COLOR_SWATCHES.map((col) => (
                             <button
                               key={col}
                               type="button"
@@ -1999,128 +1993,19 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                       <span className="text-[9px] font-bold text-[var(--cyan)] uppercase block">
                         {t12(language, '2. DIMENSIONS & EDGE MODIFIERS (MM)', '2. ÖLÇÜLER & KENAR PAH/RADYÜS (MM)')}
                       </span>
-                      <div className="space-y-2">
-                        {Object.entries(selected.params || {}).map(([key, val]) => {
-                          if (typeof val !== 'number') return null;
-                          // Filter out internal legacy surface cut keys
-                          if (
-                            key.startsWith('cut') ||
-                            key === 'hasSurfaceCut' ||
-                            key === 'sculptVersion'
-                          ) {
-                            return null;
-                          }
-                          const paramLabelMap: Record<string, { tr: string; en: string; unit: string }> = {
-                            width: { tr: '↔ Genişlik (W)', en: '↔ Width (W)', unit: 'mm' },
-                            height: { tr: '↕ Yükseklik (H)', en: '↕ Height (H)', unit: 'mm' },
-                            depth: { tr: '⤢ Derinlik / Et (D)', en: '⤢ Depth (D)', unit: 'mm' },
-                            length: { tr: '📏 Boy / Uzunluk (L)', en: '📏 Length (L)', unit: 'mm' },
-                            diameter: { tr: '⭕ Dış Çap (ØD)', en: '⭕ Diameter (ØD)', unit: 'mm' },
-                            innerDiameter: { tr: '⭕ İç Delik Çapı (Ød)', en: '⭕ Bore Dia (Ød)', unit: 'mm' },
-                            outerDiameter: { tr: '⭕ Dış Çap (ØD)', en: '⭕ Outer Dia (ØD)', unit: 'mm' },
-                            wall: { tr: '⫽ Et Kalınlığı (t)', en: '⫽ Wall Thick (t)', unit: 'mm' },
-                            thickness: { tr: '⫽ Sac Kalınlığı (t)', en: '⫽ Thickness (t)', unit: 'mm' },
-                            flangeW: { tr: '↔ Flanş Genişliği (b)', en: '↔ Flange Width (b)', unit: 'mm' },
-                            webH: { tr: '↕ Gövde Yüksekliği (h)', en: '↕ Web Height (h)', unit: 'mm' },
-                            flangeT: { tr: '⫽ Flanş Et Kalınlığı (tf)', en: '⫽ Flange Thick (tf)', unit: 'mm' },
-                            webT: { tr: '⫽ Gövde Et Kalınlığı (tw)', en: '⫽ Web Thick (tw)', unit: 'mm' },
-                            rootR: { tr: '◜ Köşe Radyüsü (R)', en: '◜ Root Fillet (R)', unit: 'mm' },
-                            filletR: { tr: '◜ Kenar Yuvarlatma (R)', en: '◜ Edge Fillet (R)', unit: 'mm' },
-                            chamferD: { tr: '📐 Kenar Pahı (C)', en: '📐 Edge Chamfer (C)', unit: 'mm' },
-                            extrudeDepth: { tr: '↕ Ekstrüzyon Boyu (L)', en: '↕ Extrude Depth (L)', unit: 'mm' },
-                            headSize: { tr: '⬡ Anahtar Ağzı (s)', en: '⬡ Hex Across Flats (s)', unit: 'mm' },
-                            pitch: { tr: '〰 Hatve / Adım (P)', en: '〰 Pitch (P)', unit: 'mm' },
-                            module: { tr: '⚙️ Dişli Modülü (m)', en: '⚙️ Gear Module (m)', unit: 'mm' },
-                            teeth: { tr: '⚙️ Diş Sayısı (z)', en: '⚙️ Teeth Count (z)', unit: 'diş' },
-                          };
-                          const meta = paramLabelMap[key] || {
-                            tr: key,
-                            en: key,
-                            unit: 'mm',
-                          };
-                          const numVal = Number(val) || 0;
-                          const maxSlider = Math.max(250, Math.round(numVal * 2.5));
-                          return (
-                            <div key={key} className="space-y-1 p-1.5 rounded bg-[var(--bg-1)] border border-[var(--line)]/60">
-                              <div className="flex items-center justify-between text-[10px]">
-                                <span className="text-slate-200 font-bold truncate pr-1">
-                                  {isTr ? meta.tr : meta.en}
-                                </span>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      updateSelectedParams({ [key]: Math.max(0.5, Math.round((numVal - 5) * 10) / 10) })
-                                    }
-                                    className="px-1 py-0.2 rounded bg-[var(--bg-2)] hover:bg-rose-500/20 text-rose-300 text-[9px] font-bold cursor-pointer"
-                                  >
-                                    -5
-                                  </button>
-                                  <input
-                                    type="number"
-                                    value={numVal}
-                                    onChange={(e) => {
-                                      updateSelectedParams({
-                                        [key]: Math.max(0, Number(e.target.value) || 0),
-                                      });
-                                    }}
-                                    className="w-14 bg-[var(--bg-0)] border border-[var(--line)] rounded px-1.5 py-0.5 text-right text-[var(--cyan)] font-bold text-[10.5px]"
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() => updateSelectedParams({ [key]: Math.round((numVal + 5) * 10) / 10 })}
-                                    className="px-1 py-0.2 rounded bg-[var(--bg-2)] hover:bg-emerald-500/20 text-emerald-300 text-[9px] font-bold cursor-pointer"
-                                  >
-                                    +5
-                                  </button>
-                                  <span className="text-[8.5px] text-[var(--alu-dim)]">{meta.unit}</span>
-                                </div>
-                              </div>
-                              <input
-                                type="range"
-                                min={0.5}
-                                max={maxSlider}
-                                step={0.5}
-                                value={numVal}
-                                onChange={(e) =>
-                                  updateSelectedParams({ [key]: Number(e.target.value) })
-                                }
-                                className="w-full h-1.5 accent-[var(--cyan)] cursor-pointer"
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {/* Quick 1-Click Edge Fillet & Chamfer Bar for any 3D Part */}
-                      <div className="pt-1 border-t border-[var(--line)] flex items-center justify-between gap-1.5">
-                        <span className="text-[9px] text-slate-400 font-bold">
-                          {isTr ? 'Hızlı Pah / Radyüs:' : 'Quick Edge:'}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          {[0, 2, 5, 10].map((rVal) => (
-                            <button
-                              key={`fillet-${rVal}`}
-                              type="button"
-                              onClick={() => {
-                                updateSelectedParams({ filletR: rVal, rootR: rVal });
-                                ping(
-                                  rVal === 0
-                                    ? isTr ? 'Köşe radyüsü sıfırlandı (Keskin Köşe)' : 'Reset edge fillet to sharp'
-                                    : isTr ? `Köşe radyüsü R=${rVal}mm uygulandı` : `Applied R=${rVal}mm edge fillet`
-                                );
-                              }}
-                              className={`px-1.5 py-0.5 rounded text-[9px] font-bold cursor-pointer border ${
-                                Number(selected.params?.filletR || selected.params?.rootR || 0) === rVal
-                                  ? 'bg-[var(--cyan)]/20 border-[var(--cyan)] text-[var(--cyan)]'
-                                  : 'bg-[var(--bg-2)] border-[var(--line)] text-slate-300 hover:text-white'
-                              }`}
-                            >
-                              R{rVal}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
+                      <PartParamsEditor params={selected.params} onChange={(patch) => updateSelectedParams(patch)} isTr={isTr} />
+                      <QuickEdgeBar
+                        params={selected.params}
+                        onChange={(patch) => updateSelectedParams(patch)}
+                        isTr={isTr}
+                        onApplied={(rVal) =>
+                          ping(
+                            rVal === 0
+                              ? isTr ? 'Köşe radyüsü sıfırlandı (Keskin Köşe)' : 'Reset edge fillet to sharp'
+                              : isTr ? `Köşe radyüsü R=${rVal}mm uygulandı` : `Applied R=${rVal}mm edge fillet`
+                          )
+                        }
+                      />
                     </div>
                   )}
 
@@ -2162,62 +2047,11 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         </div>
                       </div>
 
-                      {/* Position X, Y, Z */}
-                      <div className="grid grid-cols-3 gap-1.5 text-[9.5px]">
-                        {(['x', 'y', 'z'] as const).map((ax) => (
-                          <div key={`pos-${ax}`} className="flex flex-col gap-0.5">
-                            <span className="text-[8.5px] text-[var(--alu-dim)] uppercase">
-                              Pos {ax.toUpperCase()} (mm)
-                            </span>
-                            <input
-                              type="number"
-                              value={Math.round((selected.position[ax] || 0) * 10) / 10}
-                              onChange={(e) =>
-                                updateSelectedTransform({
-                                  position: { [ax]: Number(e.target.value) || 0 },
-                                })
-                              }
-                              className="w-full bg-[var(--bg-1)] border border-[var(--line)] rounded px-1.5 py-1 text-white font-bold text-center"
-                            />
-                          </div>
-                        ))}
-                      </div>
-
-                      {/* Rotation Rx, Ry, Rz + Quick 90 deg buttons */}
-                      <div className="grid grid-cols-3 gap-1.5 text-[9.5px] pt-1">
-                        {(['x', 'y', 'z'] as const).map((ax) => (
-                          <div key={`rot-${ax}`} className="flex flex-col gap-0.5">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[8.5px] text-[var(--alu-dim)] uppercase">
-                                Rot {ax.toUpperCase()} (°)
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  updateSelectedTransform({
-                                    rotation: {
-                                      [ax]: ((selected.rotation[ax] || 0) + 90) % 360,
-                                    },
-                                  })
-                                }
-                                className="text-[8px] text-[var(--cyan)] hover:underline cursor-pointer"
-                              >
-                                +90°
-                              </button>
-                            </div>
-                            <input
-                              type="number"
-                              value={Math.round(selected.rotation[ax] || 0)}
-                              onChange={(e) =>
-                                updateSelectedTransform({
-                                  rotation: { [ax]: Number(e.target.value) || 0 },
-                                })
-                              }
-                              className="w-full bg-[var(--bg-1)] border border-[var(--line)] rounded px-1.5 py-1 text-amber-300 font-bold text-center"
-                            />
-                          </div>
-                        ))}
-                      </div>
+                      <TransformFields
+                        position={selected.position}
+                        rotation={selected.rotation}
+                        onChange={(patch) => updateSelectedTransform(patch)}
+                      />
                     </div>
                   )}
 

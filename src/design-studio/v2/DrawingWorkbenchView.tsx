@@ -41,6 +41,7 @@ import { t12 } from '@/locales/t12';
 import { useDesignStore, type DesignPart } from '@/design-studio/designStore';
 import {
   generateTechnicalDrawingSVG,
+  generateBatchDrawingsHTML,
   formatDrawingScale,
   type DrawingSheetConfig,
   type DrawingTemplateStyle,
@@ -54,6 +55,14 @@ import {
 import { calculateAssemblyMassProperties } from '@/design-studio/materialsEngine';
 import { resolvePartMaterial, defaultProcessSpec } from '@/design-studio/partMaterial';
 import { downloadFile } from '@/design-studio/exporter';
+import { extractPartManufacturingSpec } from '@/design-studio/drawingManufacturingDims';
+import { useDrawingDetailsStore, drawingSheetKey, sheetTitleBlockConfig, detailsFromAi } from './drawingDetailsStore';
+import {
+  useReportBranding,
+  peekDocumentNumber,
+  assignDocumentNumber,
+  setAssignedDocumentNumber,
+} from '@/lib/report/reportBranding';
 
 // Dynamic 2D AluCAD Drafting Engine
 const AluCAD = dynamic(() => import('@/cad/components/AluCAD').then((m) => m.AluCAD || m.default), {
@@ -94,16 +103,25 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
   const [showAiModal, setShowAiModal] = useState<boolean>(false);
   const [isAiLoading, setIsAiLoading] = useState<boolean>(false);
   const [aiDetails, setAiDetails] = useState<AiDrawingDetailingResult | null>(null);
-  const [aiApplied, setAiApplied] = useState<boolean>(false);
   const [showBalloons, setShowBalloons] = useState<boolean>(false);
 
-  // User-customizable Title Block / Specs
-  const [customMaterial, setCustomMaterial] = useState<string>('');
-  const [customHeatTreatment, setCustomHeatTreatment] = useState<string>('');
-  const [customSurfaceFinish, setCustomSurfaceFinish] = useState<string>('');
-  const [customTolerance, setCustomTolerance] = useState<string>('');
-  const [customSurfaceTreatment, setCustomSurfaceTreatment] = useState<string>('');
-  const [customNotes, setCustomNotes] = useState<string[] | undefined>(undefined);
+  // Title-block specs and AI detailing live per sheet (project + part), persisted.
+  const sheetKey = drawingSheetKey(projectName, targetPartId);
+  const sheetDetails = useDrawingDetailsStore((s) => s.byKey[sheetKey]);
+  const allSheetDetails = useDrawingDetailsStore((s) => s.byKey);
+  const setSheetDetails = useDrawingDetailsStore((s) => s.setSheetDetails);
+  // The AI modal edits a draft of exactly one sheet.
+  const [aiDraftKey, setAiDraftKey] = useState<string | null>(null);
+
+  // Drawing number from Settings → Reports & branding. A number is reserved only when assigned,
+  // then it stays with this project + part.
+  const brand = useReportBranding();
+  const [docDept, setDocDept] = useState<string>('');
+  const numberKey = `${projectName || 'project'}::${targetPartId}`;
+  const assignedNumber = brand.assigned[numberKey];
+  const deptCode = docDept || brand.defaultDept;
+  const drawingNumber = assignedNumber || peekDocumentNumber(brand, { dept: deptCode });
+  const usesDept = /\{DEPT\}/.test(brand.docTemplate) && brand.departments.length > 0;
 
   // Interactive Pan & Zoom Canvas State
   const containerRef = useRef<HTMLDivElement>(null);
@@ -377,16 +395,37 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
     [resolvedMaterial, language],
   );
 
-  // Title-block overrides belong to the part they were written for.
+  // ISO 128-3: show a section A-A when the part has internal features (bores, holes, pockets).
+  const hasInternalFeatures = useMemo(
+    () => isSinglePartSheet && activeParts.some((p) =>
+      (p.holes?.length ?? 0) > 0 || (p.cuts?.length ?? 0) > 0 || ['gear-blank', 'tube', 'pulley', 'bearing-race', 'washer', 'hex-nut'].includes(p.kind)),
+    [isSinglePartSheet, activeParts],
+  );
+
+  // A draft written for one sheet is never applied to another.
   useEffect(() => {
-    setCustomMaterial('');
-    setCustomHeatTreatment('');
-    setCustomSurfaceFinish('');
-    setCustomTolerance('');
-    setCustomSurfaceTreatment('');
-    setCustomNotes(undefined);
-    setAiApplied(false);
-  }, [targetPartId]);
+    if (aiDraftKey && aiDraftKey !== sheetKey) {
+      setShowAiModal(false);
+      setAiDetails(null);
+      setAiDraftKey(null);
+    }
+  }, [sheetKey, aiDraftKey]);
+
+  /** Title-block config of any sheet from its own stored details. */
+  const sheetConfigFor = useCallback((targetId: string, sheetParts: DesignPart[]): Partial<DrawingSheetConfig> => {
+    const single = targetId !== 'all' || sheetParts.length === 1;
+    const mat = single ? resolvePartMaterial(sheetParts[0]) : null;
+    const proc = mat ? defaultProcessSpec(mat, language) : { heatTreatment: '-', surfaceTreatment: '-' };
+    const key = drawingSheetKey(projectName, targetId);
+    return {
+      ...sheetTitleBlockConfig(allSheetDetails[key], {
+        material: mat ? mat.designation : t12(language, 'See BOM', 'Bkz. Malzeme Listesi'),
+        heatTreatment: proc.heatTreatment,
+        surfaceTreatment: proc.surfaceTreatment,
+      }),
+      drawingNumber: brand.assigned[key] || undefined,
+    };
+  }, [allSheetDetails, projectName, language, brand]);
 
   // Generate Technical Drawing SVG
   const drawingSvgString = useMemo(() => {
@@ -397,14 +436,13 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
       scale: drawingScale,
       projectName: projectName || 'ALUCALC_PROJECT',
       partName: targetPartId === 'all' ? (parts.length > 1 ? 'ASSEMBLY' : parts[0]?.name || 'PART') : activeParts[0]?.name || 'PART',
-      materialName: customMaterial || (resolvedMaterial ? resolvedMaterial.designation : t12(language, 'See BOM', 'Bkz. Malzeme Listesi')),
-      heatTreatment: customHeatTreatment || defaultProcess.heatTreatment,
-      surfaceFinish: customSurfaceFinish || 'Ra 3.2 μm',
-      tolerance: customTolerance || 'ISO 2768-mK',
-      surfaceTreatment: customSurfaceTreatment || defaultProcess.surfaceTreatment,
-      notes: customNotes,
-      aiDetailed: aiApplied,
-      author: 'AluCAD OS Engineer',
+      ...sheetTitleBlockConfig(sheetDetails, {
+        material: resolvedMaterial ? resolvedMaterial.designation : t12(language, 'See BOM', 'Bkz. Malzeme Listesi'),
+        heatTreatment: defaultProcess.heatTreatment,
+        surfaceTreatment: defaultProcess.surfaceTreatment,
+      }),
+      drawingNumber,
+      showSectionView: hasInternalFeatures || undefined,
       date: new Date().toISOString().split('T')[0],
       templateStyle,
       colorTheme,
@@ -431,57 +469,111 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
     templateStyle,
     colorTheme,
     language,
-    customMaterial,
-    customHeatTreatment,
-    customSurfaceFinish,
-    customTolerance,
-    customSurfaceTreatment,
-    customNotes,
-    aiApplied,
+    sheetDetails,
+    hasInternalFeatures,
     showBalloons,
     resolvedMaterial,
     defaultProcess,
+    drawingNumber,
+    brand,
   ]);
 
-  const ping = (msg: string) => {
+  const ping =(msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 2500);
   };
 
+  /** The AI may suggest specs; the functional dimensions shown with them come from the geometry. */
+  const withGeometryDims = (result: AiDrawingDetailingResult, sheetParts: DesignPart[]): AiDrawingDetailingResult => {
+    if (sheetParts.length !== 1) return result;
+    const spec = extractPartManufacturingSpec(sheetParts[0], language);
+    if (spec.dims.length === 0) return result;
+    return {
+      ...result,
+      criticalDimensions: spec.dims.map((d) => ({ label: d.feature, value: d.tol ? `${d.label} (${d.tol})` : d.label, feature: d.standard })),
+    };
+  };
+
   const handleOpenAiModal = async (deepPrompt: boolean = false) => {
+    const key = sheetKey;
+    const sheetParts = activeParts;
     setIsAiLoading(true);
+    let result: AiDrawingDetailingResult;
     try {
-      const result = deepPrompt
-        ? await generateAiDrawingDetailsWithLLM(activeParts, language)
-        : generateDeterministicDrawingDetails(activeParts, language);
-      setAiDetails(result);
-      setShowAiModal(true);
+      result = deepPrompt
+        ? await generateAiDrawingDetailsWithLLM(sheetParts, language)
+        : sheetDetails?.ai ?? generateDeterministicDrawingDetails(sheetParts, language);
     } catch (err) {
       console.error('AI Detailing Error:', err);
-      const fallback = generateDeterministicDrawingDetails(activeParts, language);
-      setAiDetails(fallback);
-      setShowAiModal(true);
+      result = generateDeterministicDrawingDetails(sheetParts, language);
     } finally {
       setIsAiLoading(false);
     }
+    setAiDetails(withGeometryDims(result, sheetParts));
+    setAiDraftKey(key);
+    setShowAiModal(true);
   };
 
   const handleApplyAiDetails = () => {
-    if (!aiDetails) return;
-    setCustomMaterial(aiDetails.materialName);
-    setCustomHeatTreatment(aiDetails.heatTreatment);
-    setCustomSurfaceFinish(aiDetails.surfaceFinish);
-    setCustomTolerance(aiDetails.tolerance);
-    setCustomSurfaceTreatment(aiDetails.surfaceTreatment);
-    setCustomNotes(aiDetails.manufacturingNotes);
-    setAiApplied(true);
+    if (!aiDetails || aiDraftKey !== sheetKey) return;
+    setSheetDetails(sheetKey, detailsFromAi(aiDetails));
     setShowAiModal(false);
+    setAiDraftKey(null);
     ping(t12(language, '✨ AI Manufacturing & Tolerance Detailing Applied!', '✨ AI İmalat ve Tolerans Detayları Teknik Resme Uygulandı!'));
+  };
+
+  /** Detail every part sheet on its own (sheets that already have details keep them). */
+  const handleAutoDetailAllSheets = () => {
+    let n = 0;
+    for (const p of parts) {
+      const key = drawingSheetKey(projectName, p.id);
+      if (allSheetDetails[key]?.aiApplied) continue;
+      setSheetDetails(key, detailsFromAi(withGeometryDims(generateDeterministicDrawingDetails([p], language), [p])));
+      n++;
+    }
+    if (parts.length > 1 && !allSheetDetails[drawingSheetKey(projectName, 'all')]?.aiApplied) {
+      setSheetDetails(drawingSheetKey(projectName, 'all'), detailsFromAi(generateDeterministicDrawingDetails(parts, language)));
+      n++;
+    }
+    setShowAiModal(false);
+    setAiDraftKey(null);
+    ping(t12(language, `✨ ${n} sheets detailed individually`, `✨ ${n} pafta ayrı ayrı detaylandırıldı`));
+  };
+
+  /** Every sheet (assembly + each part) with its own details and drawing number, one print job. */
+  const handleBatchPdf = () => {
+    const common: Partial<DrawingSheetConfig> = {
+      sheetSize, projection, projectName: projectName || 'ALUCALC_PROJECT', templateStyle, colorTheme, lang: language,
+      date: new Date().toISOString().split('T')[0],
+    };
+    const sheets: Parameters<typeof generateBatchDrawingsHTML>[0] = [];
+    if (parts.length > 1) {
+      sheets.push({
+        target: parts, massProps: calculateAssemblyMassProperties(parts),
+        config: { ...common, ...sheetConfigFor('all', parts), partName: 'ASSEMBLY', showBomTable: true },
+      });
+    }
+    for (const p of parts) {
+      sheets.push({
+        target: [p], massProps: calculateAssemblyMassProperties([p]),
+        config: {
+          ...common, ...sheetConfigFor(p.id, [p]), partName: p.name || 'PART',
+          showSectionView: (p.holes?.length ?? 0) > 0 || (p.cuts?.length ?? 0) > 0 || ['gear-blank', 'tube', 'pulley', 'bearing-race'].includes(p.kind) || undefined,
+        },
+      });
+    }
+    const html = generateBatchDrawingsHTML(sheets, `${projectName || 'ALUCALC'} — ${t12(language, 'Drawing set', 'Resim seti')}`);
+    const w = window.open('', '_blank');
+    if (w) {
+      w.document.write(html);
+      w.document.close();
+    }
   };
 
   const handleDownloadSVG = () => {
     if (!drawingSvgString) return;
-    const filename = `${projectName.replace(/\s+/g, '_')}_2D_${sheetSize}.svg`;
+    // Shops file drawings under their drawing number (e.g. 262516-MAK-155615.svg).
+    const filename = `${drawingNumber.replace(/[\\/:*?"<>|\s]+/g, '_')}.svg`;
     downloadFile(drawingSvgString, filename, 'image/svg+xml');
     ping(t12(language, 'Technical Drawing SVG exported', 'Teknik Resim SVG olarak indirildi'));
   };
@@ -494,7 +586,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
         <!DOCTYPE html>
         <html>
           <head>
-            <title>${projectName} - 2D Drawing</title>
+            <title>${drawingNumber} - ${projectName}</title>
             <style>
               body { margin: 0; padding: 0; display: flex; justify-content: center; align-items: center; background: white; }
               svg { width: 100vw; height: 100vh; }
@@ -634,6 +726,45 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
                 ))}
               </select>
             </div>
+
+            {/* Drawing number (Settings → Reports & branding numbering template) */}
+            <div className="flex items-center bg-[var(--bg-0)] border border-[var(--line)] rounded-[var(--radius-s)] px-1.5 py-0.5 gap-1">
+              <span className="text-[9px] text-[var(--muted)] font-bold">{t12(language, 'No:', 'Resim No:')}</span>
+              {usesDept && !assignedNumber && (
+                <select
+                  value={deptCode}
+                  onChange={(e) => setDocDept(e.target.value)}
+                  className="bg-transparent text-[9.5px] text-[var(--ink)] font-bold font-mono outline-none cursor-pointer"
+                  title={t12(language, 'Department / part group', 'Bölüm / parça grubu')}
+                >
+                  {brand.departments.map((d) => (
+                    <option key={d.code} value={d.code} className="bg-[var(--bg-1)] text-[var(--ink)]">
+                      {d.code}{d.name ? ` · ${d.name}` : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <input
+                value={assignedNumber ?? ''}
+                placeholder={drawingNumber}
+                onChange={(e) => setAssignedDocumentNumber(numberKey, e.target.value)}
+                spellCheck={false}
+                className={`w-[132px] bg-transparent text-[9.5px] font-bold font-mono outline-none ${assignedNumber ? 'text-[var(--cyan)]' : 'text-[var(--alu-dim)] placeholder:text-[var(--alu-dim)]'}`}
+                title={assignedNumber
+                  ? t12(language, 'Number assigned to this drawing (editable)', 'Bu resme atanmış numara (düzenlenebilir)')
+                  : t12(language, 'Next free number — not reserved yet', 'Sıradaki boş numara — henüz ayrılmadı')}
+              />
+              {!assignedNumber && (
+                <button
+                  type="button"
+                  onClick={() => ping(`${t12(language, 'Assigned', 'Atandı')}: ${assignDocumentNumber(numberKey, { dept: deptCode })}`)}
+                  className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[var(--cyan)] text-[var(--accent-ink)] cursor-pointer"
+                  title={t12(language, 'Reserve this number for the drawing', 'Bu numarayı resme ayır')}
+                >
+                  {t12(language, 'Assign', 'Ata')}
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -724,6 +855,17 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
                 <Printer size={11} className="text-cyan-400" />
                 <span>PDF</span>
               </button>
+
+              {parts.length > 1 && (
+                <button
+                  onClick={handleBatchPdf}
+                  className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-[var(--ink)] text-[9.5px] font-bold flex items-center gap-1 cursor-pointer"
+                  title={t12(language, 'All sheets (assembly + every part) with their own details, one PDF', 'Tüm paftalar (montaj + her parça) kendi detaylarıyla, tek PDF')}
+                >
+                  <Printer size={11} className="text-[var(--cyan)]" />
+                  <span>{t12(language, 'All sheets', 'Tüm paftalar')}</span>
+                </button>
+              )}
             </>
           )}
 
@@ -1002,6 +1144,16 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
               </button>
 
               <div className="flex items-center gap-2">
+                {parts.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={handleAutoDetailAllSheets}
+                    className="px-3 py-1.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-[var(--ink)] text-[10px] font-bold cursor-pointer"
+                    title={t12(language, 'Detail every part sheet separately; sheets already detailed keep their data', 'Her parça paftasını ayrı detaylandır; detaylı paftalar korunur')}
+                  >
+                    {t12(language, 'Detail all sheets', 'Tüm paftaları ayrı detaylandır')}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowAiModal(false)}

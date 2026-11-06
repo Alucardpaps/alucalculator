@@ -48,6 +48,62 @@ export function buildBaseWeldGeometry(bead: WeldBead): THREE.BufferGeometry {
 }
 
 /**
+ * Solid bead for a face-picked joint, in world scene units (1 unit = 10 mm).
+ * Fillet: the ISO 2553 fillet triangle with legs z along face A (legA) and face B (legB) —
+ * a non-orthogonal basis keeps it in the corner for any joint angle. Butt: a crowned cap of
+ * width ≈ 1.2·s + root gap over the seam (legA = across, legB = plate normal).
+ * The bead is centred on the joint line and is `min(lengthMm, joint length)` long; intermittent
+ * welds are split into segments of length l at pitch e.
+ */
+export function buildJointBeadGeometry(
+  bead: WeldBead,
+  joint: { start: THREE.Vector3; end: THREE.Vector3; legA: THREE.Vector3; legB: THREE.Vector3; lengthMm: number },
+): THREE.BufferGeometry {
+  const z = Math.max(0.5, bead.legSizeMm || 5);
+  const shape = new THREE.Shape();
+  if (bead.type === 'butt' || bead.type === 'bevel') {
+    const w = z * 1.2 + (bead.rootOpeningMm || 0);
+    const h = Math.max(0.6, z * 0.18);
+    shape.moveTo(-w / 2, 0);
+    shape.quadraticCurveTo(0, 2 * h, w / 2, 0);
+    shape.lineTo(-w / 2, 0);
+  } else {
+    shape.moveTo(0, 0);
+    shape.lineTo(z, 0);
+    shape.quadraticCurveTo(z * 0.38, z * 0.38, 0, z);
+    shape.closePath();
+  }
+
+  const total = Math.max(1, Math.min(bead.lengthMm || joint.lengthMm, joint.lengthMm));
+  const dir = new THREE.Vector3().subVectors(joint.end, joint.start).normalize();
+  const mid = joint.start.clone().add(joint.end).multiplyScalar(0.5);
+  const runs: [number, number][] = [];
+  if (bead.intermittent && bead.segmentLengthMm && bead.pitchMm && bead.pitchMm > bead.segmentLengthMm) {
+    const n = Math.max(1, Math.floor((total - bead.segmentLengthMm) / bead.pitchMm) + 1);
+    const span = (n - 1) * bead.pitchMm + bead.segmentLengthMm;
+    for (let i = 0; i < n; i++) {
+      const a = -span / 2 + i * bead.pitchMm;
+      runs.push([a, a + bead.segmentLengthMm]);
+    }
+  } else {
+    runs.push([-total / 2, total / 2]);
+  }
+
+  const basis = new THREE.Matrix4().makeBasis(joint.legA.clone().normalize(), joint.legB.clone().normalize(), dir);
+  const parts = runs.map(([a, b]) => {
+    const g = new THREE.ExtrudeGeometry(shape, { depth: b - a, bevelEnabled: false, steps: 1, curveSegments: 6 });
+    g.translate(0, 0, a);
+    g.applyMatrix4(basis);
+    g.translate(mid.x, mid.y, mid.z);
+    g.scale(0.1, 0.1, 0.1); // mm → scene units
+    return g;
+  });
+  const merged = parts.length === 1 ? parts[0] : mergeGeometries(parts);
+  merged.computeVertexNormals();
+  return merged;
+}
+
+/**
  * Creates single continuous weld cross-section extruded along length.
  */
 function createSingleBeadShape(type: string, leg: number, len: number): THREE.BufferGeometry {

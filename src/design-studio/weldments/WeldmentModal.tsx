@@ -37,7 +37,7 @@ export function WeldmentModal({ isOpen, onClose }: WeldmentModalProps) {
   const weldBeads = useDesignStore((s) => s.weldBeads);
   const selectedWeldId = useDesignStore((s) => s.selectedWeldId);
   const addWeldBead = useDesignStore((s) => s.addWeldBead);
-  const updateWeldBead = useDesignStore((s) => s.updateWeldBead);
+  const editWeldBead = useDesignStore((s) => s.editWeldBead);
   const removeWeldBead = useDesignStore((s) => s.removeWeldBead);
   const cutWeldBead = useDesignStore((s) => s.cutWeldBead);
   const drillWeldBeadHole = useDesignStore((s) => s.drillWeldBeadHole);
@@ -84,7 +84,7 @@ export function WeldmentModal({ isOpen, onClose }: WeldmentModalProps) {
 
   const handleSave = () => {
     if (activeBead) {
-      updateWeldBead(activeBead.id, {
+      editWeldBead(activeBead.id, {
         partAId,
         partBId,
         type,

@@ -233,6 +233,8 @@ function pushMatePick(part: DesignPart, feat: MateFeature): { committed: boolean
 }
 import { applyPushPull } from './directModelingEngine';
 import { WeldmentsLayer } from './weldments/WeldmentsLayer';
+import { machinedMemberGeometry } from './weldments/weldmentFeatures';
+import { outOfScope } from './subAssemblyScope';
 import { useViewportLook } from './rendering/viewportTheme';
 
 /**
@@ -620,11 +622,24 @@ function SolidMesh({
     return out;
   }, [mateDraft, part.id]);
   const isPointerDownRef = useRef(false);
+  // weld face pick (Weld Studio): active flag and this part's first picked face
+  const weldPicking = useDesignStore((s) => !!s.weldPick);
+  const weldPickFirst = useDesignStore((s) => (s.weldPick?.first?.partId === part.id ? s.weldPick.first : null));
+  useEffect(() => {
+    if (!weldPicking) setMateHover((h) => (h && tool !== 'mate' ? null : h));
+  }, [weldPicking, tool]);
 
   // Generate base geometry (with dense subdivision if sculpt mode is active and boolean CSG cuts)
-  const geom = useMemo(() => {
+  const rawGeom = useMemo(() => {
     return createCustomGeometry(part, isSculptMode, effectiveHoles, effectiveCuts);
   }, [part.id, part.kind, part.params, part.outer, part.solidOp, isSculptMode, sculptVersion, part.customGeometry, effectiveHoles, effectiveCuts]);
+  // weldment member machined by post-weld features (cuts through several members, holes, …)
+  const machinedGeom = useDesignStore((s) =>
+    part.subAssemblyId ? machinedMemberGeometry(s.parts, s.subAssemblies, s.weldBeads, part) : null,
+  );
+  const geom = machinedGeom ?? rawGeom;
+  // isolation: a sub-assembly opened on its own (or a weldment in Weld Studio) hides the rest
+  const hiddenByScope = useDesignStore((s) => outOfScope(s, part));
 
   // ─── CONTINUOUS ENGINEERING: LIVE FEA STRESS HEATMAP & CAM TOOLPATH ───
   const activeWorkbench = useDesignStore((s) => s.activeWorkbench);
@@ -829,6 +844,7 @@ function SolidMesh({
   }, [sectionSolidCap, clippingPlanes]);
 
   // Safe visibility check after all hooks have run
+  if (hiddenByScope) return null;
   if (!part.visible && !isGhost) return null;
   // If ghosted due to isolation, respect the ghostIsolated toggle;
   // If ghosted due to Autodesk Inventor in-place editing, always render as reference geometry
@@ -1025,6 +1041,19 @@ function SolidMesh({
         onClick={(e) => {
           if (isSketchMode) return;
           const storeState = useDesignStore.getState();
+
+          // ─── WELD FACE PICK: weld between two faces the user picks (Weld Studio) ───
+          if (storeState.weldPick && tool !== 'mate') {
+            e.stopPropagation();
+            const mesh = meshRef.current;
+            const front = meshHit(e, mesh);
+            if (!mesh || !front) return;
+            mesh.updateMatrixWorld(true);
+            const hit = e.nativeEvent.altKey ? throughHit(front, mesh) : front;
+            const feat = hit.faceIndex !== null ? detectMeshFeature(geom, hit.faceIndex, part.id, 10) : null;
+            storeState.pickWeldFace(part.id, feat, hit.faceIndex);
+            return;
+          }
 
           // ─── 0. CLICK-TO-PLACE HOLE & FACE PICK MODE (Yüzeye Tıkla Del / Yüzey Seçimi) ───
           if ((facePickMode || tool === 'hole' || storeState.clickToPlaceHole) && e.face) {
@@ -1290,6 +1319,21 @@ function SolidMesh({
             return;
           }
 
+          // Weld face pick: light up the flat face under the cursor (same highlight as mates)
+          if (weldPicking && tool !== 'mate' && meshRef.current) {
+            const wh = meshHit(e, meshRef.current);
+            if (wh && wh.faceIndex !== null) {
+              const hoverHit = e.nativeEvent.altKey ? throughHit(wh, meshRef.current) : wh;
+              const fi = (hoverHit.faceIndex ?? -1) * (e.nativeEvent.altKey ? -1 : 1) - (e.nativeEvent.altKey ? 1 : 0);
+              if (hoverPickRef.current.fi !== fi || hoverPickRef.current.part !== part.id) {
+                const f = hoverHit.faceIndex !== null ? detectMeshFeature(geom, hoverHit.faceIndex, part.id, 10) : null;
+                hoverPickRef.current = { fi, part: part.id, feat: f };
+                setMateHover(f && f.kind === 'planar-face' ? { feat: f, seed: hoverHit.faceIndex, id: f.id } : null);
+              }
+            }
+            return;
+          }
+
           // Live Hover Indicator for Mate Mode
           const frontHover = tool === 'mate' ? meshHit(e, meshRef.current) : null;
           if (tool === 'mate' && frontHover && meshRef.current) {
@@ -1313,6 +1357,10 @@ function SolidMesh({
         onPointerLeave={() => {
           isPointerDownRef.current = false;
           if (dragEnabled) document.body.style.cursor = '';
+          if (weldPicking) {
+            hoverPickRef.current = { fi: -2, part: '', feat: null };
+            setMateHover(null);
+          }
           if (tool === 'mate') {
             onHoverMateFeature?.(null);
             hoverPickRef.current = { fi: -2, part: '', feat: null };
@@ -1387,7 +1435,7 @@ function SolidMesh({
         )}
 
         {/* Edge Highlights (also outline the part under the cursor while mating) */}
-        {(showCadEdges || renderMode === 'edges' || isSelected || (tool === 'mate' && mateHover)) && (
+        {(showCadEdges || renderMode === 'edges' || isSelected || ((tool === 'mate' || weldPicking) && mateHover)) && (
           <CADEdges
             geometry={geom}
             threshold={38}
@@ -1402,6 +1450,14 @@ function SolidMesh({
           return <MateFaceHighlight key={key} geometry={geom} part={part} feature={hl.feat} seed={hl.seed} color="#3ad0e6" strong />;
         })}
         {tool === 'mate' && mateHover && !matePicks.some((m) => m.feat.id === mateHover.id) && (
+          <MateFaceHighlight geometry={geom} part={part} feature={mateHover.feat} seed={mateHover.seed} color="#3dd68c" />
+        )}
+
+        {/* Weld face pick: first face (amber, strong) and the candidate under the cursor (green) */}
+        {weldPickFirst && (
+          <MateFaceHighlight geometry={geom} part={part} feature={weldPickFirst.face} seed={weldPickFirst.seed} color="#f59e0b" strong />
+        )}
+        {weldPicking && tool !== 'mate' && mateHover && (
           <MateFaceHighlight geometry={geom} part={part} feature={mateHover.feat} seed={mateHover.seed} color="#3dd68c" />
         )}
 
@@ -4065,6 +4121,12 @@ export function DesignViewport() {
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       const files = Array.from(e.dataTransfer.files);
       for (const file of files) {
+        // AluCAD project / assembly / part files open through the studio file format
+        if (/\.(aluproj|aluasm|alupart)$/i.test(file.name)) {
+          const { openFileCommand } = await import('./fileio/studioFileCommands');
+          await openFileCommand(file);
+          continue;
+        }
         await loadCADFile(file);
       }
     }
