@@ -9,9 +9,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pause, Play, Unlock } from 'lucide-react';
 import { useDesignStore } from '../designStore';
 import type { MateConstraint } from './mateTypes';
+import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
 import { DRIVABLE_MATES } from './mateTypes';
 
-export function MateDriveControl({ mate, isTr }: { mate: MateConstraint; isTr: boolean }) {
+export function MateDriveControl({ mate }: { mate: MateConstraint; isTr?: boolean }) {
+  const { language } = useI18nStore();
   const updateMateParams = useDesignStore((s) => s.updateMateParams);
   const [playing, setPlaying] = useState(false);
   const raf = useRef<number | null>(null);
@@ -43,12 +46,12 @@ export function MateDriveControl({ mate, isTr }: { mate: MateConstraint; isTr: b
   }, [playing, mate.id]);
 
   if (!DRIVABLE_MATES.includes(mate.kind)) return null;
-  const label = mate.kind === 'slider' ? (isTr ? 'Konum' : 'Travel') : (isTr ? 'Açı' : 'Angle');
+  const label = mate.kind === 'slider' ? t12(language, 'Travel', 'Konum') : t12(language, 'Angle', 'Açı');
 
   return (
     <div className="mt-1 space-y-1 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-0)] p-1.5 text-[8.5px] text-[var(--ink)]" onClick={(e) => e.stopPropagation()}>
       <div className="flex items-center justify-between gap-1">
-        <span className="text-[var(--muted)]">{label}{mate.drive === undefined ? (isTr ? ' · serbest' : ' · free') : ''}</span>
+        <span className="text-[var(--muted)]">{label}{mate.drive === undefined ? ` · ${t12(language, 'free', 'serbest')}` : ''}</span>
         <div className="flex items-center gap-1">
           <input
             type="number"
@@ -72,12 +75,12 @@ export function MateDriveControl({ mate, isTr }: { mate: MateConstraint; isTr: b
         <button type="button" onClick={() => setPlaying((p) => !p)}
           className="flex flex-1 items-center justify-center gap-1 rounded border border-[var(--line)] px-1 py-0.5 hover:bg-[var(--bg-2)]">
           {playing ? <Pause size={10} /> : <Play size={10} />}
-          {playing ? (isTr ? 'Durdur' : 'Stop') : (isTr ? 'Oynat' : 'Animate')}
+          {playing ? t12(language, 'Stop', 'Durdur') : t12(language, 'Animate', 'Oynat')}
         </button>
         <button type="button" onClick={() => { setPlaying(false); updateMateParams(mate.id, { drive: undefined }); }}
           className="flex flex-1 items-center justify-center gap-1 rounded border border-[var(--line)] px-1 py-0.5 hover:bg-[var(--bg-2)]"
-          title={isTr ? 'Serbest bırak (sürme yok)' : 'Release (not driven)'}>
-          <Unlock size={10} /> {isTr ? 'Serbest' : 'Free'}
+          title={t12(language, 'Release (not driven)', 'Serbest bırak (sürme yok)')}>
+          <Unlock size={10} /> {t12(language, 'Free', 'Serbest')}
         </button>
       </div>
     </div>
