@@ -374,7 +374,15 @@ function SketchWire({ sk, colors, dim }: { sk: Sketch; colors: PartColors; dim?:
 function FeatureLayer({ doc, previewTool, colors }: { doc: PartDoc; previewTool: THREE.BufferGeometry | null; colors: PartColors }) {
   const fd = usePartStore((s) => s.featureDraft);
   const toggle = usePartStore((s) => s.toggleDraftRegion);
-  if (!fd) return null;
+  // Hooks run before every early return: the draft switches between tools (fillet, shell,
+  // extrude, …) and a changing hook count crashes React (#310).
+  const feat = fd?.feature;
+  const sketchId = feat && 'sketchId' in feat ? feat.sketchId : undefined;
+  const sf = sketchId ? (doc.features.find((f) => f.id === sketchId) as SketchFeature | undefined) : undefined;
+  const prof = useMemo(() => (sf ? detectProfiles(sf.sketch) : null), [sf]);
+  const regionGeoms = useMemo(() => (prof ? prof.regions.map((r) => ({ r, g: regionShapeGeometry(r) })) : []), [prof]);
+  const autoGeoms = useMemo(() => (prof ? prof.auto.map((r) => ({ r, g: regionShapeGeometry(r) })) : []), [prof]);
+  if (!fd || !feat) return null;
   const directTypes = ['hole', 'thread', 'linearPattern', 'circularPattern', 'mirror', 'shell', 'loft', 'coil', 'sheetMetal', 'sweep', 'surface', 'thicken', 'draft', 'rib', 'refPlane', 'refAxis', 'refPoint'];
   const isDirectTool = directTypes.includes(fd.feature.type);
   if (fd.feature.type === 'fillet') {
@@ -395,12 +403,6 @@ function FeatureLayer({ doc, previewTool, colors }: { doc: PartDoc; previewTool:
       </mesh>
     ) : null;
   }
-  const feat = fd.feature;
-  const sketchId = 'sketchId' in feat ? feat.sketchId : undefined;
-  const sf = sketchId ? (doc.features.find((f) => f.id === sketchId) as SketchFeature | undefined) : undefined;
-  const prof = useMemo(() => (sf ? detectProfiles(sf.sketch) : null), [sf]);
-  const regionGeoms = useMemo(() => (prof ? prof.regions.map((r) => ({ r, g: regionShapeGeometry(r) })) : []), [prof]);
-  const autoGeoms = useMemo(() => (prof ? prof.auto.map((r) => ({ r, g: regionShapeGeometry(r) })) : []), [prof]);
   if (!sf || !prof) return null;
   const keys = 'regionKeys' in feat ? feat.regionKeys : [];
   const isCut = 'operation' in feat && feat.operation === 'cut';

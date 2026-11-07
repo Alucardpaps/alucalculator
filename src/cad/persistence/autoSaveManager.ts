@@ -77,7 +77,13 @@ class AutoSaveManager {
         try {
             const design = useDesignStore.getState();
             if (design) {
-                designParts = design.parts || [];
+                // Live THREE geometry cannot be structured-cloned into IndexedDB (DataCloneError);
+                // it is persisted separately in the CAD geometry store, keyed by part id.
+                designParts = (design.parts || []).map((p) => {
+                    if (!p.customGeometry) return p;
+                    const { customGeometry: _geometry, ...rest } = p;
+                    return rest;
+                });
                 designMates = design.mates || [];
                 designSubAssemblies = design.subAssemblies || [];
                 if (!name && design.projectName) projectName = design.projectName;

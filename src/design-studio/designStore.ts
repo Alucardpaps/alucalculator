@@ -1981,7 +1981,8 @@ export const useDesignStore = create<DesignState>()(
     const newPast = historyPast.slice(0, -1);
     const restored = prev.map((p) => ({
       ...p,
-      customGeometry: p.kind === 'imported-model' ? (customCADGeometries.get(p.id) || customGeometries[p.id] || p.customGeometry) : p.customGeometry,
+      // any part may carry stored geometry (imported, sent back from Part Studio, machined)
+      customGeometry: customCADGeometries.get(p.id) || customGeometries[p.id] || p.customGeometry,
     }));
     const cleanCurrent = parts.map((p) => {
       if (p.customGeometry) {
@@ -2005,7 +2006,8 @@ export const useDesignStore = create<DesignState>()(
     const newFuture = historyFuture.slice(1);
     const restored = next.map((p) => ({
       ...p,
-      customGeometry: p.kind === 'imported-model' ? (customCADGeometries.get(p.id) || customGeometries[p.id] || p.customGeometry) : p.customGeometry,
+      // any part may carry stored geometry (imported, sent back from Part Studio, machined)
+      customGeometry: customCADGeometries.get(p.id) || customGeometries[p.id] || p.customGeometry,
     }));
     const cleanCurrent = parts.map((p) => {
       if (p.customGeometry) {
@@ -3424,7 +3426,9 @@ export const useDesignStore = create<DesignState>()(
         });
         set((s) => {
           const updatedParts = s.parts.map((p) => {
-            if (p.kind === 'imported-model' && loaded.has(p.id)) {
+            // every part with stored geometry, not only imported models: parts sent back from
+            // Part Studio keep their catalogue kind and otherwise fall back to a box after reload
+            if (loaded.has(p.id)) {
               return { ...p, customGeometry: loaded.get(p.id) };
             }
             return p;
