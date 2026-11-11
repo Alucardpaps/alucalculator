@@ -44,6 +44,7 @@ import { BlockTool } from './tools/BlockTool';
 import { InsertTool } from './tools/InsertTool';
 import { SurfaceTool } from './tools/SurfaceTool';
 import { findEntityAtPoint } from '../geometry/GeometryUtils';
+import { cadPrompt } from './cadPrompt';
 
 // ═══════════════════════════════════════════════════════════════
 // COMMAND REGISTRY — Factory Map
@@ -324,7 +325,7 @@ export class CommandProcessor {
         if (!factory) {
             console.warn(`Command not found: ${commandId} (resolved: ${resolved})`);
             useCadStore.setState({
-                commandPrompt: `Unknown command "${commandId}". Type HELP for available commands.`,
+                commandPrompt: cadPrompt('Unknown command "{commandId}". Type HELP for available commands.', { commandId }),
                 commandState: 'IDLE',
             });
             return;
@@ -368,18 +369,18 @@ export class CommandProcessor {
             }
             case 'UNDO':
                 store.undo();
-                useCadStore.setState({ commandPrompt: 'Undo' });
+                useCadStore.setState({ commandPrompt: cadPrompt('Undo') });
                 return;
             case 'REDO':
                 store.redo();
-                useCadStore.setState({ commandPrompt: 'Redo' });
+                useCadStore.setState({ commandPrompt: cadPrompt('Redo') });
                 return;
             case 'ZOOM':
                 store.zoomExtents();
-                useCadStore.setState({ commandPrompt: 'Zoom extents' });
+                useCadStore.setState({ commandPrompt: cadPrompt('Zoom extents') });
                 return;
             case 'PAN':
-                useCadStore.setState({ commandPrompt: 'Pan: drag with the middle mouse button or Alt + drag' });
+                useCadStore.setState({ commandPrompt: cadPrompt('Pan: drag with the middle mouse button or Alt + drag') });
                 return;
         }
     }

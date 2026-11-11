@@ -6,7 +6,7 @@
  */
 
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { useDesignStore } from '../designStore';
 import { isStudioFileName, type StudioFile } from './studioFile';
 import {
@@ -62,10 +62,7 @@ export async function saveAssemblyCommand(subAssemblyId: string | null) {
     await write(
       file,
       skipped > 0
-        ? tr(
-            `${skipped} mate/weld to parts outside it not saved`,
-            `dışarıdaki parçalara bağlı ${skipped} ilişki/kaynak kaydedilmedi`
-          )
+        ? t12f(lang(), '{n} mate/weld to parts outside it not saved', 'dışarıdaki parçalara bağlı {n} ilişki/kaynak kaydedilmedi', { n: skipped })
         : undefined
     );
   } catch (e) {
@@ -83,10 +80,7 @@ export async function savePartCommand(partId: string) {
 
 const confirmReplace = (name: string) =>
   window.confirm(
-    tr(
-      `Open project "${name}"? The current scene will be replaced. Save it first if you need it.`,
-      `"${name}" projesi açılsın mı? Mevcut sahne değiştirilecek; gerekiyorsa önce kaydedin.`
-    )
+    t12f(lang(), 'Open project "{name}"? The current scene will be replaced. Save it first if you need it.', '"{name}" projesi açılsın mı? Mevcut sahne değiştirilecek; gerekiyorsa önce kaydedin.', { name })
   );
 
 export async function openFileCommand(file: File) {

@@ -12,6 +12,7 @@ import { Point, CadEntity, createLineEntity } from '../../kernel/types';
 import { distance, normalize, sub, add, scale } from '../../kernel/GeometryKernel';
 import { useCadStore } from '../../store/cadStore';
 import { LineMode } from '../../catalog/constructionMethods';
+import { cadPrompt } from '../cadPrompt';
 
 export class LineTool extends BaseCommand {
     public id: string;
@@ -100,7 +101,7 @@ export class LineTool extends BaseCommand {
                 this.setPrompt('Specify next point (or distance):');
             } else {
                 // XLINE / RAY keep the same root point for fanning multiple rays
-                this.setPrompt(`Created ${this.displayName}. Specify next through point (or Esc):`);
+                this.setPrompt('Created {name}. Specify next through point (or Esc):', { name: this.displayName });
             }
             state.setPreviewEntity(null);
         }
@@ -186,7 +187,7 @@ export class LineTool extends BaseCommand {
             return;
         }
 
-        useCadStore.getState().setCommandPrompt(`Invalid: ${value}. Use distance, x,y or dist<angle`);
+        useCadStore.getState().setCommandPrompt(cadPrompt('Invalid: {v}. Use distance, x,y or dist<angle', { v: value }));
     }
 
     public computeEndpoints(p1: Point, p2: Point): { pStart: Point; pEnd: Point } {

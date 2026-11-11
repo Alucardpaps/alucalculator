@@ -41,7 +41,7 @@ export class ExtendTool extends BaseCommand {
             if (entity) {
                 if (!this.boundaries.find(e => e.id === entity.id)) {
                     this.boundaries.push(entity);
-                    this.setPrompt(`${this.boundaries.length} boundary edge(s) selected. Enter to finish:`);
+                    this.setPrompt('{n} boundary edge(s) selected. Enter to finish:', { n: this.boundaries.length });
                 }
             } else {
                 if (this.boundaries.length > 0) {

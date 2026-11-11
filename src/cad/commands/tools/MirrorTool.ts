@@ -5,6 +5,7 @@ import { useCadStore } from '../../store/cadStore';
 import { Transformer } from '../../kernel/Transformer';
 import { GhostRenderer } from '../../render/GhostRenderer';
 import { findEntityAtPoint } from '../../geometry/GeometryUtils';
+import { cadPrompt } from '../cadPrompt';
 
 export class MirrorTool extends BaseCommand {
     public id = 'MIRROR';
@@ -21,10 +22,10 @@ export class MirrorTool extends BaseCommand {
         const { selectedIds } = useCadStore.getState();
         if (selectedIds.length > 0) {
             this.state = 'PICK_AXIS_START';
-            this.setPrompt('📍 Adım 2: Simetri (Ayna) ekseninin 1. noktasını seçin:');
+            this.setPrompt('📍 Step 2: Pick the 1st point of the mirror axis:');
         } else {
             this.state = 'SELECT_OBJECTS';
-            this.setPrompt('🔵 Adım 1: Aynalanacak nesneleri seçin (Tıklayın, bitince Enter\'a basın):');
+            this.setPrompt('🔵 Step 1: Select objects to mirror (click, press Enter when done):');
         }
         this.axisStart = null;
         this.currentPoint = null;
@@ -39,17 +40,17 @@ export class MirrorTool extends BaseCommand {
             if (entity) {
                 store.toggleSelection(entity.id);
                 const count = useCadStore.getState().selectedIds.length;
-                this.setPrompt(`🔵 ${count} nesne seçildi. Bitince Enter'a basın veya ayna eksenini seçmek için tıklayın:`);
+                this.setPrompt('🔵 {n} objects selected. Press Enter when done or click to pick the mirror axis:', { n: count });
             } else if (store.selectedIds.length > 0) {
                 this.state = 'PICK_AXIS_START';
                 this.axisStart = point;
                 this.state = 'PICK_AXIS_END';
-                this.setPrompt('🔵 Adım 3: Simetri ekseninin 2. noktasını seçin:');
+                this.setPrompt('🔵 Step 3: Pick the 2nd point of the mirror axis:');
             }
         } else if (this.state === 'PICK_AXIS_START') {
             this.axisStart = point;
             this.state = 'PICK_AXIS_END';
-            this.setPrompt('🔵 Adım 3: Simetri ekseninin 2. noktasını seçin:');
+            this.setPrompt('🔵 Step 3: Pick the 2nd point of the mirror axis:');
         } else if (this.state === 'PICK_AXIS_END') {
             if (this.axisStart) {
                 this.applyMirror(this.axisStart, point);
@@ -68,7 +69,7 @@ export class MirrorTool extends BaseCommand {
             );
 
             useCadStore.setState({
-                commandPrompt: '⑂ Eksen belirlendi. Tıklayarak aynalamayı onaylayın.'
+                commandPrompt: cadPrompt('⑂ Axis set. Click to confirm the mirror.')
             });
         }
     }
@@ -81,9 +82,9 @@ export class MirrorTool extends BaseCommand {
                 const { selectedIds } = useCadStore.getState();
                 if (selectedIds.length > 0) {
                     this.state = 'PICK_AXIS_START';
-                    this.setPrompt('📍 Adım 2: Simetri ekseninin 1. noktasını seçin:');
+                    this.setPrompt('📍 Step 2: Pick the 1st point of the mirror axis:');
                 } else {
-                    this.setPrompt('En az 1 nesne seçmelisiniz:');
+                    this.setPrompt('Select at least 1 object:');
                 }
             } else if (this.state === 'PICK_AXIS_END' && this.axisStart && this.currentPoint) {
                 this.applyMirror(this.axisStart, this.currentPoint);

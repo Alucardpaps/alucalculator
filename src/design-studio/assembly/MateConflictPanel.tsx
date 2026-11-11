@@ -12,7 +12,7 @@ import React from 'react';
 import { AlertTriangle, EyeOff, Wand2, X, Check } from 'lucide-react';
 import { useDesignStore } from '../designStore';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 
 const btn =
   'inline-flex items-center gap-1 rounded-[var(--radius-s)] border px-2 py-1 text-[10px] font-bold cursor-pointer focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)]';
@@ -49,10 +49,11 @@ export function MateConflictDialog() {
             {t12(language, 'This mate over-constrains the assembly', 'Bu ilişki montajı aşırı kısıtlıyor')}
           </div>
           <div className="text-[10px] text-[var(--alu-dim)]">
-            {t12(
+            {t12f(
               language,
-              `${mate.kind.toUpperCase()} between ${a} and ${b} cannot be satisfied together with the existing mates. It was not added.`,
-              `${a} ile ${b} arasındaki ${mate.kind.toUpperCase()} ilişkisi mevcut ilişkilerle birlikte sağlanamıyor. Eklenmedi.`,
+              '{kind} between {a} and {b} cannot be satisfied together with the existing mates. It was not added.',
+              '{a} ile {b} arasındaki {kind} ilişkisi mevcut ilişkilerle birlikte sağlanamıyor. Eklenmedi.',
+              { kind: mate.kind.toUpperCase(), a, b },
             )}
           </div>
         </div>
@@ -100,7 +101,7 @@ export function MateConflictSummary() {
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[10px] font-bold text-[var(--bad)]">
           <AlertTriangle size={13} />
-          {t12(language, `${bad.length} mate(s) cannot be satisfied`, `${bad.length} ilişki sağlanamıyor (aşırı kısıt)`)}
+          {t12f(language, '{n} mate(s) cannot be satisfied', '{n} ilişki sağlanamıyor (aşırı kısıt)', { n: bad.length })}
         </div>
         <button
           type="button"

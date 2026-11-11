@@ -35,7 +35,7 @@ import {
 import { useCadStore } from '../store/cadStore';
 import { useDesignStore } from '@/design-studio/designStore';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { commandProcessor } from '../commands/CommandProcessor';
 import { generateDXF } from '../dxf/DxfGenerator';
 import { parseDXF } from '../dxf/DxfParser';
@@ -140,7 +140,7 @@ export function Mobile2DCad({
   useEffect(() => {
     const imported = consumeCadImport();
     if (imported > 0) {
-      showToast(t12(language, `Imported ${imported} CAD elements`, `${imported} CAD elemanı aktarıldı`));
+      showToast(t12f(language, 'Imported {imported} CAD elements', '{imported} CAD elemanı aktarıldı', { imported }));
     }
   }, [language]);
 
@@ -235,7 +235,7 @@ export function Mobile2DCad({
           const parsed = parseDXF(content);
           if (parsed && parsed.entities && parsed.entities.length > 0) {
             parsed.entities.forEach(ent => useCadStore.getState().addEntity(ent));
-            showToast(t12(language, `Imported ${parsed.entities.length} entities`, `${parsed.entities.length} nesne içe aktarıldı`));
+            showToast(t12f(language, 'Imported {n} entities', '{n} nesne içe aktarıldı', { n: parsed.entities.length }));
           } else {
             showToast(t12(language, 'No entities recognized in DXF', 'DXF içinde nesne bulunamadı'));
           }
@@ -256,7 +256,7 @@ export function Mobile2DCad({
     }
     const res = CrossModuleBridge.exportCadToDesignStudio(entities, 100);
     if (res.ok) {
-      showToast(t12(language, `✨ 3D Solid Generated (${res.areaMm2?.toFixed(0)} mm²)`, `✨ 3D Katı Model Oluşturuldu (${res.areaMm2?.toFixed(0)} mm²)`));
+      showToast(t12f(language, '✨ 3D Solid Generated ({areaMm2} mm²)', '✨ 3D Katı Model Oluşturuldu ({areaMm2} mm²)', { areaMm2: res.areaMm2?.toFixed(0) ?? '' }));
       if (onTransferTo3D) {
         onTransferTo3D();
       } else if (typeof window !== 'undefined') {
@@ -278,7 +278,7 @@ export function Mobile2DCad({
     const spec = getTSlotSpec(sizeOrId);
     const newEnts = tSlotToCadEntities(spec, { x: 0, y: 0 }, activeLayerId, '#3ad0e6');
     useCadStore.getState().addEntities(newEnts);
-    showToast(t12(language, `+ Added ${spec.name}`, `+ ${spec.name} eklendi`));
+    showToast(t12f(language, '+ Added {name}', '+ {name} eklendi', { name: spec.name }));
     setPresetOpen(false);
   };
 
@@ -293,7 +293,7 @@ export function Mobile2DCad({
     ];
     const poly = createPolylineEntity(pts, true, activeLayerId, '#3ad0e6');
     useCadStore.getState().addEntity(poly);
-    showToast(t12(language, `+ Added ${width}×${height} Rect`, `+ ${width}×${height} Dikdörtgen eklendi`));
+    showToast(t12f(language, '+ Added {width}×{height} Rect', '+ {width}×{height} Dikdörtgen eklendi', { width, height }));
     setPresetOpen(false);
   };
 
@@ -301,21 +301,21 @@ export function Mobile2DCad({
     const outer = createCircleEntity({ x: 0, y: 0 }, radius, activeLayerId, '#3ad0e6');
     const inner = createCircleEntity({ x: 0, y: 0 }, bore, activeLayerId, '#e85d5d');
     useCadStore.getState().addEntities([outer, inner]);
-    showToast(t12(language, `+ Added Ø${radius * 2} Flange`, `+ Ø${radius * 2} Flanş eklendi`));
+    showToast(t12f(language, '+ Added Ø{radius} Flange', '+ Ø{radius} Flanş eklendi', { radius: radius * 2 }));
     setPresetOpen(false);
   };
 
   const handleInsertFastener = (diam = 8, len = 40) => {
     const bolt = createFastenerEntity({ x: 0, y: 0 }, 'BOLT', diam, len, 1.25, activeLayerId, '#e6b84a');
     useCadStore.getState().addEntity(bolt);
-    showToast(t12(language, `+ Added ISO M${diam}×${len} Bolt`, `+ ISO M${diam}×${len} Civata eklendi`));
+    showToast(t12f(language, '+ Added ISO M{diam}×{len} Bolt', '+ ISO M{diam}×{len} Civata eklendi', { diam, len }));
     setPresetOpen(false);
   };
 
   const handleInsertGear = (teeth = 24, mod = 2) => {
     const gear = createGearEntity({ x: 0, y: 0 }, mod, teeth, activeLayerId, '#3dd68c');
     useCadStore.getState().addEntity(gear);
-    showToast(t12(language, `+ Added Gear z=${teeth} m=${mod}`, `+ Dişli z=${teeth} m=${mod} eklendi`));
+    showToast(t12f(language, '+ Added Gear z={teeth} m={mod}', '+ Dişli z={teeth} m={mod} eklendi', { teeth, mod }));
     setPresetOpen(false);
   };
 
@@ -1024,7 +1024,7 @@ export function Mobile2DCad({
               {/* T-Slot Aluminum Extrusions */}
               <div className="space-y-2">
                 <span className="text-[10px] font-bold text-[var(--cyan)] uppercase">
-                  T-Slot Alüminyum Profiller (DIN EN 12020)
+                  {t12(language, 'T-slot aluminium profiles (DIN EN 12020)', 'T-Slot Alüminyum Profiller (DIN EN 12020)')}
                 </span>
                 <div className="grid grid-cols-3 gap-2">
                   {[
@@ -1077,7 +1077,7 @@ export function Mobile2DCad({
               {/* Gears & Mechanical */}
               <div className="space-y-2">
                 <span className="text-[10px] font-bold text-[var(--ok)] uppercase">
-                  Dişli & Mekanik Elemanlar
+                  {t12(language, 'Gears & mechanical elements', 'Dişli & Mekanik Elemanlar')}
                 </span>
                 <div className="grid grid-cols-3 gap-2">
                   <button
@@ -1087,7 +1087,7 @@ export function Mobile2DCad({
                   >
                     <Cog size={16} className="mx-auto text-[var(--ok)]" />
                     <div className="text-[11px] font-bold text-[var(--ink)]">Z=20 M=2</div>
-                    <div className="text-[8px] text-[var(--alu-dim)]">Düz Dişli</div>
+                    <div className="text-[8px] text-[var(--alu-dim)]">{t12(language, 'Spur gear', 'Düz Dişli')}</div>
                   </button>
 
                   <button
@@ -1107,7 +1107,7 @@ export function Mobile2DCad({
                   >
                     <Circle size={16} className="mx-auto text-[var(--cyan)]" />
                     <div className="text-[11px] font-bold text-[var(--ink)]">Ø60 / Ø20</div>
-                    <div className="text-[8px] text-[var(--alu-dim)]">Flanş</div>
+                    <div className="text-[8px] text-[var(--alu-dim)]">{t12(language, 'Flange', 'Flanş')}</div>
                   </button>
                 </div>
               </div>
@@ -1286,7 +1286,7 @@ export function Mobile2DCad({
                   <div className="flex items-center gap-2">
                     <Download size={16} className="text-[var(--cyan)]" />
                     <div className="text-left">
-                      <div className="font-bold">AutoCAD DXF (.dxf) İndir</div>
+                      <div className="font-bold">{t12(language, 'Download AutoCAD DXF (.dxf)', 'AutoCAD DXF (.dxf) İndir')}</div>
                       <div className="text-[9px] text-[var(--alu-dim)]">CNC Lazer, Plazma ve CAD uyumlu</div>
                     </div>
                   </div>
@@ -1301,8 +1301,8 @@ export function Mobile2DCad({
                   <div className="flex items-center gap-2">
                     <FileText size={16} className="text-[var(--warn)]" />
                     <div className="text-left">
-                      <div className="font-bold">ISO 7200 Teknik Resim PDF İndir</div>
-                      <div className="text-[9px] text-[var(--alu-dim)]">Antetli A4/A3 ölçekli vektör pafta</div>
+                      <div className="font-bold">{t12(language, 'Download ISO 7200 technical drawing PDF', 'ISO 7200 Teknik Resim PDF İndir')}</div>
+                      <div className="text-[9px] text-[var(--alu-dim)]">{t12(language, 'A4/A3 scaled vector sheet with title block', 'Antetli A4/A3 ölçekli vektör pafta')}</div>
                     </div>
                   </div>
                   <ChevronRight size={14} className="text-[var(--alu-dim)]" />
@@ -1316,8 +1316,8 @@ export function Mobile2DCad({
                   <div className="flex items-center gap-2">
                     <FileText size={16} className="text-[var(--ok)]" />
                     <div className="text-left">
-                      <div className="font-bold">Vektörel Çizim (SVG) İndir</div>
-                      <div className="text-[9px] text-[var(--alu-dim)]">Ölçeklenebilir vektör grafik formatı</div>
+                      <div className="font-bold">{t12(language, 'Download vector drawing (SVG)', 'Vektörel Çizim (SVG) İndir')}</div>
+                      <div className="text-[9px] text-[var(--alu-dim)]">{t12(language, 'Scalable vector graphics format', 'Ölçeklenebilir vektör grafik formatı')}</div>
                     </div>
                   </div>
                   <ChevronRight size={14} className="text-[var(--alu-dim)]" />
@@ -1331,8 +1331,8 @@ export function Mobile2DCad({
                   <div className="flex items-center gap-2">
                     <Upload size={16} className="text-[var(--ok)]" />
                     <div className="text-left">
-                      <div className="font-bold">DXF Dosyası Yükle / Aç</div>
-                      <div className="text-[9px] text-[var(--alu-dim)]">AutoCAD çizimlerini içe aktar</div>
+                      <div className="font-bold">{t12(language, 'Upload / open DXF file', 'DXF Dosyası Yükle / Aç')}</div>
+                      <div className="text-[9px] text-[var(--alu-dim)]">{t12(language, 'Import AutoCAD drawings', 'AutoCAD çizimlerini içe aktar')}</div>
                     </div>
                   </div>
                   <ChevronRight size={14} className="text-[var(--alu-dim)]" />
@@ -1349,8 +1349,8 @@ export function Mobile2DCad({
                   <div className="flex items-center gap-2">
                     <Sliders size={16} className="text-[var(--cyan)]" />
                     <div className="text-left">
-                      <div className="font-bold">⚡ Gelişmiş Dışa Aktar (Tüm Formatlar)</div>
-                      <div className="text-[9px] text-[var(--alu-dim)]">Ölçek, Antet, CNC G-Code, DXF, PDF, JSON</div>
+                      <div className="font-bold">{t12(language, '⚡ Advanced export (all formats)', '⚡ Gelişmiş Dışa Aktar (Tüm Formatlar)')}</div>
+                      <div className="text-[9px] text-[var(--alu-dim)]">{t12(language, 'Scale, title block, CNC G-code, DXF, PDF, JSON', 'Ölçek, Antet, CNC G-Code, DXF, PDF, JSON')}</div>
                     </div>
                   </div>
                   <ChevronRight size={14} className="text-[var(--cyan)]" />
@@ -1364,8 +1364,8 @@ export function Mobile2DCad({
                   <div className="flex items-center gap-2">
                     <Box size={16} />
                     <div className="text-left">
-                      <div className="font-bold">3D Katı Modele Dönüştür</div>
-                      <div className="text-[9px] text-[var(--cyan)]/70">Design Studio ekstrüzyon köprüsü</div>
+                      <div className="font-bold">{t12(language, 'Convert to 3D solid model', '3D Katı Modele Dönüştür')}</div>
+                      <div className="text-[9px] text-[var(--cyan)]/70">{t12(language, 'Design Studio extrusion bridge', 'Design Studio ekstrüzyon köprüsü')}</div>
                     </div>
                   </div>
                   <ArrowRight size={14} />
@@ -1407,23 +1407,23 @@ export function Mobile2DCad({
 
               <div className="space-y-2 text-xs text-[var(--alu)] leading-relaxed">
                 <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)] space-y-1">
-                  <div className="font-bold text-[var(--cyan)]">👆 Tek Parmakla Çizim / Dokunma:</div>
+                  <div className="font-bold text-[var(--cyan)]">{t12(language, '👆 One-finger drawing / touch:', '👆 Tek Parmakla Çizim / Dokunma:')}</div>
                   <p className="text-[11px] text-[var(--alu-dim)]">
-                    Çizgi, daire veya dikdörtgen aracı seçiliyken ekrana dokunarak noktaları belirleyin. Parmağınızı kaydırırken hedef snap noktası ve çizgi önizlemesi canlı olarak takip eder.
+                    {t12(language, 'With the line, circle or rectangle tool selected, tap the screen to place points. While you slide your finger, the target snap point and line preview follow live.', 'Çizgi, daire veya dikdörtgen aracı seçiliyken ekrana dokunarak noktaları belirleyin. Parmağınızı kaydırırken hedef snap noktası ve çizgi önizlemesi canlı olarak takip eder.')}
                   </p>
                 </div>
 
                 <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)] space-y-1">
-                  <div className="font-bold text-[var(--warn)]">✌️ İki Parmakla Yakınlaştırma & Gezinme:</div>
+                  <div className="font-bold text-[var(--warn)]">{t12(language, '✌️ Two-finger zoom & pan:', '✌️ İki Parmakla Yakınlaştırma & Gezinme:')}</div>
                   <p className="text-[11px] text-[var(--alu-dim)]">
-                    Herhangi bir araç etkinken iki parmağınızla ekranı sıkıştırarak yakınlaşın veya kaydırarak çizim alanında özgürce gezinin.
+                    {t12(language, 'With any tool active, pinch with two fingers to zoom or drag to move freely around the drawing area.', 'Herhangi bir araç etkinken iki parmağınızla ekranı sıkıştırarak yakınlaşın veya kaydırarak çizim alanında özgürce gezinin.')}
                   </p>
                 </div>
 
                 <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)] space-y-1">
                   <div className="font-bold text-[var(--ok)]">⌨️ Dinamik Numpad:</div>
                   <p className="text-[11px] text-[var(--alu-dim)]">
-                    Sol alttaki koordinat butonuna basarak sanal klavye yerine mühendislik tuş takımını açabilir, tam ölçüleri (örn. 50 mm veya @40&lt;45) doğrudan girebilirsiniz.
+                    {t12(language, 'Press the coordinate button at the bottom left to open the engineering keypad instead of the virtual keyboard and enter exact values directly (e.g. 50 mm or @40<45).', 'Sol alttaki koordinat butonuna basarak sanal klavye yerine mühendislik tuş takımını açabilir, tam ölçüleri (örn. 50 mm veya @40<45) doğrudan girebilirsiniz.')}
                   </p>
                 </div>
               </div>

@@ -12,6 +12,7 @@
  */
 import * as THREE from 'three';
 import { chainFromPick } from './dressFeatures';
+import { t12 } from '@/locales/t12';
 
 export type V3 = [number, number, number];
 export interface Frame { origin: V3; normal: V3; xDir: V3 }
@@ -529,9 +530,9 @@ function meshOf(g: THREE.BufferGeometry) {
 }
 
 /** Short human label of a reference. */
-export function refLabel(e: RefEntity, isTr: boolean): string {
+export function refLabel(e: RefEntity, language: string): string {
   if (e.label) return e.label;
-  const T = (tr: string, en: string) => (isTr ? tr : en);
+  const T = (tr: string, en: string) => t12(language, en, tr);
   switch (e.kind) {
     case 'point': return T('Nokta', 'Point');
     case 'line': return e.a ? T('Kenar', 'Edge') : T('Çizgi', 'Line');

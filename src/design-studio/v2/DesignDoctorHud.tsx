@@ -33,7 +33,7 @@ import {
   type DiagnosticIssue,
 } from '@/design-studio/designDoctorEngine';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 
 interface DesignDoctorHudProps {
   onNotification?: (msg: string) => void;
@@ -73,11 +73,7 @@ export function DesignDoctorHud({ onNotification, defaultOpen = false }: DesignD
       if (patch.params) {
         store.updatePartParams(targetPart.id, patch.params);
         onNotification?.(
-          t12(
-            language,
-            `Auto-Healed: "${targetPart.name}" wall thickened to 2.5mm.`,
-            `Otomatik Onarıldı: "${targetPart.name}" et kalınlığı 2.5mm yapıldı.`
-          )
+          t12f(language, 'Auto-Healed: "{name}" wall thickened to 2.5mm.', 'Otomatik Onarıldı: "{name}" et kalınlığı 2.5mm yapıldı.', { name: targetPart.name })
         );
       }
     } else if (issue.autoHealAction === 'offset-hole' && issue.featureId) {
@@ -224,7 +220,7 @@ export function DesignDoctorHud({ onNotification, defaultOpen = false }: DesignD
                 >
                   <div className="flex items-start justify-between gap-1">
                     <span className="font-extrabold text-[11px] leading-tight">
-                      {language === 'tr' ? issue.titleTr : issue.titleEn}
+                      {t12(language, issue.titleEn, issue.titleTr)}
                     </span>
                     <span
                       className={`text-[9px] px-1 py-0.2 rounded uppercase font-bold shrink-0 ${
@@ -240,7 +236,7 @@ export function DesignDoctorHud({ onNotification, defaultOpen = false }: DesignD
                   </div>
 
                   <p className="text-[10px] text-slate-300 leading-relaxed">
-                    {language === 'tr' ? issue.descriptionTr : issue.descriptionEn}
+                    {t12(language, issue.descriptionEn, issue.descriptionTr)}
                   </p>
 
                   <div className="text-[9px] text-slate-400 italic">
@@ -254,7 +250,7 @@ export function DesignDoctorHud({ onNotification, defaultOpen = false }: DesignD
                       className="mt-1 flex items-center justify-center gap-1.5 px-2 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:brightness-110 text-black font-extrabold text-[10px] cursor-pointer transition-all active:scale-95 shadow"
                     >
                       <Wrench size={11} />
-                      <span>{language === 'tr' ? issue.autoHealLabelTr : issue.autoHealLabelEn}</span>
+                      <span>{t12(language, issue.autoHealLabelEn ?? '', issue.autoHealLabelTr)}</span>
                     </button>
                   )}
                 </div>

@@ -9,7 +9,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FileText, FolderOpen, Save, Layers, Box, ChevronDown, Check, AlertTriangle, X } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { useDesignStore } from '../designStore';
 import {
   STUDIO_FILE_EVENT,
@@ -112,7 +112,7 @@ export function StudioFileMenu() {
             <Layers size={12} className="text-[var(--ok)] shrink-0" />
             <span className="truncate">
               {asmTarget.id
-                ? t12(language, `Save sub-assembly "${asmTarget.name}"`, `"${asmTarget.name}" alt montajını kaydet`)
+                ? t12f(language, 'Save sub-assembly "{name}"', '"{name}" alt montajını kaydet', { name: asmTarget.name })
                 : t12(language, 'Save assembly', 'Montajı kaydet')}
             </span>
             <span className={ext}>.aluasm</span>
@@ -127,7 +127,7 @@ export function StudioFileMenu() {
             <Box size={12} className="text-[var(--std)] shrink-0" />
             <span className="truncate">
               {selectedName
-                ? t12(language, `Save part "${selectedName}"`, `"${selectedName}" parçasını kaydet`)
+                ? t12f(language, 'Save part "{selectedName}"', '"{selectedName}" parçasını kaydet', { selectedName })
                 : t12(language, 'Save part (select one)', 'Parçayı kaydet (önce seçin)')}
             </span>
             <span className={ext}>.alupart</span>

@@ -23,7 +23,7 @@ import {
 import { distance, sub, add, scale, normalize, perpendicular } from '../../kernel/GeometryKernel';
 import { useCadStore } from '../../store/cadStore';
 import { useI18nStore } from '../../../store/i18nStore';
-import { t12 } from '../../../locales/t12';
+import { t12, t12f } from '../../../locales/t12';
 import { RectangleMode } from '../../catalog/constructionMethods';
 
 export class RectangleTool extends BaseCommand {
@@ -92,7 +92,7 @@ export class RectangleTool extends BaseCommand {
                 if (this.points.length === 0) {
                     this.setPrompt(t12(lang, 'Specify first corner point (Filleted Rect):', 'İlk köşe noktasını belirleyin (Radyuslu Dikdörtgen):'));
                 } else {
-                    this.setPrompt(t12(lang, `Specify other corner point [Fillet R=${this.filletRadius}]:`, `Karşıt köşeyi belirleyin [Radyus R=${this.filletRadius}]:`));
+                    this.setPrompt(t12f(lang, 'Specify other corner point [Fillet R={filletRadius}]:', 'Karşıt köşeyi belirleyin [Radyus R={filletRadius}]:', { filletRadius: this.filletRadius }));
                 }
                 break;
 
@@ -100,7 +100,7 @@ export class RectangleTool extends BaseCommand {
                 if (this.points.length === 0) {
                     this.setPrompt(t12(lang, 'Specify first corner point (Chamfered Rect):', 'İlk köşe noktasını belirleyin (Pahlı Dikdörtgen):'));
                 } else {
-                    this.setPrompt(t12(lang, `Specify other corner point [Chamfer C=${this.chamferDist}]:`, `Karşıt köşeyi belirleyin [Pah C=${this.chamferDist}]:`));
+                    this.setPrompt(t12f(lang, 'Specify other corner point [Chamfer C={chamferDist}]:', 'Karşıt köşeyi belirleyin [Pah C={chamferDist}]:', { chamferDist: this.chamferDist }));
                 }
                 break;
         }

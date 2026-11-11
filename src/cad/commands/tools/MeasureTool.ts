@@ -4,6 +4,7 @@ import { distance } from '../../kernel/GeometryKernel';
 import { useCadStore } from '../../store/cadStore';
 import { findEntityAtPoint } from '../../geometry/GeometryUtils';
 import { dimensionSystem } from '../../kernel/DimensionSystem';
+import { cadPrompt } from '../cadPrompt';
 
 interface MeasureData {
     start: Point;
@@ -34,7 +35,7 @@ export class MeasureTool extends BaseCommand {
                 return;
             }
         }
-        this.setPrompt('📏 Ölçü Alma: Şekle veya 1. ölçüm noktasına tıklayın (Kalıcı eklemek için Enter):');
+        this.setPrompt('📏 Measure: click a shape or the 1st measuring point (Enter to add permanently):');
     }
 
     public measureEntity(ent: any): boolean {
@@ -47,7 +48,7 @@ export class MeasureTool extends BaseCommand {
             const angleDeg = (Math.atan2(g.end.y - g.start.y, g.end.x - g.start.x) * 180 / Math.PI + 360) % 360;
             this.activeMeasurement = { start: g.start, end: g.end, dist, dx, dy, angleDeg };
             useCadStore.getState().setCommandPrompt(
-                `📏 Çizgi Ölçümü: ${dist.toFixed(2)} mm (ΔX=${dx.toFixed(2)}, ΔY=${dy.toFixed(2)}, ∠=${angleDeg.toFixed(1)}°) | Çizime kalıcı eklemek için [Enter]`
+                cadPrompt('📏 Line measurement: {dist} mm (ΔX={dx}, ΔY={dy}, ∠={ang}°) | [Enter] to add to the drawing permanently', { dist: dist.toFixed(2), dx: dx.toFixed(2), dy: dy.toFixed(2), ang: angleDeg.toFixed(1) })
             );
             return true;
         } else if (g.type === 'CIRCLE') {
@@ -57,7 +58,7 @@ export class MeasureTool extends BaseCommand {
             const p2 = { x: g.center.x + r, y: g.center.y };
             this.activeMeasurement = { start: p1, end: p2, dist: d, dx: d, dy: 0, angleDeg: 0 };
             useCadStore.getState().setCommandPrompt(
-                `📏 Çember: Çap ⌀=${d.toFixed(2)} mm, Yarıçap R=${r.toFixed(2)} mm, Çevre=${(2 * Math.PI * r).toFixed(2)} mm | Çizime eklemek için [Enter]`
+                cadPrompt('📏 Circle: diameter ⌀={d} mm, radius R={r} mm, circumference={c} mm | [Enter] to add to the drawing', { d: d.toFixed(2), r: r.toFixed(2), c: (2 * Math.PI * r).toFixed(2) })
             );
             return true;
         } else if (g.type === 'RECTANGLE') {
@@ -68,7 +69,7 @@ export class MeasureTool extends BaseCommand {
             const p2 = { x: g.center.x + w / 2, y: g.center.y + h / 2 };
             this.activeMeasurement = { start: p1, end: p2, dist: diag, dx: w, dy: h, angleDeg: (Math.atan2(h, w) * 180 / Math.PI) };
             useCadStore.getState().setCommandPrompt(
-                `📏 Dikdörtgen: ${w.toFixed(2)} × ${h.toFixed(2)} mm (Köşegen=${diag.toFixed(2)} mm, Alan=${(w * h).toFixed(1)} mm²) | [Enter] ile ekle`
+                cadPrompt('📏 Rectangle: {w} × {h} mm (diagonal={diag} mm, area={area} mm²) | [Enter] to add', { w: w.toFixed(2), h: h.toFixed(2), diag: diag.toFixed(2), area: (w * h).toFixed(1) })
             );
             return true;
         }
@@ -94,7 +95,7 @@ export class MeasureTool extends BaseCommand {
             };
 
             useCadStore.getState().setCommandPrompt(
-                `📏 Mesafe: ${dist.toFixed(2)} mm | ΔX: ${dx.toFixed(2)} mm | ΔY: ${dy.toFixed(2)} mm | Açı: ${angleDeg.toFixed(1)}°`
+                cadPrompt('📏 Distance: {dist} mm | ΔX: {dx} mm | ΔY: {dy} mm | Angle: {ang}°', { dist: dist.toFixed(2), dx: dx.toFixed(2), dy: dy.toFixed(2), ang: angleDeg.toFixed(1) })
             );
         }
     }
@@ -114,7 +115,7 @@ export class MeasureTool extends BaseCommand {
                     const angleDeg = (Math.atan2(line.end.y - line.start.y, line.end.x - line.start.x) * 180 / Math.PI + 360) % 360;
                     this.activeMeasurement = { start: line.start, end: line.end, dist, dx, dy, angleDeg };
                     useCadStore.getState().setCommandPrompt(
-                        `📏 Çizgi Ölçümü: ${dist.toFixed(2)} mm (ΔX=${dx.toFixed(2)}, ΔY=${dy.toFixed(2)}, ∠=${angleDeg.toFixed(1)}°)`
+                        cadPrompt('📏 Line measurement: {dist} mm (ΔX={dx}, ΔY={dy}, ∠={ang}°)', { dist: dist.toFixed(2), dx: dx.toFixed(2), dy: dy.toFixed(2), ang: angleDeg.toFixed(1) })
                     );
                     return;
                 } else if (clicked.geometry.type === 'CIRCLE') {
@@ -126,7 +127,7 @@ export class MeasureTool extends BaseCommand {
                     const p2 = { x: circ.center.x + r, y: circ.center.y };
                     this.activeMeasurement = { start: p1, end: p2, dist: d, dx: d, dy: 0, angleDeg: 0 };
                     useCadStore.getState().setCommandPrompt(
-                        `📏 Çember: Çap ⌀=${d.toFixed(2)} mm, Yarıçap R=${r.toFixed(2)} mm, Çevre=${c.toFixed(2)} mm`
+                        cadPrompt('📏 Circle: diameter ⌀={d} mm, radius R={r} mm, circumference={c} mm', { d: d.toFixed(2), r: r.toFixed(2), c: c.toFixed(2) })
                     );
                     return;
                 }
@@ -134,7 +135,7 @@ export class MeasureTool extends BaseCommand {
 
             this.startPoint = point;
             this.activeMeasurement = null;
-            this.setPrompt('📏 2. ölçüm noktasını seçin:');
+            this.setPrompt('📏 Pick the 2nd measuring point:');
         } else {
             const dist = distance(this.startPoint, point);
             const dx = Math.abs(point.x - this.startPoint.x);
@@ -150,7 +151,7 @@ export class MeasureTool extends BaseCommand {
                 angleDeg
             };
 
-            const summary = `📏 Ölçüm: ${dist.toFixed(2)} mm (ΔX=${dx.toFixed(2)}, ΔY=${dy.toFixed(2)}, ∠=${angleDeg.toFixed(1)}°) | Yeni ölçüm için tıklayın veya ESC ile kapatın`;
+            const summary = cadPrompt('📏 Measurement: {dist} mm (ΔX={dx}, ΔY={dy}, ∠={ang}°) | Click for a new measurement or press ESC to close', { dist: dist.toFixed(2), dx: dx.toFixed(2), dy: dy.toFixed(2), ang: angleDeg.toFixed(1) });
             useCadStore.getState().setCommandPrompt(summary);
 
             // Reset startPoint so next click can start a new measurement, but KEEP activeMeasurement visible!
@@ -262,7 +263,7 @@ export class MeasureTool extends BaseCommand {
 
         store.addEntity(dimEntity);
         useCadStore.setState({
-            commandPrompt: `✅ Ölçülendirme çizime eklendi (${m.dist.toFixed(2)} mm).`,
+            commandPrompt: cadPrompt('✅ Dimension added to the drawing ({dist} mm).', { dist: m.dist.toFixed(2) }),
         });
         return true;
     }

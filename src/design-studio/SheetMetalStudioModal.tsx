@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import {
   useDesignStore,
   customCADGeometries,
@@ -170,7 +170,7 @@ export function SheetMetalStudioModal({
     customData?: { name?: string; profile?: Array<{ x: number; y: number }>; width?: number; length?: number }
   ) => {
     const nextId = `c_${Date.now()}`;
-    let defaultName = isTr ? 'Delik' : 'Hole';
+    let defaultName = t12(language, 'Hole', 'Delik');
     let defaultDiameter: number | undefined = undefined;
     let defaultWidth: number | undefined = undefined;
     let defaultLength: number | undefined = undefined;
@@ -179,53 +179,53 @@ export function SheetMetalStudioModal({
 
     switch (type) {
       case 'round_hole':
-        defaultName = isTr ? 'Delik Ø8.5' : 'Hole Ø8.5';
+        defaultName = t12(language, 'Hole Ø8.5', 'Delik Ø8.5');
         defaultDiameter = 8.5;
         break;
       case 'slot':
-        defaultName = isTr ? 'Slot 10x25' : 'Slot 10x25';
+        defaultName = t12(language, 'Slot 10x25', 'Slot 10x25');
         defaultWidth = 10;
         defaultLength = 25;
         break;
       case 'rect_cutout':
-        defaultName = isTr ? 'Kesik 20x40' : 'Cutout 20x40';
+        defaultName = t12(language, 'Cutout 20x40', 'Kesik 20x40');
         defaultWidth = 20;
         defaultLength = 40;
         break;
       case 'pocket':
-        defaultName = isTr ? 'Havuz Boşaltması' : 'Pocket Void';
+        defaultName = t12(language, 'Pocket Void', 'Havuz Boşaltması');
         defaultWidth = 30;
         defaultLength = 50;
         defaultCornerRadius = 3;
         break;
       case 'tab':
-        defaultName = isTr ? 'Balkon Dilim Kesik' : 'Tab Slice Cut';
+        defaultName = t12(language, 'Tab Slice Cut', 'Balkon Dilim Kesik');
         defaultWidth = 15;
         defaultLength = 30;
         break;
       case 'corner_notch':
-        defaultName = isTr ? 'Köşe Kertmesi' : 'Corner Notch';
+        defaultName = t12(language, 'Corner Notch', 'Köşe Kertmesi');
         defaultWidth = 15;
         defaultLength = 15;
         break;
       case 'louver':
-        defaultName = isTr ? 'Louver Panjur' : 'Louver Vent';
+        defaultName = t12(language, 'Louver Vent', 'Louver Panjur');
         defaultWidth = 12;
         defaultLength = 45;
         break;
       case 'nema_mount':
-        defaultName = isTr ? 'NEMA 23 Motor Yuvası' : 'NEMA 23 Mount';
+        defaultName = t12(language, 'NEMA 23 Mount', 'NEMA 23 Motor Yuvası');
         defaultWidth = 47.14;
         defaultLength = 47.14;
         defaultDiameter = 38.1;
         break;
       case 'din_keyway':
-        defaultName = isTr ? 'DIN 6885 Kama Slotu' : 'DIN 6885 Keyway';
+        defaultName = t12(language, 'DIN 6885 Keyway', 'DIN 6885 Kama Slotu');
         defaultWidth = 8;
         defaultLength = 28;
         break;
       case 'custom_path':
-        defaultName = customData?.name || (isTr ? 'Özel DXF/SVG Kesim' : 'Custom Cutout');
+        defaultName = customData?.name || (t12(language, 'Custom Cutout', 'Özel DXF/SVG Kesim'));
         defaultWidth = customData?.width || 25;
         defaultLength = customData?.length || 25;
         break;
@@ -368,18 +368,14 @@ export function SheetMetalStudioModal({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-xs font-mono font-black uppercase tracking-wider text-slate-100">
-                  {isTr
-                    ? '3B SAC LEVHA, SÜNME & ABKANT ATÖLYESİ'
-                    : '3D SHEET METAL, HOLE STRAIN & PRESS BRAKE WORKBENCH'}
+                  {t12(language, '3D SHEET METAL, HOLE STRAIN & PRESS BRAKE WORKBENCH', '3B SAC LEVHA, SÜNME & ABKANT ATÖLYESİ')}
                 </h2>
                 <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 text-[9px] font-mono font-bold text-cyan-300">
                   DIN 6935 / VDI 3389
                 </span>
               </div>
               <p className="text-[10px] font-mono text-slate-500">
-                {isTr
-                  ? 'Çok bükümlü sac modelleme, delik sünmesi (ovalizasyon) simülasyonu ve abkant çarpışma denetimi'
-                  : 'Parametric multi-bend CAD, hole tensile strain ovalization simulation & press brake collision gate'}
+                {t12(language, 'Parametric multi-bend CAD, hole tensile strain ovalization simulation & press brake collision gate', 'Çok bükümlü sac modelleme, delik sünmesi (ovalizasyon) simülasyonu ve abkant çarpışma denetimi')}
               </p>
             </div>
           </div>
@@ -391,7 +387,7 @@ export function SheetMetalStudioModal({
               className="px-2.5 py-1.5 rounded text-[10px] font-mono font-bold bg-slate-900 border border-slate-700 text-slate-300 hover:text-cyan-300 hover:border-cyan-500/40 transition-colors flex items-center gap-1.5"
             >
               <ExternalLink className="w-3 h-3 text-cyan-400" />
-              {isTr ? '/sheet-metal/ Hesaplayıcıda Aç' : 'Open in /sheet-metal/'}
+              {t12(language, 'Open in /sheet-metal/', '/sheet-metal/ Hesaplayıcıda Aç')}
             </button>
             <button
               type="button"
@@ -406,7 +402,7 @@ export function SheetMetalStudioModal({
         {/* Preset Quick Bar */}
         <div className="flex items-center gap-1.5 px-4 py-2 bg-[var(--bg-0)] border-b border-slate-800/90 overflow-x-auto flex-shrink-0">
           <span className="text-[10px] font-mono font-bold text-slate-500 uppercase tracking-wider mr-1">
-            {isTr ? 'Şablonlar:' : 'Presets:'}
+            {t12(language, 'Presets:', 'Şablonlar:')}
           </span>
           {SHEET_METAL_PRESETS.map((preset) => (
             <button
@@ -416,7 +412,7 @@ export function SheetMetalStudioModal({
               className="px-2.5 py-1 rounded bg-[var(--bg-1)] hover:bg-cyan-950/40 border border-slate-800 hover:border-cyan-500/40 text-[10.5px] font-mono font-semibold text-slate-300 hover:text-cyan-300 transition-colors flex items-center gap-1.5 shrink-0"
             >
               <span className="text-cyan-400 font-bold">{preset.badge}</span>
-              <span>{isTr ? preset.labelTr : preset.labelEn}</span>
+              <span>{t12(language, preset.labelEn, preset.labelTr)}</span>
             </button>
           ))}
         </div>
@@ -436,7 +432,7 @@ export function SheetMetalStudioModal({
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                {isTr ? '📐 Bükümler' : '📐 Bends'} ({spec.bends.length})
+                {t12(language, '📐 Bends', '📐 Bükümler')} ({spec.bends.length})
               </button>
               <button
                 type="button"
@@ -447,7 +443,7 @@ export function SheetMetalStudioModal({
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                {isTr ? '🕳️ Delik/Kesik' : '🕳️ Cutouts'} ({spec.cutouts?.length || 0})
+                {t12(language, '🕳️ Cutouts', '🕳️ Delik/Kesik')} ({spec.cutouts?.length || 0})
               </button>
               <button
                 type="button"
@@ -459,7 +455,7 @@ export function SheetMetalStudioModal({
                 }`}
               >
                 <Wrench className="w-3 h-3 text-amber-400" />
-                {isTr ? '🚜 Abkant' : '🚜 Press'}
+                {t12(language, '🚜 Press', '🚜 Abkant')}
               </button>
             </div>
 
@@ -468,14 +464,14 @@ export function SheetMetalStudioModal({
               <div className="p-2.5 rounded-lg border border-slate-800 bg-[var(--bg-1)] space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-black text-cyan-400 uppercase tracking-wider">
-                    {isTr ? 'PARÇA TANIMI & ÖLÇÜLER' : 'PART SPECS'}
+                    {t12(language, 'PART SPECS', 'PARÇA TANIMI & ÖLÇÜLER')}
                   </span>
                   <span className="text-[9.5px] text-slate-500">{spec.materialName}</span>
                 </div>
 
                 <div>
                   <label className="text-[10px] text-slate-400 block mb-0.5">
-                    {isTr ? 'Parça Adı' : 'Part Name'}
+                    {t12(language, 'Part Name', 'Parça Adı')}
                   </label>
                   <input
                     type="text"
@@ -488,7 +484,7 @@ export function SheetMetalStudioModal({
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="text-[10px] text-slate-400 block mb-0.5">
-                      {isTr ? 'Kalınlık t (mm)' : 'Thickness t (mm)'}
+                      {t12(language, 'Thickness t (mm)', 'Kalınlık t (mm)')}
                     </label>
                     <input
                       type="number"
@@ -503,7 +499,7 @@ export function SheetMetalStudioModal({
 
                   <div>
                     <label className="text-[10px] text-slate-400 block mb-0.5">
-                      {isTr ? 'Büküm Boyu L (mm)' : 'Bend Length L (mm)'}
+                      {t12(language, 'Bend Length L (mm)', 'Büküm Boyu L (mm)')}
                     </label>
                     <input
                       type="number"
@@ -519,7 +515,7 @@ export function SheetMetalStudioModal({
 
                 <div>
                   <label className="text-[10px] text-slate-400 block mb-0.5">
-                    {isTr ? 'İlk Dış Flanş F0 (mm)' : 'First Outer Flange F0 (mm)'}
+                    {t12(language, 'First Outer Flange F0 (mm)', 'İlk Dış Flanş F0 (mm)')}
                   </label>
                   <input
                     type="number"
@@ -538,7 +534,7 @@ export function SheetMetalStudioModal({
                 <div className="p-2.5 rounded-lg border border-slate-800 bg-[var(--bg-1)] space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-black text-cyan-400 uppercase tracking-wider">
-                      {isTr ? 'BÜKÜM SIRALAMASI' : 'BENDS SEQUENCE'} ({spec.bends.length})
+                      {t12(language, 'BENDS SEQUENCE', 'BÜKÜM SIRALAMASI')} ({spec.bends.length})
                     </span>
                     <button
                       type="button"
@@ -546,7 +542,7 @@ export function SheetMetalStudioModal({
                       className="px-2 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-[10px] font-bold text-cyan-300 flex items-center gap-1 transition-colors"
                     >
                       <Plus className="w-3 h-3" />
-                      {isTr ? 'Büküm Ekle' : 'Add Bend'}
+                      {t12(language, 'Add Bend', 'Büküm Ekle')}
                     </button>
                   </div>
 
@@ -569,16 +565,16 @@ export function SheetMetalStudioModal({
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-1.5">
                               <span className="text-[10px] font-bold text-slate-200">
-                                #{idx + 1} {isTr ? 'Büküm' : 'Bend'}
+                                #{idx + 1} {t12(language, 'Bend', 'Büküm')}
                               </span>
                               {edgeType === 'side_a' && (
                                 <span className="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 text-[8.5px] font-bold border border-amber-500/40">
-                                  {isTr ? 'Ön Kenar (1. Resim)' : 'Front Edge'}
+                                  {t12(language, 'Front Edge', 'Ön Kenar (1. Resim)')}
                                 </span>
                               )}
                               {isPartial && (
                                 <span className="px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-300 text-[8.5px] font-bold border border-cyan-500/40">
-                                  {isTr ? 'Kısmi (y,z,x)' : 'Partial'}
+                                  {t12(language, 'Partial', 'Kısmi (y,z,x)')}
                                 </span>
                               )}
                             </div>
@@ -614,14 +610,14 @@ export function SheetMetalStudioModal({
                           <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded bg-[var(--bg-1)] border border-slate-800/80">
                             <div>
                               <label className="text-[8.5px] text-slate-400 block mb-0.5 font-bold">
-                                {isTr ? 'Bağlı Olduğu Flanş' : 'Target Flange'}
+                                {t12(language, 'Target Flange', 'Bağlı Olduğu Flanş')}
                               </label>
                               <select
                                 value={targetFlangeIdx}
                                 onChange={(e) => updateBend(idx, { targetFlangeIndex: Number(e.target.value) })}
                                 className="w-full bg-[var(--bg-0)] border border-slate-700/80 rounded px-1.5 py-0.5 text-slate-200 text-[9.5px] outline-none focus:border-cyan-500"
                               >
-                                <option value={0}>{isTr ? 'F0 (Taban Sacı)' : 'F0 (Base Sheet)'}</option>
+                                <option value={0}>{t12(language, 'F0 (Base Sheet)', 'F0 (Taban Sacı)')}</option>
                                 {spec.bends.map((_, fIdx) => (
                                   <option key={fIdx + 1} value={fIdx + 1}>
                                     Flanş #{fIdx + 1} ({spec.bends[fIdx]?.flange || 40}mm)
@@ -631,7 +627,7 @@ export function SheetMetalStudioModal({
                             </div>
                             <div>
                               <label className="text-[8.5px] text-slate-400 block mb-0.5 font-bold">
-                                {isTr ? 'Büküm Kenarı' : 'Bend Edge'}
+                                {t12(language, 'Bend Edge', 'Büküm Kenarı')}
                               </label>
                               <select
                                 value={edgeType}
@@ -645,11 +641,11 @@ export function SheetMetalStudioModal({
                                 }}
                                 className="w-full bg-[var(--bg-0)] border border-slate-700/80 rounded px-1.5 py-0.5 text-cyan-300 text-[9.5px] font-bold outline-none focus:border-cyan-500"
                               >
-                                <option value="end">{isTr ? 'Uç Kenar (Normal)' : 'End Edge (Tip)'}</option>
-                                <option value="side_a">🎯 {isTr ? 'Ön Yan Kenar (1. Resimdeki Ok)' : 'Side A (Front Edge)'}</option>
-                                <option value="side_b">{isTr ? 'Arka Yan Kenar (Side B)' : 'Side B (Rear Edge)'}</option>
-                                <option value="start">{isTr ? 'Taban Başlangıç Kenarı' : 'Start Edge'}</option>
-                                <option value="radius_curved">🌟 {isTr ? 'Kavisli / Radius Kenar (Kalıpla Kase Bükümü)' : 'Curved / Radius Edge (Mould Bowl Bend)'}</option>
+                                <option value="end">{t12(language, 'End Edge (Tip)', 'Uç Kenar (Normal)')}</option>
+                                <option value="side_a">🎯 {t12(language, 'Side A (Front Edge)', 'Ön Yan Kenar (1. Resimdeki Ok)')}</option>
+                                <option value="side_b">{t12(language, 'Side B (Rear Edge)', 'Arka Yan Kenar (Side B)')}</option>
+                                <option value="start">{t12(language, 'Start Edge', 'Taban Başlangıç Kenarı')}</option>
+                                <option value="radius_curved">🌟 {t12(language, 'Curved / Radius Edge (Mould Bowl Bend)', 'Kavisli / Radius Kenar (Kalıpla Kase Bükümü)')}</option>
                               </select>
                             </div>
 
@@ -658,16 +654,14 @@ export function SheetMetalStudioModal({
                               <div className="col-span-2 p-2 rounded bg-amber-950/70 border border-amber-500 text-amber-200 text-[9px] space-y-1.5 mt-1">
                                 <div className="flex items-center gap-1.5 font-bold text-amber-300">
                                   <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                                  <span>{isTr ? '⚠️ Kavisli / Radius Kenar Bükümü: Kalıp Şart!' : '⚠️ Curved Radius Bend: Mould Required!'}</span>
+                                  <span>{t12(language, '⚠️ Curved Radius Bend: Mould Required!', '⚠️ Kavisli / Radius Kenar Bükümü: Kalıp Şart!')}</span>
                                 </div>
                                 <p className="text-[8.5px] text-amber-200/90 leading-tight">
-                                  {isTr
-                                    ? 'Bu büküm standart abkant pres yerine Derin Çekme Pres Kalıbı (Stamping Die) gerektirir. Kalıpla kase veya kavisli flanş açınımı uygulanır.'
-                                    : 'Cannot be bent on standard press brake tooling. Requires Deep Drawing Stamping Die. Mould dish/bowl unfolding applied.'}
+                                  {t12(language, 'Cannot be bent on standard press brake tooling. Requires Deep Drawing Stamping Die. Mould dish/bowl unfolding applied.', 'Bu büküm standart abkant pres yerine Derin Çekme Pres Kalıbı (Stamping Die) gerektirir. Kalıpla kase veya kavisli flanş açınımı uygulanır.')}
                                 </p>
                                 <div className="flex items-center gap-2">
                                   <label className="text-[8.5px] font-bold text-amber-300">
-                                    {isTr ? 'Kavis Yarıçapı R (mm):' : 'Curved Radius R (mm):'}
+                                    {t12(language, 'Curved Radius R (mm):', 'Kavis Yarıçapı R (mm):')}
                                   </label>
                                   <input
                                     type="number"
@@ -686,7 +680,7 @@ export function SheetMetalStudioModal({
                           <div className="grid grid-cols-3 gap-1.5">
                             <div>
                               <label className="text-[9px] text-slate-400 block font-semibold">
-                                {isTr ? 'Açı (°)' : 'Angle (°)'}
+                                {t12(language, 'Angle (°)', 'Açı (°)')}
                               </label>
                               <input
                                 type="number"
@@ -699,7 +693,7 @@ export function SheetMetalStudioModal({
                             </div>
                             <div>
                               <label className="text-[9px] text-slate-400 block font-semibold">
-                                {isTr ? 'Yarıçap R' : 'Radius R'}
+                                {t12(language, 'Radius R', 'Yarıçap R')}
                               </label>
                               <input
                                 type="number"
@@ -712,7 +706,7 @@ export function SheetMetalStudioModal({
                             </div>
                             <div>
                               <label className="text-[9px] text-slate-400 block font-semibold">
-                                {isTr ? 'Flanş F (mm)' : 'Flange F'}
+                                {t12(language, 'Flange F', 'Flanş F (mm)')}
                               </label>
                               <input
                                 type="number"
@@ -729,7 +723,7 @@ export function SheetMetalStudioModal({
                           <div className="pt-1 border-t border-slate-800/80">
                             <div className="flex items-center justify-between mb-1">
                               <span className="text-[9px] font-bold text-slate-400">
-                                {isTr ? 'BÜKÜM GENİŞLİĞİ' : 'BEND WIDTH'}:
+                                {t12(language, 'BEND WIDTH', 'BÜKÜM GENİŞLİĞİ')}:
                               </span>
                               <div className="flex items-center gap-1 bg-[var(--bg-1)] p-0.5 rounded border border-slate-800">
                                 <button
@@ -741,7 +735,7 @@ export function SheetMetalStudioModal({
                                       : 'text-slate-400 hover:text-white'
                                   }`}
                                 >
-                                  {isTr ? 'Tam Kenar' : 'Full Edge'} ({availLen}mm)
+                                  {t12(language, 'Full Edge', 'Tam Kenar')} ({availLen}mm)
                                 </button>
                                 <button
                                   type="button"
@@ -760,7 +754,7 @@ export function SheetMetalStudioModal({
                                   }`}
                                 >
                                   <span>✂️</span>
-                                  <span>{isTr ? 'Kısmi (2. Resim: y, z, x)' : 'Partial (y, z, x)'}</span>
+                                  <span>{t12(language, 'Partial (y, z, x)', 'Kısmi (2. Resim: y, z, x)')}</span>
                                 </button>
                               </div>
                             </div>
@@ -769,7 +763,7 @@ export function SheetMetalStudioModal({
                             {isPartial && (
                               <div className="p-2 rounded bg-[var(--bg-1)] border border-cyan-500/30 space-y-2 mt-1.5 animate-fadeIn">
                                 <div className="flex items-center justify-between text-[9px] text-cyan-300">
-                                  <span className="font-bold">📐 {isTr ? '2. Resimdeki Kenar Bölümü' : 'Edge Partitioning (Image 2)'}:</span>
+                                  <span className="font-bold">📐 {t12(language, 'Edge Partitioning (Image 2)', '2. Resimdeki Kenar Bölümü')}:</span>
                                   <span className="text-[8.5px] font-mono text-slate-400">
                                     y + z + x = {availLen} mm
                                   </span>
@@ -778,7 +772,7 @@ export function SheetMetalStudioModal({
                                 <div className="grid grid-cols-3 gap-1.5">
                                   <div className="bg-[var(--bg-0)] p-1.5 rounded border border-slate-800">
                                     <label className="text-[8.5px] font-bold text-amber-300 block mb-0.5">
-                                      y ({isTr ? 'Sol Boşluk' : 'Left Offset'})
+                                      y ({t12(language, 'Left Offset', 'Sol Boşluk')})
                                     </label>
                                     <input
                                       type="number"
@@ -800,7 +794,7 @@ export function SheetMetalStudioModal({
 
                                   <div className="bg-[var(--bg-0)] p-1.5 rounded border border-cyan-500/40">
                                     <label className="text-[8.5px] font-bold text-cyan-300 block mb-0.5">
-                                      z ({isTr ? 'Büküm Genişliği' : 'Flange Width'})
+                                      z ({t12(language, 'Flange Width', 'Büküm Genişliği')})
                                     </label>
                                     <input
                                       type="number"
@@ -820,7 +814,7 @@ export function SheetMetalStudioModal({
 
                                   <div className="bg-[var(--bg-0)] p-1.5 rounded border border-slate-800">
                                     <label className="text-[8.5px] font-bold text-amber-300 block mb-0.5">
-                                      x ({isTr ? 'Sağ Boşluk' : 'Right Offset'})
+                                      x ({t12(language, 'Right Offset', 'Sağ Boşluk')})
                                     </label>
                                     <input
                                       type="number"
@@ -872,7 +866,7 @@ export function SheetMetalStudioModal({
 
                                   {/* Quick Alignment Presets */}
                                   <div className="flex items-center gap-1 pt-0.5">
-                                    <span className="text-[8px] text-slate-500 uppercase font-bold mr-1">{isTr ? 'Hızlı:' : 'Quick:'}</span>
+                                    <span className="text-[8px] text-slate-500 uppercase font-bold mr-1">{t12(language, 'Quick:', 'Hızlı:')}</span>
                                     <button
                                       type="button"
                                       onClick={() => {
@@ -884,7 +878,7 @@ export function SheetMetalStudioModal({
                                       }}
                                       className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[8px] font-bold cursor-pointer"
                                     >
-                                      🎯 {isTr ? 'Ortala' : 'Center'}
+                                      🎯 {t12(language, 'Center', 'Ortala')}
                                     </button>
                                     <button
                                       type="button"
@@ -896,7 +890,7 @@ export function SheetMetalStudioModal({
                                       }}
                                       className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[8px] font-bold cursor-pointer"
                                     >
-                                      ⬅️ {isTr ? 'Sola' : 'Left'}
+                                      ⬅️ {t12(language, 'Left', 'Sola')}
                                     </button>
                                     <button
                                       type="button"
@@ -908,7 +902,7 @@ export function SheetMetalStudioModal({
                                       }}
                                       className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[8px] font-bold cursor-pointer"
                                     >
-                                      ➡️ {isTr ? 'Sağa' : 'Right'}
+                                      ➡️ {t12(language, 'Right', 'Sağa')}
                                     </button>
                                   </div>
                                 </div>
@@ -929,7 +923,7 @@ export function SheetMetalStudioModal({
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-black text-violet-400 uppercase tracking-wider">
-                        {isTr ? 'DELİK VE KESİKLER' : 'HOLES & CUTOUTS'}
+                        {t12(language, 'HOLES & CUTOUTS', 'DELİK VE KESİKLER')}
                       </span>
                       {/* Hidden DXF/SVG file input */}
                       <input
@@ -948,7 +942,7 @@ export function SheetMetalStudioModal({
                             if (cutouts && cutouts.length > 0) {
                               cutouts.forEach((c) => addCutout('custom_path', c));
                             } else {
-                              alert(isTr ? 'DXF/SVG konturu okunamadı veya kapalı bir poligon bulunamadı.' : 'Could not parse closed 2D polygon from file.');
+                              alert(t12(language, 'Could not parse closed 2D polygon from file.', 'DXF/SVG konturu okunamadı veya kapalı bir poligon bulunamadı.'));
                             }
                           };
                           reader.readAsText(file);
@@ -959,10 +953,10 @@ export function SheetMetalStudioModal({
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
                         className="px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-[9px] font-bold text-emerald-300 flex items-center gap-1 transition-colors"
-                        title={isTr ? 'Özel DXF veya SVG çizimi içe aktar' : 'Upload custom DXF or SVG'}
+                        title={t12(language, 'Upload custom DXF or SVG', 'Özel DXF veya SVG çizimi içe aktar')}
                       >
                         <Upload className="w-3 h-3" />
-                        <span>{isTr ? '📁 DXF / SVG Yükle' : 'Upload DXF/SVG'}</span>
+                        <span>{t12(language, 'Upload DXF/SVG', '📁 DXF / SVG Yükle')}</span>
                       </button>
                     </div>
 
@@ -973,59 +967,59 @@ export function SheetMetalStudioModal({
                         onClick={() => addCutout('round_hole')}
                         className="px-1.5 py-1 rounded bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/30 text-[9px] font-bold text-violet-300 text-center"
                       >
-                        ⭕ {isTr ? 'Delik' : 'Hole'}
+                        ⭕ {t12(language, 'Hole', 'Delik')}
                       </button>
                       <button
                         type="button"
                         onClick={() => addCutout('slot')}
                         className="px-1.5 py-1 rounded bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-[9px] font-bold text-cyan-300 text-center"
                       >
-                        🕳️ {isTr ? 'Slot' : 'Slot'}
+                        🕳️ {t12(language, 'Slot', 'Slot')}
                       </button>
                       <button
                         type="button"
                         onClick={() => addCutout('rect_cutout')}
                         className="px-1.5 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-[9px] font-bold text-amber-300 text-center"
                       >
-                        ⬛ {isTr ? 'Kesik' : 'Rect Cut'}
+                        ⬛ {t12(language, 'Rect Cut', 'Kesik')}
                       </button>
                       <button
                         type="button"
                         onClick={() => addCutout('pocket')}
                         className="px-1.5 py-1 rounded bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-[9px] font-bold text-blue-300 text-center"
-                        title={isTr ? 'İç Havuz Boşaltması' : 'Interior Pocket Void'}
+                        title={t12(language, 'Interior Pocket Void', 'İç Havuz Boşaltması')}
                       >
-                        🔲 {isTr ? 'Havuz' : 'Pocket'}
+                        🔲 {t12(language, 'Pocket', 'Havuz')}
                       </button>
                       <button
                         type="button"
                         onClick={() => addCutout('tab')}
                         className="px-1.5 py-1 rounded bg-fuchsia-500/15 hover:bg-fuchsia-500/25 border border-fuchsia-500/30 text-[9px] font-bold text-fuchsia-300 text-center"
-                        title={isTr ? 'Balkon / Sac Kulağı Dilim Kesiği' : 'Tab Slice Cut'}
+                        title={t12(language, 'Tab Slice Cut', 'Balkon / Sac Kulağı Dilim Kesiği')}
                       >
-                        🏷️ {isTr ? 'Balkon' : 'Tab Cut'}
+                        🏷️ {t12(language, 'Tab Cut', 'Balkon')}
                       </button>
                       <button
                         type="button"
                         onClick={() => addCutout('corner_notch')}
                         className="px-1.5 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-[9px] font-bold text-rose-300 text-center"
-                        title={isTr ? 'Köşe Kertmesi' : 'Corner Notch'}
+                        title={t12(language, 'Corner Notch', 'Köşe Kertmesi')}
                       >
-                        📐 {isTr ? 'Köşe Kert' : 'Notch'}
+                        📐 {t12(language, 'Notch', 'Köşe Kert')}
                       </button>
                       <button
                         type="button"
                         onClick={() => addCutout('louver')}
                         className="px-1.5 py-1 rounded bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/30 text-[9px] font-bold text-teal-300 text-center"
-                        title={isTr ? 'Louver Havalandırma Panjuru' : 'Louver Vent'}
+                        title={t12(language, 'Louver Vent', 'Louver Havalandırma Panjuru')}
                       >
-                        💨 {isTr ? 'Louver' : 'Louver'}
+                        💨 {t12(language, 'Louver', 'Louver')}
                       </button>
                       <button
                         type="button"
                         onClick={() => addCutout('nema_mount')}
                         className="px-1.5 py-1 rounded bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-[9px] font-bold text-indigo-300 text-center"
-                        title={isTr ? 'NEMA Step/Servo Yuvası' : 'NEMA Motor Mount'}
+                        title={t12(language, 'NEMA Motor Mount', 'NEMA Step/Servo Yuvası')}
                       >
                         ⚙️ NEMA 23
                       </button>
@@ -1033,18 +1027,16 @@ export function SheetMetalStudioModal({
                         type="button"
                         onClick={() => addCutout('din_keyway')}
                         className="px-1.5 py-1 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[9px] font-bold text-emerald-300 text-center"
-                        title={isTr ? 'DIN 6885 Kama Kanalı' : 'DIN 6885 Keyway'}
+                        title={t12(language, 'DIN 6885 Keyway', 'DIN 6885 Kama Kanalı')}
                       >
-                        🔑 {isTr ? 'DIN Kama' : 'Keyway'}
+                        🔑 {t12(language, 'Keyway', 'DIN Kama')}
                       </button>
                     </div>
                   </div>
 
                   {(!spec.cutouts || spec.cutouts.length === 0) && (
                     <div className="p-3 text-center border border-dashed border-slate-800 rounded text-slate-500 text-[10px]">
-                      {isTr
-                        ? 'Henüz delik veya kesik eklenmedi. Yukarıdaki butonlarla sac yüzeyine montaj deliği, slot, havuz, balkon veya DXF/SVG çizimi ekleyebilirsiniz.'
-                        : 'No cutouts added yet. Use the buttons above to stamp holes, slots, pockets, tabs or custom DXF/SVG profiles.'}
+                      {t12(language, 'No cutouts added yet. Use the buttons above to stamp holes, slots, pockets, tabs or custom DXF/SVG profiles.', 'Henüz delik veya kesik eklenmedi. Yukarıdaki butonlarla sac yüzeyine montaj deliği, slot, havuz, balkon veya DXF/SVG çizimi ekleyebilirsiniz.')}
                     </div>
                   )}
 
@@ -1095,7 +1087,7 @@ export function SheetMetalStudioModal({
                           <div className="grid grid-cols-3 gap-1.5">
                             <div>
                               <label className="text-[9px] text-slate-500 block">
-                                {isTr ? 'Hangi Flanş?' : 'Flange'}
+                                {t12(language, 'Flange', 'Hangi Flanş?')}
                               </label>
                               <select
                                 value={c.flangeIndex}
@@ -1113,7 +1105,7 @@ export function SheetMetalStudioModal({
 
                             <div>
                               <label className="text-[9px] text-slate-500 block">
-                                {isTr ? 'Flanş Boyu (u)' : 'Pos u (mm)'}
+                                {t12(language, 'Pos u (mm)', 'Flanş Boyu (u)')}
                               </label>
                               <input
                                 type="number"
@@ -1127,7 +1119,7 @@ export function SheetMetalStudioModal({
 
                             <div>
                               <label className="text-[9px] text-slate-500 block">
-                                {isTr ? 'En Boyu (v)' : 'Pos v (mm)'}
+                                {t12(language, 'Pos v (mm)', 'En Boyu (v)')}
                               </label>
                               <input
                                 type="number"
@@ -1145,7 +1137,7 @@ export function SheetMetalStudioModal({
                           {c.type === 'round_hole' ? (
                             <div className="flex items-center gap-2">
                               <label className="text-[9px] text-slate-400">
-                                {isTr ? 'Çap Ø (mm):' : 'Diameter Ø:'}
+                                {t12(language, 'Diameter Ø:', 'Çap Ø (mm):')}
                               </label>
                               <input
                                 type="number"
@@ -1160,7 +1152,7 @@ export function SheetMetalStudioModal({
                             <div className="grid grid-cols-3 gap-2">
                               <div>
                                 <label className="text-[9px] text-slate-500 block">
-                                  {isTr ? 'Genişlik W' : 'Width W'}
+                                  {t12(language, 'Width W', 'Genişlik W')}
                                 </label>
                                 <input
                                   type="number"
@@ -1173,7 +1165,7 @@ export function SheetMetalStudioModal({
                               </div>
                               <div>
                                 <label className="text-[9px] text-slate-500 block">
-                                  {isTr ? 'Uzunluk L' : 'Length L'}
+                                  {t12(language, 'Length L', 'Uzunluk L')}
                                 </label>
                                 <input
                                   type="number"
@@ -1186,7 +1178,7 @@ export function SheetMetalStudioModal({
                               </div>
                               <div>
                                 <label className="text-[9px] text-slate-500 block">
-                                  {isTr ? 'Köşe R (mm)' : 'Radius R'}
+                                  {t12(language, 'Radius R', 'Köşe R (mm)')}
                                 </label>
                                 <input
                                   type="number"
@@ -1202,7 +1194,7 @@ export function SheetMetalStudioModal({
                             <div className="grid grid-cols-3 gap-2">
                               <div>
                                 <label className="text-[9px] text-slate-500 block">
-                                  {isTr ? 'Kertme W (mm)' : 'Notch W'}
+                                  {t12(language, 'Notch W', 'Kertme W (mm)')}
                                 </label>
                                 <input
                                   type="number"
@@ -1215,7 +1207,7 @@ export function SheetMetalStudioModal({
                               </div>
                               <div>
                                 <label className="text-[9px] text-slate-500 block">
-                                  {isTr ? 'Kertme L (mm)' : 'Notch L'}
+                                  {t12(language, 'Notch L', 'Kertme L (mm)')}
                                 </label>
                                 <input
                                   type="number"
@@ -1228,17 +1220,17 @@ export function SheetMetalStudioModal({
                               </div>
                               <div>
                                 <label className="text-[9px] text-slate-500 block">
-                                  {isTr ? 'Hangi Köşe?' : 'Corner'}
+                                  {t12(language, 'Corner', 'Hangi Köşe?')}
                                 </label>
                                 <select
                                   value={c.notchCorner || 'top_left'}
                                   onChange={(e) => updateCutout(idx, { notchCorner: e.target.value as any })}
                                   className="w-full bg-[var(--bg-1)] border border-slate-800 rounded px-1 py-0.5 text-slate-200 text-[9.5px] outline-none focus:border-cyan-500"
                                 >
-                                  <option value="top_left">{isTr ? 'Sol Üst' : 'Top Left'}</option>
-                                  <option value="top_right">{isTr ? 'Sağ Üst' : 'Top Right'}</option>
-                                  <option value="bottom_left">{isTr ? 'Sol Alt' : 'Bottom Left'}</option>
-                                  <option value="bottom_right">{isTr ? 'Sağ Alt' : 'Bottom Right'}</option>
+                                  <option value="top_left">{t12(language, 'Top Left', 'Sol Üst')}</option>
+                                  <option value="top_right">{t12(language, 'Top Right', 'Sağ Üst')}</option>
+                                  <option value="bottom_left">{t12(language, 'Bottom Left', 'Sol Alt')}</option>
+                                  <option value="bottom_right">{t12(language, 'Bottom Right', 'Sağ Alt')}</option>
                                 </select>
                               </div>
                             </div>
@@ -1246,17 +1238,17 @@ export function SheetMetalStudioModal({
                             <div className="p-1.5 rounded bg-[var(--bg-1)] border border-cyan-500/30 text-[9px] text-slate-300 space-y-1">
                               <div className="flex items-center justify-between">
                                 <span className="font-bold text-cyan-300">📄 {c.sourceFileName || 'Custom Contour'}</span>
-                                <span className="text-slate-400">{c.profile?.length || 0} {isTr ? 'nokta' : 'points'}</span>
+                                <span className="text-slate-400">{c.profile?.length || 0} {t12(language, 'points', 'nokta')}</span>
                               </div>
                               <div className="flex items-center gap-2">
-                                <span>{isTr ? 'Boyut:' : 'Size:'} {c.width || 25} x {c.length || 25} mm</span>
+                                <span>{t12(language, 'Size:', 'Boyut:')} {c.width || 25} x {c.length || 25} mm</span>
                               </div>
                             </div>
                           ) : (
                             <div className="grid grid-cols-2 gap-2">
                               <div>
                                 <label className="text-[9px] text-slate-500 block">
-                                  {isTr ? 'Genişlik W (mm)' : 'Width W'}
+                                  {t12(language, 'Width W', 'Genişlik W (mm)')}
                                 </label>
                                 <input
                                   type="number"
@@ -1269,7 +1261,7 @@ export function SheetMetalStudioModal({
                               </div>
                               <div>
                                 <label className="text-[9px] text-slate-500 block">
-                                  {isTr ? 'Uzunluk L (mm)' : 'Length L'}
+                                  {t12(language, 'Length L', 'Uzunluk L (mm)')}
                                 </label>
                                 <input
                                   type="number"
@@ -1297,8 +1289,8 @@ export function SheetMetalStudioModal({
                               <div className="flex items-center justify-between font-bold">
                                 <span>
                                   {def.riskLevel === 'SAFE'
-                                    ? isTr ? '✅ Sünme Yok (Dairesel)' : '✅ Safe Circular'
-                                    : isTr ? `⚠️ Büküm Yanı Sünme: %${def.elongationPercent}` : `⚠️ Hole Strain: %${def.elongationPercent}`}
+                                    ? t12(language, '✅ Safe Circular', '✅ Sünme Yok (Dairesel)')
+                                    : t12f(language, '⚠️ Hole Strain: {pct}%', '⚠️ Büküm Yanı Sünme: %{pct}', { pct: def.elongationPercent })}
                                 </span>
                                 <span>
                                   {def.riskLevel !== 'SAFE'
@@ -1307,7 +1299,7 @@ export function SheetMetalStudioModal({
                                 </span>
                               </div>
                               <div className="text-[9px] text-slate-300 font-normal leading-tight">
-                                {isTr ? def.dfmAdviceTr : def.dfmAdviceEn}
+                                {t12(language, def.dfmAdviceEn, def.dfmAdviceTr)}
                               </div>
 
                               {/* 💡 4 PROACTIVE DFM REMEDIES (Sünme Önleme Çözümleri) */}
@@ -1315,7 +1307,7 @@ export function SheetMetalStudioModal({
                                 <div className="pt-1.5 border-t border-slate-700/60 space-y-1.5">
                                   <div className="text-[8.5px] font-mono font-bold text-cyan-300 uppercase flex items-center gap-1">
                                     <Sparkles className="w-3 h-3 text-cyan-400" />
-                                    <span>{isTr ? '💡 Sünme Önleme / DFM Çözüm Önerileri:' : '💡 DFM Strain Remedies:'}</span>
+                                    <span>{t12(language, '💡 DFM Strain Remedies:', '💡 Sünme Önleme / DFM Çözüm Önerileri:')}</span>
                                   </div>
                                   <div className="grid grid-cols-2 gap-1.5">
                                     {/* Remedy 1: Relief Slit */}
@@ -1327,14 +1319,14 @@ export function SheetMetalStudioModal({
                                           ? 'bg-emerald-600/30 border-emerald-400 text-emerald-200'
                                           : 'bg-slate-900 border-slate-700 hover:border-cyan-400 text-slate-300 hover:text-cyan-200'
                                       }`}
-                                      title={isTr ? 'Delik ile büküm arasına 1mm lazer yarığı açar' : 'Laser relief micro-slit'}
+                                      title={t12(language, 'Laser relief micro-slit', 'Delik ile büküm arasına 1mm lazer yarığı açar')}
                                     >
                                       <div className="flex items-center justify-between w-full">
-                                        <span>⚡ {isTr ? 'Lazer Rahatlatma' : 'Relief Slit'}</span>
-                                        {c.reliefSlit?.enabled && <span className="text-emerald-400 font-black">✓ AKTİF</span>}
+                                        <span>⚡ {t12(language, 'Relief Slit', 'Lazer Rahatlatma')}</span>
+                                        {c.reliefSlit?.enabled && <span className="text-emerald-400 font-black">{t12(language, '✓ ACTIVE', '✓ AKTİF')}</span>}
                                       </div>
                                       <span className="text-[7.5px] text-slate-400 font-normal">
-                                        {isTr ? '1mm yarık gerilmeyi emer' : '1mm slit absorbs strain'}
+                                        {t12(language, '1mm slit absorbs strain', '1mm yarık gerilmeyi emer')}
                                       </span>
                                     </button>
 
@@ -1343,14 +1335,14 @@ export function SheetMetalStudioModal({
                                       type="button"
                                       onClick={() => handleApplyRemedy('offset_safe', c.id)}
                                       className="px-1.5 py-1 rounded text-[8.5px] font-mono font-bold border border-slate-700 bg-slate-900 hover:border-cyan-400 text-slate-300 hover:text-cyan-200 text-left transition-all flex flex-col gap-0.5"
-                                      title={isTr ? 'Deliği DIN 6935 güvenli bölgesine kaydırır' : 'Shift hole to DIN 6935 safe zone'}
+                                      title={t12(language, 'Shift hole to DIN 6935 safe zone', 'Deliği DIN 6935 güvenli bölgesine kaydırır')}
                                     >
                                       <div className="flex items-center justify-between w-full">
-                                        <span>📐 {isTr ? 'Güvenli Alana Ötele' : 'Offset to Safe'}</span>
+                                        <span>📐 {t12(language, 'Offset to Safe', 'Güvenli Alana Ötele')}</span>
                                         <span className="text-cyan-400">≥{def.safeDistanceMm}mm</span>
                                       </div>
                                       <span className="text-[7.5px] text-slate-400 font-normal">
-                                        {isTr ? 'Bükümden uzağa taşır' : 'Moves away from bend'}
+                                        {t12(language, 'Moves away from bend', 'Bükümden uzağa taşır')}
                                       </span>
                                     </button>
 
@@ -1363,14 +1355,14 @@ export function SheetMetalStudioModal({
                                           ? 'bg-violet-600/30 border-violet-400 text-violet-200'
                                           : 'bg-slate-900 border-slate-700 hover:border-violet-400 text-slate-300 hover:text-violet-200'
                                       }`}
-                                      title={isTr ? 'Açınımda ters elips kesilir, bükülünce tam daireye uzar' : 'Pre-flatten oval on flat blank'}
+                                      title={t12(language, 'Pre-flatten oval on flat blank', 'Açınımda ters elips kesilir, bükülünce tam daireye uzar')}
                                     >
                                       <div className="flex items-center justify-between w-full">
-                                        <span>🔄 {isTr ? 'Ters Kompanzasyon' : 'Pre-Compensate'}</span>
-                                        {c.preCompensated && <span className="text-violet-400 font-black">✓ AKTİF</span>}
+                                        <span>🔄 {t12(language, 'Pre-Compensate', 'Ters Kompanzasyon')}</span>
+                                        {c.preCompensated && <span className="text-violet-400 font-black">{t12(language, '✓ ACTIVE', '✓ AKTİF')}</span>}
                                       </div>
                                       <span className="text-[7.5px] text-slate-400 font-normal">
-                                        {isTr ? 'Ters elips bükümde daireleşir' : 'Oval bends into circle'}
+                                        {t12(language, 'Oval bends into circle', 'Ters elips bükümde daireleşir')}
                                       </span>
                                     </button>
 
@@ -1383,14 +1375,14 @@ export function SheetMetalStudioModal({
                                           ? 'bg-amber-600/30 border-amber-400 text-amber-200'
                                           : 'bg-slate-900 border-slate-700 hover:border-amber-400 text-slate-300 hover:text-amber-200'
                                       }`}
-                                      title={isTr ? 'Sac büküldükten sonra 2. operasyonda delinir' : 'Punch hole after bending'}
+                                      title={t12(language, 'Punch hole after bending', 'Sac büküldükten sonra 2. operasyonda delinir')}
                                     >
                                       <div className="flex items-center justify-between w-full">
-                                        <span>🛠️ {isTr ? 'Büküm Sonrası Del' : 'Post-Bend Op'}</span>
-                                        {c.postBendOperation && <span className="text-amber-400 font-black">✓ AKTİF</span>}
+                                        <span>🛠️ {t12(language, 'Post-Bend Op', 'Büküm Sonrası Del')}</span>
+                                        {c.postBendOperation && <span className="text-amber-400 font-black">{t12(language, '✓ ACTIVE', '✓ AKTİF')}</span>}
                                       </div>
                                       <span className="text-[7.5px] text-slate-400 font-normal">
-                                        {isTr ? 'Açınımda delinmez, 0 deformasyon' : '0 strain on formed part'}
+                                        {t12(language, '0 strain on formed part', 'Açınımda delinmez, 0 deformasyon')}
                                       </span>
                                     </button>
                                   </div>
@@ -1410,7 +1402,7 @@ export function SheetMetalStudioModal({
                 <div className="p-2.5 rounded-lg border border-slate-800 bg-[var(--bg-1)] space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-black text-amber-400 uppercase tracking-wider">
-                      {isTr ? 'ABKANT PRES ANALİZİ' : 'PRESS BRAKE ANALYSIS'}
+                      {t12(language, 'PRESS BRAKE ANALYSIS', 'ABKANT PRES ANALİZİ')}
                     </span>
                     <span
                       className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
@@ -1420,23 +1412,23 @@ export function SheetMetalStudioModal({
                       }`}
                     >
                       {feasibility.isFeasible
-                        ? isTr ? 'BÜKÜLEBİLİR' : 'FEASIBLE'
-                        : isTr ? 'BÜKÜLEMEZ!' : 'UNBENDABLE!'}
+                        ? t12(language, 'FEASIBLE', 'BÜKÜLEBİLİR')
+                        : t12(language, 'UNBENDABLE!', 'BÜKÜLEMEZ!')}
                     </span>
                   </div>
 
                   {/* Tooling details */}
                   <div className="p-2 rounded bg-[var(--bg-0)] border border-slate-800 text-[10px] space-y-1">
                     <div className="text-slate-400">
-                      {isTr ? 'Önerilen V-Kalıp Açıklığı:' : 'Recommended V-Die:'}{' '}
+                      {t12(language, 'Recommended V-Die:', 'Önerilen V-Kalıp Açıklığı:')}{' '}
                       <span className="text-amber-300 font-bold">V{feasibility.recommendedDieV} mm</span>
                     </div>
                     <div className="text-slate-400">
-                      {isTr ? 'Min. Flanş Boyu Şartı:' : 'Min Flange Required:'}{' '}
+                      {t12(language, 'Min Flange Required:', 'Min. Flanş Boyu Şartı:')}{' '}
                       <span className="text-cyan-300 font-bold">{feasibility.minFlangeRequiredMm} mm</span>
                     </div>
                     <div className="text-[9px] text-slate-500 pt-0.5">
-                      {isTr ? feasibility.toolingRecommendationTr : feasibility.toolingRecommendationEn}
+                      {t12(language, feasibility.toolingRecommendationEn, feasibility.toolingRecommendationTr)}
                     </div>
                   </div>
 
@@ -1454,7 +1446,7 @@ export function SheetMetalStudioModal({
                         >
                           <ShieldAlert className="w-4 h-4 shrink-0 text-red-400 mt-0.5" />
                           <div>
-                            <div className="font-bold">{isTr ? col.messageTr : col.messageEn}</div>
+                            <div className="font-bold">{t12(language, col.messageEn, col.messageTr)}</div>
                           </div>
                         </div>
                       ))}
@@ -1464,7 +1456,7 @@ export function SheetMetalStudioModal({
                   {/* Optimal Sequence */}
                   <div>
                     <span className="text-[10px] font-bold text-slate-400 block mb-1">
-                      {isTr ? 'En Mantıklı Büküm Sıralaması (Dıştan İçe):' : 'Optimal Bend Sequence:'}
+                      {t12(language, 'Optimal Bend Sequence:', 'En Mantıklı Büküm Sıralaması (Dıştan İçe):')}
                     </span>
                     <div className="flex items-center gap-1.5 flex-wrap">
                       {feasibility.optimalSequence.map((bIdx, sIdx) => (
@@ -1504,7 +1496,7 @@ export function SheetMetalStudioModal({
               <div className="grid grid-cols-2 gap-2">
                 <div className="p-2.5 rounded-lg border border-slate-800 bg-[var(--bg-1)]">
                   <span className="text-[9px] text-slate-500 uppercase block">
-                    {isTr ? 'Toplam Düz Boy (L_flat)' : 'Flat Blank Length'}
+                    {t12(language, 'Flat Blank Length', 'Toplam Düz Boy (L_flat)')}
                   </span>
                   <span className="text-base font-black text-cyan-300">
                     {analysis.totalFlatLengthMm.toFixed(2)} mm
@@ -1513,7 +1505,7 @@ export function SheetMetalStudioModal({
 
                 <div className="p-2.5 rounded-lg border border-slate-800 bg-[var(--bg-1)]">
                   <span className="text-[9px] text-slate-500 uppercase block">
-                    {isTr ? 'Büküm Kaybı (ΣBD)' : 'Total Bend Deduction'}
+                    {t12(language, 'Total Bend Deduction', 'Büküm Kaybı (ΣBD)')}
                   </span>
                   <span className="text-base font-black text-violet-300">
                     {analysis.totalBendDeductionMm.toFixed(2)} mm
@@ -1522,7 +1514,7 @@ export function SheetMetalStudioModal({
 
                 <div className="p-2.5 rounded-lg border border-slate-800 bg-[var(--bg-1)]">
                   <span className="text-[9px] text-slate-500 uppercase block">
-                    {isTr ? 'Parça Ağırlığı' : 'Part Mass'}
+                    {t12(language, 'Part Mass', 'Parça Ağırlığı')}
                   </span>
                   <span className="text-base font-black text-emerald-300">
                     {analysis.massKg.toFixed(3)} kg
@@ -1531,7 +1523,7 @@ export function SheetMetalStudioModal({
 
                 <div className="p-2.5 rounded-lg border border-slate-800 bg-[var(--bg-1)]">
                   <span className="text-[9px] text-slate-500 uppercase block">
-                    {isTr ? 'Abkant Tonajı' : 'Press Force'}
+                    {t12(language, 'Press Force', 'Abkant Tonajı')}
                   </span>
                   <span className="text-base font-black text-amber-300">
                     {analysis.maxTonnage.toFixed(2)} ton
@@ -1545,10 +1537,10 @@ export function SheetMetalStudioModal({
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-black text-violet-400 uppercase tracking-wider flex items-center gap-1">
                       <CircleDot className="w-3.5 h-3.5 text-violet-400" />
-                      <span>{isTr ? 'DELİK SÜNME / ÇEKME ANALİZİ' : 'HOLE STRAIN OVALIZATION'}</span>
+                      <span>{t12(language, 'HOLE STRAIN OVALIZATION', 'DELİK SÜNME / ÇEKME ANALİZİ')}</span>
                     </span>
                     <span className="text-[9px] text-slate-500 font-mono">
-                      {deformations.filter((d) => d.riskLevel !== 'SAFE').length} {isTr ? 'Sünme' : 'Distorted'}
+                      {deformations.filter((d) => d.riskLevel !== 'SAFE').length} {t12(language, 'Distorted', 'Sünme')}
                     </span>
                   </div>
 
@@ -1570,13 +1562,13 @@ export function SheetMetalStudioModal({
                           </span>
                           <span>
                             {d.riskLevel === 'SAFE'
-                              ? isTr ? 'Güvenli (Sünme Yok)' : 'Safe (0% Strain)'
+                              ? t12(language, 'Safe (0% Strain)', 'Güvenli (Sünme Yok)')
                               : `Sünme: +%${d.elongationPercent}`}
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-[9px] text-slate-400 mt-0.5">
                           <span>
-                            {isTr ? 'Büküme Mesafe:' : 'Dist to Bend:'} {d.distanceToNearestBendMm} mm (Min: {d.safeDistanceMm} mm)
+                            {t12(language, 'Dist to Bend:', 'Büküme Mesafe:')} {d.distanceToNearestBendMm} mm (Min: {d.safeDistanceMm} mm)
                           </span>
                           <span>{d.deformedMajorMm} x {d.deformedMinorMm} mm</span>
                         </div>
@@ -1591,18 +1583,14 @@ export function SheetMetalStudioModal({
                 <div className="p-2 rounded bg-red-950/40 border border-red-500/40 text-red-300 flex items-center gap-2 text-[10px]">
                   <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
                   <span>
-                    {isTr
-                      ? 'DİKKAT: R < t büküm yarıçapında çatlama riski tespit edildi!'
-                      : 'WARNING: Crack risk detected (R < thickness)!'}
+                    {t12(language, 'WARNING: Crack risk detected (R < thickness)!', 'DİKKAT: R < t büküm yarıçapında çatlama riski tespit edildi!')}
                   </span>
                 </div>
               ) : (
                 <div className="p-2 rounded bg-emerald-950/30 border border-emerald-500/30 text-emerald-300 flex items-center gap-2 text-[10px]">
                   <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
                   <span>
-                    {isTr
-                      ? 'DIN 6935 Güvenli Büküm (R ≥ t çatlama riski yok)'
-                      : 'DIN 6935 Safe Bend Radii (No crack risk)'}
+                    {t12(language, 'DIN 6935 Safe Bend Radii (No crack risk)', 'DIN 6935 Güvenli Büküm (R ≥ t çatlama riski yok)')}
                   </span>
                 </div>
               )}
@@ -1610,7 +1598,7 @@ export function SheetMetalStudioModal({
               {/* Bend Deduction Table */}
               <div className="rounded-lg border border-slate-800 bg-[var(--bg-1)] overflow-hidden">
                 <div className="px-2.5 py-1.5 bg-[var(--bg-1)] border-b border-slate-800 text-[9.5px] font-bold text-slate-400 uppercase">
-                  {isTr ? 'Büküm Detay Tablosu (DIN 6935)' : 'DIN 6935 Bend Telemetry'}
+                  {t12(language, 'DIN 6935 Bend Telemetry', 'Büküm Detay Tablosu (DIN 6935)')}
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-[10px] font-mono text-left">
@@ -1654,7 +1642,7 @@ export function SheetMetalStudioModal({
               className="px-3 py-1.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-[11px] font-mono font-bold text-emerald-300 flex items-center gap-1.5 transition-colors"
             >
               <Download className="w-3.5 h-3.5" />
-              {isTr ? 'Düz Açınım DXF İndir (Deliklerle)' : 'Export Flat DXF with Holes'}
+              {t12(language, 'Export Flat DXF with Holes', 'Düz Açınım DXF İndir (Deliklerle)')}
             </button>
           </div>
 
@@ -1664,7 +1652,7 @@ export function SheetMetalStudioModal({
               onClick={onClose}
               className="px-3 py-1.5 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-[11px] font-mono text-slate-400 hover:text-white transition-colors"
             >
-              {isTr ? 'Vazgeç' : 'Cancel'}
+              {t12(language, 'Cancel', 'Vazgeç')}
             </button>
 
             <button
@@ -1674,12 +1662,8 @@ export function SheetMetalStudioModal({
             >
               <Box className="w-3.5 h-3.5" />
               {editingPartId
-                ? isTr
-                  ? '3B Parçayı Güncelle'
-                  : 'Update 3D Part'
-                : isTr
-                ? 'Sahneye 3B Sac Parça Ekle'
-                : 'Insert 3D Sheet Metal Part'}
+                ? t12(language, 'Update 3D Part', '3B Parçayı Güncelle')
+                : t12(language, 'Insert 3D Sheet Metal Part', 'Sahneye 3B Sac Parça Ekle')}
             </button>
           </div>
         </div>

@@ -30,7 +30,7 @@ import {
 } from 'lucide-react';
 import { useDesignStore } from '@/design-studio/designStore';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 
 interface CadAcademyModalProps {
   isOpen: boolean;
@@ -205,10 +205,11 @@ export function CadAcademyModal({ isOpen, onClose, onNotification }: CadAcademyM
     }
 
     onNotification?.(
-      t12(
+      t12f(
         language,
-        `Loaded "${lesson.titleEn}" interactive sample model into 3D Studio!`,
-        `"${lesson.titleTr}" interaktif örnek modeli 3B Stüdyoya yüklendi!`
+        'Loaded "{title}" interactive sample model into 3D Studio!',
+        '"{title}" interaktif örnek modeli 3B Stüdyoya yüklendi!',
+        { title: t12(language, lesson.titleEn, lesson.titleTr) }
       )
     );
     onClose();
@@ -262,7 +263,7 @@ export function CadAcademyModal({ isOpen, onClose, onNotification }: CadAcademyM
                     <span className="text-[9px] text-slate-500 font-mono">§ {lesson.standard}</span>
                   </div>
                   <span className="text-xs font-bold leading-tight">
-                    {language === 'tr' ? lesson.titleTr : lesson.titleEn}
+                    {t12(language, lesson.titleEn, lesson.titleTr)}
                   </span>
                 </button>
               );
@@ -284,10 +285,10 @@ export function CadAcademyModal({ isOpen, onClose, onNotification }: CadAcademyM
 
               {/* Title & Summary */}
               <h2 className="text-lg font-extrabold text-white">
-                {language === 'tr' ? activeLesson.titleTr : activeLesson.titleEn}
+                {t12(language, activeLesson.titleEn, activeLesson.titleTr)}
               </h2>
               <p className="text-xs text-slate-300 leading-relaxed bg-[var(--bg-1)] p-3 rounded-[var(--radius-s)] border border-[var(--line)]">
-                {language === 'tr' ? activeLesson.summaryTr : activeLesson.summaryEn}
+                {t12(language, activeLesson.summaryEn, activeLesson.summaryTr)}
               </p>
 
               {/* Workflow Steps */}
@@ -297,7 +298,7 @@ export function CadAcademyModal({ isOpen, onClose, onNotification }: CadAcademyM
                   <span>{t12(language, 'Guided Engineering Procedure:', 'Adım Adım Mühendislik Prosedürü:')}</span>
                 </span>
                 <div className="flex flex-col gap-1.5 pl-2 border-l-2 border-[var(--cyan)]/30">
-                  {(language === 'tr' ? activeLesson.stepsTr : activeLesson.stepsEn).map((step, idx) => (
+                  {activeLesson.stepsEn.map((s, i) => t12(language, s, activeLesson.stepsTr[i])).map((step, idx) => (
                     <div key={idx} className="text-xs text-slate-200">
                       {step}
                     </div>

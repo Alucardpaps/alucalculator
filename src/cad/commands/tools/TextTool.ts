@@ -13,6 +13,7 @@
 import { Command } from '../types';
 import { Point, CadEntity, TextGeometry } from '../../kernel/types';
 import { useCadStore } from '../../store/cadStore';
+import { cadPrompt } from '../cadPrompt';
 
 export class TextTool implements Command {
     id = 'TEXT';
@@ -32,7 +33,7 @@ export class TextTool implements Command {
         this.currentCursor = null;
         useCadStore.setState({
             commandState: 'AWAITING_POINT',
-            commandPrompt: `📝 Metin Ekle: Konumlandırmak için tıklayın (İçerik: "${this.content}", Boyut: ${this.fontSize}pt):`,
+            commandPrompt: cadPrompt('📝 Add text: click to place (content: "{content}", size: {fontSize} pt):', { content: this.content, fontSize: this.fontSize }),
         });
     }
 
@@ -52,7 +53,7 @@ export class TextTool implements Command {
         if (params.rotation !== undefined) this.rotation = params.rotation;
 
         useCadStore.setState({
-            commandPrompt: `📝 Metin Ekle: Konumlandırmak için tıklayın (İçerik: "${this.content}", Boyut: ${this.fontSize}pt):`,
+            commandPrompt: cadPrompt('📝 Add text: click to place (content: "{content}", size: {fontSize} pt):', { content: this.content, fontSize: this.fontSize }),
         });
     }
 
@@ -93,7 +94,7 @@ export class TextTool implements Command {
             this.createTextAt(this.currentCursor);
         } else {
             useCadStore.setState({
-                commandPrompt: `📝 Metin güncellendi: "${this.content}". Konumlandırmak için tıklayın:`,
+                commandPrompt: cadPrompt('📝 Text updated: "{content}". Click to place:', { content: this.content }),
             });
         }
     }
@@ -199,7 +200,7 @@ export class TextTool implements Command {
 
         useCadStore.setState({
             commandState: 'AWAITING_POINT',
-            commandPrompt: `✅ Metin eklendi. Yeni metin için tıklayın veya ESC ile tamamlayın:`,
+            commandPrompt: cadPrompt('✅ Text added. Click for new text or press ESC to finish:'),
         });
     }
 }

@@ -113,17 +113,15 @@ export function InstancedAssemblyRenderer({
     const isolatedPartId = useDesignStore((s) => s.isolatedPartId);
     const select = useDesignStore((s) => s.select);
 
-    // If small assembly (<= 40 parts) or sculpt mode is active, render individual SolidMesh
-    if (parts.length <= 40 || isSculptMode) {
-        return (
-            <>
-                {parts.map((p, index) => renderIndividualMesh(p, index))}
-            </>
-        );
-    }
+    const useIndividual = parts.length <= 40 || !!isSculptMode;
 
-    // Partition parts into instanced groups vs unique parts
+    // Partition parts into instanced groups vs unique parts.
+    // Hook must run before the early return below, otherwise crossing the 40-part threshold
+    // changes the hook count between renders (React error #310).
     const { instancedGroups, uniqueParts } = useMemo(() => {
+        if (useIndividual) {
+            return { instancedGroups: [] as DesignPart[][], uniqueParts: [] as DesignPart[] };
+        }
         const groups = new Map<string, DesignPart[]>();
         const unique: DesignPart[] = [];
 
@@ -167,7 +165,16 @@ export function InstancedAssemblyRenderer({
             instancedGroups: validInstancedGroups,
             uniqueParts: unique,
         };
-    }, [parts, selectedId, editingPartId, isolatedPartId]);
+    }, [parts, selectedId, editingPartId, isolatedPartId, useIndividual]);
+
+    // Small assembly (<= 40 parts) or sculpt mode: render individual SolidMesh
+    if (useIndividual) {
+        return (
+            <>
+                {parts.map((p, index) => renderIndividualMesh(p, index))}
+            </>
+        );
+    }
 
     return (
         <group name="alucalc-accelerated-assembly">

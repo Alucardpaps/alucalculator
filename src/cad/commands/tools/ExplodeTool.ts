@@ -12,7 +12,7 @@ export class ExplodeTool extends BaseCommand {
         const store = useCadStore.getState();
         if (store.selectedIds.length > 0) {
             const count = store.explodeSelectedEntities();
-            this.setPrompt(count > 0 ? `Exploded ${count} compound objects into primitive elements.` : 'No compound entities selected to explode.');
+            this.setPrompt(count > 0 ? 'Exploded {n} compound objects into primitive elements.' : 'No compound entities selected to explode.', { n: count });
             this.finish();
         } else {
             this.setPrompt('Select compound entity (polyline, rectangle, block) to explode:');
@@ -25,7 +25,7 @@ export class ExplodeTool extends BaseCommand {
         if (entity) {
             store.selectEntity(entity.id, false);
             const count = store.explodeSelectedEntities();
-            this.setPrompt(count > 0 ? `Exploded ${count} compound objects.` : 'Entity cannot be exploded.');
+            this.setPrompt(count > 0 ? 'Exploded {n} compound objects.' : 'Entity cannot be exploded.', { n: count });
             this.finish();
         }
     }

@@ -67,6 +67,7 @@ import { TSLOT_CATALOG } from '../catalog/tSlotProfiles';
 import { FlagIcon } from '@/components/ui/FlagIcon';
 import type { CadUnit } from '../kernel/types';
 import { useAegisCadHost } from '@/store/aegisStore';
+import { cadPrompt } from '../commands/cadPrompt';
 
 export { CAD_LANGUAGES };
 
@@ -509,17 +510,17 @@ export function AluCAD({
           const parsed = JSON.parse(text);
           const ents = Array.isArray(parsed) ? parsed : parsed.entities;
           if (!Array.isArray(ents) || ents.length === 0) {
-            useCadStore.setState({ commandPrompt: `JSON import failed: no entities in ${file.name}` });
+            useCadStore.setState({ commandPrompt: cadPrompt('JSON import failed: no entities in {name}', { name: file.name }) });
             return;
           }
           ents.forEach((ent: any) => useCadStore.getState().addEntity(ent));
-          useCadStore.setState({ commandPrompt: `Imported ${ents.length} entities from ${file.name}` });
+          useCadStore.setState({ commandPrompt: cadPrompt('Imported {n} entities from {name}', { n: ents.length, name: file.name }) });
           return;
         }
         const result = parseDXF(text);
         if (result.entities.length === 0) {
           useCadStore.setState({
-            commandPrompt: `DXF import: no supported entities in ${file.name}. ${result.warnings[0] || ''}`.trim(),
+            commandPrompt: cadPrompt('DXF import: no supported entities in {name}. {v}', { name: file.name, v: result.warnings[0] || '' }).trim(),
           });
           return;
         }
@@ -534,7 +535,7 @@ export function AluCAD({
         });
       } catch (err) {
         useCadStore.setState({
-          commandPrompt: `Import failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+          commandPrompt: cadPrompt('Import failed: {v}', { v: err instanceof Error ? err.message : 'unknown error' }),
         });
       }
     };

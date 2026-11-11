@@ -804,6 +804,24 @@ export function volumeOf(g: THREE.BufferGeometry) {
 }
 
 /** Non-indexed, position+normal only, outward winding — what CSG wants. */
+/**
+ * Join tools are enlarged by ~1 µm about their bounding-box centre so faces that coincide with
+ * the body (thicken shells, walls on walls) overlap instead: exactly coincident faces send
+ * the BVH CSG into a degenerate-triangle blow-up (seconds to minutes, 10^5 triangles).
+ */
+export const GROW_TOOL_MIN_TRIS = 4000;
+export function growTool(g: THREE.BufferGeometry, eps = 1e-3): THREE.BufferGeometry {
+  g.computeBoundingBox();
+  const bb = g.boundingBox!;
+  const c = bb.getCenter(new THREE.Vector3());
+  const half = Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) / 2;
+  if (!(half > 0)) return g;
+  const k = 1 + eps / half;
+  const out = g.clone();
+  out.applyMatrix4(new THREE.Matrix4().makeTranslation(c.x, c.y, c.z).multiply(new THREE.Matrix4().makeScale(k, k, k)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z)));
+  return out;
+}
+
 function normalise(g: THREE.BufferGeometry): THREE.BufferGeometry {
   let out = g.index ? g.toNonIndexed() : g.clone();
   for (const k of Object.keys(out.attributes)) if (k !== 'position') out.deleteAttribute(k);
@@ -1071,7 +1089,9 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
     const touched = bodies.filter((b) => boxOf(b.geometry).intersectsBox(tb));
     if (op === 'join') {
       if (!touched.length) { bodies.push({ id: `body-${++bodySeq}`, name: `Body ${bodySeq}`, geometry: tool, featureId: fid }); return; }
-      let acc = new Brush(tool);
+      // dense bodies only: the CSG blow-up needs many triangles and a 1 µm step shows up as a seam edge
+      const dense = touched.reduce((n, b) => n + triCount(b.geometry), 0) > GROW_TOOL_MIN_TRIS;
+      let acc = new Brush(dense ? growTool(tool) : tool);
       for (const b of touched) acc = evaluator.evaluate(acc, new Brush(b.geometry), ADDITION) as Brush;
       touched[0].geometry = normalise(acc.geometry);
       for (const b of touched.slice(1)) bodies.splice(bodies.indexOf(b), 1);
@@ -1097,7 +1117,9 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
   const resolved: { refs: Record<string, RefGeom> } = { refs: {} };
   const refCtx: RefCtx = { refs: resolved.refs, sketches, bodies: null };
 
-  doc.features.forEach((f, idx) => {
+  // one failing feature must never take the whole viewport down: a solver exception becomes
+  // a per-feature error and the history keeps rebuilding
+  doc.features.forEach((f, idx) => { try {
     if (idx > last) return;
     if (f.type === 'sketch') {
       const r = f.planeRef ? resolved.refs[f.planeRef] : undefined;
@@ -1383,7 +1405,7 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
       const path = worldCurve(pa);
       if (!path || path.pts.length < 2) { errors[f.id] = 'sweep-path'; return; }
       const raw = sweepSolid(big.outer.map((q) => sketchToWorld(ps.plane, q.x, q.y)), planeBasis(ps.plane).x, path.pts, path.closed, f.twist, f.endScale > 0 ? f.endScale : 1);
-      if (!raw) { errors[f.id] = 'sweep-path'; return; }
+      if (!raw) { errors[f.id] = 'sweep-parallel'; return; }
       applyTool(f.id, normalise(raw), f.operation);
       return;
     }
@@ -1646,7 +1668,7 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
     }
     if (!tool) { errors[f.id] = errors[f.id] || 'empty'; return; }
     applyTool(f.id, tool, f.operation);
-  });
+  } catch (e) { errors[f.id] = 'solver-failed'; if (typeof console !== 'undefined') console.warn('[part] feature failed', f.type, e); } });
   const surfaceAreas = Object.fromEntries(surfaces.map((s) => [s.featureId, s.area]));
   return { bodies, errors, tools, info, surfaces: surfaces.filter((s) => !consumed.has(s.featureId)), surfaceAreas, refs: resolved.refs, threads };
 }

@@ -20,17 +20,17 @@ export class OffsetTool extends BaseCommand {
         if (selected) {
             this.sourceEntity = selected;
             this.state = 'SPECIFY_SIDE';
-            this.setPrompt(`Öteleme yönünü seçmek için tıklayın (Mesafe: ${this.offsetDist}mm):`);
+            this.setPrompt('Click to pick the offset side (Distance: {dist} mm):', { dist: this.offsetDist });
         } else {
             this.state = 'SELECT_ENTITY';
-            this.setPrompt(`Ötelenecek şekli seçin (Mesafe: ${this.offsetDist}mm, değiştirmek için yazın):`);
+            this.setPrompt('Select the shape to offset (Distance: {dist} mm, type to change):', { dist: this.offsetDist });
         }
     }
 
     public setOffsetDistance(dist: number): void {
         if (dist > 0) {
             this.offsetDist = dist;
-            this.setPrompt(`Öteleme mesafesi: ${this.offsetDist}mm. Şekli veya yönü tıklayın:`);
+            this.setPrompt('Offset distance: {dist} mm. Click the shape or side:', { dist: this.offsetDist });
         }
     }
 
@@ -38,7 +38,7 @@ export class OffsetTool extends BaseCommand {
         const store = useCadStore.getState();
         const entity = this.sourceEntity || store.entities.find(e => store.selectedIds.includes(e.id));
         if (!entity) {
-            this.setPrompt('Ötelenecek nesneyi seçin:');
+            this.setPrompt('Select the object to offset:');
             return;
         }
         let refPoint: Point = { x: 0, y: 0 };
@@ -59,7 +59,7 @@ export class OffsetTool extends BaseCommand {
         if (offset) {
             store.addEntity(offset);
             store.setPreviewEntity(null);
-            this.setPrompt(`✅ Öteleme uygulandı (${this.offsetDist} mm).`);
+            this.setPrompt('✅ Offset applied ({dist} mm).', { dist: this.offsetDist });
         }
     }
 
@@ -69,10 +69,10 @@ export class OffsetTool extends BaseCommand {
             this.offsetDist = dist;
             if (this.sourceEntity) {
                 this.state = 'SPECIFY_SIDE';
-                this.setPrompt(`Öteleme yönünü seçin (Mesafe: ${this.offsetDist}mm):`);
+                this.setPrompt('Pick the offset side (Distance: {dist} mm):', { dist: this.offsetDist });
             } else {
                 this.state = 'SELECT_ENTITY';
-                this.setPrompt(`Ötelenecek şekli seçin (Mesafe: ${this.offsetDist}mm):`);
+                this.setPrompt('Select the shape to offset (Distance: {dist} mm):', { dist: this.offsetDist });
             }
         }
     }

@@ -3,6 +3,7 @@ import { Point, createHatchEntity } from '../../kernel/types';
 import { useCadStore } from '../../store/cadStore';
 import { findEntityAtPoint } from '../../geometry/GeometryUtils';
 import { distance } from '../../kernel/GeometryKernel';
+import { cadPrompt } from '../cadPrompt';
 
 export class HatchTool extends BaseCommand {
     public id = 'HATCH';
@@ -54,7 +55,7 @@ export class HatchTool extends BaseCommand {
             }
         }
 
-        this.setPrompt('Tarama Sınırı: Noktaları seçin veya önce kapalı bir şekil (Dikdörtgen/Poligon) seçin:');
+        this.setPrompt('Hatch boundary: pick points or first select a closed shape (rectangle/polygon):');
     }
 
     onMouseMove(point: Point): void {
@@ -131,7 +132,7 @@ export class HatchTool extends BaseCommand {
         }
 
         this.points.push(point);
-        this.setPrompt(`Tarama sınırı (${this.points.length} nokta). Enter veya ilk noktaya tıklayarak tamamlayın:`);
+        this.setPrompt('Hatch boundary ({n} points). Press Enter or click the first point to finish:', { n: this.points.length });
     }
 
     onValueInput(value: string): void {
@@ -178,7 +179,7 @@ export class HatchTool extends BaseCommand {
             '#60a5fa'
         );
         useCadStore.getState().addEntity(hatch);
-        useCadStore.getState().setCommandPrompt('Hatch pattern created.');
+        useCadStore.getState().setCommandPrompt(cadPrompt('Hatch pattern created.'));
     }
 
     cancel(): void {

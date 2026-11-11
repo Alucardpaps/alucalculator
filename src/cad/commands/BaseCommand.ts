@@ -2,6 +2,7 @@
 import { Command } from './types';
 import { Point } from '../kernel/types';
 import { useCadStore } from '../store/cadStore';
+import { cadPrompt } from './cadPrompt';
 
 export abstract class BaseCommand implements Command {
     public abstract id: string;
@@ -56,7 +57,7 @@ export abstract class BaseCommand implements Command {
 
         console.warn('Invalid coordinate format:', value);
         // We could also notify the user via a toaster or the command prompt state
-        useCadStore.getState().setCommandPrompt(`Invalid point: ${value}`);
+        useCadStore.getState().setCommandPrompt(cadPrompt('Invalid point: {value}', { value }));
     }
 
     onKeyInput(key: string): void {
@@ -69,7 +70,13 @@ export abstract class BaseCommand implements Command {
         // Default: no preview
     }
 
-    protected setPrompt(prompt: string): void {
+    /**
+     * Shows a command-line prompt. `key` is an English t12 key looked up in the active UI
+     * language; `{name}` placeholders are filled from `vars`. Text that is already translated
+     * has no table entry and passes through unchanged.
+     */
+    protected setPrompt(key: string, vars: Record<string, string | number> = {}): void {
+        const prompt = cadPrompt(key, vars);
         const st = useCadStore.getState();
         if (st.commandPrompt !== prompt || st.commandState !== 'AWAITING_POINT') {
             st.setCommandState('AWAITING_POINT');

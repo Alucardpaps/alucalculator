@@ -9,6 +9,7 @@
 import { Command } from '../types';
 import { Point, createBeltPulleyEntity } from '../../kernel/types';
 import { useCadStore } from '../../store/cadStore';
+import { cadPrompt } from '../cadPrompt';
 
 export interface BeltPulleyParams {
     radius1: number;
@@ -30,7 +31,7 @@ export class BeltPulleyTool implements Command {
         this.step = 'CENTER1';
         this.c1 = null;
         this.c2 = null;
-        const pText = `🔄 Kayış & Kasnak (R1=${this.params.radius1}mm, R2=${this.params.radius2}mm) — 1. Kasnak merkezini seçin:`;
+        const pText = cadPrompt('🔄 Belt & pulley (R1={r1} mm, R2={r2} mm) — pick the 1st pulley center:', { r1: this.params.radius1, r2: this.params.radius2 });
         const current = useCadStore.getState();
         if (current.commandPrompt !== pText || current.commandState !== 'AWAITING_POINT') {
             useCadStore.setState({
@@ -52,7 +53,7 @@ export class BeltPulleyTool implements Command {
         if (params.radius2 !== undefined && params.radius2 > 0) this.params.radius2 = params.radius2;
         if (params.beltType) this.params.beltType = params.beltType;
 
-        const p1Text = this.c1 ? `R1=${this.params.radius1}mm belirlendi. 2. Kasnak merkezini seçin:` : `🔄 Kayış & Kasnak (R1=${this.params.radius1}mm, R2=${this.params.radius2}mm) — 1. Kasnak merkezini seçin:`;
+        const p1Text = this.c1 ? cadPrompt('R1={r1} mm set. Pick the 2nd pulley center:', { r1: this.params.radius1 }) : cadPrompt('🔄 Belt & pulley (R1={r1} mm, R2={r2} mm) — pick the 1st pulley center:', { r1: this.params.radius1, r2: this.params.radius2 });
         const current = useCadStore.getState();
         if (current.commandPrompt !== p1Text || current.commandState !== 'AWAITING_POINT') {
             useCadStore.setState({
@@ -80,7 +81,7 @@ export class BeltPulleyTool implements Command {
             this.step = 'CENTER2';
             useCadStore.setState({
                 commandState: 'AWAITING_POINT',
-                commandPrompt: `R1=${this.params.radius1}mm belirlendi. 2. Kasnak merkezini seçin (veya mesafe girin):`,
+                commandPrompt: cadPrompt('R1={r1} mm set. Pick the 2nd pulley center (or enter a distance):', { r1: this.params.radius1 }),
             });
         } else if (this.step === 'CENTER2') {
             this.c2 = point;
@@ -91,17 +92,17 @@ export class BeltPulleyTool implements Command {
     onValueInput(value: string): void {
         const num = parseFloat(value);
         if (isNaN(num) || num <= 0) {
-            useCadStore.setState({ commandPrompt: 'Geçersiz değer. Pozitif bir sayı girin:' });
+            useCadStore.setState({ commandPrompt: cadPrompt('Invalid value. Enter a positive number:') });
             return;
         }
 
         // CLI sequence fallback
         if (this.step === 'CENTER1') {
             this.params.radius1 = num;
-            useCadStore.setState({ commandPrompt: `R1=${this.params.radius1}mm ayarlandı. 1. Kasnak merkezini tıklayın:` });
+            useCadStore.setState({ commandPrompt: cadPrompt('R1={r1} mm applied. Click the 1st pulley center:', { r1: this.params.radius1 }) });
         } else {
             this.params.radius2 = num;
-            useCadStore.setState({ commandPrompt: `R2=${this.params.radius2}mm ayarlandı. 2. Kasnak merkezini tıklayın:` });
+            useCadStore.setState({ commandPrompt: cadPrompt('R2={r2} mm applied. Click the 2nd pulley center:', { r2: this.params.radius2 }) });
         }
     }
 
@@ -150,7 +151,7 @@ export class BeltPulleyTool implements Command {
         useCadStore.setState({ 
             previewEntity: null, 
             commandState: 'AWAITING_POINT', 
-            commandPrompt: '✅ Kayış & Kasnak yerleştirildi. Yeni sistem için 1. kasnak merkezini tıklayın veya ESC:' 
+            commandPrompt: cadPrompt('✅ Belt & pulley placed. Click the 1st pulley center for a new system or press ESC:') 
         });
         this.c1 = null;
         this.c2 = null;

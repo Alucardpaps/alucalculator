@@ -639,7 +639,11 @@ export async function loadCADFile(file: File): Promise<ImportResult> {
   const fileName = file.name;
   const ext = fileName.split('.').pop()?.toLowerCase();
   const baseName = fileName.replace(/\.[^/.]+$/, '');
-  const importCADModel = useDesignStore.getState().importCADModel;
+  // Imported files come in grounded (fixed in place, like the first component placed in an
+  // Inventor / SolidWorks assembly); the user can float them from the context menu.
+  const storeImport = useDesignStore.getState().importCADModel;
+  const importCADModel = (name: string, geom: any, position?: { x: number; y: number; z: number }, color?: string, params?: Record<string, number>) =>
+    storeImport(name, geom, position, color, params, { grounded: true });
   const parts = useDesignStore.getState().parts;
 
   try {

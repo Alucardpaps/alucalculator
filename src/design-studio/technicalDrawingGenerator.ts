@@ -1,5 +1,5 @@
 'use client';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 
 import * as THREE from 'three';
 import { DesignPart, customCADGeometries } from './designStore';
@@ -272,7 +272,7 @@ export function getDrawingI18n(lang: string = 'en') {
       drawingNumber: t12(lang, 'DRAWING NO', 'RESİM NO'),
     },
     holeSchedule: {
-      title: (count: number) => t12(lang, `🕳️ HOLE & CUT SCHEDULE (${count} Features / ISO 7200)`, `🕳️ DELİK & KESİM ÇİZELGESİ (${count} Özellik / ISO 7200)`),
+      title: (count: number) => t12f(lang, '🕳️ HOLE & CUT SCHEDULE ({count} Features / ISO 7200)', '🕳️ DELİK & KESİM ÇİZELGESİ ({count} Özellik / ISO 7200)', { count }),
       no: t12(lang, 'NO', 'NO'),
       face: t12(lang, 'FACE', 'YÜZEY'),
       x: t12(lang, 'X (mm)', 'X (mm)'),
@@ -302,7 +302,7 @@ export function getDrawingI18n(lang: string = 'en') {
       notesTitle: t12(lang, 'Manufacturing & Quality Notes', 'İmalat ve Kalite Notları'),
     },
     pdf: {
-      toolbarTitle: (count: number) => t12(lang, `📑 Technical Drawing Portfolio (${count} Sheets)`, `📑 Teknik Resim Portföyü (${count} Sayfa)`),
+      toolbarTitle: (count: number) => t12f(lang, '📑 Technical Drawing Portfolio ({count} Sheets)', '📑 Teknik Resim Portföyü ({count} Sayfa)', { count }),
       printButton: t12(lang, '🖨️ Print / Save Multi-Sheet PDF', '🖨️ Tümünü PDF Olarak Kaydet / Yazdır'),
       page: t12(lang, 'Sheet', 'Sayfa'),
     }
@@ -444,16 +444,16 @@ export function extractFeatureSchedule(parts: DesignPart[], lang: string = 'en')
       for (const c of part.cuts) {
         let typeLabel = t12(lang, 'Rectangular Pocket', 'Dikdörtgen Havuz');
         let sizeStr = `${c.width || 30}x${c.length || 40} mm`;
-        let specStr = t12(lang, `Milling Pocket (${c.width || 30}x${c.length || 40}mm)`, `Freze Havuzu (${c.width || 30}x${c.length || 40}mm)`);
+        let specStr = t12f(lang, 'Milling Pocket ({width}x{len}mm)', 'Freze Havuzu ({width}x{len}mm)', { width: c.width || 30, len: c.length || 40 });
 
         if (c.type === 'circle') {
           typeLabel = t12(lang, 'Circular Pocket', 'Dairesel Havuz');
           sizeStr = `Ø${c.diameter || 25} mm`;
-          specStr = t12(lang, `Bore Pocket (Ø${c.diameter || 25}mm)`, `Silindirik Havuz (Ø${c.diameter || 25}mm)`);
+          specStr = t12f(lang, 'Bore Pocket (Ø{diameter}mm)', 'Silindirik Havuz (Ø{diameter}mm)', { diameter: c.diameter || 25 });
         } else if (c.type === 'slot') {
           typeLabel = t12(lang, 'Milling Slot', 'Freze Slot Kanalı');
           sizeStr = `${c.width || 10}x${c.length || 30} mm`;
-          specStr = t12(lang, `Radius Slot (${c.width || 10}x${c.length || 30}mm)`, `Radyuslu Slot (${c.width || 10}x${c.length || 30}mm)`);
+          specStr = t12f(lang, 'Radius Slot ({width}x{len}mm)', 'Radyuslu Slot ({width}x{len}mm)', { width: c.width || 10, len: c.length || 30 });
         }
 
         const depthStr = c.isThroughAll
@@ -514,7 +514,7 @@ export function extractFeatureSchedule(parts: DesignPart[], lang: string = 'en')
             ? t12(lang, 'Shaft Bore with DIN 6885-1 Keyway (H7)', 'DIN 6885-1 Kamalı Mil Deliği (H7)')
             : t12(lang, 'Center Shaft Bore (H7)', 'Mil Göbek Deliği (H7)'),
         spec: hasClampex
-          ? `Ø${boreD} mm ${t12(lang, `KTR CLAMPEX® ${p.conicalLock.model} (d=${p.conicalLock.d}mm, TA=${p.conicalLock.TA}Nm)`, `KTR CLAMPEX® ${p.conicalLock.model} (Mil=${p.conicalLock.d}mm, TA=${p.conicalLock.TA}Nm)`)}`
+          ? `Ø${boreD} mm ${t12f(lang, 'KTR CLAMPEX® {model} (d={d}mm, TA={TA}Nm)', 'KTR CLAMPEX® {model} (Mil={d}mm, TA={TA}Nm)', { model: p.conicalLock.model, d: p.conicalLock.d, TA: p.conicalLock.TA })}`
           : `Ø${boreD} mm ${t12(lang, hasKey ? 'Shaft Fit Bore with DIN 6885 Keyway' : 'Shaft Fit Bore (H7)', hasKey ? 'DIN 6885 Kamalı Mil Geçme Deliği' : 'Mil Geçme Deliği (H7)')}`,
         depth: t12(lang, 'Through All', 'Boydan Boya'),
         diameter: boreD,
@@ -836,12 +836,12 @@ export function generateTechnicalDrawingSVG(
     const bb = g.boundingBox;
     const box = bb ? { min: [bb.min.x * 10, bb.min.y * 10, bb.min.z * 10] as V3, max: [bb.max.x * 10, bb.max.y * 10, bb.max.z * 10] as V3 } : undefined;
     try {
-      return extractPartManufacturingSpec(mfgPart, lang, box);
+      return extractPartManufacturingSpec(mfgPart, lang, box, g);
     } catch {
       return null;
     }
   })();
-  const hasMfgDims = !!mfgSpec && (mfgSpec.dims.length > 0 || mfgSpec.ordinates.length > 0);
+  const hasMfgDims = !!mfgSpec && (mfgSpec.dims.length > 0 || mfgSpec.ordinates.length > 0 || mfgSpec.callouts.length > 0);
   // Room for up to three tiers of feature dimensions around each view.
   const dimBand = hasMfgDims ? 56 : 0;
 
@@ -855,7 +855,9 @@ export function generateTechnicalDrawingSVG(
     }
     return seen.size;
   })();
-  const holeTblBlockH = featureSchedule.length > 0 ? 20 + Math.min(featureSchedule.length, 5) * 15 + 16 : 0;
+  // Part sheets list up to 10 holes (ISO 129-1 tabular dimensioning); assembly sheets keep 5 rows.
+  const holeRowsMax = isAssembly ? 5 : 10;
+  const holeTblBlockH = featureSchedule.length > 0 ? 20 + Math.min(featureSchedule.length, holeRowsMax) * 15 + 16 : 0;
   const formulaTblBlockH = uniqueFormulaCount > 0 ? 20 + uniqueFormulaCount * 15 + 16 : 0;
   const dataTblRows = mfgSpec?.table ? Math.min(mfgSpec.table.rows.length, 14) : 0;
   const dataTblBlockH = dataTblRows > 0 ? 18 + dataTblRows * 13 + 16 : 0;
@@ -1653,6 +1655,8 @@ export function generateTechnicalDrawingSVG(
 
 
   function generateViewHoleAnnotations(viewType: 'top' | 'front' | 'right'): string {
+    // Part sheets with feature callouts carry the hole data in the callouts and centre marks.
+    if (mfgSpec && mfgSpec.callouts.length > 0) return '';
     const svgElements: string[] = [];
     // Feature coordinates are part-local (face plane). Place each one through the owning part's
     // rotation + position, and show it in the view its face actually looks at.
@@ -1864,7 +1868,7 @@ export function generateTechnicalDrawingSVG(
     ];
     // Free sides per view: view titles sit below every view, neighbouring views share the gaps.
     const maxTiers: Record<ViewKey, Record<Side, number>> = isFirstAngle
-      ? { front: { up: 2, down: 0, left: 2, right: 2 }, top: { up: 1, down: 0, left: 2, right: 2 }, side: { up: 2, down: 0, left: 1, right: 2 } }
+      ? { front: { up: 2, down: 0, left: 2, right: 2 }, top: { up: 2, down: 0, left: 2, right: 2 }, side: { up: 2, down: 0, left: 1, right: 2 } }
       : { front: { up: 1, down: 0, left: 2, right: 2 }, top: { up: 0, down: 1, left: 2, right: 2 }, side: { up: 2, down: 0, left: 1, right: 2 } };
     const used: Record<string, number> = {};
     // STEP leaves room for an ISO 1302 symbol above a dimension text.
@@ -1872,8 +1876,10 @@ export function generateTechnicalDrawingSVG(
     const sideOf = (s: [number, number]): Side => (Math.abs(s[0]) > Math.abs(s[1]) ? (s[0] > 0 ? 'right' : 'left') : (s[1] > 0 ? 'down' : 'up'));
     // The A-A cutting-plane arrows and letters sit 10–28 units above / below the front view.
     const cutLineClear = (v: (typeof VIEWS)[number], side: Side) => (showSectionView && v.key === 'front' && (side === 'up' || side === 'down') ? 16 : 0);
+    // The overall height (front, left) and depth (top, right) dimensions sit 16–32 units out.
+    const overallClear = (v: (typeof VIEWS)[number], side: Side) => ((v.key === 'front' && side === 'left') || (v.key === 'top' && side === 'right') ? 14 : 0);
     const lineOffset = (v: (typeof VIEWS)[number], side: Side, tier: number) =>
-      (side === 'left' || side === 'right' ? v.hw : v.hh) + BASE + cutLineClear(v, side) + tier * STEP;
+      (side === 'left' || side === 'right' ? v.hw : v.hh) + BASE + cutLineClear(v, side) + overallClear(v, side) + tier * STEP;
     const len2 = (a: [number, number]) => Math.hypot(a[0], a[1]);
     const f1 = (n: number) => n.toFixed(1);
 
@@ -1883,8 +1889,103 @@ export function generateTechnicalDrawingSVG(
         <text x="7" y="-11.5" font-size="6" font-weight="700" fill="${textPrimary}" stroke="none">${escapeXml(ra)}</text>
       </g>`;
 
+    // Running dimensions for feature positions first; their values stand outside the line, so they take two lanes.
+    for (const ord of mfgSpec.ordinates) {
+      for (const view of VIEWS) {
+        if (len2(view.dir(dirWorld(ord.normal).normalize())) > 0.1) continue;
+        const D = view.dir(dirWorld(ord.dir).normalize());
+        const S0 = view.dir(dirWorld(ord.side).normalize());
+        if (len2(D) < 0.95 || len2(S0) < 0.95) continue;
+        // datum side first, the opposite edge when that side of the view is not free
+        const side = [sideOf(S0), sideOf([-S0[0], -S0[1]])].find((sd) => (used[`${view.key}:${sd}`] ?? 0) < maxTiers[view.key][sd]);
+        if (!side) continue;
+        const key = `${view.key}:${side}`;
+        const tier = used[key] ?? 0;
+        used[key] = tier + 2;
+        const off = lineOffset(view, side, tier);
+        const horizontal = side === 'up' || side === 'down';
+        const sgn = side === 'down' || side === 'right' ? 1 : -1;
+        const L = sgn * off;
+        const datumW = toWorld(ord.datum);
+        const O = view.scr(datumW);
+        const foot = (P: [number, number]): [number, number] => (horizontal ? [P[0], L] : [L, P[1]]);
+        const O2 = foot(O);
+        const pts = ord.points.map((pt) => {
+          const P = view.scr(toWorld(pt.p));
+          const v = new THREE.Vector3(...pt.p).sub(new THREE.Vector3(...ord.datum));
+          const along = Math.abs(v.x * ord.dir[0] + v.y * ord.dir[1] + v.z * ord.dir[2]);
+          return { P, F: foot(P), along };
+        });
+        const last = pts.reduce((m, p) => (len2([p.F[0] - O2[0], p.F[1] - O2[1]]) > len2([m[0] - O2[0], m[1] - O2[1]]) ? p.F : m), O2);
+        const parts: string[] = [
+          `<line x1="${f1(O2[0])}" y1="${f1(O2[1])}" x2="${f1(last[0])}" y2="${f1(last[1])}" stroke="${primaryStroke}" stroke-width="0.9" />`,
+          `<circle cx="${f1(O2[0])}" cy="${f1(O2[1])}" r="2.6" fill="none" stroke="${primaryStroke}" stroke-width="0.9" />`,
+          `<line x1="${f1(O[0])}" y1="${f1(O[1])}" x2="${f1(O2[0] + (horizontal ? 0 : sgn * 3))}" y2="${f1(O2[1] + (horizontal ? sgn * 3 : 0))}" stroke="${primaryStroke}" stroke-width="0.6" />`,
+        ];
+        // values closer than one text height alternate outwards so they never overprint
+        let lastAlong = -Infinity, bump = 0;
+        const byScreen = [...pts].sort((a, b) => (horizontal ? a.F[0] - b.F[0] : a.F[1] - b.F[1]));
+        for (const { P, F, along } of byScreen) {
+          if (along < 0.05) continue;
+          const at = horizontal ? F[0] : F[1];
+          bump = at - lastAlong < 9 ? (bump ? 0 : 24) : 0;
+          if (bump) used[key] = tier + 3;
+          lastAlong = at;
+          const tipBack: [number, number] = horizontal
+            ? [F[0] + (F[0] > O2[0] ? -5 : 5), F[1]]
+            : [F[0], F[1] + (F[1] > O2[1] ? -5 : 5)];
+          const tx = horizontal ? F[0] - 2 : F[0] + sgn * (6 + bump);
+          const ty = horizontal ? F[1] + sgn * (6 + bump) : F[1] - 2;
+          parts.push(
+            `<line x1="${f1(P[0])}" y1="${f1(P[1])}" x2="${f1(F[0] + (horizontal ? 0 : sgn * 3))}" y2="${f1(F[1] + (horizontal ? sgn * 3 : 0))}" stroke="${primaryStroke}" stroke-width="0.5" stroke-dasharray="1,0" />`,
+            `<line x1="${f1(tipBack[0])}" y1="${f1(tipBack[1])}" x2="${f1(F[0])}" y2="${f1(F[1])}" stroke="${primaryStroke}" stroke-width="0.9" marker-end="url(#arrow)" />`,
+            horizontal
+              ? `<text x="${f1(tx)}" y="${f1(ty)}" font-size="7" font-weight="800" fill="${textPrimary}" text-anchor="${sgn > 0 ? 'end' : 'start'}" transform="rotate(-90 ${f1(tx)} ${f1(ty)})">${fmtMm(Math.round(along * 10) / 10)}</text>`
+              : `<text x="${f1(tx)}" y="${f1(ty)}" font-size="7" font-weight="800" fill="${textPrimary}" text-anchor="${sgn > 0 ? 'start' : 'end'}">${fmtMm(Math.round(along * 10) / 10)}</text>`,
+          );
+        }
+        mfgViewSvg[view.key].push(`<g class="mfg-ordinate" data-dim="${ord.id}">${parts.join('')}</g>`);
+        break;
+      }
+    }
+
     // Linear dimensions
+    const unplaced = new Map<string, string[]>();
     for (const dim of mfgSpec.dims) {
+      // Pocket / slot sizes go inside the outline when it is large enough on the sheet (ISO 129-1 §5).
+      if (dim.inside && dim.variants.length >= 2) {
+        let placedInside = false;
+        for (const view of VIEWS) {
+          const [v0, v1] = dim.variants;
+          const aW = toWorld(v0.a), bW = toWorld(v0.b);
+          const A = view.scr(aW), B = view.scr(bW), A2 = view.scr(toWorld(v1.a));
+          const ab: [number, number] = [B[0] - A[0], B[1] - A[1]];
+          if (len2(ab) < 0.97 * aW.distanceTo(bW) * viewScale) continue;
+          const across: [number, number] = [A2[0] - A[0], A2[1] - A[1]];
+          const acrossLen = len2(across);
+          const textW = dim.label.length * 4.6;
+          if (acrossLen < 12 || len2(ab) < textW + 14) continue;
+          // narrow features (slots): dimension on the centre line
+          const o = acrossLen < 26 ? acrossLen / 2 : Math.min(12, acrossLen / 3);
+          const inward: [number, number] = [(across[0] / acrossLen) * o, (across[1] / acrossLen) * o];
+          const p1: [number, number] = [A[0] + inward[0], A[1] + inward[1]];
+          const p2: [number, number] = [B[0] + inward[0], B[1] + inward[1]];
+          const horizontal = Math.abs(ab[0]) >= Math.abs(ab[1]);
+          const mid: [number, number] = [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2];
+          const tx = horizontal ? mid[0] : mid[0] - 3;
+          const ty = horizontal ? mid[1] - 3 : mid[1];
+          mfgViewSvg[view.key].push(`
+      <g class="mfg-dim" data-dim="${dim.id}" data-inside="1">
+        <line x1="${f1(p1[0])}" y1="${f1(p1[1])}" x2="${f1(p2[0])}" y2="${f1(p2[1])}" stroke="${primaryStroke}" stroke-width="0.8" marker-start="url(#arrow)" marker-end="url(#arrow)" />
+        ${horizontal
+          ? `<text x="${f1(tx)}" y="${f1(ty)}" text-anchor="middle" font-size="7.5" font-weight="800" fill="${textPrimary}">${escapeXml(dim.label)}</text>`
+          : `<text x="${f1(tx)}" y="${f1(ty)}" text-anchor="middle" transform="rotate(-90 ${f1(tx)} ${f1(ty)})" font-size="7.5" font-weight="800" fill="${textPrimary}">${escapeXml(dim.label)}</text>`}
+      </g>`);
+          placedInside = true;
+          break;
+        }
+        if (placedInside) continue;
+      }
       let best: { score: number; view: (typeof VIEWS)[number]; A: [number, number]; B: [number, number]; side: Side; vi: number; aW: THREE.Vector3; bW: THREE.Vector3 } | null = null;
       for (let viewIdx = 0; viewIdx < VIEWS.length; viewIdx++) {
         const view = VIEWS[viewIdx];
@@ -1907,7 +2008,10 @@ export function generateTechnicalDrawingSVG(
           if (!best || score < best.score) best = { score, view, A, B, side, vi, aW, bW };
         }
       }
-      if (!best) continue;
+      if (!best) {
+        if (dim.fallbackCallout) unplaced.set(dim.fallbackCallout, [...(unplaced.get(dim.fallbackCallout) || []), dim.label]);
+        continue;
+      }
       const { view, A, B, side, aW, bW } = best;
       const key = `${view.key}:${side}`;
       const tier = used[key] ?? 0;
@@ -1960,56 +2064,90 @@ export function generateTechnicalDrawingSVG(
       }
     }
 
-    // Running dimensions for hole positions — outermost tier of their side, values along the extension lines.
-    for (const ord of mfgSpec.ordinates) {
-      for (const view of VIEWS) {
-        if (len2(view.dir(dirWorld(ord.normal).normalize())) > 0.1) continue;
-        const D = view.dir(dirWorld(ord.dir).normalize());
-        const S = view.dir(dirWorld(ord.side).normalize());
-        if (len2(D) < 0.95 || len2(S) < 0.95) continue;
-        const side = sideOf(S);
-        const key = `${view.key}:${side}`;
-        const tier = used[key] ?? 0;
-        if (tier >= maxTiers[view.key][side]) continue;
-        used[key] = 99;
-        const off = lineOffset(view, side, tier);
-        const horizontal = side === 'up' || side === 'down';
-        const sgn = side === 'down' || side === 'right' ? 1 : -1;
-        const L = sgn * off;
-        const datumW = toWorld(ord.datum);
-        const O = view.scr(datumW);
-        const foot = (P: [number, number]): [number, number] => (horizontal ? [P[0], L] : [L, P[1]]);
-        const O2 = foot(O);
-        const pts = ord.points.map((pt) => {
-          const P = view.scr(toWorld(pt.p));
-          const v = new THREE.Vector3(...pt.p).sub(new THREE.Vector3(...ord.datum));
-          const along = Math.abs(v.x * ord.dir[0] + v.y * ord.dir[1] + v.z * ord.dir[2]);
-          return { P, F: foot(P), along };
-        });
-        const last = pts.reduce((m, p) => (len2([p.F[0] - O2[0], p.F[1] - O2[1]]) > len2([m[0] - O2[0], m[1] - O2[1]]) ? p.F : m), O2);
-        const parts: string[] = [
-          `<line x1="${f1(O2[0])}" y1="${f1(O2[1])}" x2="${f1(last[0])}" y2="${f1(last[1])}" stroke="${primaryStroke}" stroke-width="0.9" />`,
-          `<circle cx="${f1(O2[0])}" cy="${f1(O2[1])}" r="2.6" fill="none" stroke="${primaryStroke}" stroke-width="0.9" />`,
-          `<line x1="${f1(O[0])}" y1="${f1(O[1])}" x2="${f1(O2[0] + (horizontal ? 0 : sgn * 3))}" y2="${f1(O2[1] + (horizontal ? sgn * 3 : 0))}" stroke="${primaryStroke}" stroke-width="0.6" />`,
-        ];
-        for (const { P, F, along } of pts) {
-          if (along < 0.05) continue;
-          const tipBack: [number, number] = horizontal
-            ? [F[0] + (F[0] > O2[0] ? -5 : 5), F[1]]
-            : [F[0], F[1] + (F[1] > O2[1] ? -5 : 5)];
-          const tx = horizontal ? F[0] - 2 : F[0] + sgn * 6;
-          const ty = horizontal ? F[1] + sgn * 6 : F[1] - 2;
-          parts.push(
-            `<line x1="${f1(P[0])}" y1="${f1(P[1])}" x2="${f1(F[0] + (horizontal ? 0 : sgn * 3))}" y2="${f1(F[1] + (horizontal ? sgn * 3 : 0))}" stroke="${primaryStroke}" stroke-width="0.5" stroke-dasharray="1,0" />`,
-            `<line x1="${f1(tipBack[0])}" y1="${f1(tipBack[1])}" x2="${f1(F[0])}" y2="${f1(F[1])}" stroke="${primaryStroke}" stroke-width="0.9" marker-end="url(#arrow)" />`,
-            horizontal
-              ? `<text x="${f1(tx)}" y="${f1(ty)}" font-size="7" font-weight="800" fill="${textPrimary}" text-anchor="${sgn > 0 ? 'end' : 'start'}" transform="rotate(-90 ${f1(tx)} ${f1(ty)})">${fmtMm(Math.round(along * 10) / 10)}</text>`
-              : `<text x="${f1(tx)}" y="${f1(ty)}" font-size="7" font-weight="800" fill="${textPrimary}" text-anchor="${sgn > 0 ? 'start' : 'end'}">${fmtMm(Math.round(along * 10) / 10)}</text>`,
-          );
-        }
-        mfgViewSvg[view.key].push(`<g class="mfg-ordinate" data-dim="${ord.id}">${parts.join('')}</g>`);
-        break;
+
+    // ── Feature callouts (holes, bores, pockets) with leaders, placed where nothing else is.
+    type Rect = { x0: number; y0: number; x1: number; y1: number };
+    const viewOrigin: Record<ViewKey, [number, number]> = { front: [frontX, frontY], top: [topX, topY], side: [rightX, rightY] };
+    const occupied: Rect[] = [
+      { x0: frontX - sw / 2, y0: frontY - sh / 2, x1: frontX + sw / 2, y1: frontY + sh / 2 + 44 },
+      { x0: topX - sw / 2, y0: topY - sd / 2, x1: topX + sw / 2, y1: topY + sd / 2 + 36 },
+      { x0: rightX - sd / 2, y0: rightY - sh / 2, x1: rightX + sd / 2, y1: rightY + sh / 2 + 44 },
+      { x0: sheetW - margin - 380, y0: sheetH - margin - titleBlockH, x1: sheetW - margin, y1: sheetH - margin },
+      { x0: sheetW - margin - 460, y0: sheetH - margin - titleBlockH - holeTblBlockH - formulaTblBlockH - dataTblBlockH - 10, x1: sheetW - margin, y1: sheetH - margin - titleBlockH },
+      { x0: isoBox.x0, y0: isoBox.y0, x1: isoBox.x1, y1: isoBox.y1 },
+      { x0: margin + 10, y0: sheetH - margin - 85, x1: orthoX1, y1: sheetH - margin },
+    ];
+    if (showSectionView) occupied.push({ x0: secX - sd / 2, y0: secY - sh / 2, x1: secX + sd / 2, y1: secY + sh / 2 + 44 });
+    if (bomBlockH > 0) occupied.push({ x0: sheetW - margin - rightColW, y0: margin + 14, x1: sheetW - margin, y1: margin + 26 + bomBlockH });
+    // Everything already drawn by the dimension passes (approximate envelopes in sheet units).
+    for (const key of Object.keys(mfgViewSvg) as ViewKey[]) {
+      const [ox, oy] = viewOrigin[key];
+      for (const m of mfgViewSvg[key].join('').matchAll(/<(?:line|text)[^>]*?\bx1?="(-?[\d.]+)"[^>]*?\by1?="(-?[\d.]+)"(?:[^>]*?\bx2="(-?[\d.]+)"[^>]*?\by2="(-?[\d.]+)")?/g)) {
+        const xs = [+m[1], m[3] !== undefined ? +m[3] : +m[1]], ys = [+m[2], m[4] !== undefined ? +m[4] : +m[2]];
+        occupied.push({ x0: ox + Math.min(...xs) - 4, y0: oy + Math.min(...ys) - 9, x1: ox + Math.max(...xs) + 4, y1: oy + Math.max(...ys) + 3 });
       }
+    }
+    const frame: Rect = { x0: margin + 8, y0: margin + 8, x1: sheetW - margin - 8, y1: sheetH - margin - 8 };
+    const hits = (r: Rect, list: Rect[]) => list.some((o) => r.x0 < o.x1 && o.x0 < r.x1 && r.y0 < o.y1 && o.y0 < r.y1);
+    const inFrame = (r: Rect) => r.x0 >= frame.x0 && r.y0 >= frame.y0 && r.x1 <= frame.x1 && r.y1 <= frame.y1;
+
+    for (const co0 of mfgSpec.callouts) {
+      const sizes = unplaced.get(co0.id);
+      const co = sizes ? { ...co0, lines: [sizes.join(' × '), ...co0.lines] } : co0;
+      const view = VIEWS.find((v) => len2(v.dir(dirWorld(co.normal).normalize())) < 0.1);
+      if (!view) continue;
+      const [ox, oy] = viewOrigin[view.key];
+      const pts = co.at.map((a) => view.scr(toWorld(a)));
+      const rPx = co.r * viewScale;
+      // centre marks (ISO 128-2 type 04 centre lines) on every instance
+      const marks = co.r > 0 ? pts.map(([x, y]) => {
+        const e = Math.max(4, rPx + 3);
+        return `<line x1="${f1(x - e)}" y1="${f1(y)}" x2="${f1(x + e)}" y2="${f1(y)}" stroke="${centerlineColor}" stroke-width="0.6" stroke-dasharray="6,2,1,2" /><line x1="${f1(x)}" y1="${f1(y - e)}" x2="${f1(x)}" y2="${f1(y + e)}" stroke="${centerlineColor}" stroke-width="0.6" stroke-dasharray="6,2,1,2" />`;
+      }).join('') : '';
+      const P = pts[0];
+      const lineH = 9.5;
+      const textW = Math.max(...co.lines.map((l) => l.length)) * 4.3 + 4;
+      const boxH = co.lines.length * lineH + 4;
+      const ownView = occupied[view.key === 'front' ? 0 : view.key === 'top' ? 1 : 2];
+      let chosen: { K: [number, number]; sx: number; rect: Rect } | null = null;
+      for (const allowOwn of [false, true]) {
+        for (let dist = rPx + 16; dist < rPx + 220 && !chosen; dist += 14) {
+          for (const [dx, dy] of [[1, -1], [-1, -1], [1, 1], [-1, 1], [1, 0], [-1, 0]] as Array<[number, number]>) {
+            const n = Math.hypot(dx, dy);
+            const K: [number, number] = [P[0] + (dx / n) * dist, P[1] + (dy / n) * dist];
+            const sx = dx >= 0 ? 1 : -1;
+            const kx = ox + K[0], ky = oy + K[1];
+            const rect: Rect = sx > 0
+              ? { x0: kx + 4, y0: ky - boxH / 2, x1: kx + 10 + textW, y1: ky + boxH / 2 }
+              : { x0: kx - 10 - textW, y0: ky - boxH / 2, x1: kx - 4, y1: ky + boxH / 2 };
+            if (!inFrame(rect)) continue;
+            const others = allowOwn ? occupied.filter((o) => o !== ownView) : occupied;
+            if (hits(rect, others)) continue;
+            chosen = { K, sx, rect };
+            break;
+          }
+        }
+        if (chosen) break;
+      }
+      if (!chosen) {
+        if (marks) mfgViewSvg[view.key].push(`<g class="mfg-centre-marks">${marks}</g>`);
+        continue;
+      }
+      const { K, sx, rect } = chosen;
+      occupied.push(rect);
+      const dirK = [K[0] - P[0], K[1] - P[1]], dk = Math.hypot(dirK[0], dirK[1]) || 1;
+      const start: [number, number] = co.r > 0 ? [P[0] + (dirK[0] / dk) * rPx, P[1] + (dirK[1] / dk) * rPx] : P;
+      const textX = K[0] + sx * 9;
+      const text = co.lines.map((l, i) =>
+        `<text x="${f1(textX)}" y="${f1(K[1] + 3 + (i - (co.lines.length - 1) / 2) * lineH)}" text-anchor="${sx > 0 ? 'start' : 'end'}" font-size="7.5" font-weight="${i === 0 ? 800 : 600}" fill="${i === 0 ? textPrimary : textSecondary}">${escapeXml(l)}</text>`).join('');
+      mfgViewSvg[view.key].push(`
+      <g class="mfg-callout" data-dim="${escapeXml(co.id)}">
+        ${marks}
+        <line x1="${f1(start[0])}" y1="${f1(start[1])}" x2="${f1(K[0])}" y2="${f1(K[1])}" stroke="${primaryStroke}" stroke-width="0.7" ${co.r > 0 ? 'marker-start="url(#arrow)"' : ''} />
+        ${co.r > 0 ? '' : `<circle cx="${f1(P[0])}" cy="${f1(P[1])}" r="1.4" fill="${primaryStroke}" />`}
+        <line x1="${f1(K[0])}" y1="${f1(K[1])}" x2="${f1(K[0] + sx * 7)}" y2="${f1(K[1])}" stroke="${primaryStroke}" stroke-width="0.7" />
+        ${text}
+      </g>`);
     }
   }
 
@@ -2055,7 +2193,7 @@ export function generateTechnicalDrawingSVG(
     const tblW = 460;
     const rowH = 15;
     const headerH = 20;
-    const totalRows = Math.min(featureSchedule.length, 5);
+    const totalRows = Math.min(featureSchedule.length, holeRowsMax);
     const tblH = headerH + totalRows * rowH;
     const tblX = sheetW - margin - tblW;
     const tblY = sheetH - margin - titleBlockH - tblH - 12;
@@ -2135,7 +2273,7 @@ export function generateTechnicalDrawingSVG(
     const tblH = headerH + uniqueFormulas.length * rowH;
 
     const hasHoles = featureSchedule.length > 0;
-    const holeTblHeight = hasHoles ? (20 + Math.min(featureSchedule.length, 5) * 15 + 16) : 0;
+    const holeTblHeight = hasHoles ? (20 + Math.min(featureSchedule.length, holeRowsMax) * 15 + 16) : 0;
     const tblX = sheetW - margin - tblW;
     const tblY = sheetH - margin - titleBlockH - holeTblHeight - tblH - 12;
 
@@ -2249,11 +2387,7 @@ export function generateTechnicalDrawingSVG(
       const ry = headerH + totalRows * rowH;
       const bg = totalRows % 2 === 0 ? rowBgEven : rowBgOdd;
       const remainingCount = bomRows.length - totalRows;
-      const moreMsg = t12(
-        i18n.lang,
-        `+ ${remainingCount} more items (see Engineering Passport)`,
-        `+ ${remainingCount} diğer parça (Mühendislik Pasaportuna bakınız)`
-      );
+      const moreMsg = t12f(i18n.lang, '+ {remainingCount} more items (see Engineering Passport)', '+ {remainingCount} diğer parça (Mühendislik Pasaportuna bakınız)', { remainingCount });
       rowsSvg += `
         <rect x="0" y="${ry}" width="${tblW}" height="${rowH}" fill="${bg}" />
         <line x1="0" y1="${ry + rowH}" x2="${tblW}" y2="${ry + rowH}" stroke="${secondaryStroke}" stroke-width="0.5" />
@@ -2572,7 +2706,7 @@ export function generateTechnicalDrawingSVG(
   ${showSectionView ? `
   <g transform="translate(${secX}, ${secY})">
     <text x="0" y="${sh / 2 + 38}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${primaryStroke}">
-      ${t12(i18n.lang, `SECTION VIEW A-A (${formatDrawingScale(drawingScale)})`, `A-A KESİT GÖRÜNÜŞÜ (${formatDrawingScale(drawingScale)})`)}
+      ${t12f(i18n.lang, 'SECTION VIEW A-A ({scale})', 'A-A KESİT GÖRÜNÜŞÜ ({scale})', { scale: formatDrawingScale(drawingScale) })}
     </text>
     ${secSvg}
     ${secViewGearsSvg}

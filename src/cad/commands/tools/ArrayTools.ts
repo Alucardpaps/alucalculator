@@ -8,6 +8,7 @@
 import { Command } from '../types';
 import { Point, CadEntity } from '../../kernel/types';
 import { useCadStore } from '../../store/cadStore';
+import { cadPrompt } from '../cadPrompt';
 
 // ============================================
 // RECTANGULAR ARRAY
@@ -25,12 +26,12 @@ export class RectArrayTool implements Command {
     start(): void {
         const { selectedIds } = useCadStore.getState();
         if (selectedIds.length === 0) {
-            useCadStore.setState({ commandState: 'AWAITING_POINT', commandPrompt: 'Select entities first, then start RECTARRAY.' });
+            useCadStore.setState({ commandState: 'AWAITING_POINT', commandPrompt: cadPrompt('Select entities first, then start RECTARRAY.') });
             return;
         }
         useCadStore.setState({
             commandState: 'AWAITING_VALUE',
-            commandPrompt: `Rows,Cols,RowSpacing,ColSpacing (${this.rows},${this.columns},${this.rowSpacing},${this.colSpacing}):`,
+            commandPrompt: cadPrompt('Rows,Cols,RowSpacing,ColSpacing ({rows},{columns},{rowSpacing},{colSpacing}):', { rows: this.rows, columns: this.columns, rowSpacing: this.rowSpacing, colSpacing: this.colSpacing }),
         });
     }
 
@@ -71,7 +72,7 @@ export class RectArrayTool implements Command {
                 }
             }
         }
-        useCadStore.setState({ commandPrompt: `Array: ${this.rows}×${this.columns} created.` });
+        useCadStore.setState({ commandPrompt: cadPrompt('Array: {rows}×{columns} created.', { rows: this.rows, columns: this.columns }) });
     }
 
     cancel(): void { }
@@ -94,10 +95,10 @@ export class CircArrayTool implements Command {
     start(): void {
         const { selectedIds } = useCadStore.getState();
         if (selectedIds.length === 0) {
-            useCadStore.setState({ commandState: 'AWAITING_POINT', commandPrompt: 'Select entities first, then start CIRCARRAY.' });
+            useCadStore.setState({ commandState: 'AWAITING_POINT', commandPrompt: cadPrompt('Select entities first, then start CIRCARRAY.') });
             return;
         }
-        useCadStore.setState({ commandState: 'AWAITING_POINT', commandPrompt: 'Specify center point of array:' });
+        useCadStore.setState({ commandState: 'AWAITING_POINT', commandPrompt: cadPrompt('Specify center point of array:') });
         this.step = 0;
     }
 
@@ -105,7 +106,7 @@ export class CircArrayTool implements Command {
         if (this.step === 0) {
             this.center = point;
             this.step = 1;
-            useCadStore.setState({ commandState: 'AWAITING_VALUE', commandPrompt: `Count,TotalAngle (${this.count},${this.totalAngle}):` });
+            useCadStore.setState({ commandState: 'AWAITING_VALUE', commandPrompt: cadPrompt('Count,TotalAngle ({count},{totalAngle}):', { count: this.count, totalAngle: this.totalAngle }) });
         }
     }
 
@@ -140,7 +141,7 @@ export class CircArrayTool implements Command {
                 if (clone) addEntity(clone);
             }
         }
-        useCadStore.setState({ commandPrompt: `Circular array: ${this.count} items created.` });
+        useCadStore.setState({ commandPrompt: cadPrompt('Circular array: {count} items created.', { count: this.count }) });
     }
 
     cancel(): void {

@@ -43,11 +43,11 @@ export class PolygonTool extends BaseCommand {
         this.calculatedCenter = null;
 
         if (this.mode === 'INSCRIBED') {
-            this.setPrompt(`Specify center of polygon [Sides=${this.sides}] (Inscribed in circle):`);
+            this.setPrompt('Specify center of polygon [Sides={sides}] (Inscribed in circle):', { sides: this.sides });
         } else if (this.mode === 'CIRCUMSCRIBED') {
-            this.setPrompt(`Specify center of polygon [Sides=${this.sides}] (Circumscribed about circle / AF):`);
+            this.setPrompt('Specify center of polygon [Sides={sides}] (Circumscribed about circle / AF):', { sides: this.sides });
         } else {
-            this.setPrompt(`Specify first endpoint of polygon edge [Sides=${this.sides}]:`);
+            this.setPrompt('Specify first endpoint of polygon edge [Sides={sides}]:', { sides: this.sides });
         }
     }
 
@@ -101,7 +101,7 @@ export class PolygonTool extends BaseCommand {
             const parsedSides = parseInt(trimmed.replace(/^[a-z]+=/, ''), 10);
             if (!isNaN(parsedSides) && parsedSides >= 3) {
                 this.sides = parsedSides;
-                this.setPrompt(`Sides set to ${this.sides}. Proceed with input:`);
+                this.setPrompt('Sides set to {sides}. Proceed with input:', { sides: this.sides });
                 if (this.centerOrFirstPoint) this.updatePreview();
                 return;
             }
@@ -190,7 +190,7 @@ export class PolygonTool extends BaseCommand {
                 // If entered before first click, treat as side count if integer >= 3
                 if (Number.isInteger(num) && num >= 3 && num <= 1024) {
                     this.sides = num;
-                    this.setPrompt(`Polygon sides set to ${this.sides}. Specify center/start point:`);
+                    this.setPrompt('Polygon sides set to {sides}. Specify center/start point:', { sides: this.sides });
                     return;
                 }
             } else {

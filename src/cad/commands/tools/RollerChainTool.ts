@@ -8,6 +8,7 @@
 import { Command } from '../types';
 import { Point, createSprocketEntity } from '../../kernel/types';
 import { useCadStore } from '../../store/cadStore';
+import { cadPrompt } from '../cadPrompt';
 
 export const ISO_606_CHAINS: Record<string, { pitch: number; rollerDiameter: number; name: string }> = {
     '06B': { pitch: 9.525,  rollerDiameter: 6.35,  name: '06B (3/8")' },
@@ -52,7 +53,7 @@ export class RollerChainTool implements Command {
 
     private updatePrompt(): void {
         const d = (this.params.pitch / Math.sin(Math.PI / Math.max(6, this.params.teeth))).toFixed(1);
-        const newPrompt = `⛓️ ISO 606 Zincir Dişlisi (${this.params.standard}, z=${this.params.teeth}, d=${d}mm) — Yerleştirmek için tıklayın (ESC ile çıkış):`;
+        const newPrompt = cadPrompt('⛓️ ISO 606 sprocket ({std}, z={z}, d={d} mm) — click to place (ESC to exit):', { std: this.params.standard, z: this.params.teeth, d });
         const current = useCadStore.getState();
         if (current.commandPrompt !== newPrompt || current.commandState !== 'AWAITING_POINT') {
             useCadStore.setState({
@@ -92,7 +93,7 @@ export class RollerChainTool implements Command {
     onValueInput(value: string): void {
         const num = parseFloat(value);
         if (isNaN(num) || num <= 0) {
-            useCadStore.setState({ commandPrompt: 'Geçersiz değer. Pozitif diş sayısı girin:' });
+            useCadStore.setState({ commandPrompt: cadPrompt('Invalid value. Enter a positive number of teeth:') });
             return;
         }
         this.params.teeth = Math.max(6, Math.round(num));
@@ -152,7 +153,7 @@ export class RollerChainTool implements Command {
         store.addEntity(entity);
 
         useCadStore.setState({
-            commandPrompt: `✅ Zincir Dişlisi (${this.params.standard}, z=${this.params.teeth}) yerleştirildi. Yeni dişli için tıklayın veya ESC:`,
+            commandPrompt: cadPrompt('✅ Sprocket ({std}, z={z}) placed. Click for a new sprocket or press ESC:', { std: this.params.standard, z: this.params.teeth }),
             commandState: 'AWAITING_POINT',
             previewEntity: null,
         });

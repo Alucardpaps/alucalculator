@@ -22,7 +22,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { getDesignKindLabel } from '@/locales/designStudioTranslations';
 import { useDesignStore, type DesignKind, type GearPairConfig } from './designStore';
 import { useDraggableDialog } from './useDraggableDialog';
@@ -528,7 +528,7 @@ export function ShapeCatalogModal({
                 <div className="lg:col-span-7 space-y-3 bg-[var(--bg-1)] p-3.5 rounded-[var(--radius-m)] border border-[var(--line)]">
                   <div className="text-[10px] font-bold text-white uppercase tracking-wider flex items-center justify-between border-b border-white/5 pb-1">
                     <span>// {t12(language, 'GEAR TRAIN PARAMETERS', 'DİŞLİ ÇARKLAR PARAMETRELERİ')}</span>
-                    <span className="text-[8px] text-[var(--alu-dim)] font-normal">DIN 867 Standart Diş Formu</span>
+                    <span className="text-[8px] text-[var(--alu-dim)] font-normal">{t12(language, 'DIN 867 standard tooth profile', 'DIN 867 Standart Diş Formu')}</span>
                   </div>
 
                   {/* 1. Module Selector */}
@@ -668,7 +668,7 @@ export function ShapeCatalogModal({
                           onChange={(e) => setGearHasKeyway(e.target.checked)}
                           className="rounded accent-[var(--cyan)]"
                         />
-                        <span>DIN 6885-1 Kama Kanalı</span>
+                        <span>{t12(language, 'DIN 6885-1 keyway', 'DIN 6885-1 Kama Kanalı')}</span>
                       </label>
                     </div>
                     <div className="grid grid-cols-2 gap-3 text-[9.5px]">
@@ -687,7 +687,7 @@ export function ShapeCatalogModal({
                         </div>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-[var(--alu-dim)]">Çark Mili:</span>
+                        <span className="text-[var(--alu-dim)]">{t12(language, 'Gear shaft:', 'Çark Mili:')}</span>
                         <div className="flex items-center gap-1">
                           <input
                             type="number"
@@ -739,11 +739,11 @@ export function ShapeCatalogModal({
                           <span>Ø{gearBore1}mm Mil</span>
                         </div>
                         <div className="flex justify-between text-[var(--alu-dim)]">
-                          <span>Bölüm Çapı (d₁):</span>
+                          <span>{t12(language, 'Pitch diameter (d₁):', 'Bölüm Çapı (d₁):')}</span>
                           <strong className="text-white">{gearCalc.d1.toFixed(1)} mm</strong>
                         </div>
                         <div className="flex justify-between text-[var(--alu-dim)]">
-                          <span>Diş Üstü / Dibi (da₁ / df₁):</span>
+                          <span>{t12(language, 'Tip / root (da₁ / df₁):', 'Diş Üstü / Dibi (da₁ / df₁):')}</span>
                           <strong className="text-slate-300">{gearCalc.da1.toFixed(1)} / {gearCalc.df1.toFixed(1)} mm</strong>
                         </div>
                       </div>
@@ -755,11 +755,11 @@ export function ShapeCatalogModal({
                           <span>Ø{gearBore2}mm Mil</span>
                         </div>
                         <div className="flex justify-between text-[var(--alu-dim)]">
-                          <span>Bölüm Çapı (d₂):</span>
+                          <span>{t12(language, 'Pitch diameter (d₂):', 'Bölüm Çapı (d₂):')}</span>
                           <strong className="text-white">{gearCalc.d2.toFixed(1)} mm</strong>
                         </div>
                         <div className="flex justify-between text-[var(--alu-dim)]">
-                          <span>Diş Üstü / Dibi (da₂ / df₂):</span>
+                          <span>{t12(language, 'Tip / root (da₂ / df₂):', 'Diş Üstü / Dibi (da₂ / df₂):')}</span>
                           <strong className="text-slate-300">{gearCalc.da2.toFixed(1)} / {gearCalc.df2.toFixed(1)} mm</strong>
                         </div>
                       </div>
@@ -788,7 +788,7 @@ export function ShapeCatalogModal({
                       className="w-full py-1.5 px-3 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-slate-300 hover:text-white font-bold text-[9.5px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <span>⚙️</span>
-                      <span>{t12(language, `Insert Single Gear Only (Pinion z₁=${gearCalc.z1})`, `Sadece Tek Dişli Ekle (Pinyon z₁=${gearCalc.z1})`)}</span>
+                      <span>{t12f(language, 'Insert Single Gear Only (Pinion z₁={z1})', 'Sadece Tek Dişli Ekle (Pinyon z₁={z1})', { z1: gearCalc.z1 })}</span>
                     </button>
                   </div>
                 </div>
@@ -851,25 +851,25 @@ export function ShapeCatalogModal({
                         </div>
                       </div>
                       <span className="px-2 py-1 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold text-[10px]">
-                        100Cr6 Rulman Çeliği
+                        {t12(language, '100Cr6 bearing steel', '100Cr6 Rulman Çeliği')}
                       </span>
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[10.5px]">
                       <div className="p-2 rounded bg-[var(--bg-1)] border border-[var(--line)]">
-                        <span className="text-[9px] text-[var(--alu-dim)] block">İç Delik d</span>
+                        <span className="text-[9px] text-[var(--alu-dim)] block">{t12(language, 'Bore d', 'İç Delik d')}</span>
                         <span className="text-white font-bold">{curr.d} mm</span>
                       </div>
                       <div className="p-2 rounded bg-[var(--bg-1)] border border-[var(--line)]">
-                        <span className="text-[9px] text-[var(--alu-dim)] block">Dış Çap D</span>
+                        <span className="text-[9px] text-[var(--alu-dim)] block">{t12(language, 'Outer diameter D', 'Dış Çap D')}</span>
                         <span className="text-white font-bold">{curr.D} mm</span>
                       </div>
                       <div className="p-2 rounded bg-[var(--bg-1)] border border-[var(--line)]">
-                        <span className="text-[9px] text-[var(--alu-dim)] block">Genişlik B</span>
+                        <span className="text-[9px] text-[var(--alu-dim)] block">{t12(language, 'Width B', 'Genişlik B')}</span>
                         <span className="text-white font-bold">{curr.B} mm</span>
                       </div>
                       <div className="p-2 rounded bg-[var(--bg-1)] border border-[var(--line)]">
-                        <span className="text-[9px] text-[var(--alu-dim)] block">Dinamik Yük Cr</span>
+                        <span className="text-[9px] text-[var(--alu-dim)] block">{t12(language, 'Dynamic load Cr', 'Dinamik Yük Cr')}</span>
                         <span className="text-emerald-400 font-bold">{curr.Cr} kN</span>
                       </div>
                     </div>
@@ -880,7 +880,7 @@ export function ShapeCatalogModal({
                       className="w-full py-2.5 px-3 rounded-[var(--radius-s)] bg-amber-400 hover:bg-amber-300 text-black font-extrabold text-[11px] flex items-center justify-center gap-2 transition-all cursor-pointer"
                     >
                       <span>🔘</span>
-                      <span>{t12(language, `INSERT ${curr.designation} BEARING TO 3D`, `${curr.designation} RULMANINI 3D SAHNEYE EKLE`)}</span>
+                      <span>{t12f(language, 'INSERT {designation} BEARING TO 3D', '{designation} RULMANINI 3D SAHNEYE EKLE', { designation: curr.designation })}</span>
                     </button>
                   </div>
                 );
@@ -972,7 +972,7 @@ export function ShapeCatalogModal({
                     </div>
 
                     <div className="p-2 rounded bg-[var(--bg-1)] border border-[var(--line)] flex items-center justify-between text-[10px] font-mono">
-                      <span className="text-[var(--alu-dim)]">Özet Kütle Projeksiyonu:</span>
+                      <span className="text-[var(--alu-dim)]">{t12(language, 'Summary mass projection:', 'Özet Kütle Projeksiyonu:')}</span>
                       <span className="text-blue-300 font-bold">{curr.designation} (L={structuralLengthMm} mm) ≈ {totalMassKg} kg</span>
                     </div>
 
@@ -982,7 +982,7 @@ export function ShapeCatalogModal({
                       className="w-full py-2.5 px-3 rounded-[var(--radius-s)] bg-blue-500 hover:bg-blue-400 text-black font-extrabold text-[11px] flex items-center justify-center gap-2 transition-all cursor-pointer"
                     >
                       <span>🏗️</span>
-                      <span>{t12(language, `INSERT ${curr.designation} (L=${structuralLengthMm}mm) TO 3D`, `${curr.designation} (L=${structuralLengthMm}mm) 3D SAHNEYE EKLE`)}</span>
+                      <span>{t12f(language, 'INSERT {designation} (L={structuralLengthMm}mm) TO 3D', '{designation} (L={structuralLengthMm}mm) 3D SAHNEYE EKLE', { designation: curr.designation, structuralLengthMm })}</span>
                     </button>
                   </div>
                 );
@@ -1043,7 +1043,7 @@ export function ShapeCatalogModal({
                         onClick={() => setShowBearingConfigurator(true)}
                         className="px-2.5 py-1 rounded bg-amber-400 hover:bg-amber-300 text-black font-extrabold text-[10px] cursor-pointer"
                       >
-                        Rulman Seç
+                        {t12(language, 'Select bearing', 'Rulman Seç')}
                       </button>
                     </div>
 
@@ -1086,14 +1086,14 @@ export function ShapeCatalogModal({
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-[12px] font-black text-white uppercase tracking-wider">
-                          EN 10025 / EN 10034 YAPISAL ÇELİK VE ALÜMİNYUM PROFİLLER
+                          {t12(language, 'EN 10025 / EN 10034 STRUCTURAL STEEL AND ALUMINIUM SECTIONS', 'EN 10025 / EN 10034 YAPISAL ÇELİK VE ALÜMİNYUM PROFİLLER')}
                         </span>
                         <span className="text-[8px] font-mono px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 font-bold">
                           AISC / Eurocode 3
                         </span>
                       </div>
                       <p className="text-[9px] text-[var(--alu-dim)] mt-0.5">
-                        IPE 80-140, HEA 100-120, UPN 80-100 ve L-Köşebent profillerini boy ve malzeme seçerek doğrudan 3D sahneye ekleyin.
+                        {t12(language, 'Add IPE 80-140, HEA 100-120, UPN 80-100 and equal-angle sections straight to the 3D scene by choosing length and material.', 'IPE 80-140, HEA 100-120, UPN 80-100 ve L-Köşebent profillerini boy ve malzeme seçerek doğrudan 3D sahneye ekleyin.')}
                       </p>
                     </div>
                   </div>
@@ -1103,7 +1103,7 @@ export function ShapeCatalogModal({
                     className="w-full sm:w-auto px-3.5 py-2 rounded-[var(--radius-s)] bg-blue-500 hover:bg-blue-400 text-black font-extrabold text-[10.5px] flex items-center justify-center gap-1.5 transition-all cursor-pointer shrink-0"
                   >
                     <span>🏗️</span>
-                    <span>PROFİL YAPILANDIR & EKLE</span>
+                    <span>{t12(language, 'CONFIGURE & ADD SECTION', 'PROFİL YAPILANDIR & EKLE')}</span>
                     <ChevronRight size={13} />
                   </button>
                 </div>
@@ -1163,7 +1163,7 @@ export function ShapeCatalogModal({
                               </span>
                               {isGear && (
                                 <span className="text-[7.5px] font-mono px-1 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold">
-                                  İKİZ ÇİFT
+                                  {t12(language, 'TWIN PAIR', 'İKİZ ÇİFT')}
                                 </span>
                               )}
                             </div>
@@ -1185,7 +1185,7 @@ export function ShapeCatalogModal({
                           <span className={`font-bold uppercase opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5 ${
                             isGear ? 'text-emerald-400' : 'text-[var(--cyan)]'
                           }`}>
-                            <span>{isGear ? t12(language, '⚙️ DİŞ HESAPLA & EKLE', '⚙️ DİŞ HESAPLA & EKLE') : t12(language, '+ ADD TO SCENE', '+ SAHNEYE EKLE')}</span>
+                            <span>{isGear ? t12(language, '⚙️ CALCULATE TEETH & ADD', '⚙️ DİŞ HESAPLA & EKLE') : t12(language, '+ ADD TO SCENE', '+ SAHNEYE EKLE')}</span>
                             <ChevronRight size={10} />
                           </span>
                         </div>

@@ -34,6 +34,8 @@ import {
   twistAngle, perpendicularTo, liveFeature,
 } from './mateGeometry';
 
+import { hasLimit, solveWithLimits } from './limitMates';
+
 const PASSES = 8;
 const TOL_MM = 0.02;
 const TOL_RAD = (0.02 * Math.PI) / 180;
@@ -140,7 +142,7 @@ function rackDir(pinion: MateFeature, rack: MateFeature): V {
 /**
  * Solves an active set of mate constraints across assembly parts.
  */
-export function solveAssemblyMates(
+export function solveAssemblyMatesCore(
   parts: DesignPart[],
   mates: MateConstraint[],
   groundedPartId?: string,
@@ -526,3 +528,17 @@ function solveOne(mate: MateConstraint, ref: DesignPart, target: DesignPart, swa
 }
 
 export { setPartQuat };
+
+/**
+ * Solves the mates; mates with a limit range (`limitMin` / `limitMax`) stay free inside the
+ * range and act at the nearest bound outside it (see limitMates.ts).
+ */
+export function solveAssemblyMates(
+  parts: DesignPart[],
+  mates: MateConstraint[],
+  groundedPartId?: string,
+): { parts: DesignPart[]; result: MateSolveResult } {
+  if (!mates?.some(hasLimit)) return solveAssemblyMatesCore(parts, mates, groundedPartId);
+  const { parts: out, result } = solveWithLimits(solveAssemblyMatesCore, parts, mates, groundedPartId);
+  return { parts: out, result };
+}

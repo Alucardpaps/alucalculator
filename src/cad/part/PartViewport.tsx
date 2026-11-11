@@ -30,6 +30,8 @@ import {
 import { detectProfiles, regionAt, type ProfileRegion } from './profiles';
 import { usePartColors, type PartColors } from './theme';
 import { create } from 'zustand';
+import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
 
 // ───────────────────────────── HUD (cursor readout, shared with the shell) ─────────────────────────────
 
@@ -214,6 +216,7 @@ function BodyEdges({ geometry, color, clip }: { geometry: THREE.BufferGeometry; 
 // ───────────────────────────── origin planes ─────────────────────────────
 
 function OriginPlanes({ colors, pickable, isTr }: { colors: PartColors; pickable: boolean; isTr: boolean }) {
+  const language = useI18nStore((s) => s.language);
   const startSketch = usePartStore((s) => s.startSketch);
   const [hover, setHover] = useState<OriginPlaneId | null>(null);
   const S = 60;
@@ -244,7 +247,7 @@ function OriginPlanes({ colors, pickable, isTr }: { colors: PartColors; pickable
             {(pickable || active) && (
               <Html position={[-S + 2, S - 2, 0]} style={{ pointerEvents: 'none' }}>
                 <div className="whitespace-nowrap rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-1)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink)]">
-                  {pl.label[isTr ? 'tr' : 'en']}
+                  {t12(language, pl.label.en, pl.label.tr)}
                 </div>
               </Html>
             )}
@@ -459,6 +462,7 @@ function entityPointIds(e: SkEntity): string[] {
 }
 
 function SketchEditor({ colors, isTr, plane }: { colors: PartColors; isTr: boolean; plane: PlaneFrame }) {
+  const language = useI18nStore((s) => s.language);
   const { camera, gl } = useThree() as unknown as { camera: THREE.OrthographicCamera; gl: THREE.WebGLRenderer };
   const draft = usePartStore((s) => s.draft)!;
   const tool = usePartStore((s) => s.tool);
@@ -774,7 +778,7 @@ function SketchEditor({ colors, isTr, plane }: { colors: PartColors; isTr: boole
       // 3. User clicks Centerline line (first pick for diametric dimension):
       if (hitCenterline && !dimPick) {
         setDimCenterlinePick(hitCenterline.id);
-        hudSet({ readout: isTr ? 'Eksen seçildi — Çap ölçüsü (Ø) için bir noktaya veya kenara tıklayın' : 'Centerline selected — click a point or edge for diametric dimension (Ø)' });
+        hudSet({ readout: t12(language, 'Centerline selected — click a point or edge for diametric dimension (Ø)', 'Eksen seçildi — Çap ölçüsü (Ø) için bir noktaya veya kenara tıklayın') });
         return;
       }
 
@@ -783,7 +787,7 @@ function SketchEditor({ colors, isTr, plane }: { colors: PartColors; isTr: boole
         if (dimPick === pid) { setDimPick(null); return; }
         const a = s0.points[dimPick], b = s0.points[pid];
         if (a?.blockInstanceId && b?.blockInstanceId && a.blockInstanceId === b.blockInstanceId) {
-          hudSet({ readout: isTr ? 'Bloğun iç ölçüleri sabittir (blok ile dış noktalar/orijin arasına ölçü verin)' : 'Block internal shape is fixed (dimension to external points/origin)' });
+          hudSet({ readout: t12(language, 'Block internal shape is fixed (dimension to external points/origin)', 'Bloğun iç ölçüleri sabittir (blok ile dış noktalar/orijin arasına ölçü verin)') });
           setDimPick(null);
           return;
         }
@@ -797,7 +801,7 @@ function SketchEditor({ colors, isTr, plane }: { colors: PartColors; isTr: boole
       if (eid) {
         const ent = s0.entities.find((x) => x.id === eid)!;
         if (ent.blockInstanceId) {
-          hudSet({ readout: isTr ? 'Bloğun elemanlarına nokta-nokta (orijine veya dış çizgilere) ölçü verin' : 'Dimension block vertices to origin or external geometry' });
+          hudSet({ readout: t12(language, 'Dimension block vertices to origin or external geometry', 'Bloğun elemanlarına nokta-nokta (orijine veya dış çizgilere) ölçü verin') });
           return;
         }
         let c: SkConstraint;
@@ -1034,6 +1038,7 @@ function GridLines({ step, zoom, center, colors }: { step: number; zoom: number;
 }
 
 function Dimensions({ sk, colors, zoom, editingId, setEditingId, isTr }: { sk: Sketch; colors: PartColors; zoom: number; editingId: string | null; setEditingId: (id: string | null) => void; isTr: boolean }) {
+  const language = useI18nStore((s) => s.language);
   const commitDraft = usePartStore((s) => s.commitDraft);
   const off = 18 / zoom;
   const items: React.ReactNode[] = [];
@@ -1056,7 +1061,7 @@ function Dimensions({ sk, colors, zoom, editingId, setEditingId, isTr }: { sk: S
           onDoubleClick={(e) => { e.stopPropagation(); setEditingId(c.id); }}
           onClick={(e) => { e.stopPropagation(); setEditingId(c.id); }}
           onContextMenu={(e) => { e.preventDefault(); commitDraft({ ...sk, constraints: sk.constraints.filter((k) => k.id !== c.id) }); }}
-          title={isTr ? 'Tıkla: değeri düzenle · Sağ tık: ölçüyü sil' : 'Click: edit value · Right-click: delete dimension'}
+          title={t12(language, 'Click: edit value · Right-click: delete dimension', 'Tıkla: değeri düzenle · Sağ tık: ölçüyü sil')}
           className="whitespace-nowrap rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-1)] px-1 font-mono text-[11px] text-[var(--ink)] hover:border-[var(--cyan)]"
         >
           {text}
@@ -1124,7 +1129,7 @@ function Dimensions({ sk, colors, zoom, editingId, setEditingId, isTr }: { sk: S
           <button
             type="button"
             onContextMenu={(ev) => { ev.preventDefault(); commitDraft({ ...sk, constraints: sk.constraints.filter((k) => k.id !== c.id) }, { solve: false }); }}
-            title={isTr ? 'Sağ tık: ilişkiyi sil' : 'Right-click: delete relation'}
+            title={t12(language, 'Right-click: delete relation', 'Sağ tık: ilişkiyi sil')}
             className="rounded-[var(--radius-s)] bg-[var(--bg-2)] px-0.5 font-mono text-[9px] leading-none text-[var(--ok)] opacity-80 hover:opacity-100"
           >
             {g}
@@ -1176,6 +1181,7 @@ export interface PartViewportProps {
 }
 
 export function PartViewport({ doc, regen, previewTool, isTr }: PartViewportProps) {
+  const language = useI18nStore((s) => s.language);
   const colors = usePartColors();
   const mode = usePartStore((s) => s.mode);
   const tool = usePartStore((s) => s.tool);
@@ -1307,7 +1313,7 @@ export function PartViewport({ doc, regen, previewTool, isTr }: PartViewportProp
               x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y);
             }
             const st = usePartStore.getState();
-            const feats = buildTemplate(st.doc, templateFace.id, templateFace.values, { plane: pl, label: isTr ? 'Yüz' : 'Face', bounds: { x0, y0, x1, y1 } });
+            const feats = buildTemplate(st.doc, templateFace.id, templateFace.values, { plane: pl, label: t12(language, 'Face', 'Yüz'), bounds: { x0, y0, x1, y1 } });
             if (feats) st.setDoc({ ...st.doc, features: [...st.doc.features, ...feats] });
             st.setTemplateFace(null);
             return;
@@ -1361,11 +1367,11 @@ export function PartViewport({ doc, regen, previewTool, isTr }: PartViewportProp
             return;
           }
           if (mode === 'pickPlane') {
-            startSketch(planeFromFace(p, n), isTr ? 'Yüzey' : 'Face');
+            startSketch(planeFromFace(p, n), t12(language, 'Face', 'Yüzey'));
           } else if (mode === 'feature' && isHoleOrThread) {
             const pl = planeFromFace(p, n);
             const center = worldToSketch(pl, p);
-            patchFeatureDraft({ plane: pl, planeLabel: isTr ? 'Seçili Yüzey' : 'Selected Face', center });
+            patchFeatureDraft({ plane: pl, planeLabel: t12(language, 'Selected Face', 'Seçili Yüzey'), center });
           } else if (mode === 'feature' && fd?.feature.type === 'shell') {
             // toggle the picked planar face in the shell's "faces to remove"
             const nn = n.clone().normalize();

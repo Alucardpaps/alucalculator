@@ -48,7 +48,7 @@ export class SplineTool extends BaseCommand {
         }
 
         this.points.push(point);
-        this.setPrompt(`Eğri noktası (${this.points.length}). Çift tıklayarak, ilk noktaya tıklayarak veya Enter ile tamamlayın:`);
+        this.setPrompt('Spline point ({n}). Finish by double-clicking, clicking the first point or pressing Enter:', { n: this.points.length });
     }
 
     onValueInput(value: string): void {

@@ -42,7 +42,7 @@ export class JoinTool extends BaseCommand {
         if (entity) {
             selectEntity(entity.id, true);
             const count = selectedIds.includes(entity.id) ? selectedIds.length : selectedIds.length + 1;
-            this.setPrompt(`${count} entities selected. Press Enter to join:`);
+            this.setPrompt('{n} entities selected. Press Enter to join:', { n: count });
         }
     }
 
@@ -73,8 +73,7 @@ export class JoinTool extends BaseCommand {
             store.pushHistory('Join into Polyline');
             candidates.forEach(e => store.removeEntity(e.id));
             store.addEntity(chained);
-            const status = (chained.geometry as any).closed ? 'closed' : 'open';
-            this.setPrompt(`Entities joined into 1 ${status} polyline.`);
+            this.setPrompt((chained.geometry as any).closed ? 'Entities joined into 1 closed polyline.' : 'Entities joined into 1 open polyline.');
         } else {
             this.setPrompt('Entities do not touch end-to-end within tolerance.');
         }

@@ -6,6 +6,7 @@ import { Transformer } from '../../kernel/Transformer';
 import { vector } from '../../kernel/GeometryKernel';
 import { GhostRenderer } from '../../render/GhostRenderer';
 import { findEntityAtPoint } from '../../geometry/GeometryUtils';
+import { cadPrompt } from '../cadPrompt';
 
 export class RotateTool extends BaseCommand {
     public id = 'ROTATE';
@@ -22,10 +23,10 @@ export class RotateTool extends BaseCommand {
         const { selectedIds } = useCadStore.getState();
         if (selectedIds.length > 0) {
             this.state = 'PICK_BASE';
-            this.setPrompt('📍 Adım 2: Döndürme merkez noktasını (Base Point) seçin:');
+            this.setPrompt('📍 Step 2: Specify the rotation center point:');
         } else {
             this.state = 'SELECT_OBJECTS';
-            this.setPrompt('🔵 Adım 1: Döndürülecek nesneleri seçin (Tıklayın, bitince Enter\'a basın):');
+            this.setPrompt('🔵 Step 1: Select objects to rotate (click, press Enter when done):');
         }
         this.centerPoint = null;
         this.currentPoint = null;
@@ -41,17 +42,17 @@ export class RotateTool extends BaseCommand {
             if (entity) {
                 store.toggleSelection(entity.id);
                 const count = useCadStore.getState().selectedIds.length;
-                this.setPrompt(`🔵 ${count} nesne seçildi. Bitince Enter'a basın veya temel noktayı seçmek için tıklayın:`);
+                this.setPrompt('🔵 {n} objects selected. Press Enter when done or click to pick the base point:', { n: count });
             } else if (store.selectedIds.length > 0) {
                 this.state = 'PICK_BASE';
                 this.centerPoint = point;
                 this.state = 'SPECIFY_ANGLE';
-                this.setPrompt('🟡 Adım 3: Döndürme açısını belirleyin (İmleci hareket ettirin veya açı girin):');
+                this.setPrompt('🟡 Step 3: Set the rotation angle (move the cursor or enter an angle):');
             }
         } else if (this.state === 'PICK_BASE') {
             this.centerPoint = point;
             this.state = 'SPECIFY_ANGLE';
-            this.setPrompt('🟡 Adım 3: Döndürme açısını belirleyin (İmleci hareket ettirin veya açı girin):');
+            this.setPrompt('🟡 Step 3: Set the rotation angle (move the cursor or enter an angle):');
         } else if (this.state === 'SPECIFY_ANGLE') {
             if (this.centerPoint) {
                 const v = vector(this.centerPoint, point);
@@ -78,7 +79,7 @@ export class RotateTool extends BaseCommand {
             const deg = (this.currentAngleRad * 180 / Math.PI);
             const normDeg = ((deg % 360) + 360) % 360;
             useCadStore.setState({
-                commandPrompt: `🟡 Açı: ${normDeg.toFixed(1)}° (${deg >= 0 ? '+' : ''}${deg.toFixed(1)}°) | Tıklayarak onaylayın`
+                commandPrompt: cadPrompt('🟡 Angle: {normDeg}° ({v}{deg}°) | Click to confirm', { normDeg: normDeg.toFixed(1), v: deg >= 0 ? '+' : '', deg: deg.toFixed(1) })
             });
         }
     }
@@ -91,9 +92,9 @@ export class RotateTool extends BaseCommand {
                 const { selectedIds } = useCadStore.getState();
                 if (selectedIds.length > 0) {
                     this.state = 'PICK_BASE';
-                    this.setPrompt('📍 Adım 2: Döndürme merkez noktasını (Base Point) seçin:');
+                    this.setPrompt('📍 Step 2: Specify the rotation center point:');
                 } else {
-                    this.setPrompt('En az 1 nesne seçmelisiniz:');
+                    this.setPrompt('Select at least 1 object:');
                 }
             } else if (this.state === 'SPECIFY_ANGLE') {
                 this.applyRotation(this.currentAngleRad);

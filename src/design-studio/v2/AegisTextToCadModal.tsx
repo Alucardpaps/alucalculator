@@ -49,7 +49,7 @@ import {
 } from '@/lib/ai/providers';
 import { useAISettings, useAIReady } from '@/lib/ai/aiSettingsStore';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 
 interface AegisTextToCadModalProps {
   isOpen: boolean;
@@ -221,27 +221,21 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
     setIsAiLoading(true);
     setAiError(null);
     setAiStatusText(
-      language === 'tr'
-        ? `${activeProviderMeta.name} (${activeModel}) ile teknik resim/metin analiz ediliyor...`
-        : `Analyzing drawing/prompt via ${activeProviderMeta.name} (${activeModel})...`
+      t12f(language, 'Analyzing drawing/prompt via {name} ({activeModel})...', '{name} ({activeModel}) ile teknik resim/metin analiz ediliyor...', { name: activeProviderMeta.name, activeModel })
     );
 
     try {
       const result = await generateSolidWithAI(prompt, attachments, undefined, (delta) => {
         if (delta) {
           setAiStatusText(
-            language === 'tr'
-              ? `AI 3B katı model ve kontur koordinatlarını sentezliyor...`
-              : `AI synthesizing 3D solid and contour coordinates...`
+            t12(language, `AI synthesizing 3D solid and contour coordinates...`, `AI 3B katı model ve kontur koordinatlarını sentezliyor...`)
           );
         }
       });
       setAiSolid(result);
       setAiStatusText('');
       onNotification?.(
-        language === 'tr'
-          ? `✨ AI ile Özel 3B Model Üretildi: ${result.name}`
-          : `✨ Custom 3D Solid Generated with AI: ${result.name}`
+        t12f(language, '✨ Custom 3D Solid Generated with AI: {name}', '✨ AI ile Özel 3B Model Üretildi: {name}', { name: result.name })
       );
     } catch (err: any) {
       setAiError(err?.message || String(err));
@@ -276,9 +270,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
       }
       setTimeout(() => triggerCameraView('fit'), 100);
       onNotification?.(
-        language === 'tr'
-          ? `⚡ "${activeSolid.name}" (${assemblyParts.length} parçalı montaj) başarıyla 3B çalışma alanına eklendi!`
-          : `⚡ "${activeSolid.name}" (${assemblyParts.length} parts assembly) added to 3D workspace!`
+        t12f(language, '⚡ "{name}" ({n} parts assembly) added to 3D workspace!', '⚡ "{name}" ({n} parçalı montaj) başarıyla 3B çalışma alanına eklendi!', { name: activeSolid.name, n: assemblyParts.length })
       );
       onClose();
       return;
@@ -318,9 +310,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
     setTimeout(() => triggerCameraView('fit'), 100);
 
     onNotification?.(
-      language === 'tr'
-        ? `⚡ "${activeSolid.name}" başarıyla 3B çalışma alanına eklendi!`
-        : `⚡ "${activeSolid.name}" added to 3D workspace!`
+      t12f(language, '⚡ "{name}" added to 3D workspace!', '⚡ "{name}" başarıyla 3B çalışma alanına eklendi!', { name: activeSolid.name })
     );
     onClose();
   };
@@ -331,9 +321,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
       const stepContent = exportGeneratedSolidToStep(activeSolid, activeSolid.name);
       downloadStepFile(stepContent, `${activeSolid.name.replace(/[^a-zA-Z0-9_-]/g, '_')}.step`);
       onNotification?.(
-        language === 'tr'
-          ? `📥 ISO 10303-21 STEP B-Rep dosyası indirildi: ${activeSolid.name}.step`
-          : `📥 ISO 10303-21 STEP B-Rep file exported: ${activeSolid.name}.step`
+        t12f(language, '📥 ISO 10303-21 STEP B-Rep file exported: {name}.step', '📥 ISO 10303-21 STEP B-Rep dosyası indirildi: {name}.step', { name: activeSolid.name })
       );
     } catch (err) {
       console.error('STEP export error:', err);
@@ -346,9 +334,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
       const stlContent = exportGeneratedSolidToStl(activeSolid, activeSolid.name);
       downloadFile(stlContent, `${activeSolid.name.replace(/[^a-zA-Z0-9_-]/g, '_')}.stl`, 'text/plain');
       onNotification?.(
-        language === 'tr'
-          ? `📥 3B STL Mesh dosyası indirildi: ${activeSolid.name}.stl`
-          : `📥 3D STL Mesh file exported: ${activeSolid.name}.stl`
+        t12f(language, '📥 3D STL Mesh file exported: {name}.stl', '📥 3B STL Mesh dosyası indirildi: {name}.stl', { name: activeSolid.name })
       );
     } catch (err) {
       console.error('STL export error:', err);
@@ -558,7 +544,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
                       setAiSolid(null);
                     }}
                     className="p-0.5 text-[var(--alu-dim)] hover:text-[var(--bad)] cursor-pointer"
-                    title="Kaldır"
+                    title={t12(language, 'Remove', 'Kaldır')}
                   >
                     <Trash2 size={12} />
                   </button>
@@ -654,7 +640,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
                   <span className="text-base">{p.icon}</span>
                   <div className="min-w-0 flex-1">
                     <div className="text-[11px] font-bold truncate">
-                      {language === 'tr' ? p.labelTr : p.labelEn}
+                      {t12(language, p.labelEn, p.labelTr)}
                     </div>
                     <span className="text-[9.5px] font-mono text-[var(--cyan)]">
                       {p.tag}
@@ -703,12 +689,12 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
               {/* Parametric Stats Grid */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                 <div className="p-2 rounded bg-[var(--bg-0)] border border-[var(--line)]">
-                  <span className="text-[10px] text-[var(--alu-dim)] block">Malzeme / Alaşım</span>
+                  <span className="text-[10px] text-[var(--alu-dim)] block">{t12(language, 'Material / alloy', 'Malzeme / Alaşım')}</span>
                   <span className="font-bold text-[var(--ink)]">{activeSolid.materialName || 'Al 6061-T6'}</span>
                 </div>
 
                 <div className="p-2 rounded bg-[var(--bg-0)] border border-[var(--line)]">
-                  <span className="text-[10px] text-[var(--alu-dim)] block">Tahmini Ağırlık</span>
+                  <span className="text-[10px] text-[var(--alu-dim)] block">{t12(language, 'Estimated weight', 'Tahmini Ağırlık')}</span>
                   <span className="font-bold text-[var(--cyan)]">{activeSolid.estimatedMassKg ?? 0.25} kg</span>
                 </div>
 
@@ -721,7 +707,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
                 </div>
 
                 <div className="p-2 rounded bg-[var(--bg-0)] border border-[var(--line)]">
-                  <span className="text-[10px] text-[var(--alu-dim)] block">Kritik Et Kalınlığı</span>
+                  <span className="text-[10px] text-[var(--alu-dim)] block">{t12(language, 'Critical wall thickness', 'Kritik Et Kalınlığı')}</span>
                   <span className="font-bold text-[var(--ink)]">
                     {activeSolid.dfm?.minWallThicknessMm ?? 6} mm
                   </span>
@@ -750,7 +736,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
                 <div className="p-2.5 rounded bg-[var(--warn)]/15 border border-[var(--warn)]/35 text-[11px] text-[var(--warn)] space-y-1">
                   <div className="flex items-center gap-1 font-bold">
                     <AlertTriangle size={13} />
-                    <span>Üretilebilirlik (DFM) Uyarıları:</span>
+                    <span>{t12(language, 'Manufacturability (DFM) warnings:', 'Üretilebilirlik (DFM) Uyarıları:')}</span>
                   </div>
                   {activeSolid.dfm.warnings.map((w, i) => (
                     <div key={i} className="pl-4 text-[10.5px] list-disc">
@@ -776,7 +762,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
 
               {/* Engineering Explanation */}
               <div className="text-[11px] text-[var(--alu)] bg-[var(--bg-0)] p-2.5 rounded border border-[var(--line)] leading-relaxed">
-                {language === 'tr' ? activeSolid.explanation.tr : activeSolid.explanation.en}
+                {t12(language, activeSolid.explanation.en, activeSolid.explanation.tr)}
               </div>
             </div>
           ) : (
@@ -801,7 +787,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
               title="Download ISO 10303-21 STEP B-Rep file"
             >
               <Download size={13} />
-              <span>STEP İndir (.step)</span>
+              <span>{t12(language, 'Download STEP (.step)', 'STEP İndir (.step)')}</span>
             </button>
 
             <button
@@ -812,7 +798,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
               title="Download 3D STL mesh file"
             >
               <Download size={13} />
-              <span>STL İndir (.stl)</span>
+              <span>{t12(language, 'Download STL (.stl)', 'STL İndir (.stl)')}</span>
             </button>
           </div>
 

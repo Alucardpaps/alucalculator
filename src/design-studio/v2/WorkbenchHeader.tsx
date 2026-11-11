@@ -170,10 +170,10 @@ export function WorkbenchHeader({
                 ? 'bg-[var(--cyan)] text-black font-extrabold '
                 : 'text-[var(--alu-dim)] hover:text-white hover:bg-white/5'
             }`}
-            title="Seçim Modu (Q)"
+            title={t12(language, 'Select mode (Q)', 'Seçim Modu (Q)')}
           >
             <MousePointer size={11} />
-            <span className="hidden 2xl:inline">Seç</span>
+            <span className="hidden 2xl:inline">{t12(language, 'Select', 'Seç')}</span>
             <span className="text-[8px] opacity-60">Q</span>
           </button>
           <button
@@ -184,10 +184,10 @@ export function WorkbenchHeader({
                 ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-extrabold '
                 : 'text-[var(--alu-dim)] hover:text-white hover:bg-white/5'
             }`}
-            title="Taşı / Ötele 3D Gizmo (W)"
+            title={t12(language, 'Move / translate 3D gizmo (W)', 'Taşı / Ötele 3D Gizmo (W)')}
           >
             <Move size={11} />
-            <span className="hidden 2xl:inline">Taşı</span>
+            <span className="hidden 2xl:inline">{t12(language, 'Move', 'Taşı')}</span>
             <span className="text-[8px] opacity-60">W</span>
           </button>
           <button
@@ -198,10 +198,10 @@ export function WorkbenchHeader({
                 ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-extrabold '
                 : 'text-[var(--alu-dim)] hover:text-white hover:bg-white/5'
             }`}
-            title="Döndür 3D Gizmo (E)"
+            title={t12(language, 'Rotate 3D gizmo (E)', 'Döndür 3D Gizmo (E)')}
           >
             <RotateCw size={11} />
-            <span className="hidden 2xl:inline">Döndür</span>
+            <span className="hidden 2xl:inline">{t12(language, 'Rotate', 'Döndür')}</span>
             <span className="text-[8px] opacity-60">E</span>
           </button>
           <button
@@ -212,10 +212,10 @@ export function WorkbenchHeader({
                 ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-extrabold '
                 : 'text-[var(--alu-dim)] hover:text-white hover:bg-white/5'
             }`}
-            title="Ölçeklendir 3D Gizmo (R)"
+            title={t12(language, 'Scale 3D gizmo (R)', 'Ölçeklendir 3D Gizmo (R)')}
           >
             <ScaleIcon size={11} />
-            <span className="hidden 2xl:inline">Ölçek</span>
+            <span className="hidden 2xl:inline">{t12(language, 'Scale', 'Ölçek')}</span>
             <span className="text-[8px] opacity-60">R</span>
           </button>
         </div>
@@ -254,7 +254,7 @@ export function WorkbenchHeader({
               type="button"
               onClick={onOpenBom}
               className="px-2 py-1 rounded-[var(--radius-s)] bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/40 text-teal-300 font-bold text-[10px] flex items-center gap-1 transition-colors cursor-pointer"
-              title="Montaj Ürün Ağacı (BOM), Maliyet ve Karbon Denetimi"
+              title={t12(language, 'Assembly product tree (BOM), cost and carbon audit', 'Montaj Ürün Ağacı (BOM), Maliyet ve Karbon Denetimi')}
             >
               <FileSpreadsheet size={11} className="text-teal-400" />
               <span className="hidden sm:inline">BOM</span>
@@ -266,7 +266,7 @@ export function WorkbenchHeader({
               type="button"
               onClick={onCheckInterference}
               className="px-2 py-1 rounded-[var(--radius-s)] bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 font-bold text-[10px] flex items-center gap-1 transition-colors cursor-pointer"
-              title="Çakışma ve Girişim Denetimi (Interference Check)"
+              title={t12(language, 'Collision and interference check', 'Çakışma ve Girişim Denetimi (Interference Check)')}
             >
               <ShieldAlert size={11} className="text-rose-400" />
               <span className="hidden sm:inline">{t12(language, 'Check', 'Çakışma')}</span>

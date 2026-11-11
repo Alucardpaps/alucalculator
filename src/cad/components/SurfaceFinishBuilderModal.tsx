@@ -19,7 +19,7 @@ import { BlockManager } from '../blocks/BlockManager';
 import { commandProcessor } from '../commands/CommandProcessor';
 import { InsertTool } from '../commands/tools/InsertTool';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import {
     X,
     Sparkles,
@@ -413,7 +413,7 @@ export function SurfaceFinishBuilderModal({ isOpen, onClose, onBlockSaved, onIns
                                     }`}
                                 >
                                     <span className="block font-bold">Machining Required</span>
-                                    <span className="text-[10px] text-[var(--alu-dim)] block mt-0.5">Talaş Kaldırılacak (Kapalı Bar)</span>
+                                    <span className="text-[10px] text-[var(--alu-dim)] block mt-0.5">{t12(language, 'Machining required (closed bar)', 'Talaş Kaldırılacak (Kapalı Bar)')}</span>
                                 </button>
 
                                 <button
@@ -426,7 +426,7 @@ export function SurfaceFinishBuilderModal({ isOpen, onClose, onBlockSaved, onIns
                                     }`}
                                 >
                                     <span className="block font-bold">Any Process</span>
-                                    <span className="text-[10px] text-[var(--alu-dim)] block mt-0.5">Talaş Kaldırma Serbest (Açık V)</span>
+                                    <span className="text-[10px] text-[var(--alu-dim)] block mt-0.5">{t12(language, 'Machining optional (open V)', 'Talaş Kaldırma Serbest (Açık V)')}</span>
                                 </button>
 
                                 <button
@@ -439,7 +439,7 @@ export function SurfaceFinishBuilderModal({ isOpen, onClose, onBlockSaved, onIns
                                     }`}
                                 >
                                     <span className="block font-bold">Removal Prohibited</span>
-                                    <span className="text-[10px] text-[var(--alu-dim)] block mt-0.5">Talaş Kaldırmak Yasak (Daireli)</span>
+                                    <span className="text-[10px] text-[var(--alu-dim)] block mt-0.5">{t12(language, 'Machining prohibited (circle)', 'Talaş Kaldırmak Yasak (Daireli)')}</span>
                                 </button>
                             </div>
 
@@ -508,7 +508,7 @@ export function SurfaceFinishBuilderModal({ isOpen, onClose, onBlockSaved, onIns
                             <div className="mt-2.5">
                                 <div className="flex items-center justify-between mb-1">
                                     <span className="text-[10px] font-mono text-[var(--alu-dim)] uppercase tracking-wider">
-                                        {t12(language, `Standard ISO ${roughnessParam} Grades (μm):`, `Standart ISO ${roughnessParam} Değerleri (μm):`)}
+                                        {t12f(language, 'Standard ISO {roughnessParam} Grades (μm):', 'Standart ISO {roughnessParam} Değerleri (μm):', { roughnessParam })}
                                     </span>
                                     <span className="text-[9px] font-mono text-[var(--muted)]">
                                         ISO 1302 / DIN 4768

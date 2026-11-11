@@ -48,7 +48,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import {
   useDesignStore,
   type DesignKind,
@@ -77,6 +77,7 @@ import {
 import { ShapeCatalogModal } from '@/design-studio/ShapeCatalogModal';
 import { AssemblyBomModal } from '@/design-studio/AssemblyBomModal';
 import { AssemblyMateModal } from '@/design-studio/AssemblyMateModal';
+import AssemblyToolsPanel from '@/design-studio/assembly/tools/AssemblyToolsPanel';
 import { WeldmentModal } from './weldments/WeldmentModal';
 import {
   STUDIO_MATERIALS,
@@ -290,7 +291,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
         setSheetMetalInitialSpec(pendingSheetMetal);
       }
       setSheetMetalModalOpen(true);
-      setToastMessage(isTr ? '📐 Sac Levha Modülü verileri 3B Stüdyoya aktarıldı' : '📐 Sheet metal imported into 3D Studio');
+      setToastMessage(t12(language, '📐 Sheet metal imported into 3D Studio', '📐 Sac Levha Modülü verileri 3B Stüdyoya aktarıldı'));
       setTimeout(() => setToastMessage(null), 3000);
     }
   }, [setCurrentWorkbench, isTr]);
@@ -426,7 +427,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
       }
       store.applyMates();
       const finalVal = prev.numericBuffer !== '' ? parseFloat(prev.numericBuffer) : prev.currentDelta;
-      ping(t12(language, `Transform committed (${finalVal})`, `Dönüşüm uygulandı (${finalVal})`));
+      ping(t12f(language, 'Transform committed ({finalVal})', 'Dönüşüm uygulandı ({finalVal})', { finalVal }));
       return INITIAL_MODAL_TRANSFORM_STATE;
     });
   }, [language]);
@@ -668,7 +669,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
       ping(t12(language, 'Added 40x40 T-Slot Extrusion (200mm)', '40x40 Sigma Profil Eklendi (200mm)'));
     } else {
       addPart(itemKind);
-      ping(t12(language, `Added ${itemKind}`, `${itemKind} sahneye eklendi`));
+      ping(t12f(language, 'Added {itemKind}', '{itemKind} sahneye eklendi', { itemKind }));
     }
     setRightOpen(true);
     setTimeout(() => triggerCameraView('fit'), 60);
@@ -730,11 +731,10 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
       setTimeout(() => triggerCameraView('fit'), 80);
       const dfmNote = generated.dfm ? ` (DFM: %${generated.dfm.score})` : '';
       const massNote = generated.estimatedMassKg ? ` · ${generated.estimatedMassKg} kg` : '';
-      const partCountNote = generated.assemblyParts?.length ? ` (${generated.assemblyParts.length} Parçalı Montaj)` : '';
+      const partCountNote = generated.assemblyParts?.length ? t12f(language, ' ({n}-part assembly)', ' ({n} Parçalı Montaj)', { n: generated.assemblyParts.length }) : '';
       ping(
-        language === 'tr'
-          ? `⚡ 3D Katı Model Üretildi: ${generated.name}${partCountNote}${massNote}${dfmNote}`
-          : `⚡ Synthesized 3D Solid: ${generated.name}${partCountNote}${massNote}${dfmNote}`
+        t12f(language, '⚡ Synthesized 3D Solid: {name}', '⚡ 3D Katı Model Üretildi: {name}', { name: generated.name }) +
+          `${partCountNote}${massNote}${dfmNote}`
       );
     } catch (err: any) {
       ping(err?.message || t12(language, 'Could not parse part specification', 'Parça tanımı çözümlenemedi'));
@@ -750,11 +750,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
     } else {
       const first = interferences[0];
       ping(
-        t12(
-          language,
-          `⚠️ ${interferences.length} Interference(s) detected! e.g. ${first.partA.name} & ${first.partB.name} (${first.distanceMm}mm)`,
-          `⚠️ ${interferences.length} Girişim/Çakışma tespit edildi! Örn: ${first.partA.name} ile ${first.partB.name} (${first.distanceMm}mm)`
-        )
+        t12f(language, '⚠️ {n} Interference(s) detected! e.g. {name} & {name2} ({distanceMm}mm)', '⚠️ {n} Girişim/Çakışma tespit edildi! Örn: {name} ile {name2} ({distanceMm}mm)', { n: interferences.length, name: first.partA.name, name2: first.partB.name, distanceMm: first.distanceMm })
       );
     }
   };
@@ -788,11 +784,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
         const res = await loadCADFile(file);
         if (res && res.success) {
           ping(
-            t12(
-              language,
-              `Imported ${file.name} (${res.partCount} parts)`,
-              `${file.name} başarıyla içe aktarıldı (${res.partCount} parça)`
-            )
+            t12f(language, 'Imported {name} ({partCount} parts)', '{name} başarıyla içe aktarıldı ({partCount} parça)', { name: file.name, partCount: res.partCount })
           );
           triggerCameraView('fit');
         } else {
@@ -926,7 +918,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
         {/* Left: 1-Click Quick Primitives & Machine Elements */}
         <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
           <span className="text-[9px] font-bold uppercase text-[var(--cyan)] mr-1 shrink-0">
-            {isTr ? 'Hızlı Ekle:' : 'Quick Add:'}
+            {t12(language, 'Quick Add:', 'Hızlı Ekle:')}
           </span>
           {QUICK_PRIMITIVES.map((item) => (
             <button
@@ -934,10 +926,10 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
               type="button"
               onClick={() => handleQuickAddItem(item.kind)}
               className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--cyan)]/20 border border-[var(--line)] hover:border-[var(--cyan)]/50 text-slate-200 hover:text-[var(--cyan)] font-bold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
-              title={isTr ? `${item.labelTr} Ekle` : `Add ${item.labelEn}`}
+              title={t12f(language, 'Add {name}', '{name} Ekle', { name: t12(language, item.labelEn, item.labelTr) })}
             >
               <span>{item.icon}</span>
-              <span>{isTr ? item.labelTr : item.labelEn}</span>
+              <span>{t12(language, item.labelEn, item.labelTr)}</span>
             </button>
           ))}
 
@@ -947,7 +939,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
             className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 border border-[var(--cyan)]/40 text-[var(--cyan)] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
           >
             <Plus size={11} />
-            <span>{isTr ? 'Tüm Katalog' : 'Full Catalog'}</span>
+            <span>{t12(language, 'Full Catalog', 'Tüm Katalog')}</span>
           </button>
 
           {/* Ready-Made Multi-Part Assembly Templates Button */}
@@ -955,10 +947,10 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
             type="button"
             onClick={() => setTemplatesMenuOpen(true)}
             className="px-2.5 py-1 rounded-[var(--radius-s)] bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 font-bold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer shadow-sm active:scale-95 ml-1"
-            title={isTr ? 'Hazır Montaj Şablonları Penceresini Aç' : 'Open Assembly Templates Window'}
+            title={t12(language, 'Open Assembly Templates Window', 'Hazır Montaj Şablonları Penceresini Aç')}
           >
             <Sparkles size={11} className="text-amber-400" />
-            <span>{isTr ? 'Hazır Montaj Şablonları' : 'Assembly Templates'}</span>
+            <span>{t12(language, 'Assembly Templates', 'Hazır Montaj Şablonları')}</span>
             <ChevronDown size={11} className="text-amber-400/80" />
           </button>
 
@@ -967,10 +959,10 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
             type="button"
             onClick={() => setDynBlockModalOpen(true)}
             className="px-2.5 py-1 rounded-[var(--radius-s)] bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 font-bold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer shadow-sm active:scale-95 ml-1"
-            title={isTr ? 'DWG & AutoCAD Tarzı Dinamik Bloklar Kütüphanesi' : 'AutoCAD-Grade Dynamic Blocks Library'}
+            title={t12(language, 'AutoCAD-Grade Dynamic Blocks Library', 'DWG & AutoCAD Tarzı Dinamik Bloklar Kütüphanesi')}
           >
             <Sparkles size={11} className="text-cyan-400" />
-            <span>{isTr ? '⚡ Dinamik Bloklar' : '⚡ Dynamic Blocks'}</span>
+            <span>{t12(language, '⚡ Dynamic Blocks', '⚡ Dinamik Bloklar')}</span>
           </button>
 
           {/* 📐 3D Sheet Metal & DIN 6935 Unfolder Button */}
@@ -982,10 +974,10 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
               setSheetMetalModalOpen(true);
             }}
             className="px-2.5 py-1 rounded-[var(--radius-s)] bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/45 text-violet-200 font-bold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer shadow-sm active:scale-95 ml-1"
-            title={isTr ? '3B Parametrik Sac Levha ve Açınım Simülatörü (DIN 6935)' : '3D Parametric Sheet Metal & Unfolder (DIN 6935)'}
+            title={t12(language, '3D Parametric Sheet Metal & Unfolder (DIN 6935)', '3B Parametrik Sac Levha ve Açınım Simülatörü (DIN 6935)')}
           >
             <span className="text-violet-400 font-black">📐</span>
-            <span>{isTr ? 'Sac Levha (Sheet Metal)' : 'Sheet Metal'}</span>
+            <span>{t12(language, 'Sheet Metal', 'Sac Levha (Sheet Metal)')}</span>
           </button>
 
           {/* 🎓 CAD Academy & Interactive Masterclasses Button */}
@@ -993,10 +985,10 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
             type="button"
             onClick={() => setCadAcademyModalOpen(true)}
             className="px-2.5 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)]/20 hover:bg-[var(--cyan)]/30 border border-[var(--cyan)]/45 text-[var(--cyan)] font-bold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer shadow-sm active:scale-95 ml-1"
-            title={isTr ? 'CAD Akademisi (SolidWorks, Inventor, NX, CATIA, Blender Eğitimleri)' : 'CAD Academy (Interactive Masterclasses)'}
+            title={t12(language, 'CAD Academy (Interactive Masterclasses)', 'CAD Akademisi (SolidWorks, Inventor, NX, CATIA, Blender Eğitimleri)')}
           >
             <span className="font-black">🎓</span>
-            <span>{isTr ? 'CAD Akademisi' : 'CAD Academy'}</span>
+            <span>{t12(language, 'CAD Academy', 'CAD Akademisi')}</span>
           </button>
         </div>
 
@@ -1012,9 +1004,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                 if (e.key === 'Enter') handleQuickSynthesize(isAiConnected);
               }}
               placeholder={
-                isTr
-                  ? 'Metinle 3D çiz: "4 delikli M12 flanş", "Ø25x120 kamalı mil"...'
-                  : 'Type to generate 3D: "4-hole M12 flange", "Ø25x120 keyway shaft"...'
+                t12(language, 'Type to generate 3D: "4-hole M12 flange", "Ø25x120 keyway shaft"...', 'Metinle 3D çiz: "4 delikli M12 flanş", "Ø25x120 kamalı mil"...')
               }
               className="w-full h-7 pl-7 pr-2 rounded-[var(--radius-s)] bg-[var(--bg-1)] border border-[var(--line)] text-[10.5px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none focus:border-[var(--cyan)]"
             />
@@ -1024,36 +1014,36 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
             onClick={() => handleQuickSynthesize(false)}
             disabled={!quickPrompt.trim() || isQuickAiBusy}
             className="h-7 px-2 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:border-[var(--cyan)] border border-[var(--line)] disabled:opacity-40 text-[var(--ink)] font-bold text-[10px] cursor-pointer shrink-0"
-            title={isTr ? 'Anında Parametrik Üret' : 'Instant Parametric Build'}
+            title={t12(language, 'Instant Parametric Build', 'Anında Parametrik Üret')}
           >
-            {isTr ? '+ Hızlı' : '+ Fast'}
+            {t12(language, '+ Fast', '+ Hızlı')}
           </button>
           <button
             type="button"
             onClick={() => handleQuickSynthesize(true)}
             disabled={!quickPrompt.trim() || isQuickAiBusy}
             className="h-7 px-2.5 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:brightness-110 disabled:opacity-40 text-[var(--accent-ink)] font-extrabold text-[10px] cursor-pointer shrink-0 flex items-center gap-1"
-            title={isTr ? 'Bağlı AI API Anahtarı ile Özel Çiz (/ai-connect)' : 'Synthesize Custom 3D with Connected AI API'}
+            title={t12(language, 'Synthesize Custom 3D with Connected AI API', 'Bağlı AI API Anahtarı ile Özel Çiz (/ai-connect)')}
           >
             <Sparkles size={11} />
-            <span>{isQuickAiBusy ? '...' : isTr ? 'AI Çiz' : 'AI Draw'}</span>
+            <span>{isQuickAiBusy ? '...' : t12(language, 'AI Draw', 'AI Çiz')}</span>
           </button>
           <button
             type="button"
             onClick={() => setTextToCadModalOpen(true)}
             className="h-7 px-2 rounded-[var(--radius-s)] bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 border border-[var(--cyan)]/40 text-[var(--cyan)] font-bold text-[10px] cursor-pointer shrink-0"
-            title={isTr ? 'Görsel (PNG/JPG) veya 2D PDF Teknik Resim Yükleyerek 3B Parça Çiz' : 'Upload Image or 2D PDF Drawing to Draw 3D Part'}
+            title={t12(language, 'Upload Image or 2D PDF Drawing to Draw 3D Part', 'Görsel (PNG/JPG) veya 2D PDF Teknik Resim Yükleyerek 3B Parça Çiz')}
           >
-            {isTr ? '📎 Görsel/PDF' : '📎 Img/PDF'}
+            {t12(language, '📎 Img/PDF', '📎 Görsel/PDF')}
           </button>
           <button
             type="button"
             onClick={() => setCadTrainingModalOpen(true)}
             className="h-7 px-2 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:border-[var(--cyan)] border border-[var(--line)] text-[var(--cyan)] font-bold text-[10px] cursor-pointer shrink-0 flex items-center gap-1"
-            title={isTr ? 'AI CAD Eğitim Dosyaları, Kuralları & Prompt Kılavuzu' : 'AI CAD Training Knowledge & Prompt Hub'}
+            title={t12(language, 'AI CAD Training Knowledge & Prompt Hub', 'AI CAD Eğitim Dosyaları, Kuralları & Prompt Kılavuzu')}
           >
             <GraduationCap size={12} />
-            <span>{isTr ? '🎓 Eğitim' : '🎓 Training'}</span>
+            <span>{t12(language, '🎓 Training', '🎓 Eğitim')}</span>
           </button>
         </div>
       </div>
@@ -1102,7 +1092,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                 type="button"
                 onClick={() => setLeftOpen(false)}
                 className="md:hidden p-1.5 text-slate-400 hover:text-white border-l border-[var(--line)] cursor-pointer"
-                title="Kapat"
+                title={t12(language, 'Close', 'Kapat')}
               >
                 <X size={14} />
               </button>
@@ -1142,13 +1132,13 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                   {/* Assembly Mass & Volume Live Readout Footer */}
                   <div className="p-2.5 border-t border-[var(--line)] bg-[var(--bg-0)] text-[10px] space-y-1">
                     <div className="flex items-center justify-between text-[var(--alu-dim)]">
-                      <span>{isTr ? 'TOPLAM KÜTLE:' : 'TOTAL MASS:'}</span>
+                      <span>{t12(language, 'TOTAL MASS:', 'TOPLAM KÜTLE:')}</span>
                       <span className="font-bold text-[var(--cyan)]">
                         {massProps.massKg.toFixed(3)} kg
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-[var(--alu-dim)]">
-                      <span>{isTr ? 'TOPLAM HACİM:' : 'TOTAL VOLUME:'}</span>
+                      <span>{t12(language, 'TOTAL VOLUME:', 'TOPLAM HACİM:')}</span>
                       <span className="font-bold text-white">
                         {massProps.volumeCm3.toFixed(1)} cm³
                       </span>
@@ -1220,7 +1210,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           ? 'bg-[var(--cyan)] text-[var(--accent-ink)] '
                           : 'text-[var(--alu)] hover:text-[var(--ink)] hover:bg-[var(--bg-2)]'
                       }`}
-                      title="1. Mod: Parça Stüdyosu (Parametrik Eskiz & B-Rep Katı Modelleme)"
+                      title={t12(language, '1. Mode: Part Studio (parametric sketch & B-Rep solid modelling)', '1. Mod: Parça Stüdyosu (Parametrik Eskiz & B-Rep Katı Modelleme)')}
                     >
                       <Box size={13} className={cadMode === 'part' ? 'text-[var(--accent-ink)]' : 'text-[var(--cyan)]'} />
                       <span>{t12(language, '1. PART STUDIO', '1. PARÇA STÜDYOSU')}</span>
@@ -1239,7 +1229,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           ? 'bg-[var(--cyan)] text-[var(--accent-ink)] '
                           : 'text-[var(--alu)] hover:text-[var(--ink)] hover:bg-[var(--bg-2)]'
                       }`}
-                      title="2. Mod: Kaynak Stüdyosu (ISO 2553 Kaynaklı Çatma, Ekstrüzyon & Talaşlı İşleme)"
+                      title={t12(language, '2. Mode: Weld Studio (ISO 2553 welded fabrication, extrusion & machining)', '2. Mod: Kaynak Stüdyosu (ISO 2553 Kaynaklı Çatma, Ekstrüzyon & Talaşlı İşleme)')}
                     >
                       <Flame size={13} className={cadMode === 'weldment' ? 'text-[var(--accent-ink)]' : 'text-[var(--warn)]'} />
                       <span>{t12(language, '2. WELD STUDIO', '2. KAYNAK STÜDYOSU')}</span>
@@ -1267,7 +1257,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           ? 'bg-[var(--cyan)] text-[var(--accent-ink)] '
                           : 'text-[var(--alu)] hover:text-[var(--ink)] hover:bg-[var(--bg-2)]'
                       }`}
-                      title="3. Mod: Mekanik Montaj ve Kinematik (Sadece İlişkiler / Montaj / Mate)"
+                      title={t12(language, '3. Mode: Mechanical assembly & kinematics (mates / assembly only)', '3. Mod: Mekanik Montaj ve Kinematik (Sadece İlişkiler / Montaj / Mate)')}
                     >
                       <Layers size={13} className={cadMode === 'assembly' ? 'text-[var(--accent-ink)]' : 'text-[var(--ok)]'} />
                       <span>{t12(language, '3. ASSEMBLY', '3. MONTAJ')}</span>
@@ -1307,7 +1297,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           setTool('select');
                           setPartStudioOpen(true);
                         }}
-                        title={isTr ? 'Parça Stüdyosu: düzlem seç → çiz → ölçülendir → ekstrüzyon / döndür (düzenlenebilir)' : 'Part Studio: pick plane → sketch → dimension → extrude / revolve (fully editable)'}
+                        title={t12(language, 'Part Studio: pick plane → sketch → dimension → extrude / revolve (fully editable)', 'Parça Stüdyosu: düzlem seç → çiz → ölçülendir → ekstrüzyon / döndür (düzenlenebilir)')}
                         className={`px-2 py-1 rounded-[var(--radius-s)] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
                           tool === 'sketch-add'
                             ? 'bg-emerald-500 text-black'
@@ -1315,7 +1305,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         }`}
                       >
                         <span>✏️</span>
-                        <span>{isTr ? 'Eskiz → Katı (Parça Stüdyosu)' : 'Sketch → Solid (Part Studio)'}</span>
+                        <span>{t12(language, 'Sketch → Solid (Part Studio)', 'Eskiz → Katı (Parça Stüdyosu)')}</span>
                       </button>
 
                       {/* 2D Sketch Cut */}
@@ -1323,7 +1313,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         type="button"
                         onClick={() => {
                           setTool(tool === 'sketch-cut' ? 'select' : 'sketch-cut');
-                          ping(isTr ? '2D Kesme Çizimi Aktif' : '2D Sketch Cut Active');
+                          ping(t12(language, '2D Sketch Cut Active', '2D Kesme Çizimi Aktif'));
                         }}
                         className={`px-2 py-1 rounded-[var(--radius-s)] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
                           tool === 'sketch-cut'
@@ -1332,7 +1322,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         }`}
                       >
                         <Scissors size={11} />
-                        <span>{isTr ? 'Profil Kes' : 'Sketch Cut'}</span>
+                        <span>{t12(language, 'Sketch Cut', 'Profil Kes')}</span>
                       </button>
 
                       {/* Interactive Hole Wizard */}
@@ -1342,9 +1332,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           setTool(tool === 'hole' ? 'select' : 'hole');
                           useDesignStore.getState().setClickToPlaceHole(tool !== 'hole');
                           ping(
-                            isTr
-                              ? 'Delik Sihirbazı: Parça yüzeyine tıklayarak ISO delik açın'
-                              : 'Hole Wizard: Click any part face to drill ISO hole'
+                            t12(language, 'Hole Wizard: Click any part face to drill ISO hole', 'Delik Sihirbazı: Parça yüzeyine tıklayarak ISO delik açın')
                           );
                         }}
                         className={`px-2 py-1 rounded-[var(--radius-s)] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
@@ -1354,7 +1342,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         }`}
                       >
                         <CircleDot size={11} />
-                        <span>{isTr ? 'Delik Del' : 'Drill Hole'}</span>
+                        <span>{t12(language, 'Drill Hole', 'Delik Del')}</span>
                       </button>
 
                       {/* 3D Caliper Measure Tool */}
@@ -1363,9 +1351,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         onClick={() => {
                           setTool(tool === 'measure' ? 'select' : 'measure');
                           ping(
-                            isTr
-                              ? '3D Kumpas Ölçüm Modu: İki noktaya tıklayarak mesafe/çap ölçün'
-                              : '3D Caliper Measure: Click two points on model'
+                            t12(language, '3D Caliper Measure: Click two points on model', '3D Kumpas Ölçüm Modu: İki noktaya tıklayarak mesafe/çap ölçün')
                           );
                         }}
                         className={`px-2 py-1 rounded-[var(--radius-s)] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
@@ -1375,14 +1361,14 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         }`}
                       >
                         <Ruler size={11} />
-                        <span>{isTr ? 'Kumpas' : 'Measure'}</span>
+                        <span>{t12(language, 'Measure', 'Kumpas')}</span>
                       </button>
 
                       <div className="w-[1px] h-4 bg-[var(--line)] mx-0.5" />
 
                       {/* Cross-Section Plane Slicer */}
                       <div className="flex items-center gap-1">
-                        <span className="text-[9px] text-[var(--alu-dim)]">{isTr ? 'Kesit:' : 'Sec:'}</span>
+                        <span className="text-[9px] text-[var(--alu-dim)]">{t12(language, 'Sec:', 'Kesit:')}</span>
                         {(['NONE', 'X', 'Y', 'Z'] as SectionAxis[]).map((ax) => (
                           <button
                             key={ax}
@@ -1394,7 +1380,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                                 : 'bg-[var(--bg-2)] text-slate-400 hover:text-white'
                             }`}
                           >
-                            {ax === 'NONE' ? (isTr ? 'Kapalı' : 'Off') : ax}
+                            {ax === 'NONE' ? (t12(language, 'Off', 'Kapalı')) : ax}
                           </button>
                         ))}
                         {sectionAxis !== 'NONE' && (
@@ -1433,11 +1419,11 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           onClick={() => {
                             if (parts[0] && parts[1]) {
                               autoWeldAdjacentParts(parts[0].id, parts[1].id, 6, 'fillet');
-                              ping(isTr ? '⚡ Otomatik köşe kaynağı çatma noktasına eklendi' : '⚡ Auto fillet weld placed on joint');
+                              ping(t12(language, '⚡ Auto fillet weld placed on joint', '⚡ Otomatik köşe kaynağı çatma noktasına eklendi'));
                             }
                           }}
                           className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-amber-500/40 text-amber-300 font-bold flex items-center gap-1 cursor-pointer"
-                          title="İki temas eden parçayı otomatik tespit et ve köşe kaynağı uygula"
+                          title={t12(language, 'Detect two touching parts automatically and apply a fillet weld', 'İki temas eden parçayı otomatik tespit et ve köşe kaynağı uygula')}
                         >
                           <Sparkles size={11} className="text-amber-400" />
                           <span>{t12(language, 'Auto Fit-Up', 'Otomatik Çatma')}</span>
@@ -1451,14 +1437,14 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         type="button"
                         onClick={() => {
                           setTool(tool === 'sketch-cut' ? 'select' : 'sketch-cut');
-                          ping(isTr ? '✂️ Talaşlı İşleme: Kaynak dikişini ve parçayı kesen cep/kanal çizin' : '✂️ Post-weld machining: Cut through weld & parts');
+                          ping(t12(language, '✂️ Post-weld machining: Cut through weld & parts', '✂️ Talaşlı İşleme: Kaynak dikişini ve parçayı kesen cep/kanal çizin'));
                         }}
                         className={`px-2 py-1 rounded-[var(--radius-s)] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
                           tool === 'sketch-cut'
                             ? 'bg-rose-500 text-white shadow-md'
                             : 'bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300'
                         }`}
-                        title="Kaynaklı yapıda talaşlı işleme (frezeleme/kesme) - Kaynaklar kesilir!"
+                        title={t12(language, 'Machining on the weldment (milling / cutting) — welds are cut too!', 'Kaynaklı yapıda talaşlı işleme (frezeleme/kesme) - Kaynaklar kesilir!')}
                       >
                         <Scissors size={11} />
                         <span>{t12(language, 'Machining Cut', 'Talaşlı Kesim')}</span>
@@ -1470,14 +1456,14 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         onClick={() => {
                           setTool(tool === 'hole' ? 'select' : 'hole');
                           useDesignStore.getState().setClickToPlaceHole(tool !== 'hole');
-                          ping(isTr ? '🔘 Kaynak Delme: Yüzeye veya kaynağa tıklayarak delik delin' : '🔘 Drill hole through weld or member');
+                          ping(t12(language, '🔘 Drill hole through weld or member', '🔘 Kaynak Delme: Yüzeye veya kaynağa tıklayarak delik delin'));
                         }}
                         className={`px-2 py-1 rounded-[var(--radius-s)] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
                           tool === 'hole'
                             ? 'bg-[var(--cyan)] text-black'
                             : 'bg-[var(--bg-2)] text-slate-200 hover:text-[var(--cyan)]'
                         }`}
-                        title="Kaynak sonrası delik delme (Boring / Drilling) - Kaynaklar delinir!"
+                        title={t12(language, 'Post-weld drilling (boring / drilling) — welds are drilled too!', 'Kaynak sonrası delik delme (Boring / Drilling) - Kaynaklar delinir!')}
                       >
                         <CircleDot size={11} />
                         <span>{t12(language, 'Drill Hole', 'Delik Del')}</span>
@@ -1488,10 +1474,10 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         type="button"
                         onClick={() => {
                           loadSampleWeldedChassis();
-                          ping(isTr ? '🚀 Örnek Kaynaklı Şasi ve Talaşlı İşlenmiş Delikler Yüklendi' : '🚀 Sample Welded Chassis & Machined Welds Loaded');
+                          ping(t12(language, '🚀 Sample Welded Chassis & Machined Welds Loaded', '🚀 Örnek Kaynaklı Şasi ve Talaşlı İşlenmiş Delikler Yüklendi'));
                         }}
                         className="px-2 py-1 rounded-[var(--radius-s)] bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 font-bold flex items-center gap-1 cursor-pointer"
-                        title="Kesilebilir kaynakları ve talaşlı işlemeyi hemen denemek için hazır kaynaklı şasi yükleyin"
+                        title={t12(language, 'Load a ready-made welded chassis to try cuttable welds and machining right away', 'Kesilebilir kaynakları ve talaşlı işlemeyi hemen denemek için hazır kaynaklı şasi yükleyin')}
                       >
                         <span>🚀</span>
                         <span>{t12(language, 'Sample Chassis', 'Örnek Şasi')}</span>
@@ -1501,7 +1487,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
 
                       {/* Cross-Section Plane Slicer */}
                       <div className="flex items-center gap-1">
-                        <span className="text-[9px] text-[var(--alu-dim)]">{isTr ? 'Kesit:' : 'Sec:'}</span>
+                        <span className="text-[9px] text-[var(--alu-dim)]">{t12(language, 'Sec:', 'Kesit:')}</span>
                         {(['NONE', 'X', 'Y', 'Z'] as SectionAxis[]).map((ax) => (
                           <button
                             key={ax}
@@ -1513,7 +1499,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                                 : 'bg-[var(--bg-2)] text-slate-400 hover:text-white'
                             }`}
                           >
-                            {ax === 'NONE' ? (isTr ? 'Kapalı' : 'Off') : ax}
+                            {ax === 'NONE' ? (t12(language, 'Off', 'Kapalı')) : ax}
                           </button>
                         ))}
                       </div>
@@ -1543,7 +1529,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
 
                       {/* Exploded View Slider */}
                       <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-[var(--bg-1)] border border-[var(--line)] text-[10px]">
-                        <span className="text-emerald-300 font-bold">{isTr ? 'Patlat:' : 'Explode:'}</span>
+                        <span className="text-emerald-300 font-bold">{t12(language, 'Explode:', 'Patlat:')}</span>
                         <input
                           type="range"
                           min={0}
@@ -1666,7 +1652,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
               <>
                 <div className="w-[1px] h-3.5 bg-[var(--line)]" />
                 <div className="flex items-center gap-1">
-                  <span className="text-[var(--alu-dim)]">{isTr ? 'Patlat:' : 'Explode:'}</span>
+                  <span className="text-[var(--alu-dim)]">{t12(language, 'Explode:', 'Patlat:')}</span>
                   <input
                     type="range"
                     min={0}
@@ -1703,13 +1689,13 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
               </div>
               <div className="flex items-center gap-2">
                 <span className="px-1.5 py-0.5 rounded bg-[var(--bg-2)] text-[9px] text-[var(--cyan)] uppercase font-bold">
-                  {selected ? selected.kind : isTr ? 'Seçim Yok' : 'None'}
+                  {selected ? selected.kind : t12(language, 'None', 'Seçim Yok')}
                 </span>
                 <button
                   type="button"
                   onClick={() => setRightOpen(false)}
                   className="p-1 text-slate-400 hover:text-white cursor-pointer"
-                  title="Kapat"
+                  title={t12(language, 'Close', 'Kapat')}
                 >
                   <X size={13} />
                 </button>
@@ -1737,7 +1723,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         : 'bg-[var(--bg-1)] text-slate-400 hover:text-white border border-[var(--line)]'
                     }`}
                   >
-                    {isTr ? tb.labelTr : tb.labelEn}
+                    {t12(language, tb.labelEn, tb.labelTr)}
                   </button>
                 ))}
               </div>
@@ -1753,7 +1739,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                       <div className="flex items-center justify-between">
                         <span className="text-[9.5px] font-black text-violet-300 uppercase tracking-wider flex items-center gap-1">
                           <span>📐</span>
-                          <span>{isTr ? 'SAC LEVHA PARAMETRİK BÜKÜM' : 'SHEET METAL PARAMETRIC'}</span>
+                          <span>{t12(language, 'SHEET METAL PARAMETRIC', 'SAC LEVHA PARAMETRİK BÜKÜM')}</span>
                         </span>
                         <span className="px-1.5 py-0.5 rounded bg-violet-500/20 text-[9px] font-bold text-violet-300">
                           DIN 6935
@@ -1762,11 +1748,11 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
 
                       <div className="grid grid-cols-2 gap-1.5 text-[10px]">
                         <div className="p-1.5 rounded bg-[var(--bg-0)] border border-[var(--line)]">
-                          <span className="text-slate-500 block text-[9px]">{isTr ? 'Kalınlık (t)' : 'Thickness (t)'}</span>
+                          <span className="text-slate-500 block text-[9px]">{t12(language, 'Thickness (t)', 'Kalınlık (t)')}</span>
                           <span className="font-bold text-white">{selected.params.sheetMetalSpec.thickness} mm</span>
                         </div>
                         <div className="p-1.5 rounded bg-[var(--bg-0)] border border-[var(--line)]">
-                          <span className="text-slate-500 block text-[9px]">{isTr ? 'Büküm Sayısı' : 'Bends'}</span>
+                          <span className="text-slate-500 block text-[9px]">{t12(language, 'Bends', 'Büküm Sayısı')}</span>
                           <span className="font-bold text-violet-300">{selected.params.sheetMetalSpec.bends?.length || 0}</span>
                         </div>
                       </div>
@@ -1782,7 +1768,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           className="w-full py-1.5 rounded bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/50 text-violet-200 font-bold text-[10px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <span>📐</span>
-                          <span>{isTr ? 'Büküm & Açınımı Düzenle' : 'Edit Bends & Unfolding'}</span>
+                          <span>{t12(language, 'Edit Bends & Unfolding', 'Büküm & Açınımı Düzenle')}</span>
                         </button>
 
                         <button
@@ -1794,7 +1780,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           className="w-full py-1.5 rounded bg-[var(--bg-0)] hover:bg-[var(--bg-2)] border border-[var(--line)] text-slate-300 hover:text-white font-bold text-[10px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <ExternalLink size={11} className="text-cyan-400" />
-                          <span>{isTr ? '/sheet-metal/ Hesaplayıcıda Aç' : 'Open in /sheet-metal/'}</span>
+                          <span>{t12(language, 'Open in /sheet-metal/', '/sheet-metal/ Hesaplayıcıda Aç')}</span>
                         </button>
                       </div>
                     </div>
@@ -1814,7 +1800,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           title="Duplicate Part"
                         >
                           <Copy size={10} />
-                          <span>{isTr ? 'Kopyala' : 'Clone'}</span>
+                          <span>{t12(language, 'Clone', 'Kopyala')}</span>
                         </button>
                       </div>
 
@@ -1881,7 +1867,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                       <div className="flex items-center justify-between">
                         <span className="text-[9.5px] font-mono font-bold text-cyan-300 flex items-center gap-1.5 uppercase">
                           <span>📐</span>
-                          <span>{isTr ? 'SAC LEVHA BÜKÜM & AÇINIM' : 'SHEET METAL (DIN 6935)'}</span>
+                          <span>{t12(language, 'SHEET METAL (DIN 6935)', 'SAC LEVHA BÜKÜM & AÇINIM')}</span>
                         </span>
                         <span className="text-[8.5px] font-mono bg-cyan-500/20 text-cyan-300 font-bold px-1.5 py-0.2 rounded border border-cyan-500/30">
                           t={selected.params.sheetMetalSpec.thickness}mm
@@ -1891,11 +1877,11 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                       {/* Quick Info Matrix */}
                       <div className="grid grid-cols-3 gap-1 bg-[var(--bg-0)] p-1.5 rounded border border-white/5 text-[9.5px] font-mono">
                         <div className="flex flex-col">
-                          <span className="text-slate-500 text-[8px]">Flanş F0</span>
+                          <span className="text-slate-500 text-[8px]">{t12(language, 'Flange F0', 'Flanş F0')}</span>
                           <span className="text-white font-bold">{selected.params.sheetMetalSpec.firstFlange}mm</span>
                         </div>
                         <div className="flex flex-col">
-                          <span className="text-slate-500 text-[8px]">Bükümler</span>
+                          <span className="text-slate-500 text-[8px]">{t12(language, 'Bends', 'Bükümler')}</span>
                           <span className="text-cyan-400 font-bold">{selected.params.sheetMetalSpec.bends?.length || 0} adet</span>
                         </div>
                         <div className="flex flex-col">
@@ -1913,7 +1899,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         className="w-full py-1.5 px-2 rounded bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 text-[10.5px] font-mono font-bold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer"
                       >
                         <span>📐</span>
-                        <span>{isTr ? 'Sac Levha Stüdyosunda Düzenle' : 'Edit in Sheet Metal Studio'}</span>
+                        <span>{t12(language, 'Edit in Sheet Metal Studio', 'Sac Levha Stüdyosunda Düzenle')}</span>
                       </button>
 
                       {/* Secondary Abkant & DXF Actions */}
@@ -1926,7 +1912,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           className="py-1 px-1.5 rounded bg-[var(--bg-1)] hover:bg-cyan-950/50 border border-white/8 text-slate-300 hover:text-cyan-300 text-[9px] font-mono font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer"
                         >
                           <span>🚜</span>
-                          <span>{isTr ? 'Abkant Büküm' : 'Bending Sim'}</span>
+                          <span>{t12(language, 'Bending Sim', 'Abkant Büküm')}</span>
                         </button>
                         <button
                           type="button"
@@ -1946,7 +1932,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           className="py-1 px-1.5 rounded bg-[var(--bg-1)] hover:bg-emerald-950/50 border border-white/8 text-slate-300 hover:text-emerald-300 text-[9px] font-mono font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer"
                         >
                           <Download size={10} className="text-emerald-400" />
-                          <span>{isTr ? 'Açınım DXF' : 'Flat DXF'}</span>
+                          <span>{t12(language, 'Flat DXF', 'Açınım DXF')}</span>
                         </button>
                       </div>
                     </div>
@@ -1958,7 +1944,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                       <div className="flex items-center justify-between">
                         <span className="text-[9.5px] font-mono font-bold text-amber-300 flex items-center gap-1.5 uppercase">
                           <span>⚙️</span>
-                          <span>{isTr ? 'DİNAMİK BLOK (PARAMETRİK)' : 'DYNAMIC BLOCK (PARAMETRIC)'}</span>
+                          <span>{t12(language, 'DYNAMIC BLOCK (PARAMETRIC)', 'DİNAMİK BLOK (PARAMETRİK)')}</span>
                         </span>
                         <span className="text-[8.5px] font-mono bg-amber-500/20 text-amber-300 font-bold px-1.5 py-0.2 rounded border border-amber-500/30">
                           {selected.designStandard || 'ISO/DIN'}
@@ -1982,7 +1968,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         className="w-full py-1.5 px-2 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-[10.5px] font-mono font-bold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer"
                       >
                         <span>⚙️</span>
-                        <span>{isTr ? 'Dinamik Bloğu Düzenle (Studio)' : 'Edit Dynamic Block (Studio)'}</span>
+                        <span>{t12(language, 'Edit Dynamic Block (Studio)', 'Dinamik Bloğu Düzenle (Studio)')}</span>
                       </button>
                     </div>
                   )}
@@ -2001,8 +1987,8 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         onApplied={(rVal) =>
                           ping(
                             rVal === 0
-                              ? isTr ? 'Köşe radyüsü sıfırlandı (Keskin Köşe)' : 'Reset edge fillet to sharp'
-                              : isTr ? `Köşe radyüsü R=${rVal}mm uygulandı` : `Applied R=${rVal}mm edge fillet`
+                              ? t12(language, 'Reset edge fillet to sharp', 'Köşe radyüsü sıfırlandı (Keskin Köşe)')
+                              : t12f(language, 'Applied R={r}mm edge fillet', 'Köşe radyüsü R={r}mm uygulandı', { r: rVal })
                           )
                         }
                       />
@@ -2025,12 +2011,12 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                               updateSelectedTransform({
                                 position: { ...selected.position, y: halfH },
                               });
-                              ping(isTr ? 'Parça zemine (Y=0) oturtuldu' : 'Part dropped flush to floor (Y=0)');
+                              ping(t12(language, 'Part dropped flush to floor (Y=0)', 'Parça zemine (Y=0) oturtuldu'));
                             }}
                             className="px-1.5 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-[8.5px] text-emerald-300 font-bold cursor-pointer"
-                            title={isTr ? 'Parçayı Tabana Oturt (Y=0)' : 'Drop to Floor (Y=0)'}
+                            title={t12(language, 'Drop to Floor (Y=0)', 'Parçayı Tabana Oturt (Y=0)')}
                           >
-                            {isTr ? 'Tabana Oturt' : 'Drop Y=0'}
+                            {t12(language, 'Drop Y=0', 'Tabana Oturt')}
                           </button>
                           <button
                             type="button"
@@ -2087,7 +2073,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           value={arrayStepMm}
                           onChange={(e) => setArrayStepMm(Number(e.target.value) || 40)}
                           className="w-14 bg-[var(--bg-1)] border border-[var(--line)] rounded px-1 py-1 text-center text-[var(--cyan)] font-bold"
-                          title="Adım Mesafesi (mm)"
+                          title={t12(language, 'Step distance (mm)', 'Adım Mesafesi (mm)')}
                         />
                         <button
                           type="button"
@@ -2099,14 +2085,12 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                               arrayStepMm
                             );
                             ping(
-                              isTr
-                                ? `${added} adet doğrusal dizi parçası eklendi`
-                                : `Created ${added} linear pattern instances`
+                              t12f(language, 'Created {n} linear pattern instances', '{n} adet doğrusal dizi parçası eklendi', { n: added })
                             );
                           }}
                           className="flex-1 py-1 px-2 rounded bg-[var(--cyan)]/20 hover:bg-[var(--cyan)]/30 border border-[var(--cyan)]/40 text-[var(--cyan)] font-bold cursor-pointer"
                         >
-                          {isTr ? 'Diz' : 'Array'}
+                          {t12(language, 'Array', 'Diz')}
                         </button>
                       </div>
 
@@ -2120,28 +2104,26 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           value={polarCount}
                           onChange={(e) => setPolarCount(Math.max(3, Number(e.target.value) || 6))}
                           className="w-10 bg-[var(--bg-1)] border border-[var(--line)] rounded px-1 py-1 text-center text-white font-bold"
-                          title="Adet"
+                          title={t12(language, 'Count', 'Adet')}
                         />
                         <input
                           type="number"
                           value={polarRadiusMm}
                           onChange={(e) => setPolarRadiusMm(Number(e.target.value) || 45)}
                           className="w-14 bg-[var(--bg-1)] border border-[var(--line)] rounded px-1 py-1 text-center text-amber-300 font-bold"
-                          title="Yarıçap R (mm)"
+                          title={t12(language, 'Radius R (mm)', 'Yarıçap R (mm)')}
                         />
                         <button
                           type="button"
                           onClick={() => {
                             const added = createCircularPartArray(selected, polarCount, polarRadiusMm);
                             ping(
-                              isTr
-                                ? `${added} adet dairesel patern parçası dizildi`
-                                : `Created ${added} polar pattern instances`
+                              t12f(language, 'Created {n} polar pattern instances', '{n} adet dairesel patern parçası dizildi', { n: added })
                             );
                           }}
                           className="flex-1 py-1 px-2 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold cursor-pointer"
                         >
-                          {isTr ? '360° Diz' : 'Polar'}
+                          {t12(language, 'Polar', '360° Diz')}
                         </button>
                       </div>
 
@@ -2151,23 +2133,23 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           type="button"
                           onClick={() => {
                             mirrorSelectedPart(selected, 'x');
-                            ping(isTr ? 'Parça X ekseninde aynalandı' : 'Mirrored across X axis');
+                            ping(t12(language, 'Mirrored across X axis', 'Parça X ekseninde aynalandı'));
                           }}
                           className="py-1 rounded bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-slate-200 text-[9.5px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <FlipHorizontal size={11} className="text-[var(--cyan)]" />
-                          <span>{isTr ? 'X Aynala' : 'Mirror X'}</span>
+                          <span>{t12(language, 'Mirror X', 'X Aynala')}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => {
                             mirrorSelectedPart(selected, 'z');
-                            ping(isTr ? 'Parça Z ekseninde aynalandı' : 'Mirrored across Z axis');
+                            ping(t12(language, 'Mirrored across Z axis', 'Parça Z ekseninde aynalandı'));
                           }}
                           className="py-1 rounded bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-slate-200 text-[9.5px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <FlipHorizontal size={11} className="text-amber-400" />
-                          <span>{isTr ? 'Z Aynala' : 'Mirror Z'}</span>
+                          <span>{t12(language, 'Mirror Z', 'Z Aynala')}</span>
                         </button>
                       </div>
                     </div>
@@ -2193,12 +2175,12 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                               depth: 20,
                               throughAll: true,
                             });
-                            ping(isTr ? 'Yüzeye M6 delik eklendi — aşağıdan ölçüsünü düzenleyebilirsiniz' : 'Added M6 hole');
+                            ping(t12(language, 'Added M6 hole', 'Yüzeye M6 delik eklendi — aşağıdan ölçüsünü düzenleyebilirsiniz'));
                           }}
                           className="py-1.5 rounded-[var(--radius-s)] bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-[9px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <CircleDot size={10} />
-                          <span>{isTr ? '+ Delik Ekle' : '+ Add Hole'}</span>
+                          <span>{t12(language, '+ Add Hole', '+ Delik Ekle')}</span>
                         </button>
 
                         <button
@@ -2207,7 +2189,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           className="py-1.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-white text-[9px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <CircleDot size={10} className="text-cyan-400" />
-                          <span>{isTr ? 'PCD Flanş' : 'PCD Circle'}</span>
+                          <span>{t12(language, 'PCD Circle', 'PCD Flanş')}</span>
                         </button>
 
                         <button
@@ -2216,7 +2198,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           className="py-1.5 rounded-[var(--radius-s)] bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-[9px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <Scissors size={10} />
-                          <span>{isTr ? '+ Cep/Kanal' : '+ Pocket'}</span>
+                          <span>{t12(language, '+ Pocket', '+ Cep/Kanal')}</span>
                         </button>
                       </div>
 
@@ -2225,18 +2207,18 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         <div className="space-y-1.5 pt-1">
                           <div className="flex items-center justify-between text-[9px] text-[var(--alu-dim)]">
                             <span className="font-bold text-sky-300">
-                              {isTr ? 'Aktif Delikler (Canlı Düzenle)' : 'Active Holes (Live Edit)'} ({selected.holes?.length})
+                              {t12(language, 'Active Holes (Live Edit)', 'Aktif Delikler (Canlı Düzenle)')} ({selected.holes?.length})
                             </span>
                             <button
                               type="button"
                               onClick={() => {
                                 useDesignStore.getState().updatePart(selected.id, { holes: [] });
                                 useDesignStore.getState().clearHoles();
-                                ping(isTr ? 'Tüm delikler temizlendi' : 'Cleared all holes');
+                                ping(t12(language, 'Cleared all holes', 'Tüm delikler temizlendi'));
                               }}
                               className="text-rose-400 hover:underline cursor-pointer"
                             >
-                              {isTr ? 'Tümünü Sil' : 'Clear All'}
+                              {t12(language, 'Clear All', 'Tümünü Sil')}
                             </button>
                           </div>
                           <div className="max-h-56 overflow-y-auto space-y-1.5 pr-0.5 custom-scrollbar">
@@ -2273,10 +2255,10 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                                     }
                                     className="bg-[var(--bg-0)] border border-[var(--line)] rounded px-1 py-0.5 text-slate-200 text-[9px]"
                                   >
-                                    <option value="clearance">Düz (Clearance)</option>
-                                    <option value="tap">Diş (Tap)</option>
-                                    <option value="counterbore">İmbus (CBore)</option>
-                                    <option value="countersink">Havşa (CSink)</option>
+                                    <option value="clearance">{t12(language, 'Plain (clearance)', 'Düz (Clearance)')}</option>
+                                    <option value="tap">{t12(language, 'Thread (tap)', 'Diş (Tap)')}</option>
+                                    <option value="counterbore">{t12(language, 'Counterbore (CBore)', 'İmbus (CBore)')}</option>
+                                    <option value="countersink">{t12(language, 'Countersink (CSink)', 'Havşa (CSink)')}</option>
                                   </select>
                                   {/* Face Selector */}
                                   <select
@@ -2298,7 +2280,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                                     type="button"
                                     onClick={() => handleRemoveHoleFromSelected(h.id)}
                                     className="text-rose-400 hover:text-rose-300 px-1 cursor-pointer font-bold"
-                                    title="Deliği Sil"
+                                    title={t12(language, 'Delete hole', 'Deliği Sil')}
                                   >
                                     ✕
                                   </button>
@@ -2356,18 +2338,18 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         <div className="space-y-1.5 pt-1">
                           <div className="flex items-center justify-between text-[9px] text-[var(--alu-dim)]">
                             <span className="font-bold text-amber-300">
-                              {isTr ? 'Aktif Cepler/Kanallar (Canlı Düzenle)' : 'Active Pockets (Live Edit)'} ({selected.cuts?.length})
+                              {t12(language, 'Active Pockets (Live Edit)', 'Aktif Cepler/Kanallar (Canlı Düzenle)')} ({selected.cuts?.length})
                             </span>
                             <button
                               type="button"
                               onClick={() => {
                                 useDesignStore.getState().updatePart(selected.id, { cuts: [] });
                                 useDesignStore.getState().clearCuts();
-                                ping(isTr ? 'Tüm cepler temizlendi' : 'Cleared all pockets');
+                                ping(t12(language, 'Cleared all pockets', 'Tüm cepler temizlendi'));
                               }}
                               className="text-rose-400 hover:underline cursor-pointer"
                             >
-                              {isTr ? 'Tümünü Sil' : 'Clear All'}
+                              {t12(language, 'Clear All', 'Tümünü Sil')}
                             </button>
                           </div>
                           <div className="max-h-56 overflow-y-auto space-y-1.5 pr-0.5 custom-scrollbar">
@@ -2387,10 +2369,10 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                                     }
                                     className="bg-[var(--bg-0)] border border-[var(--line)] rounded px-1 py-0.5 text-amber-300 font-bold text-[9px]"
                                   >
-                                    <option value="rect">Dikdörtgen Cep</option>
-                                    <option value="slot">Kama Kanalı (Slot)</option>
-                                    <option value="circle">Dairesel Havuz</option>
-                                    <option value="chamfer">Kenar Pahı</option>
+                                    <option value="rect">{t12(language, 'Rectangular pocket', 'Dikdörtgen Cep')}</option>
+                                    <option value="slot">{t12(language, 'Keyway slot', 'Kama Kanalı (Slot)')}</option>
+                                    <option value="circle">{t12(language, 'Circular pocket', 'Dairesel Havuz')}</option>
+                                    <option value="chamfer">{t12(language, 'Edge chamfer', 'Kenar Pahı')}</option>
                                   </select>
                                   <select
                                     value={c.face || 'top'}
@@ -2411,7 +2393,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                                     type="button"
                                     onClick={() => handleRemoveCutFromSelected(c.id)}
                                     className="text-rose-400 hover:text-rose-300 px-1 cursor-pointer font-bold"
-                                    title="Cebi Sil"
+                                    title={t12(language, 'Delete pocket', 'Cebi Sil')}
                                   >
                                     ✕
                                   </button>
@@ -2506,12 +2488,10 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                 <div className="space-y-3">
                   <div className="p-3 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] space-y-2">
                     <div className="text-[10px] font-bold text-[var(--cyan)] uppercase">
-                      {isTr ? 'HIZLI TASARIM BAŞLANGICI' : 'QUICK DESIGN LAUNCHPAD'}
+                      {t12(language, 'QUICK DESIGN LAUNCHPAD', 'HIZLI TASARIM BAŞLANGICI')}
                     </div>
                     <p className="text-[10px] text-[var(--alu-dim)] leading-relaxed font-sans">
-                      {isTr
-                        ? 'Sahnede bir parçaya tıklayarak ölçülerini düzenleyin veya aşağıdaki hazır mühendislik şablonlarından birini 1-tıkla yükleyin:'
-                        : 'Click any 3D part in the scene to edit its parameters, or load a ready-made engineering assembly below:'}
+                      {t12(language, 'Click any 3D part in the scene to edit its parameters, or load a ready-made engineering assembly below:', 'Sahnede bir parçaya tıklayarak ölçülerini düzenleyin veya aşağıdaki hazır mühendislik şablonlarından birini 1-tıkla yükleyin:')}
                     </p>
                     <div className="space-y-1.5 pt-1">
                       {STUDIO_ASSEMBLY_TEMPLATES.map((tpl) => (
@@ -2520,13 +2500,13 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           type="button"
                           onClick={() => {
                             tpl.build();
-                            ping(isTr ? `${tpl.nameTr} yüklendi` : `Loaded ${tpl.nameEn}`);
+                            ping(t12f(language, 'Loaded {name}', '{name} yüklendi', { name: t12(language, tpl.nameEn, tpl.nameTr) }));
                           }}
                           className="w-full text-left p-2 rounded bg-[var(--bg-1)] hover:bg-[var(--bg-2)] border border-[var(--line)] hover:border-[var(--cyan)]/50 transition-colors cursor-pointer"
                         >
                           <div className="flex items-center justify-between">
                             <span className="font-bold text-[10.5px] text-white">
-                              {isTr ? tpl.nameTr : tpl.nameEn}
+                              {t12(language, tpl.nameEn, tpl.nameTr)}
                             </span>
                             <span className="text-[9px] text-[var(--cyan)] font-bold">
                               {tpl.badge}
@@ -2557,7 +2537,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
           }`}
         >
           <Layers size={14} />
-          <span>Ağaç</span>
+          <span>{t12(language, 'Tree', 'Ağaç')}</span>
         </button>
 
         <button
@@ -2571,7 +2551,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
           }`}
         >
           <Wrench size={14} />
-          <span>Çözücü</span>
+          <span>{t12(language, 'Solvers', 'Çözücü')}</span>
         </button>
 
         <button
@@ -2580,7 +2560,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
           className="flex flex-col items-center justify-center gap-0.5 py-1 px-2.5 rounded-full bg-[var(--cyan)] text-black font-extrabold cursor-pointer"
         >
           <Plus size={15} />
-          <span>+ Katı</span>
+          <span>{t12(language, '+ Solid', '+ Katı')}</span>
         </button>
 
         <button
@@ -2604,7 +2584,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
           className="flex flex-col items-center justify-center gap-0.5 py-1 px-2 rounded text-[var(--cyan)] cursor-pointer"
         >
           <Sliders size={14} />
-          <span>Ölçü</span>
+          <span>{t12(language, 'Measure', 'Ölçü')}</span>
         </button>
 
         <button
@@ -2623,27 +2603,24 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
         onClose={() => setShapeCatalogOpen(false)}
         onSelectKind={(kind) => {
           addPart(kind);
-          ping(t12(language, `Added ${kind} to workspace`, `${kind} sahneye eklendi`));
+          ping(t12f(language, 'Added {kind} to workspace', '{kind} sahneye eklendi', { kind }));
         }}
         onSelectTSlot={(specId, lengthMm) => {
           addTSlotPart(specId, lengthMm);
           triggerCameraView('fit');
-          ping(t12(language, `Added T-Slot ${specId}`, `T-Kanal profil eklendi`));
+          ping(t12f(language, 'Added T-Slot {specId}', 'T-Kanal profil eklendi', { specId }));
         }}
         onSelectGearPair={(config) => {
           useDesignStore.getState().addGearPair(config);
           triggerCameraView('fit');
           ping(
-            t12(
-              language,
-              `Added Mating Gear Pair (m=${config.module}, z1=${config.z1}, z2=${config.z2})`,
-              `Eşleşen Dişli Çifti Eklendi (m=${config.module}, z1=${config.z1}, z2=${config.z2})`
-            )
+            t12f(language, 'Added Mating Gear Pair (m={module}, z1={z1}, z2={z2})', 'Eşleşen Dişli Çifti Eklendi (m={module}, z1={z1}, z2={z2})', { module: config.module, z1: config.z1, z2: config.z2 })
           );
         }}
       />
 
       <AssemblyBomModal isOpen={bomModalOpen} onClose={() => setBomModalOpen(false)} />
+      <AssemblyToolsPanel />
       <WeldmentModal isOpen={isWeldModalOpen} onClose={closeWeldModal} />
       <AssemblyMateModal />
       <SmartFastenersModal />
@@ -2707,7 +2684,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
             const cur = useDesignStore.getState().sectionAxis;
             const next: SectionAxis = cur === 'NONE' ? 'X' : cur === 'X' ? 'Y' : cur === 'Y' ? 'Z' : 'NONE';
             useDesignStore.getState().setSectionAxis(next);
-            ping(t12(language, `Section Slicer: ${next}`, `Kesit Düzlemi: ${next}`));
+            ping(t12f(language, 'Section Slicer: {next}', 'Kesit Düzlemi: {next}', { next }));
           } else if (op === 'delete-face' && selected) {
             const res = applyDeleteFaceAndHeal(selected, activeFace || 'top');
             if (res.success) {
@@ -2787,7 +2764,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
           const cur = useDesignStore.getState().sectionAxis;
           const next: SectionAxis = cur === 'NONE' ? 'X' : cur === 'X' ? 'Y' : cur === 'Y' ? 'Z' : 'NONE';
           useDesignStore.getState().setSectionAxis(next);
-          ping(t12(language, `Section Slicer: ${next}`, `Kesit Düzlemi: ${next}`));
+          ping(t12f(language, 'Section Slicer: {next}', 'Kesit Düzlemi: {next}', { next }));
         }}
       />
 
@@ -2845,7 +2822,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                             dynamicParams: newParams,
                           });
                         }
-                        ping(isTr ? 'Dinamik blok parametreleri güncellendi' : 'Dynamic block parameters updated');
+                        ping(t12(language, 'Dynamic block parameters updated', 'Dinamik blok parametreleri güncellendi'));
                         setDynBlockModalOpen(false);
                         closeDynamicBlockModal();
                       }
@@ -2861,13 +2838,13 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                   }
                   setDynBlockModalOpen(false);
                   closeDynamicBlockModal();
-                  ping(isTr ? `${blockDef.name} eskize damgalandı` : `Stamped ${blockDef.name} to sketch`);
+                  ping(t12f(language, 'Stamped {name} to sketch', '{name} eskize damgalandı', { name: blockDef.name }));
                 }}
                 onInserted3D={() => {
                   setDynBlockModalOpen(false);
                   closeDynamicBlockModal();
                   triggerCameraView('fit');
-                  ping(isTr ? 'Dinamik blok 3D sahneye başarıyla eklendi' : 'Dynamic block added to 3D scene');
+                  ping(t12(language, 'Dynamic block added to 3D scene', 'Dinamik blok 3D sahneye başarıyla eklendi'));
                 }}
               />
             </div>

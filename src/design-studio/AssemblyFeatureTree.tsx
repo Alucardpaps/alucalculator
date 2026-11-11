@@ -43,7 +43,7 @@ import { useDesignStore, type DesignPart, type SubAssembly } from './designStore
 import { saveAssemblyCommand, savePartCommand } from './fileio/studioFileCommands';
 import { useI18nStore } from '@/store/i18nStore';
 import { MateDriveControl } from './assembly/MateDriveControl';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { WELDMENT_RIGID_NAME } from './weldments/weldmentAssembly';
 import type { SurfaceCutItem, HoleItem } from './holeStandards';
 import { MateConflictSummary } from './assembly/MateConflictPanel';
@@ -250,7 +250,7 @@ export function AssemblyFeatureTree({
 
   const handleCreateSubAssembly = () => {
     if (!newSubAssyName.trim()) {
-      addSubAssembly(t12(language, `Sub-Assembly ${subAssemblies.length + 1}`, `Alt Montaj ${subAssemblies.length + 1}`));
+      addSubAssembly(t12f(language, 'Sub-Assembly {n}', 'Alt Montaj {n}', { n: subAssemblies.length + 1 }));
     } else {
       addSubAssembly(newSubAssyName.trim());
     }
@@ -610,7 +610,7 @@ export function AssemblyFeatureTree({
                       <button
                         type="button"
                         onClick={() => {
-                          if (confirm(t12(language, `Dissolve "${sa.name}"? (Child parts will move to Root)`, `"${sa.name}" alt montajı dağıtılsın mı? (Parçalar kök montaja taşınır)`))) {
+                          if (confirm(t12f(language, 'Dissolve "{name}"? (Child parts will move to Root)', '"{name}" alt montajı dağıtılsın mı? (Parçalar kök montaja taşınır)', { name: sa.name }))) {
                             removeSubAssembly(sa.id, true);
                           }
                         }}

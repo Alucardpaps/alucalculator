@@ -20,7 +20,7 @@ import { generateGcode } from '../export/GcodeGenerator';
 import { CrossModuleBridge } from '@/system/crossModuleBridge';
 import { useI18nStore } from '@/store/i18nStore';
 import { getCadTranslations } from '@/locales/cadTranslations';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import {
     X,
     Download,
@@ -817,7 +817,7 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
                                 ) : (
                                     <>
                                         <Download size={16} />
-                                        <span>{t12(language, `GENERATE & DOWNLOAD ${format}`, `${format} DOSYASINI OLUŞTUR & İNDİR`)}</span>
+                                        <span>{t12f(language, 'GENERATE & DOWNLOAD {format}', '{format} DOSYASINI OLUŞTUR & İNDİR', { format })}</span>
                                     </>
                                 )}
                             </button>

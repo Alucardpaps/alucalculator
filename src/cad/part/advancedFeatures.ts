@@ -1223,9 +1223,29 @@ export function sweepRows(profile: V3[], profileX: V3, pathIn: V3[], closedPath:
   return { rows, t, ccw: area > 0 };
 }
 
+/**
+ * True when the profile plane contains the path tangent at the start: the profile is then
+ * projected onto the plane normal to the path and collapses to a line (zero-volume solid).
+ * Compares the projected area with the profile's own area (Heuristic Tier, 1 % threshold).
+ */
+export function sweepProfileDegenerate(profile: V3[], profileX: V3, path: V3[], closedPath: boolean): boolean {
+  const { rows, ccw: _c } = sweepRows(profile, profileX, [path[0], path[1]], false);
+  void _c;
+  const proj = rows[0];
+  const area2 = (pts: V3[]) => {
+    const n = new THREE.Vector3();
+    for (let j = 0; j < pts.length; j++) n.add(new THREE.Vector3().crossVectors(pts[j], pts[(j + 1) % pts.length]));
+    return n.length() / 2;
+  };
+  void closedPath;
+  const a0 = area2(profile);
+  return a0 > 0 && area2(proj) < 0.01 * a0;
+}
+
 /** Swept solid of a closed profile; open paths get flat end caps. */
 export function sweepSolid(profile: V3[], profileX: V3, path: V3[], closedPath: boolean, twistDeg = 0, endScale = 1): THREE.BufferGeometry | null {
   if (profile.length < 3 || path.length < 2) return null;
+  if (sweepProfileDegenerate(profile, profileX, path, closedPath)) return null;
   let sw = sweepRows(profile, profileX, path, closedPath, twistDeg, endScale);
   // side quads face outwards when the profile runs counter-clockwise about the tangent
   if (!sw.ccw) sw = sweepRows([...profile].reverse(), profileX, path, closedPath, twistDeg, endScale);

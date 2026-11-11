@@ -11,7 +11,7 @@ import {
   Activity, Compass, ChevronDown, ChevronUp, Maximize2, Shield, PenTool
 } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { CrossModuleBridge, consumeDesignImport } from '@/system/crossModuleBridge';
 import { TSLOT_CATALOG } from '@/cad/catalog/tSlotProfiles';
 import { executeAutoFastenerAssembly } from './assembly/fastenerDetect';
@@ -135,7 +135,7 @@ export function MobileDesignStudio() {
     try {
       return generateTechnicalDrawingSVG(parts, massProps, {
         projectName,
-        partName: t12(language, `Full Assembly (${parts.length} Parts)`, `Tüm Montaj (${parts.length} Parça)`),
+        partName: t12f(language, 'Full Assembly ({n} Parts)', 'Tüm Montaj ({n} Parça)', { n: parts.length }),
         materialName: t12(language, activeMaterial.name, activeMaterial.nameTr),
         templateStyle,
         colorTheme,
@@ -284,7 +284,7 @@ export function MobileDesignStudio() {
             onClick={() => {
               if (selected) {
                 CrossModuleBridge.exportDesignStudioToCad(selected, { clearCanvas: false });
-                showToast(t12(language, `📐 ${selected.name} sent to 2D CAD`, `📐 ${selected.name} 2D CAD'e aktarıldı`));
+                showToast(t12f(language, '📐 {name} sent to 2D CAD', '📐 {name} 2D CAD\'e aktarıldı', { name: selected.name }));
               }
               if (typeof window !== 'undefined') {
                 window.location.href = '/cad-editor/';
@@ -356,7 +356,7 @@ export function MobileDesignStudio() {
                   ✏️
                 </span>
                 <span className="text-xs font-black text-white font-mono uppercase tracking-wider">
-                  {t12(language, `SKETCH: ${pendingOp.toUpperCase()}`, `ÇİZİM: ${pendingOp.toUpperCase()}`)}
+                  {t12f(language, 'SKETCH: {pendingOp}', 'ÇİZİM: {pendingOp}', { pendingOp: pendingOp.toUpperCase() })}
                 </span>
               </div>
 
@@ -450,7 +450,7 @@ export function MobileDesignStudio() {
                   const curIdx = modes.indexOf(renderMode);
                   const nextMode = modes[(curIdx + 1) % modes.length];
                   setRenderMode(nextMode);
-                  showToast(t12(language, `Render: ${nextMode.toUpperCase()}`, `Görünüm: ${nextMode.toUpperCase()}`));
+                  showToast(t12f(language, 'Render: {nextMode}', 'Görünüm: {nextMode}', { nextMode: nextMode.toUpperCase() }));
                 }}
                 className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-slate-950/80 border border-white/15 text-cyan-300 text-[10px] font-black uppercase shadow-lg active:scale-95"
                 title="Cycle Render Mode"
@@ -984,7 +984,7 @@ export function MobileDesignStudio() {
                           return;
                         }
                         CrossModuleBridge.exportDesignStudioToCad(targetPart, { clearCanvas: false });
-                        showToast(t12(language, `📐 ${targetPart.name} exported to 2D CAD!`, `📐 ${targetPart.name} 2D CAD'e aktarıldı!`));
+                        showToast(t12f(language, '📐 {name} exported to 2D CAD!', '📐 {name} 2D CAD\'e aktarıldı!', { name: targetPart.name }));
                         if (typeof window !== 'undefined') {
                           window.location.href = '/cad-editor/';
                         }
@@ -1025,7 +1025,7 @@ export function MobileDesignStudio() {
                           showToast(t12(language, 'ℹ️ No coaxial matching hole pairs detected', 'ℹ️ Eksenel eşleşen açık delik çifti bulunamadı'));
                         } else {
                           showToast(
-                            t12(language, `⚡ ${res.detected} hole pairs detected, ${res.fastenersAdded} ISO fasteners assembled!`, `⚡ ${res.detected} delik çifti algılandı, ${res.fastenersAdded} standart cıvata monte edildi!`)
+                            t12f(language, '⚡ {detected} hole pairs detected, {fastenersAdded} ISO fasteners assembled!', '⚡ {detected} delik çifti algılandı, {fastenersAdded} standart cıvata monte edildi!', { detected: res.detected, fastenersAdded: res.fastenersAdded })
                           );
                         }
                       }}
@@ -1059,7 +1059,7 @@ export function MobileDesignStudio() {
                                 type="button"
                                 onClick={() => {
                                   addTSlotPart(spec.id, lenMm);
-                                  showToast(t12(language, `+ ${spec.name} added (${lenMm} mm)`, `+ ${spec.name} eklendi (${lenMm} mm)`));
+                                  showToast(t12f(language, '+ {name} added ({lenMm} mm)', '+ {name} eklendi ({lenMm} mm)', { name: spec.name, lenMm }));
                                 }}
                                 className="py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/25 text-[10px] font-bold text-cyan-300 active:scale-95 text-center"
                               >
@@ -1210,7 +1210,7 @@ export function MobileDesignStudio() {
                   {/* Issues List */}
                   <div className="space-y-2">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      {t12(language, `Analytical Findings (${dfmReport.issues.length})`, `Analitik Bulgular (${dfmReport.issues.length})`)}
+                      {t12f(language, 'Analytical Findings ({n})', 'Analitik Bulgular ({n})', { n: dfmReport.issues.length })}
                     </p>
 
                     {dfmReport.issues.length === 0 ? (
@@ -1363,7 +1363,7 @@ export function MobileDesignStudio() {
                               : 'bg-white/[0.03] border-white/10 text-slate-400'
                           }`}
                         >
-                          🎯 {t12(language, `CoG (${massProps.massKg}kg)`, `Ağırlık Merkezi (${massProps.massKg}kg)`)}
+                          🎯 {t12f(language, 'CoG ({massKg}kg)', 'Ağırlık Merkezi ({massKg}kg)', { massKg: massProps.massKg })}
                         </button>
                       </div>
                     </div>
@@ -1470,7 +1470,7 @@ export function MobileDesignStudio() {
                       {measurements && measurements.length > 0 && (
                         <div className="p-3 rounded-2xl bg-black/40 border border-white/10 space-y-2">
                           <div className="flex items-center justify-between">
-                            <span className="font-bold text-white text-xs">{t12(language, `Active Measurements (${measurements.length})`, `Aktif Ölçüler (${measurements.length})`)}</span>
+                            <span className="font-bold text-white text-xs">{t12f(language, 'Active Measurements ({n})', 'Aktif Ölçüler ({n})', { n: measurements.length })}</span>
                             <button
                               type="button"
                               onClick={clearMeasurements}
@@ -1612,7 +1612,7 @@ export function MobileDesignStudio() {
                     const svgData = generateTechnicalDrawingSVG(parts, massProps, {
                       projectName,
                       materialName: t12(language, activeMaterial.name, activeMaterial.nameTr),
-                      partName: t12(language, `Assembly: ${parts.length} Parts`, `Montaj: ${parts.length} Parça`),
+                      partName: t12f(language, 'Assembly: {n} Parts', 'Montaj: {n} Parça', { n: parts.length }),
                       templateStyle,
                       colorTheme,
                       lang: language,
@@ -1633,7 +1633,7 @@ export function MobileDesignStudio() {
                         massProps,
                         config: {
                           projectName,
-                          partName: t12(language, `Full Assembly (${parts.length} Parts)`, `Tüm Montaj (${parts.length} Parça)`),
+                          partName: t12f(language, 'Full Assembly ({n} Parts)', 'Tüm Montaj ({n} Parça)', { n: parts.length }),
                           materialName: t12(language, activeMaterial.name, activeMaterial.nameTr),
                           templateStyle,
                           colorTheme,
@@ -1658,7 +1658,7 @@ export function MobileDesignStudio() {
                     }
                     const fullHtml = generateBatchDrawingsHTML(
                       sheets,
-                      t12(language, `${projectName} - Technical Drawing Portfolio`, `${projectName} - Teknik Resim Portföyü`)
+                      t12f(language, '{projectName} - Technical Drawing Portfolio', '{projectName} - Teknik Resim Portföyü', { projectName })
                     );
                     const printWin = window.open('', '_blank');
                     if (printWin) {

@@ -44,7 +44,7 @@ import {
 } from '@/lib/ai/providers';
 import { useAISettings, useAIReady } from '@/lib/ai/aiSettingsStore';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { useCadStore } from '@/cad/store/cadStore';
 
 interface Aegis2DCadModalProps {
@@ -160,9 +160,7 @@ export function Aegis2DCadModal({
         newAttachments.push(att);
       } catch (err: any) {
         setErrorMessage(
-          isTr
-            ? `Dosya okuma hatası: ${err?.message || file.name}`
-            : `File read error: ${err?.message || file.name}`
+          t12f(language, 'File read error: {message}', 'Dosya okuma hatası: {message}', { message: err?.message || file.name })
         );
       }
     }
@@ -173,9 +171,7 @@ export function Aegis2DCadModal({
     const prompt = typeof override === 'string' ? override : promptState;
     if (!prompt.trim() && attachments.length === 0) {
       setErrorMessage(
-        isTr
-          ? 'Lütfen bir 2B çizim açıklaması yazın veya bir eskiz/teknik resim PDF yükleyin.'
-          : 'Please enter a 2D drawing description or upload a sketch/technical drawing PDF.'
+        t12(language, 'Please enter a 2D drawing description or upload a sketch/technical drawing PDF.', 'Lütfen bir 2B çizim açıklaması yazın veya bir eskiz/teknik resim PDF yükleyin.')
       );
       return;
     }
@@ -207,16 +203,14 @@ export function Aegis2DCadModal({
       setLastGenerated(drawing);
       if (onNotification) {
         onNotification(
-          isTr
-            ? `✨ ${drawing.entities.length} adet 2B CAD varlığı üretildi!`
-            : `✨ ${drawing.entities.length} 2D CAD entities synthesized!`
+          t12f(language, '✨ {n} 2D CAD entities synthesized!', '✨ {n} adet 2B CAD varlığı üretildi!', { n: drawing.entities.length })
         );
       }
     } catch (err: any) {
       if (err.name !== 'AbortError') {
         setErrorMessage(
           err?.message ||
-            (isTr ? '2B CAD sentezleme sırasında bir hata oluştu.' : 'Error during 2D CAD synthesis.')
+            (t12(language, 'Error during 2D CAD synthesis.', '2B CAD sentezleme sırasında bir hata oluştu.'))
         );
       }
     } finally {
@@ -237,9 +231,7 @@ export function Aegis2DCadModal({
     addGenerated2DCadToStore(lastGenerated);
     if (onNotification) {
       onNotification(
-        isTr
-          ? `✓ ${lastGenerated.entities.length} varlık çizim alanına aktarıldı ve ekrana sığdırıldı.`
-          : `✓ ${lastGenerated.entities.length} entities inserted into canvas and zoomed to fit.`
+        t12f(language, '✓ {n} entities inserted into canvas and zoomed to fit.', '✓ {n} varlık çizim alanına aktarıldı ve ekrana sığdırıldı.', { n: lastGenerated.entities.length })
       );
     }
     onClose();
@@ -263,9 +255,7 @@ export function Aegis2DCadModal({
                   </span>
                 </h2>
                 <p className="text-[11px] text-[var(--muted)]">
-                  {isTr
-                    ? 'Doğal dil, eskiz fotoğrafı veya 2B PDF teknik resimden tam ölçülü 2D CAD teknik çizimi üretir'
-                    : 'Synthesizes dimensioned 2D CAD technical drawings from text prompts, sketches, or 2D PDFs'}
+                  {t12(language, 'Synthesizes dimensioned 2D CAD technical drawings from text prompts, sketches, or 2D PDFs', 'Doğal dil, eskiz fotoğrafı veya 2B PDF teknik resimden tam ölçülü 2D CAD teknik çizimi üretir')}
                 </p>
               </div>
             </div>
@@ -275,10 +265,10 @@ export function Aegis2DCadModal({
                 type="button"
                 onClick={() => setShowTrainingModal(true)}
                 className="flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-s)] text-[11px] font-bold border border-purple-500/40 bg-purple-500/15 text-purple-300 hover:bg-purple-500/25 transition-colors"
-                title={isTr ? 'AI CAD Eğitim Veri Seti & Kılavuzu' : 'AI CAD Training Knowledge & Prompt'}
+                title={t12(language, 'AI CAD Training Knowledge & Prompt', 'AI CAD Eğitim Veri Seti & Kılavuzu')}
               >
                 <GraduationCap size={13} />
-                <span className="hidden sm:inline">{isTr ? 'Eğitim & Veri' : 'Training'}</span>
+                <span className="hidden sm:inline">{t12(language, 'Training', 'Eğitim & Veri')}</span>
               </button>
 
               <button
@@ -294,7 +284,7 @@ export function Aegis2DCadModal({
           {/* AI Connection Status Banner */}
           <div className="px-4 py-2 border-b border-[var(--line)] bg-[var(--bg-0)]/60 flex items-center justify-between text-[11px] shrink-0">
             <div className="flex items-center gap-2">
-              <span className="text-[var(--muted)]">{isTr ? 'Aktif Motor:' : 'Active Engine:'}</span>
+              <span className="text-[var(--muted)]">{t12(language, 'Active Engine:', 'Aktif Motor:')}</span>
               {aiReady ? (
                 <div className="flex items-center gap-1.5 text-emerald-400 font-bold">
                   <CheckCircle2 size={13} />
@@ -304,7 +294,7 @@ export function Aegis2DCadModal({
               ) : (
                 <div className="flex items-center gap-1.5 text-amber-400">
                   <AlertTriangle size={13} />
-                  <span>{isTr ? 'Yerel Kural Tabanlı Çizim Motoru (API Bağlı Değil)' : 'Local Heuristic Engine (No API)'}</span>
+                  <span>{t12(language, 'Local Heuristic Engine (No API)', 'Yerel Kural Tabanlı Çizim Motoru (API Bağlı Değil)')}</span>
                 </div>
               )}
             </div>
@@ -314,7 +304,7 @@ export function Aegis2DCadModal({
               className="flex items-center gap-1 text-[var(--cyan)] hover:underline text-[10px]"
             >
               <KeyRound size={11} />
-              <span>{isTr ? 'API Ayarları / Model Seç' : 'Configure AI API'}</span>
+              <span>{t12(language, 'Configure AI API', 'API Ayarları / Model Seç')}</span>
             </Link>
           </div>
 
@@ -324,7 +314,7 @@ export function Aegis2DCadModal({
             <div>
               <div className="text-[10px] uppercase font-bold text-[var(--muted)] mb-1.5 flex items-center gap-1">
                 <Sparkles size={11} className="text-amber-400" />
-                <span>{isTr ? 'Hızlı 2B Çizim Şablonları' : 'Quick 2D Drafting Presets'}</span>
+                <span>{t12(language, 'Quick 2D Drafting Presets', 'Hızlı 2B Çizim Şablonları')}</span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {CAD_2D_PRESETS.map((preset, idx) => (
@@ -343,7 +333,7 @@ export function Aegis2DCadModal({
                       </span>
                     </div>
                     <div className="text-[11px] font-bold text-white group-hover:text-cyan-300 line-clamp-1">
-                      {isTr ? preset.labelTr : preset.labelEn}
+                      {t12(language, preset.labelEn, preset.labelTr)}
                     </div>
                   </button>
                 ))}
@@ -354,10 +344,10 @@ export function Aegis2DCadModal({
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="text-[10px] uppercase font-bold text-[var(--muted)]">
-                  {isTr ? 'Çizim İstemi / Parça Tanımı' : 'Drawing Prompt / Part Specification'}
+                  {t12(language, 'Drawing Prompt / Part Specification', 'Çizim İstemi / Parça Tanımı')}
                 </label>
                 <span className="text-[10px] text-[var(--muted)]">
-                  {prompt.length} {isTr ? 'karakter' : 'chars'}
+                  {prompt.length} {t12(language, 'chars', 'karakter')}
                 </span>
               </div>
               <textarea
@@ -365,9 +355,7 @@ export function Aegis2DCadModal({
                 onChange={(e) => setPrompt(e.target.value)}
                 rows={3}
                 placeholder={
-                  isTr
-                    ? 'Örn: DN50 PN16 flanş 4 delikli Ø18 PCD 125, eksenler ve ölçüler ile çiz...'
-                    : 'e.g. Draw a DN50 PN16 pipe flange with 4x M16 bolt holes PCD 125, centerlines, and ISO dimensions...'
+                  t12(language, 'e.g. Draw a DN50 PN16 pipe flange with 4x M16 bolt holes PCD 125, centerlines, and ISO dimensions...', 'Örn: DN50 PN16 flanş 4 delikli Ø18 PCD 125, eksenler ve ölçüler ile çiz...')
                 }
                 className="w-full p-2.5 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] text-white focus:outline-none focus:border-cyan-400 placeholder:text-slate-600 transition-colors"
               />
@@ -378,10 +366,10 @@ export function Aegis2DCadModal({
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-[10px] uppercase font-bold text-[var(--muted)] flex items-center gap-1.5">
                   <Upload size={12} className="text-cyan-400" />
-                  <span>{isTr ? 'Eskiz Görseli veya 2B Teknik Resim PDF Ekleyin' : 'Attach Sketch Image or 2D Drawing PDF'}</span>
+                  <span>{t12(language, 'Attach Sketch Image or 2D Drawing PDF', 'Eskiz Görseli veya 2B Teknik Resim PDF Ekleyin')}</span>
                 </label>
                 <span className="text-[10px] text-[var(--muted)]">
-                  {attachments.length} {isTr ? 'dosya yüklendi' : 'files attached'}
+                  {attachments.length} {t12(language, 'files attached', 'dosya yüklendi')}
                 </span>
               </div>
 
@@ -403,14 +391,10 @@ export function Aegis2DCadModal({
                     <FileText size={16} />
                   </div>
                   <span className="text-[11px] text-slate-300">
-                    {isTr
-                      ? 'Eskiz fotoğrafı (PNG, JPG) veya 2B Teknik Resim PDF sürükleyin ya da tıklayın'
-                      : 'Drop sketch photo (PNG, JPG) or 2D Technical Drawing PDF, or click to browse'}
+                    {t12(language, 'Drop sketch photo (PNG, JPG) or 2D Technical Drawing PDF, or click to browse', 'Eskiz fotoğrafı (PNG, JPG) veya 2B Teknik Resim PDF sürükleyin ya da tıklayın')}
                   </span>
                   <span className="text-[9px] text-slate-500">
-                    {isTr
-                      ? 'AI görseldeki tüm konturları, delikleri ve ölçüleri tanıyıp doğrudan 2B CAD varlıklarına dönüştürür'
-                      : 'AI will recognize contours, holes, centerlines, and dimensions directly into 2D CAD entities'}
+                    {t12(language, 'AI will recognize contours, holes, centerlines, and dimensions directly into 2D CAD entities', 'AI görseldeki tüm konturları, delikleri ve ölçüleri tanıyıp doğrudan 2B CAD varlıklarına dönüştürür')}
                   </span>
                 </div>
               </div>
@@ -459,7 +443,7 @@ export function Aegis2DCadModal({
                   <div className="flex items-center gap-2">
                     <Loader2 size={13} className="animate-spin" />
                     <span className="font-bold text-[11px]">
-                      {isTr ? '2B CAD Varlıkları Matematiksel Olarak Üretiliyor...' : 'Synthesizing 2D CAD Entities...'}
+                      {t12(language, 'Synthesizing 2D CAD Entities...', '2B CAD Varlıkları Matematiksel Olarak Üretiliyor...')}
                     </span>
                   </div>
                   <button
@@ -467,7 +451,7 @@ export function Aegis2DCadModal({
                     onClick={() => abortControllerRef.current?.abort()}
                     className="text-[10px] text-rose-400 hover:underline"
                   >
-                    {isTr ? 'İptal Et' : 'Cancel'}
+                    {t12(language, 'Cancel', 'İptal Et')}
                   </button>
                 </div>
                 {streamingText && (
@@ -488,11 +472,11 @@ export function Aegis2DCadModal({
                       <h3 className="text-sm font-bold text-white">{lastGenerated.name}</h3>
                     </div>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      {isTr ? lastGenerated.explanation.tr : lastGenerated.explanation.en}
+                      {t12(language, lastGenerated.explanation.en, lastGenerated.explanation.tr)}
                     </p>
                   </div>
                   <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px] border border-emerald-500/30 shrink-0">
-                    {lastGenerated.entities.length} {isTr ? 'Varlık' : 'Entities'}
+                    {lastGenerated.entities.length} {t12(language, 'Entities', 'Varlık')}
                   </span>
                 </div>
 
@@ -513,16 +497,14 @@ export function Aegis2DCadModal({
                 {/* Action button: Insert into AluCAD Store */}
                 <div className="pt-2 border-t border-[var(--line)] flex items-center justify-between">
                   <span className="text-[10px] text-[var(--muted)]">
-                    {isTr
-                      ? `Mevcut Çizim Alanı: ${currentEntCount} varlık`
-                      : `Current Canvas: ${currentEntCount} entities`}
+                    {t12f(language, 'Current Canvas: {currentEntCount} entities', 'Mevcut Çizim Alanı: {currentEntCount} varlık', { currentEntCount })}
                   </span>
                   <button
                     type="button"
                     onClick={handleInsertToCanvas}
                     className="flex items-center gap-1.5 px-4 py-2 rounded-[var(--radius-s)] bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-black font-extrabold text-xs uppercase tracking-wider transition-all shadow-lg active:scale-95"
                   >
-                    <span>{isTr ? 'Çizimi AluCAD’e Aktar & Odakla' : 'Insert to Canvas & Zoom Extents'}</span>
+                    <span>{t12(language, 'Insert to Canvas & Zoom Extents', 'Çizimi AluCAD’e Aktar & Odakla')}</span>
                     <ArrowRight size={13} />
                   </button>
                 </div>
@@ -537,7 +519,7 @@ export function Aegis2DCadModal({
               onClick={onClose}
               className="px-3 py-1.5 rounded-[var(--radius-s)] text-[var(--muted)] hover:text-white transition-colors"
             >
-              {isTr ? 'Kapat' : 'Close'}
+              {t12(language, 'Close', 'Kapat')}
             </button>
 
             <button
@@ -549,12 +531,12 @@ export function Aegis2DCadModal({
               {isSynthesizing ? (
                 <>
                   <Loader2 size={13} className="animate-spin" />
-                  <span>{isTr ? 'Üretiliyor...' : 'Synthesizing...'}</span>
+                  <span>{t12(language, 'Synthesizing...', 'Üretiliyor...')}</span>
                 </>
               ) : (
                 <>
                   <Wand2 size={13} />
-                  <span>{isTr ? '2B CAD Çizimini Üret' : 'Synthesize 2D CAD'}</span>
+                  <span>{t12(language, 'Synthesize 2D CAD', '2B CAD Çizimini Üret')}</span>
                 </>
               )}
             </button>

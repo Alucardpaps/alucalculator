@@ -38,7 +38,7 @@ describe('CAD Mechanical Tools Suite (FASTENER, TSLOT, CROSS_SECTION)', () => {
 
             const state = useCadStore.getState();
             expect(state.commandState).toBe('AWAITING_POINT');
-            expect(state.commandPrompt).toContain('M10×40 Cıvata');
+            expect(state.commandPrompt).toContain('M10×40 Bolt');
         });
 
         it('should generate preview entity on mouse move', () => {
@@ -90,7 +90,7 @@ describe('CAD Mechanical Tools Suite (FASTENER, TSLOT, CROSS_SECTION)', () => {
             tool.start();
 
             tool.setParams({ type: 'NUT', diameter: 8 });
-            expect(useCadStore.getState().commandPrompt).toContain('M8 Somun');
+            expect(useCadStore.getState().commandPrompt).toContain('M8 Nut');
 
             tool.onPointInput({ x: 0, y: 0 });
             const entities = useCadStore.getState().entities;
@@ -109,7 +109,7 @@ describe('CAD Mechanical Tools Suite (FASTENER, TSLOT, CROSS_SECTION)', () => {
             expect(useCadStore.getState().commandPrompt).toContain('M12×50');
 
             tool.onValueInput('NUT');
-            expect(useCadStore.getState().commandPrompt).toContain('M12 Somun');
+            expect(useCadStore.getState().commandPrompt).toContain('M12 Nut');
         });
 
         it('should support rotation, view modes, and thread styles in setParams', () => {
@@ -246,7 +246,7 @@ describe('CAD Mechanical Tools Suite (FASTENER, TSLOT, CROSS_SECTION)', () => {
 
             const state = useCadStore.getState();
             expect(state.commandState).toBe('AWAITING_POINT');
-            expect(state.commandPrompt).toContain('Kesit Analizi');
+            expect(state.commandPrompt).toContain('Section analysis');
         });
 
         it('should analyze existing circle entity and update analysis store', () => {
@@ -259,7 +259,7 @@ describe('CAD Mechanical Tools Suite (FASTENER, TSLOT, CROSS_SECTION)', () => {
             const buckling = useAnalysisStore.getState().bucklingData;
             expect(buckling.area).toBeCloseTo(Math.PI * 100, 2);
             expect(buckling.inertia).toBeCloseTo((Math.PI * 10000) / 4, 1);
-            expect(useCadStore.getState().commandPrompt).toContain('✅ Kesit Analizi');
+            expect(useCadStore.getState().commandPrompt).toContain('✅ Section analysis');
         });
 
         it('should analyze rectangle profile and compute inertia', () => {
@@ -271,7 +271,7 @@ describe('CAD Mechanical Tools Suite (FASTENER, TSLOT, CROSS_SECTION)', () => {
 
             const buckling = useAnalysisStore.getState().bucklingData;
             expect(buckling.area).toBeCloseTo(800, 1);
-            expect(useCadStore.getState().commandPrompt).toContain('Kesit Analizi');
+            expect(useCadStore.getState().commandPrompt).toContain('Section analysis');
         });
 
         it('should re-analyze when clicking an entity via onPointInput', () => {
@@ -304,7 +304,7 @@ describe('CAD Mechanical Tools Suite (FASTENER, TSLOT, CROSS_SECTION)', () => {
 
             const state = useCadStore.getState();
             expect(state.commandState).toBe('AWAITING_POINT');
-            expect(state.commandPrompt).toContain('Evolvent Dişli');
+            expect(state.commandPrompt).toContain('Involute gear');
             expect(state.commandPrompt).toContain('m=2');
             expect(state.commandPrompt).toContain('z=20');
         });
@@ -384,9 +384,9 @@ describe('CAD Mechanical Tools Suite (FASTENER, TSLOT, CROSS_SECTION)', () => {
 
             const state = useCadStore.getState();
             expect(state.commandState).toBe('AWAITING_POINT');
-            expect(state.commandPrompt).toContain('Kayış & Kasnak');
-            expect(state.commandPrompt).toContain('R1=50mm');
-            expect(state.commandPrompt).toContain('R2=30mm');
+            expect(state.commandPrompt).toContain('Belt & pulley');
+            expect(state.commandPrompt).toContain('R1=50 mm');
+            expect(state.commandPrompt).toContain('R2=30 mm');
         });
 
         it('should place belt-pulley system on two clicks', () => {
@@ -394,7 +394,7 @@ describe('CAD Mechanical Tools Suite (FASTENER, TSLOT, CROSS_SECTION)', () => {
             tool.start();
 
             tool.onPointInput({ x: 0, y: 0 });
-            expect(useCadStore.getState().commandPrompt).toContain('2. Kasnak');
+            expect(useCadStore.getState().commandPrompt).toContain('2nd pulley');
 
             tool.onPointInput({ x: 200, y: 0 });
             const entities = useCadStore.getState().entities;
@@ -453,7 +453,7 @@ describe('CAD Mechanical Tools Suite (FASTENER, TSLOT, CROSS_SECTION)', () => {
 
             const state = useCadStore.getState();
             expect(state.commandState).toBe('AWAITING_POINT');
-            expect(state.commandPrompt).toContain('ISO 606 Zincir Dişlisi');
+            expect(state.commandPrompt).toContain('ISO 606 sprocket');
             expect(state.commandPrompt).toContain('08B');
             expect(state.commandPrompt).toContain('z=19');
         });

@@ -13,10 +13,13 @@
  * Every nominal size comes from the part parameters that also build the mesh (geometryFactory),
  * aligned with the tessellated bounding box — nothing is invented. Coordinates are part-local mm.
  */
+import * as THREE from 'three';
 import type { DesignPart } from './designStore';
+import { ISO_METRIC_HOLES } from './holeStandards';
+import { detectMeshFeature } from './assembly/mateGeometry';
 import { calculateInvoluteGearSpecs } from '@/engines/math/gear-involute-factory';
 import { calculateSheetMetalAnalysis, type SheetMetalSpec } from './sheetMetalEngine';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 
 export type V3 = [number, number, number];
 export type FitCode = 'h6' | 'h9' | 'h11' | 'H7' | 'N9' | 'P9' | 'JS9';
@@ -83,6 +86,10 @@ export interface MfgDim {
   variants: MfgDimVariant[];
   /** Local direction that should lie in the drawing plane (e.g. a shaft axis for Ø dimensions). */
   hint?: V3;
+  /** Draw inside the feature outline (pockets, slots) when it is large enough on the sheet. */
+  inside?: boolean;
+  /** Callout that states this size instead when the sheet has no room for the dimension. */
+  fallbackCallout?: string;
 }
 
 /** Running (superimposed) dimensions from a datum edge, ISO 129-1. */
@@ -99,10 +106,28 @@ export interface MfgOrdinate {
   points: Array<{ p: V3; tag?: string }>;
 }
 
+/** Leader note on a feature seen face-on (holes, bores, pockets): ISO 129-1 §8 / ISO 6410 callouts. */
+export interface MfgCallout {
+  id: string;
+  feature: string;
+  /** The view must look along this local direction. */
+  normal: V3;
+  /** Feature centres (part-local mm); the leader goes to the first, every one gets a centre mark. */
+  at: V3[];
+  /** Feature radius, mm (0 for a point anchor). */
+  r: number;
+  lines: string[];
+}
+
+/** Where the feature dimensions came from. */
+export type MfgFeatureSource = 'catalogue' | 'part-studio' | 'mesh' | 'none';
+
 export interface PartManufacturingSpec {
   archetype: 'shaft' | 'gear' | 'sheet-metal' | 'plate' | 'general';
   dims: MfgDim[];
   ordinates: MfgOrdinate[];
+  callouts: MfgCallout[];
+  source: MfgFeatureSource;
   table?: { title: string; rows: Array<[string, string, string]> };
   notes: string[];
 }
@@ -122,9 +147,9 @@ const FACE_FRAME: Record<string, { n: V3; u: V3; v: V3 }> = {
   top: { n: Y, u: X, v: Z },
   bottom: { n: neg(Y), u: X, v: Z },
   front: { n: Z, u: X, v: Y },
-  back: { n: neg(Z), u: X, v: Y },
+  back: { n: neg(Z), u: neg(X), v: Y },
   right: { n: X, u: Z, v: Y },
-  left: { n: neg(X), u: Z, v: Y },
+  left: { n: neg(X), u: neg(Z), v: Y },
 };
 
 const isStandardGear = (part: DesignPart) => {
@@ -140,7 +165,7 @@ const isStandardGear = (part: DesignPart) => {
  * `box` is the part's tessellated bounding box in part-local mm (used to align the analytic
  * feature positions with the mesh, and as the datum for running dimensions).
  */
-export function extractPartManufacturingSpec(part: DesignPart, lang: string = 'en', box?: LocalBox): PartManufacturingSpec {
+export function extractPartManufacturingSpec(part: DesignPart, lang: string = 'en', box?: LocalBox, geometry?: THREE.BufferGeometry): PartManufacturingSpec {
   const p = part.params || {};
   const L = (en: string, tr: string) => t12(lang, en, tr);
   const dims: MfgDim[] = [];
@@ -196,15 +221,17 @@ export function extractPartManufacturingSpec(part: DesignPart, lang: string = 'e
       const tol = keyDepthTol(b);
       dims.push({
         id: 'key-t1', label: fmtMm(d - t1), tol: `0/−${tol}`, value: d - t1,
-        feature: L(`Keyway depth t1 = ${fmtMm(t1)}`, `Kama kanalı derinliği t1 = ${fmtMm(t1)}`), standard: 'DIN 6885-1',
+        feature: t12f(lang, 'Keyway depth t1 = {t1}', 'Kama kanalı derinliği t1 = {t1}', { t1: fmtMm(t1) }), standard: 'DIN 6885-1',
         variants: [
           { a: at(-R, 0, zEnd), b: at(R - t1, 0, zEnd), side: neg(Y) },
           { a: at(-R, 0, zEnd), b: at(R - t1, 0, zEnd), side: Y },
         ],
       });
-      notes.push(L(
-        `Keyway DIN 6885-1 A ${fmtMm(b)}×${fmtMm(t1)}, groove width N9, t1 +${tol}, through.`,
-        `Kama kanalı DIN 6885-1 A ${fmtMm(b)}×${fmtMm(t1)}, kanal genişliği N9, t1 +${tol}, boydan boya.`,
+      notes.push(t12f(
+        lang,
+        'Keyway DIN 6885-1 A {b}×{t1}, groove width N9, t1 +{tol}, through.',
+        'Kama kanalı DIN 6885-1 A {b}×{t1}, kanal genişliği N9, t1 +{tol}, boydan boya.',
+        { b: fmtMm(b), t1: fmtMm(t1), tol },
       ));
     } else {
       const flat = Math.min(R - 0.1, Number(p.flatOffset || 7));
@@ -295,7 +322,7 @@ export function extractPartManufacturingSpec(part: DesignPart, lang: string = 'e
       [L('Tip diameter', 'Diş üstü çapı'), 'da', `Ø${f(s.outsideDiameter)}`],
       [L('Root diameter', 'Diş dibi çapı'), 'df', `Ø${f(s.rootDiameter)}`],
       [L('Face width', 'Diş genişliği'), 'b', `${f(bFace)} mm`],
-      [L(`Base tangent length (k = ${k})`, `Diş kalınlığı ölçüsü (k = ${k})`), 'Wk', `${f(wk)} mm`],
+      [t12f(lang, 'Base tangent length (k = {k})', 'Diş kalınlığı ölçüsü (k = {k})', { k }), 'Wk', `${f(wk)} mm`],
       [L('Accuracy grade', 'Kalite sınıfı'), 'Q', `${grade} (ISO 1328-1)`],
     ];
     if (p.centerDistance > 0) rows.push([L('Centre distance', 'Eksen mesafesi'), 'a', `${f(Number(p.centerDistance))} mm`]);
@@ -326,34 +353,368 @@ export function extractPartManufacturingSpec(part: DesignPart, lang: string = 'e
     archetype = 'plate';
   }
 
-  // Hole positions: running dimensions from the part's datum edges (ISO 129-1 §9.1.3).
-  const ordinates: MfgOrdinate[] = [];
-  if (box && part.holes && part.holes.length > 0) {
-    const byFace = new Map<string, typeof part.holes>();
-    for (const h of part.holes) {
-      const key = h.face || 'top';
-      byFace.set(key, [...(byFace.get(key) || []), h]);
+  const feat = extractFeatureDimensions(part, lang, box, geometry);
+  dims.push(...feat.dims);
+  notes.push(...feat.notes);
+  if (archetype === 'general' && feat.source !== 'none') archetype = 'plate';
+
+  return { archetype, dims, ordinates: feat.ordinates, callouts: feat.callouts, source: feat.source, table, notes };
+}
+
+/* ── Feature dimensions for prismatic, Part Studio and imported parts ─────────────────────────── */
+
+interface FeatureResult {
+  dims: MfgDim[];
+  ordinates: MfgOrdinate[];
+  callouts: MfgCallout[];
+  notes: string[];
+  source: MfgFeatureSource;
+}
+
+type Frame = { n: V3; u: V3; v: V3 };
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const r1 = (v: number) => Math.round(v * 10) / 10;
+/** Unit axis vector if `d` is (within 1°) parallel to a local axis, else null. */
+const axisAligned = (d: V3): V3 | null => {
+  const i = [0, 1, 2].reduce((m, k) => (Math.abs(d[k]) > Math.abs(d[m]) ? k : m), 0);
+  if (Math.abs(d[i]) < 0.9998) return null;
+  const out: V3 = [0, 0, 0];
+  out[i] = Math.sign(d[i]);
+  return out;
+};
+const extentAlong = (box: LocalBox | undefined, n: V3) => {
+  if (!box) return Infinity;
+  const i = n.findIndex((c) => c !== 0);
+  return i < 0 ? Infinity : box.max[i] - box.min[i];
+};
+const absV = (a: V3): V3 => [Math.abs(a[0]), Math.abs(a[1]), Math.abs(a[2])];
+
+/** Depth text: "THRU" or "↧ 12" (ISO 129-1 depth symbol). */
+const depthText = (lang: string, through: boolean, depth: number) => (through ? t12(lang, 'THRU', 'BOYDAN BOYA') : `↧ ${fmtMm(r1(depth))}`);
+
+/**
+ * Hole callout text per ISO 273 (clearance, medium series, H13), ISO 965 (6H internal thread),
+ * DIN 974-1 counterbores and ISO 15065 90° countersinks.
+ */
+function holeCalloutLines(
+  lang: string,
+  h: { type: string; size: string; diameter?: number; depth: number; through: boolean; cbore?: [number, number]; csink?: [number, number]; pitch?: number },
+): string[] {
+  const std = ISO_METRIC_HOLES.find((s) => s.size === h.size);
+  const nominal = std ? std.nominalDiameter : (parseFloat(String(h.size).replace(/[^\d.]/g, '')) || h.diameter || 6);
+  const clear = h.diameter && !std ? h.diameter : std ? std.clearanceMedium : nominal;
+  const depth = depthText(lang, h.through, h.depth);
+  switch (h.type) {
+    case 'tap':
+    case 'tapped': {
+      const pitch = h.pitch || std?.coarsePitch || 1;
+      const drill = std ? std.tapDrillDiameter : Math.round((nominal - pitch) * 100) / 100;
+      return [`M${fmtMm(nominal)}×${fmtMm(pitch)}-6H ${depth}`, t12f(lang, 'tap drill Ø{d}', 'kılavuz matkabı Ø{d}', { d: fmtMm(drill) })];
     }
-    for (const [face, holes] of byFace) {
-      const fr = FACE_FRAME[face] || FACE_FRAME.top;
-      const pts = holes.slice(0, 12).map((h, i) => ({ p: add(mul(fr.u, h.x), mul(fr.v, h.y)), tag: `H${i + 1}` }));
-      for (const [dir, other] of [[fr.u, fr.v], [fr.v, fr.u]] as Array<[V3, V3]>) {
-        const ai = dir.findIndex((c) => c !== 0);
-        const oi = other.findIndex((c) => c !== 0);
-        const datum: V3 = [0, 0, 0];
-        datum[ai] = box.min[ai];
-        datum[oi] = box.min[oi];
-        const unique = new Map<number, { p: V3; tag?: string }>();
-        for (const pt of pts) unique.set(Math.round(pt.p[ai] * 10) / 10, { p: [...pt.p] as V3, tag: pt.tag });
-        const sorted = [...unique.values()].sort((a, b) => a.p[ai] - b.p[ai]);
-        ordinates.push({
-          id: `ord-${face}-${ai}`,
-          feature: L(`Hole positions (${face})`, `Delik konumları (${face})`),
-          datum, dir, side: neg(other), normal: fr.n, points: sorted,
+    case 'counterbore': {
+      const [cd, ch] = h.cbore || [std?.counterboreDiameter ?? clear * 1.8, std?.counterboreDepth ?? nominal];
+      return [`Ø${fmtMm(clear)} H13 ${depth}`, `⌴ Ø${fmtMm(cd)} ↧ ${fmtMm(ch)}`];
+    }
+    case 'countersink': {
+      const [cd, ang] = h.csink || [std?.countersinkDiameter ?? clear * 2, 90];
+      return [`Ø${fmtMm(clear)} H13 ${depth}`, `⌵ Ø${fmtMm(cd)} × ${fmtMm(ang)}°`];
+    }
+    case 'simple':
+      return [`Ø${fmtMm(h.diameter || clear)} ${depth}`];
+    default:
+      return [`Ø${fmtMm(clear)} H13 ${depth}`];
+  }
+}
+
+/** Group identical holes into one "n×" callout. */
+function pushGrouped(out: MfgCallout[], key: string, base: Omit<MfgCallout, 'at' | 'id'>, at: V3) {
+  const hit = out.find((c) => c.id === key);
+  if (hit) hit.at.push(at);
+  else out.push({ ...base, id: key, at: [at] });
+}
+const finishGroups = (cs: MfgCallout[]) => {
+  for (const c of cs) if (c.at.length > 1) c.lines = [`${c.at.length}× ${c.lines[0]}`, ...c.lines.slice(1)];
+};
+
+/** Running dimensions of feature centres on one face, from the box minimum edges. */
+function runningDims(lang: string, id: string, fr: Frame, pts: Array<{ p: V3; tag?: string }>, box: LocalBox): MfgOrdinate[] {
+  const out: MfgOrdinate[] = [];
+  for (const [dir, other] of [[fr.u, fr.v], [fr.v, fr.u]] as Array<[V3, V3]>) {
+    const ai = dir.findIndex((c) => c !== 0);
+    const oi = other.findIndex((c) => c !== 0);
+    if (ai < 0 || oi < 0) continue;
+    const datum: V3 = [0, 0, 0];
+    datum[ai] = box.min[ai];
+    datum[oi] = box.min[oi];
+    const unique = new Map<number, { p: V3; tag?: string }>();
+    for (const pt of pts.slice(0, 16)) unique.set(r1(pt.p[ai]), { p: [...pt.p] as V3, tag: pt.tag });
+    const sorted = [...unique.values()].sort((a, b) => a.p[ai] - b.p[ai]);
+    if (sorted.every((pt) => Math.abs(pt.p[ai] - box.min[ai]) < 0.05)) continue;
+    out.push({
+      id: `ord-${id}-${ai}`,
+      feature: t12f(lang, 'Feature positions ({face})', 'Özellik konumları ({face})', { face: id }),
+      datum, dir: absV(dir), side: neg(absV(other)), normal: fr.n, points: sorted,
+    });
+  }
+  return out;
+}
+
+/** Width / length of a rectangular feature in a face frame (centre c, sizes along u and v). */
+function rectDims(id: string, feature: string, c: V3, fr: Frame, wu: number, lv: number, standard: string, fallbackCallout?: string): MfgDim[] {
+  const at = (su: number, sv: number) => add(c, add(mul(fr.u, su), mul(fr.v, sv)));
+  return [
+    {
+      id: `${id}-w`, label: fmtMm(r1(wu)), value: wu, feature, standard, inside: true, fallbackCallout,
+      variants: [
+        { a: at(-wu / 2, -lv / 2), b: at(wu / 2, -lv / 2), side: neg(fr.v) },
+        { a: at(-wu / 2, lv / 2), b: at(wu / 2, lv / 2), side: fr.v },
+      ],
+    },
+    {
+      id: `${id}-l`, label: fmtMm(r1(lv)), value: lv, feature, standard, inside: true, fallbackCallout,
+      variants: [
+        { a: at(wu / 2, -lv / 2), b: at(wu / 2, lv / 2), side: fr.u },
+        { a: at(-wu / 2, -lv / 2), b: at(-wu / 2, lv / 2), side: neg(fr.u) },
+      ],
+    },
+  ];
+}
+
+interface PlaneLike { origin: V3; normal: V3; xDir: V3 }
+interface PsFeature {
+  id: string;
+  type: string;
+  name?: string;
+  suppressed?: boolean;
+  operation?: string;
+  sketchId?: string;
+  distance?: number;
+  plane?: PlaneLike;
+  sketch?: { points: Record<string, { x: number; y: number }>; entities: Array<{ id: string; type: string; c?: string; r?: number; p1?: string; p2?: string; construction?: boolean; centerline?: boolean }> };
+  holeType?: string;
+  standardSize?: string;
+  diameter?: number;
+  depth?: number;
+  isThroughAll?: boolean;
+  threadPitch?: number;
+  cboreDiameter?: number;
+  cboreDepth?: number;
+  csinkDiameter?: number;
+  csinkAngle?: number;
+  center?: { x: number; y: number };
+  kind?: string;
+  radius?: number;
+}
+
+function extractFeatureDimensions(part: DesignPart, lang: string, box?: LocalBox, geometry?: THREE.BufferGeometry): FeatureResult {
+  const L = (en: string, tr: string) => t12(lang, en, tr);
+  const res: FeatureResult = { dims: [], ordinates: [], callouts: [], notes: [], source: 'none' };
+  const positions = new Map<string, { fr: Frame; pts: Array<{ p: V3; tag?: string }> }>();
+  const addPos = (key: string, fr: Frame, p: V3, tag: string) => {
+    const e = positions.get(key) || { fr, pts: [] };
+    e.pts.push({ p, tag });
+    positions.set(key, e);
+  };
+
+  // 1. Catalogue holes and surface cuts (part.holes / part.cuts, geometryFactory conventions).
+  const holes = part.holes || [];
+  holes.forEach((h, i) => {
+    const face = h.face || 'top';
+    const fr = FACE_FRAME[face] || FACE_FRAME.top;
+    const c = add(mul(fr.u, h.x), mul(fr.v, h.y));
+    const through = h.isThroughAll !== false;
+    const lines = holeCalloutLines(lang, { type: h.type, size: h.size, diameter: h.diameter, depth: h.depth || 15, through });
+    const std = ISO_METRIC_HOLES.find((s) => s.size === h.size);
+    const r = (h.diameter || (std ? (h.type === 'tap' ? std.nominalDiameter : std.clearanceMedium) : 6)) / 2;
+    pushGrouped(res.callouts, `hole-${face}-${h.type}-${h.size}-${through ? 'T' : h.depth}`, { feature: L('Hole', 'Delik'), normal: fr.n, r, lines }, c);
+    addPos(face, fr, c, `H${i + 1}`);
+  });
+  const cuts = part.cuts || [];
+  cuts.forEach((cut, i) => {
+    if (!['rect', 'slot', 'circle'].includes(cut.type) || cut.cutOp === 'revolve' || cut.cutOp === 'helix' || (cut.profile && cut.profile.length >= 3)) return;
+    const face = cut.face || 'top';
+    const fr = FACE_FRAME[face] || FACE_FRAME.top;
+    const c = add(mul(fr.u, cut.x), mul(fr.v, cut.y));
+    const through = cut.isThroughAll === true;
+    const depth = depthText(lang, through, cut.depth || 10);
+    const id = `cut${i + 1}`;
+    const square = !cut.angle || Math.abs(((cut.angle % 90) + 90) % 90) < 0.01;
+    if (cut.type === 'circle') {
+      const d = cut.diameter || 25;
+      res.callouts.push({ id, feature: L('Circular pocket', 'Dairesel cep'), normal: fr.n, at: [c], r: d / 2, lines: [`Ø${fmtMm(d)} ${depth}`] });
+    } else if (cut.type === 'slot') {
+      // geometryFactory: slot length along the face u axis, width along v, round ends.
+      const len = cut.length || cut.width || 40, w = cut.width || 12;
+      if (square) res.dims.push(...rectDims(id, L('Slot', 'Kanal'), c, fr, len, w, 'ISO 129-1', id));
+      // The R callout points at an end radius (leader to the arc, centre mark on its centre).
+      const endCentre = add(c, mul(fr.u, Math.max(0, len / 2 - w / 2)));
+      res.callouts.push({ id, feature: L('Slot', 'Kanal'), normal: fr.n, at: [endCentre], r: w / 2, lines: [`2× R${fmtMm(r1(w / 2))}`, depth] });
+    } else {
+      // geometryFactory: pocket width along u, length along v.
+      const w = cut.width || 30, len = cut.length || 40;
+      if (square) res.dims.push(...rectDims(id, L('Pocket', 'Cep'), c, fr, w, len, 'ISO 129-1', id));
+      res.callouts.push({ id, feature: L('Pocket', 'Cep'), normal: fr.n, at: [c], r: 0, lines: [depth] });
+    }
+    addPos(face, fr, c, `C${i + 1}`);
+  });
+  if (holes.length || cuts.length) res.source = 'catalogue';
+
+  // 2. Part Studio feature history (part-local mm = Part Studio mm, see PartStudioHost).
+  const doc = part.partDoc as { features?: PsFeature[] } | undefined;
+  const features = Array.isArray(doc?.features) ? doc!.features.filter((f) => !f.suppressed) : [];
+  if (features.length) {
+    const sketches = new Map(features.filter((f) => f.type === 'sketch').map((f) => [f.id, f]));
+    const basis = (pl: PlaneLike) => {
+      const n = new THREE.Vector3(...pl.normal).normalize();
+      const x = new THREE.Vector3(...pl.xDir).normalize();
+      const y = new THREE.Vector3().crossVectors(n, x).normalize();
+      return { o: pl.origin, n: n.toArray() as V3, x: x.toArray() as V3, y: y.toArray() as V3 };
+    };
+    type Basis = ReturnType<typeof basis>;
+    const toLocal = (b: Basis, u: number, v: number): V3 => add(b.o, add(mul(b.x, u), mul(b.y, v)));
+    const frameOf = (b: Basis): Frame | null => {
+      const n = axisAligned(b.n), u = axisAligned(b.x), v = axisAligned(b.y);
+      return n && u && v ? { n, u, v } : null;
+    };
+    let hCount = 0, cCount = 0;
+    const fillets: number[] = [], chamfers: number[] = [];
+    for (const f of features) {
+      if (f.type === 'extrude' && f.operation === 'cut' && f.sketchId) {
+        const sk = sketches.get(f.sketchId);
+        if (!sk?.plane || !sk.sketch) continue;
+        const b = basis(sk.plane);
+        const fr = frameOf(b);
+        const dist = Number(f.distance || 0);
+        const through = dist >= extentAlong(box, fr?.n ?? Z) - 0.01;
+        const depth = depthText(lang, through, dist);
+        const pts = sk.sketch.points;
+        const ents = sk.sketch.entities.filter((e) => !e.construction && !e.centerline);
+        for (const e of ents.filter((e) => e.type === 'circle')) {
+          const c = e.c ? pts[e.c] : undefined;
+          if (!c || !e.r) continue;
+          const at = toLocal(b, c.x, c.y);
+          pushGrouped(res.callouts, `ps-${f.id}-${r1(e.r)}`, { feature: L('Cut-extrude hole', 'Kesme deliği'), normal: b.n, r: e.r, lines: [`Ø${fmtMm(r1(2 * e.r))} ${depth}`] }, at);
+          if (fr) addPos(`ps-${fr.n.join('')}`, fr, at, `H${++hCount}`);
+        }
+        const linePts = ents
+          .filter((e) => e.type === 'line' || e.type === 'arc')
+          .flatMap((e) => [e.p1, e.p2].map((id) => (id ? pts[id] : undefined)).filter((q): q is { x: number; y: number } => !!q));
+        if (linePts.length >= 3) {
+          const us = linePts.map((q) => q.x), vs = linePts.map((q) => q.y);
+          const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
+          const c = toLocal(b, (u0 + u1) / 2, (v0 + v1) / 2);
+          const name = String(f.name || L('Cut-extrude', 'Kesme'));
+          if (fr && u1 - u0 > 0.05 && v1 - v0 > 0.05) {
+            res.dims.push(...rectDims(`ps-${f.id}`, name, c, fr, u1 - u0, v1 - v0, 'ISO 129-1', `ps-${f.id}-depth`));
+            addPos(`ps-${fr.n.join('')}`, fr, c, `C${++cCount}`);
+          }
+          res.callouts.push({ id: `ps-${f.id}-depth`, feature: name, normal: b.n, at: [c], r: 0, lines: [depth] });
+        }
+      } else if (f.type === 'hole' && f.plane) {
+        const b = basis(f.plane);
+        const fr = frameOf(b);
+        const at = toLocal(b, f.center?.x ?? 0, f.center?.y ?? 0);
+        const type = f.holeType || 'simple';
+        const lines = holeCalloutLines(lang, {
+          type, size: f.standardSize || 'Custom', diameter: f.diameter, depth: Number(f.depth || 0), through: !!f.isThroughAll, pitch: f.threadPitch,
+          cbore: f.cboreDiameter ? [f.cboreDiameter, f.cboreDepth || 0] : undefined,
+          csink: f.csinkDiameter ? [f.csinkDiameter, f.csinkAngle || 90] : undefined,
+        });
+        pushGrouped(res.callouts, `ps-hole-${type}-${f.standardSize}-${f.diameter}-${f.isThroughAll ? 'T' : f.depth}-${b.n.join(',')}`,
+          { feature: L('Hole', 'Delik'), normal: b.n, r: (f.diameter || 6) / 2, lines }, at);
+        if (fr) addPos(`ps-${fr.n.join('')}`, fr, at, `H${++hCount}`);
+      } else if (f.type === 'fillet' && f.radius) {
+        (f.kind === 'chamfer' ? chamfers : fillets).push(Number(f.radius));
+      }
+    }
+    const uniq = (a: number[]) => [...new Set(a.map(r1))].map(fmtMm).join(', ');
+    if (fillets.length) res.notes.push(t12f(lang, 'Fillets R{r} (Part Studio).', 'Radyuslar R{r} (Part Studio).', { r: uniq(fillets) }));
+    if (chamfers.length) res.notes.push(t12f(lang, 'Chamfers {c}×45° (ISO 13715).', 'Pahlar {c}×45° (ISO 13715).', { c: uniq(chamfers) }));
+    if (res.callouts.length || res.dims.length || fillets.length || chamfers.length) res.source = 'part-studio';
+  }
+
+  // 3. Imported / custom meshes without history: detect cylinders (bores and bosses) on the mesh.
+  if (res.source === 'none' && geometry && (part.kind === 'imported-model' || part.customGeometry)) {
+    const found = scanMeshCylinders(geometry, part.id);
+    let bosses = 0, bores = 0;
+    for (const cyl of found) {
+      const ax = axisAligned(cyl.axis);
+      const n = ax ?? cyl.axis;
+      const d = r1(2 * cyl.radius);
+      if (cyl.inner) {
+        const through = cyl.depth >= extentAlong(box, ax ?? Z) * 0.95;
+        pushGrouped(res.callouts, `mesh-bore-${d}-${through ? 'T' : r1(cyl.depth)}-${absV(n).join(',')}`,
+          { feature: L('Bore (mesh)', 'Delik (mesh)'), normal: n, r: cyl.radius, lines: [`Ø${fmtMm(d)} ${depthText(lang, through, cyl.depth)}`] }, cyl.center);
+        const fr = ax ? Object.values(FACE_FRAME).find((f) => dot(f.n, ax) > 0.99) : undefined;
+        if (fr) addPos(`mesh-${absV(ax!).join('')}`, fr, cyl.center, `B${++bores}`);
+      } else if (ax && bosses < 3) {
+        bosses++;
+        const half = cyl.depth / 2;
+        const radial: V3[] = [X, Y, Z].filter((u) => Math.abs(dot(u, ax)) < 0.01);
+        res.dims.push({
+          id: `mesh-boss-${bosses}`, label: `Ø${fmtMm(d)}`, value: d, feature: L('Cylinder (mesh)', 'Silindir (mesh)'), standard: 'ISO 129-1', hint: ax,
+          variants: radial.flatMap((u) => [
+            { a: add(cyl.center, add(mul(u, -cyl.radius), mul(ax, -half))), b: add(cyl.center, add(mul(u, cyl.radius), mul(ax, -half))), side: neg(ax) },
+            { a: add(cyl.center, add(mul(u, -cyl.radius), mul(ax, half))), b: add(cyl.center, add(mul(u, cyl.radius), mul(ax, half))), side: ax },
+          ]),
         });
       }
     }
+    if (found.length) {
+      res.source = 'mesh';
+      res.notes.push(L('Diameters measured on the imported mesh (least-squares circle fit); verify against the source model.',
+        'Çaplar içe aktarılan mesh üzerinde ölçüldü (en küçük kareler daire uydurma); kaynak modelle doğrulayın.'));
+    }
   }
 
-  return { archetype, dims, ordinates, table, notes };
+  finishGroups(res.callouts);
+  if (box) for (const [key, e] of positions) res.ordinates.push(...runningDims(lang, key, e.fr, e.pts, box));
+  return res;
+}
+
+export interface MeshCylinder { center: V3; axis: V3; radius: number; depth: number; inner: boolean }
+
+/**
+ * Cylinders of a tessellated solid (Scientific Tier: normal-covariance axis + Kåsa circle fit, via
+ * detectMeshFeature). Seeds are sampled across the triangles; a triangle already lying on a found
+ * cylinder is skipped. `inner` = bore (face normals point towards the axis).
+ */
+export function scanMeshCylinders(geometry: THREE.BufferGeometry, partId: string, maxSeeds = 320, unitToMm = 10): MeshCylinder[] {
+  const pos = geometry.attributes.position as THREE.BufferAttribute | undefined;
+  if (!pos) return [];
+  const idx = geometry.index;
+  const triCount = Math.floor(idx ? idx.count / 3 : pos.count / 3);
+  const vtx = (t: number, k: number) => new THREE.Vector3().fromBufferAttribute(pos, idx ? idx.getX(t * 3 + k) : t * 3 + k).multiplyScalar(unitToMm);
+  const out: MeshCylinder[] = [];
+  const stride = Math.max(1, Math.floor(triCount / maxSeeds));
+  for (let t = 0; t < triCount && out.length < 24; t += stride) {
+    const a = vtx(t, 0), b = vtx(t, 1), c = vtx(t, 2);
+    const cen = a.clone().add(b).add(c).divideScalar(3);
+    const nrm = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
+    if (nrm.lengthSq() < 1e-12) continue;
+    nrm.normalize();
+    const onKnown = out.some((cy) => {
+      const ax = new THREE.Vector3(...cy.axis), o = new THREE.Vector3(...cy.center);
+      const rel = cen.clone().sub(o);
+      const h = rel.dot(ax);
+      const radial = rel.addScaledVector(ax, -h).length();
+      return Math.abs(radial - cy.radius) < Math.max(0.2, cy.radius * 0.03) && Math.abs(h) <= cy.depth / 2 + 0.5;
+    });
+    if (onKnown) continue;
+    let f: ReturnType<typeof detectMeshFeature> = null;
+    try {
+      f = detectMeshFeature(geometry, t, partId, unitToMm);
+    } catch {
+      f = null;
+    }
+    if (!f || f.kind !== 'hole-axis' || f.radius < 0.25) continue;
+    const hole = f;
+    const ax = new THREE.Vector3(hole.axis.x, hole.axis.y, hole.axis.z).normalize();
+    const o = new THREE.Vector3(hole.center.x, hole.center.y, hole.center.z);
+    const rel = cen.clone().sub(o);
+    const radialDir = rel.addScaledVector(ax, -rel.dot(ax)).normalize();
+    if (out.some((cy) => Math.abs(cy.radius - hole.radius) < 0.05 && new THREE.Vector3(...cy.center).distanceTo(o) < 0.1)) continue;
+    out.push({ center: o.toArray() as V3, axis: ax.toArray() as V3, radius: hole.radius, depth: hole.depth ?? 0, inner: radialDir.dot(nrm) < 0 });
+  }
+  return out;
 }

@@ -22,7 +22,7 @@ export class InsertTool extends BaseCommand {
 
     public setBlock(block: BlockDefinition) {
         this.activeBlock = block;
-        this.setPrompt(`🧱 Blok Yerleştir "${block.name}": Konumlandırmak için tıklayın (R: Döndür, S: Ölçekle):`);
+        this.setPrompt('🧱 Insert block "{name}": click to place (R: rotate, S: scale):', { name: block.name });
     }
 
     public setScale(scale: number) {
@@ -43,9 +43,9 @@ export class InsertTool extends BaseCommand {
         }
 
         if (this.activeBlock) {
-            this.setPrompt(`🧱 Blok Yerleştir "${this.activeBlock.name}": Konumlandırmak için tıklayın:`);
+            this.setPrompt('🧱 Insert block "{name}": click to place:', { name: this.activeBlock.name });
         } else {
-            this.setPrompt('Blok kütüphanesi boş. Yeni blok oluşturmak için B tuşuna basın.');
+            this.setPrompt('Block library is empty. Press B to create a new block.');
             this.finish();
         }
     }
@@ -75,7 +75,7 @@ export class InsertTool extends BaseCommand {
         store.pushHistory(`Insert Block ${this.activeBlock.name}`);
         store.addEntities(entities);
 
-        this.setPrompt(`✅ "${this.activeBlock.name}" bloku eklendi (${entities.length} nesne). Yeni yerleşim için tıklayın veya ESC ile kapatın:`);
+        this.setPrompt('✅ Block "{name}" inserted ({n} objects). Click for a new placement or press ESC to close:', { name: this.activeBlock.name, n: entities.length });
     }
 
     onKeyInput(key: string): void {
@@ -197,13 +197,13 @@ export class InsertTool extends BaseCommand {
             const deg = parseFloat(valStr.replace(/[^0-9.-]/g, ''));
             if (!isNaN(deg)) {
                 this.rotation = (deg * Math.PI) / 180;
-                this.setPrompt(`Döndürme açısı: ${deg}°. Yerleşim için tıklayın:`);
+                this.setPrompt('Rotation angle: {deg}°. Click to place:', { deg });
             }
         } else if (valStr.startsWith('S') || valStr.startsWith('SCALE')) {
             const sc = parseFloat(valStr.replace(/[^0-9.-]/g, ''));
             if (!isNaN(sc) && sc > 0) {
                 this.scale = sc;
-                this.setPrompt(`Ölçek: ${sc}x. Yerleşim için tıklayın:`);
+                this.setPrompt('Scale: {scale}x. Click to place:', { scale: sc });
             }
         }
     }

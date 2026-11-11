@@ -8,6 +8,7 @@ import { BaseCommand } from '../BaseCommand';
 import { Point } from '../../kernel/types';
 import { useCadStore } from '../../store/cadStore';
 import { getTSlotSpec, tSlotToCadEntities, buildTSlotSection, TSLOT_CATALOG, type TSlotSpec } from '../../catalog/tSlotProfiles';
+import { cadPrompt } from '../cadPrompt';
 
 export class TSlotInsertTool extends BaseCommand {
     public id = 'TSLOT';
@@ -34,7 +35,7 @@ export class TSlotInsertTool extends BaseCommand {
     private updatePrompt(): void {
         const spec = this.getSpec();
         const boreInfo = `${spec.slotsX * spec.slotsY}× Ø${spec.bore} mm`;
-        const newPrompt = `▥ ${spec.name} (${spec.width}×${spec.height} mm, Kanal ${spec.slot}, Delik ${boreInfo}) — Yerleştirmek için tıklayın (ESC ile çıkış):`;
+        const newPrompt = cadPrompt('▥ {name} ({w}×{h} mm, slot {slot}, bore {bore}) — click to place (ESC to exit):', { name: spec.name, w: spec.width, h: spec.height, slot: spec.slot, bore: boreInfo });
         const current = useCadStore.getState();
         if (current.commandPrompt !== newPrompt || current.commandState !== 'AWAITING_POINT') {
             useCadStore.setState({
@@ -139,7 +140,7 @@ export class TSlotInsertTool extends BaseCommand {
         const ents = tSlotToCadEntities(spec, origin, activeLayerId, '#38bdf8');
         ents.forEach((e) => addEntity(e));
         useCadStore.setState({
-            commandPrompt: `✅ Eklendi: ${spec.name} (${spec.width}×${spec.height} mm, ${ents.length - 1} delik) (${origin.x.toFixed(1)}, ${origin.y.toFixed(1)}). Yeni profil için tıklayın (ESC çıkış):`,
+            commandPrompt: cadPrompt('✅ Inserted: {name} ({w}×{h} mm, {holes} holes) ({x}, {y}). Click for a new profile (ESC to exit):', { name: spec.name, w: spec.width, h: spec.height, holes: ents.length - 1, x: origin.x.toFixed(1), y: origin.y.toFixed(1) }),
             commandState: 'AWAITING_POINT',
             selectedIds: ents.map((e) => e.id),
             previewEntity: null,
@@ -159,7 +160,7 @@ export function insertTSlotAtOrigin(sizeOrId: string | number = '4040'): void {
     const ents = tSlotToCadEntities(spec, { x: 0, y: 0 }, activeLayerId, '#38bdf8');
     ents.forEach((e) => addEntity(e));
     useCadStore.setState({
-        commandPrompt: `Inserted ${spec.name} at origin. CROSS_SECTION or SYNC TO 3D to extrude.`,
+        commandPrompt: cadPrompt('Inserted {name} at origin. CROSS_SECTION or SYNC TO 3D to extrude.', { name: spec.name }),
         selectedIds: ents.map((e) => e.id),
     });
 }

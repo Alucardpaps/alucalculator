@@ -114,6 +114,9 @@ export interface MateConstraint {
   wRefB?: Point3D;
   /** captured when the mate is created: B pose in A's frame (lock) */
   lockPose?: RelativePose;
+  /** limit mate: allowed range (distance / slider mm, angle / hinge / screw degrees); free inside, acts at the bound */
+  limitMin?: number;
+  limitMax?: number;
   /** captured when the mate is created: rack position along its travel direction, mm */
   travel0?: number;
 }

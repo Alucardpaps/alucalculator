@@ -11,6 +11,7 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { useCadStore } from '../store/cadStore';
 import { commandProcessor } from '../commands/CommandProcessor';
 import { useI18nStore } from '@/store/i18nStore';
+import { t12f } from '@/locales/t12';
 import { trCad } from './cadPanelI18n';
 import {
     Check, X, RotateCcw, ChevronDown, ChevronRight,
@@ -1479,7 +1480,7 @@ export function ToolPropertyPanel() {
             const count = useCadStore.getState().ungroupSelectedEntities();
             useCadStore.setState({
                 commandPrompt: count > 0 
-                    ? trCad(`✅ ${count} entities ungrouped.`, language)
+                    ? t12f(language, '✅ {count} entities ungrouped.', '✅ {count} nesnenin grubu çözüldü.', { count })
                     : trCad('Selected entities are not in a group.', language)
             });
             cmd.cancel();
@@ -1487,7 +1488,7 @@ export function ToolPropertyPanel() {
             const count = useCadStore.getState().explodeSelectedEntities();
             useCadStore.setState({
                 commandPrompt: count > 0 
-                    ? trCad(`✅ ${count} compound entities exploded into line segments.`, language)
+                    ? t12f(language, '✅ {count} compound entities exploded into line segments.', '✅ {count} bileşik nesne çizgi parçalarına ayrıştırıldı.', { count })
                     : trCad('No objects found to explode.', language)
             });
             cmd.cancel();

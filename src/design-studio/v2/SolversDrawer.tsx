@@ -29,7 +29,7 @@ import {
   Info,
 } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { useDesignStore, type Point2D } from '@/design-studio/designStore';
 import { triggerCameraView } from '@/design-studio/cadCameraDispatcher';
 
@@ -139,7 +139,7 @@ export function SolversDrawer() {
         },
       });
 
-      notify(t12(language, `Complete M${boltDia} Joint Stack (Bolt+Washers+Nut) added`, `Tam M${boltDia} Bağlantı Takımı (Cıvata+Pul+Somun) eklendi`));
+      notify(t12f(language, 'Complete M{boltDia} Joint Stack (Bolt+Washers+Nut) added', 'Tam M{boltDia} Bağlantı Takımı (Cıvata+Pul+Somun) eklendi', { boltDia }));
     } else {
       const boltId = store.addPart('hex-bolt');
       store.updatePart(boltId, {
@@ -152,7 +152,7 @@ export function SolversDrawer() {
           grade: boltGrade,
         },
       });
-      notify(t12(language, `M${boltDia} Bolt added to 3D scene`, `M${boltDia} Cıvata 3D sahneye eklendi`));
+      notify(t12f(language, 'M{boltDia} Bolt added to 3D scene', 'M{boltDia} Cıvata 3D sahneye eklendi', { boltDia }));
     }
     triggerCameraView('fit');
   };
@@ -179,7 +179,7 @@ export function SolversDrawer() {
       faceWidth: gearFaceWidth,
       pressureAngle: 20,
     });
-    notify(t12(language, `Mated Gear Pair (z1=${gearTeethZ1}, z2=${gearTeethZ2}, a=${gearCenterDistance.toFixed(1)}mm) added`, `Eşleşen Dişli Çifti (z₁=${gearTeethZ1}, z₂=${gearTeethZ2}, a=${gearCenterDistance.toFixed(1)}mm) eklendi`));
+    notify(t12f(language, 'Mated Gear Pair (z1={gearTeethZ1}, z2={gearTeethZ2}, a={gearCenterDistance}mm) added', 'Eşleşen Dişli Çifti (z₁={gearTeethZ1}, z₂={gearTeethZ2}, a={gearCenterDistance}mm) eklendi', { gearTeethZ1, gearTeethZ2, gearCenterDistance: gearCenterDistance.toFixed(1) }));
     triggerCameraView('fit');
   };
 
@@ -200,7 +200,7 @@ export function SolversDrawer() {
         pitchConeAngleDeg: gearForm === 'bevel' ? 45 : undefined,
       },
     });
-    notify(t12(language, `Single ${gearForm} gear added`, `Tek ${gearForm} dişli eklendi`));
+    notify(t12f(language, 'Single {gearForm} gear added', 'Tek {gearForm} dişli eklendi', { gearForm }));
     triggerCameraView('fit');
   };
 
@@ -224,7 +224,7 @@ export function SolversDrawer() {
         keyLength: minKeyLen,
       },
     });
-    notify(t12(language, `Ø${shaftDia} Keyway shaft added to 3D scene`, `Ø${shaftDia} Kamalı mil 3D sahneye eklendi`));
+    notify(t12f(language, 'Ø{shaftDia} Keyway shaft added to 3D scene', 'Ø{shaftDia} Kamalı mil 3D sahneye eklendi', { shaftDia }));
     triggerCameraView('fit');
   };
 
@@ -247,7 +247,7 @@ export function SolversDrawer() {
       Cr: bearingSpecs.C,
       C0: bearingSpecs.C0,
     });
-    notify(t12(language, `Bearing ${bearingType} added to 3D scene`, `${bearingType} Rulman 3D sahneye eklendi`));
+    notify(t12f(language, 'Bearing {bearingType} added to 3D scene', '{bearingType} Rulman 3D sahneye eklendi', { bearingType }));
     triggerCameraView('fit');
   };
 
@@ -296,7 +296,7 @@ export function SolversDrawer() {
         springRate,
       },
     });
-    notify(t12(language, `Helical Spring (R=${springRate} N/mm) added to 3D scene`, `Helisel Yay (R=${springRate} N/mm) 3D sahneye eklendi`));
+    notify(t12f(language, 'Helical Spring (R={springRate} N/mm) added to 3D scene', 'Helisel Yay (R={springRate} N/mm) 3D sahneye eklendi', { springRate }));
     triggerCameraView('fit');
   };
 
@@ -310,7 +310,7 @@ export function SolversDrawer() {
     const store = useDesignStore.getState();
     if (profileKind === 'tslot') {
       store.addTSlotPart(tslotSeries, cutLength);
-      notify(t12(language, `${tslotSeries}s T-Slot Profile added`, `${tslotSeries}s T-Kanal profil eklendi`));
+      notify(t12f(language, '{tslotSeries}s T-Slot Profile added', '{tslotSeries}s T-Kanal profil eklendi', { tslotSeries }));
     } else {
       const specs = {
         'IPE 100': { h: 100, b: 55, tw: 4.1, tf: 5.7 },
@@ -332,7 +332,7 @@ export function SolversDrawer() {
         },
         standard: 'EN 10025 / EN 10034',
       });
-      notify(t12(language, `${steelBeamName} Steel Beam added`, `${steelBeamName} Çelik Kiriş eklendi`));
+      notify(t12f(language, '{steelBeamName} Steel Beam added', '{steelBeamName} Çelik Kiriş eklendi', { steelBeamName }));
     }
     triggerCameraView('fit');
   };
@@ -538,7 +538,7 @@ export function SolversDrawer() {
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] text-[var(--alu)]">Modül m:</span>
+                <span className="text-[10px] text-[var(--alu)]">{t12(language, 'Module m:', 'Modül m:')}</span>
                 <input
                   type="number"
                   min={0.5}
@@ -551,7 +551,7 @@ export function SolversDrawer() {
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-[10px] text-[var(--alu)]">Pinyon z₁ / Çark z₂:</span>
+                <span className="text-[10px] text-[var(--alu)]">{t12(language, 'Pinion z₁ / gear z₂:', 'Pinyon z₁ / Çark z₂:')}</span>
                 <div className="flex items-center gap-1">
                   <input
                     type="number"
@@ -575,7 +575,7 @@ export function SolversDrawer() {
 
               {gearForm === 'helical' && (
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] text-[var(--alu)]">Helis Açısı β:</span>
+                  <span className="text-[10px] text-[var(--alu)]">{t12(language, 'Helix angle β:', 'Helis Açısı β:')}</span>
                   <div className="flex items-center gap-1">
                     <input
                       type="number"
@@ -598,7 +598,7 @@ export function SolversDrawer() {
                 <strong className="text-emerald-400">{gearCenterDistance.toFixed(2)} mm</strong>
               </div>
               <div className="flex justify-between">
-                <span className="text-[var(--alu)]">Çevrim Oranı (i):</span>
+                <span className="text-[var(--alu)]">{t12(language, 'Gear ratio (i):', 'Çevrim Oranı (i):')}</span>
                 <strong className="text-white">{gearRatio} : 1</strong>
               </div>
             </div>
@@ -616,7 +616,7 @@ export function SolversDrawer() {
                 onClick={handleInsertSingleGear}
                 className="w-full py-1 rounded-[var(--radius-s)] bg-[var(--bg-0)] hover:bg-[var(--bg-2)] border border-[var(--line)] text-slate-300 hover:text-white font-bold text-[9px] flex items-center justify-center gap-1 transition-all cursor-pointer"
               >
-                <span>{t12(language, `Insert Single ${gearForm} (z₁=${gearTeethZ1})`, `Tek ${gearForm} Dişli Ekle (z₁=${gearTeethZ1})`)}</span>
+                <span>{t12f(language, 'Insert Single {gearForm} (z₁={gearTeethZ1})', 'Tek {gearForm} Dişli Ekle (z₁={gearTeethZ1})', { gearForm, gearTeethZ1 })}</span>
               </button>
             </div>
           </div>
@@ -637,7 +637,7 @@ export function SolversDrawer() {
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] text-[var(--alu)]">Mil Çapı (d):</span>
+                <span className="text-[10px] text-[var(--alu)]">{t12(language, 'Shaft diameter (d):', 'Mil Çapı (d):')}</span>
                 <div className="flex items-center gap-1">
                   <input
                     type="number"
@@ -724,7 +724,7 @@ export function SolversDrawer() {
                 <strong className="text-white">{bearingSpecs.d} × {bearingSpecs.D} × {bearingSpecs.B} mm</strong>
               </div>
               <div className="flex justify-between">
-                <span className="text-[var(--alu)]">Dinamik Yük (C):</span>
+                <span className="text-[var(--alu)]">{t12(language, 'Dynamic load (C):', 'Dinamik Yük (C):')}</span>
                 <strong className="text-sky-300">{bearingSpecs.C} kN</strong>
               </div>
             </div>
@@ -754,7 +754,7 @@ export function SolversDrawer() {
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] text-[var(--alu)]">Tel Çapı (d):</span>
+                <span className="text-[10px] text-[var(--alu)]">{t12(language, 'Wire diameter (d):', 'Tel Çapı (d):')}</span>
                 <div className="flex items-center gap-1">
                   <input
                     type="number"
@@ -770,7 +770,7 @@ export function SolversDrawer() {
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-[10px] text-[var(--alu)]">Ortalama Çap (Dm):</span>
+                <span className="text-[10px] text-[var(--alu)]">{t12(language, 'Mean diameter (Dm):', 'Ortalama Çap (Dm):')}</span>
                 <div className="flex items-center gap-1">
                   <input
                     type="number"
@@ -785,7 +785,7 @@ export function SolversDrawer() {
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-[10px] text-[var(--alu)]">Aktif Sarım (n) / Boy (L₀):</span>
+                <span className="text-[10px] text-[var(--alu)]">{t12(language, 'Active coils (n) / length (L₀):', 'Aktif Sarım (n) / Boy (L₀):')}</span>
                 <div className="flex items-center gap-1">
                   <input
                     type="number"
@@ -811,13 +811,13 @@ export function SolversDrawer() {
 
             <div className="p-2.5 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-purple-500/30 space-y-1 font-mono text-[9.5px]">
               <div className="flex justify-between">
-                <span className="text-[var(--alu)]">Yay İndeksi (C = D/d):</span>
+                <span className="text-[var(--alu)]">{t12(language, 'Spring index (C = D/d):', 'Yay İndeksi (C = D/d):')}</span>
                 <strong className={`font-bold ${springIndexC < 4 || springIndexC > 20 ? 'text-[var(--warn)]' : 'text-purple-400'}`}>
                   {springIndexC} (k_w = {wahlFactorKw})
                 </strong>
               </div>
               <div className="flex justify-between">
-                <span className="text-[var(--alu)]">Yay Rijitliği (R):</span>
+                <span className="text-[var(--alu)]">{t12(language, 'Spring rate (R):', 'Yay Rijitliği (R):')}</span>
                 <strong className="text-white">{springRate} N/mm</strong>
               </div>
               <div className="flex justify-between">
@@ -859,7 +859,7 @@ export function SolversDrawer() {
                     : 'bg-[var(--bg-0)] text-[var(--alu)] border-[var(--line)]'
                 }`}
               >
-                T-Slot Alüminyum
+                {t12(language, 'T-slot aluminium', 'T-Slot Alüminyum')}
               </button>
               <button
                 type="button"
@@ -870,7 +870,7 @@ export function SolversDrawer() {
                     : 'bg-[var(--bg-0)] text-[var(--alu)] border-[var(--line)]'
                 }`}
               >
-                Çelik Kiriş (IPE/HEA)
+                {t12(language, 'Steel beam (IPE/HEA)', 'Çelik Kiriş (IPE/HEA)')}
               </button>
             </div>
 

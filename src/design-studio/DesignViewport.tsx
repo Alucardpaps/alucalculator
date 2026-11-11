@@ -34,6 +34,8 @@ import { FOUR_PICK_MATES } from './assembly/mateTypes';
 import { detectMeshFeature, matchCatalogueFeature, liveFeature, featureRegion, featureToLocal, atHoleRim } from './assembly/mateGeometry';
 import { dragBlock } from './assembly/partDrag';
 import { resolveDraftFeature } from './designStore';
+import { useAssemblyToolsStore } from './assembly/tools/assemblyToolsStore';
+import { AssemblyToolsOverlay } from './assembly/tools/AssemblyToolsOverlay';
 
 /** Edge / wire overlays are drawn for looks only; they must never steal a pick from the solid. */
 const noRaycast = () => null;
@@ -557,6 +559,9 @@ function SolidMesh({
   const studioMode = useDesignStore((s) => s.studioMode);
   const explodeFactor = useDesignStore((s) => s.explodeFactor);
   const explodeDirection = useDesignStore((s) => s.explodeDirection);
+  // assembly tools: saved explode steps (mm offset) and non-destructive motion playback pose
+  const toolsExplode = useAssemblyToolsStore((s) => s.explodeOffsets[part.id]);
+  const toolsPose = useAssemblyToolsStore((s) => s.poseOverride?.[part.id]);
   const sculptBrush = useDesignStore((s) => s.sculptBrush);
   const sculptRadius = useDesignStore((s) => s.sculptRadius);
   const sculptStrength = useDesignStore((s) => s.sculptStrength);
@@ -916,10 +921,14 @@ function SolidMesh({
     ];
   }
 
+  if (toolsPose) finalPos = [toolsPose.position.x / 10, toolsPose.position.y / 10, toolsPose.position.z / 10];
+  if (toolsExplode) finalPos = [finalPos[0] + toolsExplode[0] / 10, finalPos[1] + toolsExplode[1] / 10, finalPos[2] + toolsExplode[2] / 10];
+
+  const rotSrc = toolsPose ? toolsPose.rotation : part.rotation;
   const rot: [number, number, number] = [
-    (part.rotation.x * Math.PI) / 180,
-    (part.rotation.y * Math.PI) / 180,
-    (part.rotation.z * Math.PI) / 180,
+    (rotSrc.x * Math.PI) / 180,
+    (rotSrc.y * Math.PI) / 180,
+    (rotSrc.z * Math.PI) / 180,
   ];
   const scale: [number, number, number] = [part.scale.x, part.scale.y, part.scale.z];
 
@@ -1608,6 +1617,7 @@ function CADSurfaceMarker({
 
 // ─── 3D CALIPER & DIMENSION MEASUREMENTS LAYER ───
 function MeasurementLayer() {
+  const language = useI18nStore((s) => s.language);
   const measurements = useDesignStore((s) => s.measurements);
   const activeMeasureStart = useDesignStore((s) => s.activeMeasureStart);
   const removeMeasurement = useDesignStore((s) => s.removeMeasurement);
@@ -1623,7 +1633,7 @@ function MeasurementLayer() {
               ? { x: activeMeasureStart.nx, y: activeMeasureStart.ny || 0, z: activeMeasureStart.nz || 0 }
               : undefined
           }
-          label="YÜZEY 1 (BAŞLANGIÇ)"
+          label={t12(language, 'FACE 1 (START)', 'YÜZEY 1 (BAŞLANGIÇ)')}
           color="#f59e0b"
         />
       )}
@@ -1677,7 +1687,7 @@ function MeasurementLayer() {
                 <div className="flex flex-col gap-1.5 rounded-2xl bg-slate-950/95 p-3 font-mono text-[10px] text-white border border-emerald-400/80 shadow-2xl select-none min-w-[190px] animate-in fade-in zoom-in-95">
                   <div className="flex items-center justify-between border-b border-white/10 pb-1">
                     <span className="text-[10px] font-black text-emerald-300 flex items-center gap-1">
-                      ⌀ ÇAP & RADYUS ÖLÇÜSÜ
+                      {t12(language, '⌀ DIAMETER & RADIUS DIMENSION', '⌀ ÇAP & RADYUS ÖLÇÜSÜ')}
                     </span>
                     <button
                       type="button"
@@ -1686,24 +1696,24 @@ function MeasurementLayer() {
                         removeMeasurement(m.id);
                       }}
                       className="w-4 h-4 rounded-full bg-rose-500/20 text-rose-300 hover:bg-rose-500 hover:text-white flex items-center justify-center text-[10px] font-bold transition-all ml-2"
-                      title="Ölçüyü Sil"
+                      title={t12(language, 'Delete dimension', 'Ölçüyü Sil')}
                     >
                       ✕
                     </button>
                   </div>
 
                   <div className="flex items-baseline justify-between bg-emerald-950/50 rounded-xl px-2.5 py-1.5 border border-emerald-500/40">
-                    <span className="text-emerald-300 text-[9px] font-bold">Çap (Diameter ⌀):</span>
+                    <span className="text-emerald-300 text-[9px] font-bold">{t12(language, 'Diameter ⌀:', 'Çap (Diameter ⌀):')}</span>
                     <span className="text-emerald-400 font-black text-[15px]">⌀ {diaMm} mm</span>
                   </div>
 
                   <div className="flex items-baseline justify-between px-1 text-[9px] text-slate-300">
-                    <span>Yarıçap (Radius R):</span>
+                    <span>{t12(language, 'Radius R:', 'Yarıçap (Radius R):')}</span>
                     <span className="text-cyan-300 font-bold text-[11px]">R {radMm} mm</span>
                   </div>
 
                   <div className="flex items-center justify-between border-t border-white/10 pt-1 text-[8px] text-slate-400">
-                    <span>Çevre: <b className="text-slate-200">{(Math.PI * diaMm).toFixed(1)}</b> mm</span>
+                    <span>{t12(language, 'Circumference:', 'Çevre:')} <b className="text-slate-200">{(Math.PI * diaMm).toFixed(1)}</b> mm</span>
                     <span>Alan: <b className="text-slate-200">{(Math.PI * Math.pow(radMm, 2)).toFixed(1)}</b> mm²</span>
                   </div>
                 </div>
@@ -1727,13 +1737,13 @@ function MeasurementLayer() {
             <CADSurfaceMarker
               pos={p1}
               normal={m.normal1}
-              label="YÜZEY A"
+              label={t12(language, 'FACE A', 'YÜZEY A')}
               color={m.isParallelSurfaces ? '#10b981' : '#38bdf8'}
             />
             <CADSurfaceMarker
               pos={p2}
               normal={m.normal2}
-              label="YÜZEY B"
+              label={t12(language, 'FACE B', 'YÜZEY B')}
               color={m.isParallelSurfaces ? '#10b981' : '#38bdf8'}
             />
 
@@ -1772,7 +1782,7 @@ function MeasurementLayer() {
                       removeMeasurement(m.id);
                     }}
                     className="w-4 h-4 rounded-full bg-rose-500/20 text-rose-300 hover:bg-rose-500 hover:text-white flex items-center justify-center text-[10px] font-bold transition-all ml-2"
-                    title="Ölçüyü Sil"
+                    title={t12(language, 'Delete dimension', 'Ölçüyü Sil')}
                   >
                     ✕
                   </button>
@@ -1780,7 +1790,7 @@ function MeasurementLayer() {
 
                 {m.perpendicularDist !== undefined && (
                   <div className="flex items-baseline justify-between bg-emerald-950/40 rounded-xl px-2.5 py-1.5 border border-emerald-500/40">
-                    <span className="text-emerald-300 text-[9px] font-bold">Yüzeyler Arası (Dik):</span>
+                    <span className="text-emerald-300 text-[9px] font-bold">{t12(language, 'Between faces (normal):', 'Yüzeyler Arası (Dik):')}</span>
                     <span className="text-emerald-400 font-black text-[14px]">{m.perpendicularDist} mm</span>
                   </div>
                 )}
@@ -1792,7 +1802,7 @@ function MeasurementLayer() {
 
                 {m.angleDeg !== undefined && m.angleDeg > 0.5 && !m.isParallelSurfaces && (
                   <div className="flex items-baseline justify-between px-1 text-[9px] text-amber-300">
-                    <span>Yüzey Açısı:</span>
+                    <span>{t12(language, 'Face angle:', 'Yüzey Açısı:')}</span>
                     <span className="font-bold">{m.angleDeg}°</span>
                   </div>
                 )}
@@ -1813,6 +1823,7 @@ function MeasurementLayer() {
 
 // ─── 3D CENTER OF GRAVITY (AĞIRLIK MERKEZİ) MARKER LAYER ───
 function CenterOfGravityLayer() {
+  const language = useI18nStore((s) => s.language);
   const showCoG = useDesignStore((s) => s.showCenterOfGravity);
   const parts = useDesignStore((s) => s.parts);
   const selectedMaterialId = useDesignStore((s) => s.selectedMaterialId);
@@ -1851,7 +1862,7 @@ function CenterOfGravityLayer() {
       <Html position={[0, 0.6, 0]} center>
         <div className="rounded-xl bg-slate-950/95 border border-rose-500/60 px-2.5 py-1 font-mono text-[9px] text-white shadow-2xl select-none whitespace-nowrap animate-in fade-in">
           <div className="flex items-center gap-1 font-black text-rose-400">
-            <span>🎯 CoG (Ağırlık Merkezi)</span>
+            <span>{t12(language, '🎯 CoG (centre of gravity)', '🎯 CoG (Ağırlık Merkezi)')}</span>
             <span className="text-slate-300 font-bold">· {massProps.massKg} kg</span>
           </div>
           <div className="text-[8px] text-slate-400">
@@ -1869,6 +1880,7 @@ function AssemblyMatesVisualizerLayer({
 }: {
   hoveredMateFeature?: { part: DesignPart; feature: MateFeature; point: THREE.Vector3 } | null;
 }) {
+  const language = useI18nStore((s) => s.language);
   const mates = useDesignStore((s) => s.mates);
   const selectedMateId = useDesignStore((s) => s.selectedMateId);
   const parts = useDesignStore((s) => s.parts);
@@ -1957,7 +1969,7 @@ function AssemblyMatesVisualizerLayer({
               {isSelected && (
                 <Html position={mid} center pointerEvents="none" style={{ pointerEvents: 'none' }}>
                   <div className="px-2 py-0.5 rounded bg-cyan-950/90 border border-cyan-400 text-cyan-300 font-mono text-[8px] font-bold shadow-lg select-none whitespace-nowrap animate-in fade-in">
-                    ◎ Concentric (Eşmerkezli)
+                    {t12(language, '◎ Concentric', '◎ Concentric (Eşmerkezli)')}
                   </div>
                 </Html>
               )}
@@ -2223,6 +2235,7 @@ function FastenerHolesLayer() {
 
 // ─── 3D ACTIVE FACE CAD GUIDE & SHAPR3D PUSH-PULL OVERLAY ───
 function ActiveFaceGuideLayer() {
+  const language = useI18nStore((s) => s.language);
   const selectedPart = useDesignStore((s) => s.getSelected());
   const activeFace = useDesignStore((s) => s.activeFace);
   const facePickMode = useDesignStore((s) => s.facePickMode);
@@ -2298,7 +2311,7 @@ function ActiveFaceGuideLayer() {
                 type="button"
                 onClick={() => handleFacePushPull(-5)}
                 className="px-1 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 font-bold cursor-pointer"
-                title="Yüzeyi 5mm İt (-5mm)"
+                title={t12(language, 'Push face 5 mm (-5 mm)', 'Yüzeyi 5mm İt (-5mm)')}
               >
                 -5
               </button>
@@ -2306,7 +2319,7 @@ function ActiveFaceGuideLayer() {
                 type="button"
                 onClick={() => handleFacePushPull(5)}
                 className="px-1 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 font-bold cursor-pointer"
-                title="Yüzeyi 5mm Çek (+5mm)"
+                title={t12(language, 'Pull face 5 mm (+5 mm)', 'Yüzeyi 5mm Çek (+5mm)')}
               >
                 +5
               </button>
@@ -2326,7 +2339,7 @@ function ActiveFaceGuideLayer() {
                   });
                 }}
                 className="px-1.5 py-0.5 rounded bg-sky-500/25 hover:bg-sky-500/40 text-sky-200 font-bold cursor-pointer"
-                title="Bu Yüzeyin Merkezine Delik Del"
+                title={t12(language, 'Drill a hole at the centre of this face', 'Bu Yüzeyin Merkezine Delik Del')}
               >
                 +Delik
               </button>
@@ -3633,6 +3646,7 @@ interface InstantDimItem {
 }
 
 function Instant3DDimensions({ part }: { part: DesignPart }) {
+  const language = useI18nStore((s) => s.language);
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [tempVal, setTempVal] = useState<string>('');
   const updatePartParams = useDesignStore((s) => s.updatePartParams);
@@ -3790,7 +3804,7 @@ function Instant3DDimensions({ part }: { part: DesignPart }) {
                 setTempVal(String(dim.value));
               }}
               className="group cursor-pointer select-none flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--bg-1)]/95 hover:bg-cyan-950 border border-cyan-500/60 hover:border-cyan-400 text-cyan-300 shadow-lg font-mono text-[9px] font-bold transition-all"
-              title="Ölçüyü değiştirmek için tıkla veya -/+ kullan (SolidWorks Instant3D)"
+              title={t12(language, 'Click to change the dimension or use -/+ (SolidWorks Instant3D)', 'Ölçüyü değiştirmek için tıkla veya -/+ kullan (SolidWorks Instant3D)')}
             >
               <button
                 type="button"
@@ -4250,6 +4264,7 @@ export function DesignViewport() {
           <GizmoTransformControls selectedPart={selectedPart} />
         )}
 
+        <AssemblyToolsOverlay />
         <OrbitControls makeDefault enableDamping dampingFactor={0.05} enableRotate={true} enablePan={true} enableZoom={true} minDistance={0.1} maxDistance={3500} />
       </Canvas>
 
@@ -5826,7 +5841,7 @@ export function DesignViewport() {
                       <span>🌐</span>
                       <span>{t12(language, 'All Contours', 'Tüm Konturlar')}</span>
                     </div>
-                    <span className="text-[8px] text-cyan-400/80">Tümü</span>
+                    <span className="text-[8px] text-cyan-400/80">{t12(language, 'All', 'Tümü')}</span>
                   </div>
 
                   {/* Individual Contours */}
@@ -5864,7 +5879,7 @@ export function DesignViewport() {
                           )}
                           {c.isOpenProfile && (
                             <span className="text-[7px] px-1 py-0.2 rounded bg-sky-500/20 text-sky-300 font-bold border border-sky-500/30 shrink-0">
-                              İnce Unsur
+                              {t12(language, 'Thin feature', 'İnce Unsur')}
                             </span>
                           )}
                         </div>
@@ -5878,7 +5893,7 @@ export function DesignViewport() {
                             className="px-1 py-0.2 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[7.5px] font-black cursor-pointer shadow-sm"
                             title={t12(language, 'Extrude only this contour', 'Yalnızca bu konturdan katı oluştur')}
                           >
-                            🧱 Katı
+                            {t12(language, '🧱 Solid', '🧱 Katı')}
                           </button>
                           <button
                             type="button"
@@ -6373,7 +6388,7 @@ export function DesignViewport() {
               type="button"
               onClick={() => subdivideSelectedPartMesh()}
               className="px-2.5 py-0.5 rounded-[var(--radius-s)] bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-black text-[9.5px] shadow transition flex items-center gap-1 cursor-pointer active:scale-95"
-              title="Üçgenleri 4'e böler ve mesh çözünürlüğünü katlar (Blender DynTopo/Multiresolution)"
+              title={t12(language, 'Splits triangles into 4 and multiplies mesh resolution (Blender DynTopo/Multiresolution)', 'Üçgenleri 4\'e böler ve mesh çözünürlüğünü katlar (Blender DynTopo/Multiresolution)')}
             >
               <span>🌐</span>
               <span>{t12(language, 'Subdivide Mesh (4x)', 'Alt-Bölümle (4x)')}</span>

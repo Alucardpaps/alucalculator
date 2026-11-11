@@ -290,9 +290,9 @@ export function WeldmentModal({ isOpen, onClose }: WeldmentModalProps) {
                 className="w-full accent-[var(--cyan)] cursor-pointer"
               />
               <div className="flex justify-between text-[8.5px] text-slate-500 mt-0.5">
-                <span>3 mm (İnce Sac)</span>
-                <span>8 mm (Şasi)</span>
-                <span>25 mm (Ağır İmalat)</span>
+                <span>{t12(language, '3 mm (thin sheet)', '3 mm (İnce Sac)')}</span>
+                <span>{t12(language, '8 mm (chassis)', '8 mm (Şasi)')}</span>
+                <span>{t12(language, '25 mm (heavy fabrication)', '25 mm (Ağır İmalat)')}</span>
               </div>
             </div>
 

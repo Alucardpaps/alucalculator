@@ -1,3 +1,4 @@
+import { t12, t12f } from '@/locales/t12';
 export interface Point2D {
   x: number;
   y: number;
@@ -362,16 +363,12 @@ export function getContourDiagnosticMessages(
   contours.forEach((c) => {
     if (c.wasGapHealed && c.gapSize && c.gapSize > 0.5) {
       msgs.push(
-        lang === 'tr'
-          ? `📐 Çizimdeki ${c.gapSize} mm açıklık tespit edildi ve otomatik kapatıldı.`
-          : `📐 Detected ${c.gapSize} mm gap in sketch and automatically closed it.`
+        t12f(lang, '📐 Detected {gapSize} mm gap in sketch and automatically closed it.', '📐 Çizimdeki {gapSize} mm açıklık tespit edildi ve otomatik kapatıldı.', { gapSize: c.gapSize })
       );
     }
     if (c.isOpenProfile) {
       msgs.push(
-        lang === 'tr'
-          ? `📏 Açık profil algılandı: Çizgiye et kalınlığı (Thin Feature) verilerek katı oluşturuldu.`
-          : `📏 Open profile detected: Extruded using Thin Feature wall thickness.`
+        t12(lang, `📏 Open profile detected: Extruded using Thin Feature wall thickness.`, `📏 Açık profil algılandı: Çizgiye et kalınlığı (Thin Feature) verilerek katı oluşturuldu.`)
       );
     }
   });

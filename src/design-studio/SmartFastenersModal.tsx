@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useDesignStore } from './designStore';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { detectCoaxialHolePairs, executeAutoFastenerAssembly } from './assembly/fastenerDetect';
 import { triggerCameraView } from './cadCameraDispatcher';
 import { useDraggableDialog } from './useDraggableDialog';
@@ -148,7 +148,7 @@ export function SmartFastenersModal() {
                 }`}
               >
                 {detectedPairs.length > 0
-                  ? t12(language, `${detectedPairs.length} Coaxial Pair(s) Found`, `${detectedPairs.length} Eşmerkezli Delik Bulundu`)
+                  ? t12f(language, '{n} Coaxial Pair(s) Found', '{n} Eşmerkezli Delik Bulundu', { n: detectedPairs.length })
                   : t12(language, 'No Coaxial Stacks Found', 'Eşmerkezli Delik Çifti Bulunamadı')}
               </span>
             </div>
@@ -238,8 +238,8 @@ export function SmartFastenersModal() {
                   onChange={(e) => setBoltStandard(e.target.value as any)}
                   className="w-full bg-[var(--bg-2)] border border-[var(--line)] rounded px-2 py-1 text-[9px] text-white outline-none focus:border-amber-400"
                 >
-                  <option value="ISO 4762">ISO 4762 (Hex Socket / İmbus)</option>
-                  <option value="ISO 4017">ISO 4017 (Hex Head / Altıköşe)</option>
+                  <option value="ISO 4762">{t12(language, 'ISO 4762 (hex socket)', 'ISO 4762 (Hex Socket / İmbus)')}</option>
+                  <option value="ISO 4017">{t12(language, 'ISO 4017 (hex head)', 'ISO 4017 (Hex Head / Altıköşe)')}</option>
                   <option value="DIN 912">DIN 912 (Cylinder Head / Silindirik)</option>
                 </select>
               </div>
@@ -312,11 +312,7 @@ export function SmartFastenersModal() {
             >
               <Sparkles size={12} />
               <span>
-                {t12(
-                  language,
-                  `⚡ Auto-Assemble (${detectedPairs.length})`,
-                  `⚡ Otomatik Montajla (${detectedPairs.length})`
-                )}
+                {t12f(language, '⚡ Auto-Assemble ({n})', '⚡ Otomatik Montajla ({n})', { n: detectedPairs.length })}
               </span>
             </button>
           </div>

@@ -125,12 +125,12 @@ export class SurfaceTool extends BaseCommand {
         const spec = `${this.roughnessParam} ${this.roughnessValue} μm`;
         if (this.mode === 'LEADER') {
             if (!this.startPoint) {
-                this.setPrompt(`📌 Yüzey İşareti Lideri [${spec}]: Ok ucu için yüzey/kenar seçin (tıklayın) [L: Mod, R: Parametre]:`);
+                this.setPrompt('📌 Surface finish leader [{spec}]: pick a face/edge for the arrowhead (click) [L: mode, R: parameter]:', { spec });
             } else {
-                this.setPrompt(`📌 Yüzey İşareti [${spec}]: İniş / sembol konumunu seçin:`);
+                this.setPrompt('📌 Surface finish [{spec}]: pick the landing / symbol location:', { spec });
             }
         } else {
-            this.setPrompt(`🎯 Yüzey İşareti Doğrudan Yerleşim [${spec}]: Yüzey çizgisi seçin / tıklayın [L: Lider Modu]:`);
+            this.setPrompt('🎯 Surface finish direct placement [{spec}]: pick / click a surface line [L: leader mode]:', { spec });
         }
     }
 
@@ -341,7 +341,7 @@ export class SurfaceTool extends BaseCommand {
             store.addEntities(entities);
 
             this.updatePrompt();
-            this.setPrompt(`✅ Yüzey işareti (${this.roughnessParam} ${this.roughnessValue}) doğrudan yerleştirildi. Yeni yerleşim için tıklayın (ESC ile çıkış):`);
+            this.setPrompt('✅ Surface finish ({param} {value}) placed directly. Click for a new placement (ESC to exit):', { param: this.roughnessParam, value: this.roughnessValue });
             return;
         }
 
@@ -406,7 +406,7 @@ export class SurfaceTool extends BaseCommand {
             this.startPoint = null;
             this.currentPoint = null;
             this.updatePrompt();
-            this.setPrompt(`✅ Lider yüzey işareti eklendi (${this.roughnessParam} ${this.roughnessValue}). Yeni ok ucu için tıklayın (ESC ile çıkış):`);
+            this.setPrompt('✅ Leader surface finish added ({param} {value}). Click for a new arrowhead (ESC to exit):', { param: this.roughnessParam, value: this.roughnessValue });
         }
     }
 

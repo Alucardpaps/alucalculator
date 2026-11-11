@@ -34,6 +34,7 @@ import { DynamicBlockRegistry } from '../blocks/dynamic/registry';
 import { geometryPrimitives, primitivesInBox } from '../kernel/primitives';
 import { isEntityEditable, publishLayers } from '../kernel/layers';
 import { explodeEntity, isExplodable, missingReferenceLayers } from '../kernel/explode';
+import { cadPrompt } from '../commands/cadPrompt';
 
 /** Undo depth (each step stores a full snapshot of the drawing). */
 const MAX_HISTORY = 100;
@@ -869,7 +870,7 @@ export const useCadStore = create<CadStore>((set, get) => ({
             set({
                 activeCommand: cmd,
                 commandState: 'AWAITING_POINT',
-                commandPrompt: `${cmd}: Specify first point:`,
+                commandPrompt: cadPrompt('{cmd}: Specify first point:', { cmd }),
                 commandPoints: []
             });
         }

@@ -17,6 +17,7 @@ import { dimensionSystem } from '../../kernel/DimensionSystem';
 import { distance } from '../../kernel/GeometryKernel';
 import { findEntityAtPoint } from '../../geometry/GeometryUtils';
 import { DimensionMode } from '../../catalog/constructionMethods';
+import { cadPrompt } from '../cadPrompt';
 
 export class DimensionTool implements Command {
     public id: string;
@@ -56,32 +57,32 @@ export class DimensionTool implements Command {
                 if (this.dimensionEntity(selected[0])) return;
             }
             useCadStore.setState({
-                commandPrompt: '📐 Ölçülendirme: 1. noktayı veya şekli seçin:',
+                commandPrompt: cadPrompt('📐 Dimension: pick the 1st point or a shape:'),
                 commandState: 'AWAITING_POINT',
             });
         } else if (this.mode === 'LINEAR') {
             useCadStore.setState({
-                commandPrompt: '📐 Doğrusal Ölçü (Yatay/Dikey): 1. uzantı noktasını seçin:',
+                commandPrompt: cadPrompt('📐 Linear dimension (horizontal/vertical): pick the 1st extension point:'),
                 commandState: 'AWAITING_POINT',
             });
         } else if (this.mode === 'ALIGNED') {
             useCadStore.setState({
-                commandPrompt: '📐 Hizalı Ölçü (Gerçek Boy): 1. noktayı seçin:',
+                commandPrompt: cadPrompt('📐 Aligned dimension (true length): pick the 1st point:'),
                 commandState: 'AWAITING_POINT',
             });
         } else if (this.mode === 'ANGULAR') {
             useCadStore.setState({
-                commandPrompt: '📐 Açısal Ölçü: Köşe (Tepe) noktasını seçin:',
+                commandPrompt: cadPrompt('📐 Angular dimension: pick the vertex point:'),
                 commandState: 'AWAITING_POINT',
             });
         } else if (this.mode === 'RADIAL') {
             useCadStore.setState({
-                commandPrompt: '📐 Yarıçap Ölçüsü (R): Daire veya yayı tıklayın:',
+                commandPrompt: cadPrompt('📐 Radius dimension (R): click a circle or arc:'),
                 commandState: 'AWAITING_POINT',
             });
         } else if (this.mode === 'DIAMETER') {
             useCadStore.setState({
-                commandPrompt: '📐 Çap Ölçüsü (Ø): Daireyi tıklayın:',
+                commandPrompt: cadPrompt('📐 Diameter dimension (Ø): click a circle:'),
                 commandState: 'AWAITING_POINT',
             });
         }
@@ -171,7 +172,7 @@ export class DimensionTool implements Command {
         if (this.startPoint && !this.endPoint) {
             const d = distance(this.startPoint, point);
             useCadStore.setState({
-                commandPrompt: `📐 Ölçü: ${this.formatDist(d)} | 2. noktaya tıklayarak yerleştirin:`,
+                commandPrompt: cadPrompt('📐 Dimension: {v} | click the 2nd point to place:', { v: this.formatDist(d) }),
             });
         }
     }
@@ -192,13 +193,13 @@ export class DimensionTool implements Command {
             if (!this.apexPoint) {
                 this.apexPoint = point;
                 useCadStore.setState({
-                    commandPrompt: '📐 Açısal Ölçü: 1. kol noktasını seçin:',
+                    commandPrompt: cadPrompt('📐 Angular dimension: pick a point on the 1st leg:'),
                     commandPoints: [point],
                 });
             } else if (!this.startPoint) {
                 this.startPoint = point;
                 useCadStore.setState({
-                    commandPrompt: '📐 Açısal Ölçü: 2. kol noktasını seçin:',
+                    commandPrompt: cadPrompt('📐 Angular dimension: pick a point on the 2nd leg:'),
                     commandPoints: [this.apexPoint, point],
                 });
             } else {
@@ -223,7 +224,7 @@ export class DimensionTool implements Command {
         if (!this.startPoint) {
             this.startPoint = point;
             useCadStore.setState({
-                commandPrompt: '📐 2. ölçüm noktasını seçin (tıklayınca hemen yerleşir):',
+                commandPrompt: cadPrompt('📐 Pick the 2nd point (places immediately on click):'),
                 commandPoints: [point],
             });
         } else if (!this.endPoint) {
@@ -485,7 +486,7 @@ export class DimensionTool implements Command {
 
         const d = distance(this.startPoint, this.endPoint);
         useCadStore.setState({
-            commandPrompt: `✅ Ölçülendirme eklendi (${customText || this.formatDist(d)}). Sıradaki ölçüm için tıklayın:`,
+            commandPrompt: cadPrompt('✅ Dimension added ({v}). Click for the next dimension:', { v: customText || this.formatDist(d) }),
             commandPoints: [],
             commandState: 'AWAITING_POINT',
         });

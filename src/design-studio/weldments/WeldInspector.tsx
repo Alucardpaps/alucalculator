@@ -16,7 +16,7 @@
 import React, { useMemo } from 'react';
 import { Copy, Trash2, Pencil, Crosshair, Flame, Box } from 'lucide-react';
 import { useDesignStore, type DesignPart } from '../designStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import type { Language } from '@/store/i18nStore';
 import type { WeldBead, WeldFillerWire, WeldJointType, WeldProcess, WeldSide } from './weldmentTypes';
 import { calculateWeldProperties, detectWeldableJoint, WELD_LIMITS } from './weldmentEngine';
@@ -480,7 +480,7 @@ export function MemberInspector({
             params={part.params}
             onChange={(patch) => updatePartParams(part.id, patch)}
             isTr={isTr}
-            onApplied={(r) => onPing(r === 0 ? tt('Sharp edges', 'Keskin kenar') : tt(`R=${r} mm edge fillet`, `R=${r} mm kenar radyüsü`))}
+            onApplied={(r) => onPing(r === 0 ? tt('Sharp edges', 'Keskin kenar') : t12f(language, 'R={r} mm edge fillet', 'R={r} mm kenar radyüsü', { r }))}
           />
         </InspectorCard>
       )}

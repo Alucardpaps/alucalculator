@@ -269,13 +269,13 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
   // Quick Action: Add Structural Gusset Plate
   const handleAddGusset = () => {
     addPart('L-bracket');
-    ping(isTr ? '📐 Takviye Bayrak Plakası Eklendi' : '📐 Added Structural Gusset Plate');
+    ping(t12(language, '📐 Added Structural Gusset Plate', '📐 Takviye Bayrak Plakası Eklendi'));
   };
 
   // Quick Action: Add Welded Extruded Plate / Flange
   const handleAddPlate = () => {
     addPart('box');
-    ping(isTr ? '📦 Kaynaklı Taban Plakası Eklendi' : '📦 Added Welded Base Plate');
+    ping(t12(language, '📦 Added Welded Base Plate', '📦 Kaynaklı Taban Plakası Eklendi'));
   };
 
   const handleFinish = () => {
@@ -294,10 +294,10 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
               type="button"
               onClick={handleFinish}
               className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-slate-300 hover:text-white text-[10px] font-bold flex items-center gap-1 transition cursor-pointer"
-              title={isTr ? 'Montaj Çalışma Alanına Dön' : 'Return to Assembly'}
+              title={t12(language, 'Return to Assembly', 'Montaj Çalışma Alanına Dön')}
             >
               <span>←</span>
-              <span>{isTr ? 'Montaja Dön' : 'To Assembly'}</span>
+              <span>{t12(language, 'To Assembly', 'Montaja Dön')}</span>
             </button>
 
             <div className="flex items-center gap-1.5">
@@ -306,7 +306,7 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
               </div>
               <div>
                 <span className="font-extrabold text-[12px] text-white tracking-wide">
-                  {isTr ? 'WELD STUDIO · KAYNAKLI İMALAT & İŞLEME' : 'WELD STUDIO · FABRICATION & MACHINING'}
+                  {t12(language, 'WELD STUDIO · FABRICATION & MACHINING', 'WELD STUDIO · KAYNAKLI İMALAT & İŞLEME')}
                 </span>
                 <span className="ml-2 text-[9px] font-mono text-amber-400 font-bold">
                   [ISO 2553 · EN 1993-1-8]
@@ -320,10 +320,10 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
               type="button"
               onClick={() => setIsModalOpen(true)}
               className="px-2.5 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-amber-500/40 text-amber-300 font-bold text-[10px] flex items-center gap-1 cursor-pointer"
-              title={isTr ? 'Kaynak Parametre Yöneticisini Aç' : 'Open Weldment Property Manager'}
+              title={t12(language, 'Open Weldment Property Manager', 'Kaynak Parametre Yöneticisini Aç')}
             >
               <Wrench size={11} />
-              <span>{isTr ? 'Parametre Yöneticisi' : 'Property Manager'}</span>
+              <span>{t12(language, 'Property Manager', 'Parametre Yöneticisi')}</span>
             </button>
 
             {/* Prominent Send to Assembly Button */}
@@ -331,17 +331,17 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
               type="button"
               onClick={handleFinish}
               className="px-3 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:brightness-110 text-[var(--accent-ink)] font-extrabold text-[11px] flex items-center gap-1.5 shadow-md transition cursor-pointer active:scale-95"
-              title={isTr ? 'Kaynaklı yapıyı montaja gönder ve montaja dön' : 'Apply welds and return to assembly'}
+              title={t12(language, 'Apply welds and return to assembly', 'Kaynaklı yapıyı montaja gönder ve montaja dön')}
             >
               <Send size={12} />
-              <span>{isTr ? 'Montaja Gönder' : 'Send to Assembly'}</span>
+              <span>{t12(language, 'Send to Assembly', 'Montaja Gönder')}</span>
             </button>
 
             <button
               type="button"
               onClick={onClose}
               className="p-1 text-slate-400 hover:text-white rounded hover:bg-white/10 transition cursor-pointer"
-              title={isTr ? 'Kapat' : 'Close'}
+              title={t12(language, 'Close', 'Kapat')}
             >
               <X size={15} />
             </button>
@@ -405,10 +405,10 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
             type="button"
             onClick={handleAddGusset}
             className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-sky-300 font-bold flex items-center gap-1 cursor-pointer shrink-0"
-            title={isTr ? 'Kaynaklı Köşe Takviye Bayrak Plakası Ekle' : 'Add Structural Gusset Plate'}
+            title={t12(language, 'Add Structural Gusset Plate', 'Kaynaklı Köşe Takviye Bayrak Plakası Ekle')}
           >
             <span>📐</span>
-            <span>{isTr ? '+ Takviye Bayrak' : '+ Gusset Plate'}</span>
+            <span>{t12(language, '+ Gusset Plate', '+ Takviye Bayrak')}</span>
           </button>
 
           {/* Extruded Plate */}
@@ -416,10 +416,10 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
             type="button"
             onClick={handleAddPlate}
             className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-purple-300 font-bold flex items-center gap-1 cursor-pointer shrink-0"
-            title={isTr ? 'Kaynaklı Flanş / Taban Plakası Ekle' : 'Add Welded Flange / Base Plate'}
+            title={t12(language, 'Add Welded Flange / Base Plate', 'Kaynaklı Flanş / Taban Plakası Ekle')}
           >
             <Box size={11} className="text-purple-400" />
-            <span>{isTr ? '+ Plaka / Ekstrüzyon' : '+ Extrude Plate'}</span>
+            <span>{t12(language, '+ Extrude Plate', '+ Plaka / Ekstrüzyon')}</span>
           </button>
 
           <div className="w-[1px] h-4 bg-slate-700 mx-1 shrink-0" />
@@ -432,17 +432,17 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
             onClick={() => {
               setTool(tool === 'hole' ? 'select' : 'hole');
               useDesignStore.getState().setClickToPlaceHole(tool !== 'hole');
-              ping(isTr ? '🔘 Kaynak veya Profil Delme: Yüzeye tıklayarak delik açın' : '🔘 Drill hole through weld or member');
+              ping(t12(language, '🔘 Drill hole through weld or member', '🔘 Kaynak veya Profil Delme: Yüzeye tıklayarak delik açın'));
             }}
             className={`px-2 py-1 rounded-[var(--radius-s)] font-bold flex items-center gap-1 cursor-pointer shrink-0 transition-colors ${
               tool === 'hole'
                 ? 'bg-[var(--cyan)] text-black'
                 : 'bg-[var(--bg-2)] text-slate-200 hover:text-[var(--cyan)] border border-[var(--line)]'
             }`}
-            title={isTr ? 'Kaynağa veya profile ISO delik del' : 'Drill ISO hole through weld or member'}
+            title={t12(language, 'Drill ISO hole through weld or member', 'Kaynağa veya profile ISO delik del')}
           >
             <CircleDot size={11} />
-            <span>{isTr ? 'Delik Del' : 'Drill Hole'}</span>
+            <span>{t12(language, 'Drill Hole', 'Delik Del')}</span>
           </button>
 
           {/* Mates between weldment members (same solver as the assembly) */}
@@ -451,17 +451,17 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
             onClick={() => {
               if (tool === 'mate') useDesignStore.getState().closeMateModal();
               else useDesignStore.getState().openMateModal();
-              ping(isTr ? '🔗 İlişki: iki parçada yüz, delik veya silindir tıklayın' : '🔗 Mate: click a face, hole or cylinder on two parts');
+              ping(t12(language, '🔗 Mate: click a face, hole or cylinder on two parts', '🔗 İlişki: iki parçada yüz, delik veya silindir tıklayın'));
             }}
             className={`px-2 py-1 rounded-[var(--radius-s)] font-bold flex items-center gap-1 cursor-pointer shrink-0 transition-colors ${
               tool === 'mate'
                 ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                 : 'bg-[var(--bg-2)] text-[var(--alu)] hover:text-[var(--cyan)] border border-[var(--line)]'
             }`}
-            title={isTr ? 'Profilleri ve plakaları yüz/delik ilişkileriyle konumlandır' : 'Position members and plates with face / hole mates'}
+            title={t12(language, 'Position members and plates with face / hole mates', 'Profilleri ve plakaları yüz/delik ilişkileriyle konumlandır')}
           >
             <Link2 size={11} />
-            <span>{isTr ? 'İlişki (Mate)' : 'Mate'}</span>
+            <span>{t12(language, 'Mate', 'İlişki (Mate)')}</span>
           </button>
 
           <div className="w-[1px] h-4 bg-slate-700 mx-1 shrink-0" />
@@ -471,18 +471,18 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
             type="button"
             onClick={() => {
               loadSampleWeldedChassis();
-              ping(isTr ? '🚀 Örnek Kaynaklı Şasi Yüklendi' : '🚀 Sample Welded Chassis Loaded');
+              ping(t12(language, '🚀 Sample Welded Chassis Loaded', '🚀 Örnek Kaynaklı Şasi Yüklendi'));
             }}
             className="px-2 py-1 rounded-[var(--radius-s)] bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 font-bold flex items-center gap-1 cursor-pointer shrink-0"
-            title={isTr ? 'Hazır kaynaklı boru şasi örneği yükle' : 'Load ready-made welded chassis sample'}
+            title={t12(language, 'Load ready-made welded chassis sample', 'Hazır kaynaklı boru şasi örneği yükle')}
           >
             <span>🚀</span>
-            <span>{isTr ? 'Örnek Şasi' : 'Sample Chassis'}</span>
+            <span>{t12(language, 'Sample Chassis', 'Örnek Şasi')}</span>
           </button>
 
           {/* Cross-Section Plane Slicer */}
           <div className="flex items-center gap-1 ml-auto shrink-0">
-            <span className="text-[9px] text-[var(--alu-dim)]">{isTr ? 'Kesit:' : 'Sec:'}</span>
+            <span className="text-[9px] text-[var(--alu-dim)]">{t12(language, 'Sec:', 'Kesit:')}</span>
             {(['NONE', 'X', 'Y', 'Z'] as const).map((ax) => (
               <button
                 key={ax}
@@ -494,7 +494,7 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
                     : 'bg-[var(--bg-2)] text-slate-400 hover:text-white'
                 }`}
               >
-                {ax === 'NONE' ? (isTr ? 'Kapalı' : 'Off') : ax}
+                {ax === 'NONE' ? (t12(language, 'Off', 'Kapalı')) : ax}
               </button>
             ))}
           </div>
@@ -762,8 +762,8 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
           {/* Viewport Overlay HUD for Weld Studio */}
           <div className="absolute top-3 left-3 z-30 pointer-events-none flex flex-col gap-1.5 font-mono text-[9px]">
             <div className="pointer-events-auto px-2 py-1 rounded bg-[var(--bg-0)]/90 border border-amber-500/40 text-amber-300 shadow-md">
-              <span className="font-bold">🧑‍🏭 {isTr ? 'Kaynaklı Montaj Modu' : 'Weldment Assembly Mode'}</span>
-              <span className="ml-2 text-slate-400">· {weldBeads.length} {isTr ? 'Dikiş' : 'Beads'}</span>
+              <span className="font-bold">🧑‍🏭 {t12(language, 'Weldment Assembly Mode', 'Kaynaklı Montaj Modu')}</span>
+              <span className="ml-2 text-slate-400">· {weldBeads.length} {t12(language, 'Beads', 'Dikiş')}</span>
             </div>
           </div>
 

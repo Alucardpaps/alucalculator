@@ -9,8 +9,9 @@
  */
 
 import React from 'react';
+import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
 
-export const T = (isTr: boolean, tr: string, en: string) => (isTr ? tr : en);
 
 /** Engineering materials offered in the part identity card. Colours are 3D material tints, not UI colours. */
 export const STUDIO_MATERIALS = [
@@ -205,9 +206,10 @@ export function PartParamsEditor({
   onChange: (patch: Record<string, number>) => void;
   isTr: boolean;
 }) {
+  const language = useI18nStore((s) => s.language);
   const keys = editableParamKeys(params);
   if (keys.length === 0) {
-    return <div className="text-[9.5px] text-[var(--muted)]">{T(isTr, 'Düzenlenebilir ölçü yok', 'No editable dimensions')}</div>;
+    return <div className="text-[9.5px] text-[var(--muted)]">{t12(language, 'No editable dimensions', 'Düzenlenebilir ölçü yok')}</div>;
   }
   return (
     <div className="space-y-2">
@@ -217,7 +219,7 @@ export function PartParamsEditor({
           <ParamStepper
             key={key}
             testId={`param-${key}`}
-            label={isTr ? meta.tr : meta.en}
+            label={t12(language, meta.en, meta.tr)}
             unit={meta.unit}
             value={Number(params?.[key]) || 0}
             min={key === 'filletR' || key === 'rootR' || key === 'chamferD' ? 0 : 0.5}
@@ -241,10 +243,11 @@ export function QuickEdgeBar({
   isTr: boolean;
   onApplied?: (r: number) => void;
 }) {
+  const language = useI18nStore((s) => s.language);
   const current = Number(params?.filletR || params?.rootR || 0);
   return (
     <div className="pt-1 border-t border-[var(--line)] flex items-center justify-between gap-1.5">
-      <span className="text-[9px] text-[var(--alu-dim)] font-bold">{T(isTr, 'Hızlı Pah / Radyüs:', 'Quick Edge:')}</span>
+      <span className="text-[9px] text-[var(--alu-dim)] font-bold">{t12(language, 'Quick Edge:', 'Hızlı Pah / Radyüs:')}</span>
       <div className="flex items-center gap-1">
         {[0, 2, 5, 10].map((r) => (
           <MiniButton

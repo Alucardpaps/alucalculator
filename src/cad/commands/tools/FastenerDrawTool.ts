@@ -8,6 +8,7 @@ import { Command } from '../types';
 import { Point, createFastenerEntity } from '../../kernel/types';
 import { useCadStore } from '../../store/cadStore';
 import { RenderPipeline } from '../../render/RenderPipeline';
+import { cadPrompt } from '../cadPrompt';
 
 type FastenerType = 'BOLT' | 'NUT';
 
@@ -65,9 +66,9 @@ export class FastenerDrawTool implements Command {
 
     private updatePrompt(): void {
         const desc = this.params.type === 'BOLT'
-            ? `M${this.params.diameter}×${this.params.length} Cıvata (ISO 4014)`
-            : `M${this.params.diameter} Somun (ISO 4032)`;
-        const newPrompt = `🔩 ${desc} — Yerleştirmek için tıklayın (ESC ile çıkış):`;
+            ? cadPrompt('M{d}×{l} Bolt (ISO 4014)', { d: this.params.diameter, l: this.params.length })
+            : cadPrompt('M{d} Nut (ISO 4032)', { d: this.params.diameter });
+        const newPrompt = cadPrompt('🔩 {desc} — click to place (ESC to exit):', { desc });
         const current = useCadStore.getState();
         if (current.commandPrompt !== newPrompt || current.commandState !== 'AWAITING_POINT') {
             useCadStore.setState({
@@ -246,11 +247,11 @@ export class FastenerDrawTool implements Command {
         store.addEntity(entity);
 
         const desc = this.params.type === 'BOLT'
-            ? `M${this.params.diameter}×${this.params.length} Cıvata`
-            : `M${this.params.diameter} Somun`;
+            ? cadPrompt('M{d}×{l} Bolt', { d: this.params.diameter, l: this.params.length })
+            : cadPrompt('M{d} Nut', { d: this.params.diameter });
 
         useCadStore.setState({
-            commandPrompt: `✅ ${desc} eklendi (${origin.x.toFixed(1)}, ${origin.y.toFixed(1)}). Yeni eleman için tıklayın (ESC ile çıkış):`,
+            commandPrompt: cadPrompt('✅ {desc} added ({x}, {y}). Click for a new fastener (ESC to exit):', { desc, x: origin.x.toFixed(1), y: origin.y.toFixed(1) }),
             commandState: 'AWAITING_POINT',
             previewEntity: null,
             selectedIds: [entity.id]

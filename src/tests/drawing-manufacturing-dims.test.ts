@@ -114,3 +114,91 @@ describe('Per-sheet drawing details', () => {
     expect(gearSvg).toContain('Case hardened 58 HRC');
   });
 });
+
+describe('Feature dimensions for prismatic, Part Studio and imported parts (ISO 129-1)', () => {
+  const anyDimText = (svg: string, id: string) => {
+    const m = svg.match(new RegExp(`<g class="mfg-dim" data-dim="${id}"[^>]*>([\\s\\S]*?)</g>`));
+    return m ? m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : null;
+  };
+  const calloutTexts = (svg: string) =>
+    [...svg.matchAll(/<g class="mfg-callout"[^>]*>([\s\S]*?)<\/g>/g)].map((m) => m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+  const ordinateValues = (svg: string) =>
+    [...svg.matchAll(/<g class="mfg-ordinate"[^>]*>([\s\S]*?)<\/g>/g)].flatMap((m) => [...m[1].matchAll(/>([\d.]+)</g)].map((t) => Number(t[1])));
+
+  it('dimensions a plate with four holes and a slot: hole callout, positions and slot size', () => {
+    const plate = part('plate4', 'box', { width: 140, height: 12, depth: 160 }, {
+      holes: [[-50, -60], [50, -60], [-50, 60], [50, 60]].map(([x, y], i) => ({ id: `h${i}`, size: 'M12', type: 'clearance', face: 'top', x, y, isThroughAll: true })),
+      cuts: [{ id: 's1', type: 'slot', face: 'top', x: 0, y: 0, length: 50, width: 14, depth: 6 }],
+    } as Partial<DesignPart>);
+    const svg = sheet(plate);
+    const callouts = calloutTexts(svg);
+    expect(callouts.some((t) => t.includes('4× Ø13.5 H13 THRU'))).toBe(true);
+    expect(callouts.some((t) => t.includes('2× R7') && t.includes('↧ 6'))).toBe(true);
+    expect(anyDimText(svg, 'cut1-w')).toBe('50');
+    expect(anyDimText(svg, 'cut1-l')).toBe('14');
+    // running dimensions from the left / back edges: x = 20, 70 (slot), 120; z = 20, 80 (slot), 140
+    const ord = ordinateValues(svg);
+    for (const v of [20, 70, 120, 80, 140]) expect(ord).toContain(v);
+    // four centre marks on the holes
+    expect((svg.match(/stroke-dasharray="6,2,1,2"/g) || []).length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('reads cut dimensions from the Part Studio feature history', async () => {
+    const THREE = await import('three');
+    const plane = { origin: [0, 0, 0], normal: [0, 0, 1], xDir: [1, 0, 0] };
+    const doc = {
+      name: 'Bracket',
+      features: [
+        {
+          id: 'sk2', type: 'sketch', name: 'Sketch 2', plane, planeLabel: 'XY', visible: false,
+          sketch: {
+            id: 's', name: 's',
+            points: {
+              O: { id: 'O', x: 0, y: 0, fixed: true }, c: { id: 'c', x: 20, y: 10 },
+              a: { id: 'a', x: -30, y: -20 }, b: { id: 'b', x: -10, y: -20 }, d: { id: 'd', x: -10, y: -8 }, e: { id: 'e', x: -30, y: -8 },
+            },
+            entities: [
+              { id: 'ci', type: 'circle', c: 'c', r: 5 },
+              { id: 'l1', type: 'line', p1: 'a', p2: 'b' }, { id: 'l2', type: 'line', p1: 'b', p2: 'd' },
+              { id: 'l3', type: 'line', p1: 'd', p2: 'e' }, { id: 'l4', type: 'line', p1: 'e', p2: 'a' },
+            ],
+            constraints: [],
+          },
+        },
+        { id: 'cut1', type: 'extrude', name: 'Cut-Extrude 1', sketchId: 'sk2', regionKeys: [], distance: 4, direction: 'reverse', operation: 'cut' },
+        { id: 'f1', type: 'fillet', name: 'Fillet 1', kind: 'fillet', radius: 2, edges: [] },
+      ],
+    };
+    const geom = new THREE.BoxGeometry(8, 6, 1); // 80 × 60 × 10 mm in scene units (mm / 10)
+    const ps = part('ps-part', 'imported-model', { width: 80, height: 60, depth: 10 }, { customGeometry: geom, partDoc: doc } as Partial<DesignPart>);
+    const spec = extractPartManufacturingSpec(ps, 'en', { min: [-40, -30, -5], max: [40, 30, 5] }, geom);
+    expect(spec.source).toBe('part-studio');
+    expect(spec.callouts.find((c) => c.lines[0] === 'Ø10 ↧ 4')).toBeTruthy();
+    expect(spec.dims.map((d) => d.label)).toEqual(expect.arrayContaining(['20', '12']));
+    expect(spec.notes.join(' ')).toContain('Fillets R2');
+    const svg = sheet(ps);
+    expect(calloutTexts(svg).some((t) => t.includes('Ø10 ↧ 4'))).toBe(true);
+    expect(anyDimText(svg, 'ps-cut1-w')).toBe('20');
+    expect(anyDimText(svg, 'ps-cut1-l')).toBe('12');
+  });
+
+  it('measures the bore of an imported mesh without history', async () => {
+    const THREE = await import('three');
+    // 80 × 60 × 10 mm plate with a Ø20 through bore, scene units (mm / 10)
+    const shape = new THREE.Shape();
+    shape.moveTo(-4, -3); shape.lineTo(4, -3); shape.lineTo(4, 3); shape.lineTo(-4, 3); shape.closePath();
+    const hole = new THREE.Path();
+    hole.absarc(1, 0, 1, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+    const geom = new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false, curveSegments: 48 });
+    geom.center();
+    const mesh = part('mesh-part', 'imported-model', { width: 80, height: 60, depth: 10 }, { customGeometry: geom } as Partial<DesignPart>);
+    const spec = extractPartManufacturingSpec(mesh, 'en', { min: [-40, -30, -5], max: [40, 30, 5] }, geom);
+    expect(spec.source).toBe('mesh');
+    const bore = spec.callouts.find((c) => c.lines[0].startsWith('Ø'));
+    expect(bore?.lines[0]).toBe('Ø20 THRU');
+    expect(bore!.at[0][0]).toBeCloseTo(10, 0);
+    const svg = sheet(mesh);
+    expect(calloutTexts(svg).some((t) => t.includes('Ø20 THRU'))).toBe(true);
+  });
+});

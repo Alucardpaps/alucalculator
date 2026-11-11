@@ -25,6 +25,7 @@ import {
 import type { WeldBead, WeldJointType } from './weldments/weldmentTypes';
 import { detectWeldableJoint, applyWeldBeadEdit, throatFromSize } from './weldments/weldmentEngine';
 import { computeFaceJoint, jointToRef, type JointFailure } from './weldments/weldJoint';
+import { pruneRefsToRemovedParts } from './partRefs';
 import { WELDMENT_RIGID_NAME, isWeldment, weldmentMembers, rigidMateOf, buildRigidMates, rigidFollow } from './weldments/weldmentAssembly';
 import { featureRegion, featureToLocal, liveFeature, partPointToWorld } from './assembly/mateGeometry';
 import type { PlanarFaceFeature } from './assembly/mateTypes';
@@ -878,7 +879,7 @@ interface DesignState {
   addDiameterMeasurement: (center: Point3D, diameter: number, normal?: Point3D, hitPoint?: Point3D) => void;
   removeMeasurement: (id: string) => void;
   clearMeasurements: () => void;
-  importCADModel: (name: string, geom: any, position?: Point3D, color?: string, initialParams?: Record<string, number>) => string;
+  importCADModel: (name: string, geom: any, position?: Point3D, color?: string, initialParams?: Record<string, number>, opts?: { grounded?: boolean }) => string;
   renderTrigger: number;
   hydrateCADGeometries: () => Promise<void>;
 
@@ -2352,16 +2353,21 @@ export const useDesignStore = create<DesignState>()(
     const id = get().selectedId;
     if (!id) return;
     get().pushHistory();
-    customCADGeometries.delete(id);
-    deleteCADGeometry(id).catch(() => {});
-    set((s) => ({ parts: s.parts.filter((p) => p.id !== id), selectedId: null }));
+    // geometry stays in memory + IndexedDB on purpose: undo must be able to restore the part
+    // (deleting it here turned undone imported parts into boxes after a reload)
+    set((s) => ({
+      parts: s.parts.filter((p) => p.id !== id),
+      selectedId: null,
+      ...pruneRefsToRemovedParts(s, new Set([id])),
+    }));
   },
   duplicateSelected: () => {
     const sel = get().getSelected();
     if (!sel) return;
     get().pushHistory();
     const id = `${sel.kind}-${Date.now().toString(36)}-${++seq}`;
-    if (sel.kind === 'imported-model' && customCADGeometries.has(sel.id)) {
+    // any part with stored geometry (imported or sent back from Part Studio), not just imports
+    if (customCADGeometries.has(sel.id)) {
       const clonedGeom = customCADGeometries.get(sel.id)!.clone();
       customCADGeometries.set(id, clonedGeom);
       saveCADGeometry(id, clonedGeom).catch(() => {});
@@ -2376,7 +2382,7 @@ export const useDesignStore = create<DesignState>()(
     if (!sel) return null;
     get().pushHistory();
     const id = `${sel.kind}-${Date.now().toString(36)}-${++seq}`;
-    if (sel.kind === 'imported-model' && customCADGeometries.has(sel.id)) {
+    if (customCADGeometries.has(sel.id)) {
       const clonedGeom = customCADGeometries.get(sel.id)!.clone();
       customCADGeometries.set(id, clonedGeom);
       saveCADGeometry(id, clonedGeom).catch(() => {});
@@ -2922,16 +2928,22 @@ export const useDesignStore = create<DesignState>()(
     const { subAssemblies, parts } = get();
     if (dissolveOnly) {
       const updatedParts = parts.map((p) => (p.subAssemblyId === id ? { ...p, subAssemblyId: null } : p));
-      set({
+      const members = new Set(parts.filter((p) => p.subAssemblyId === id).map((p) => p.id));
+      set((s) => ({
         subAssemblies: subAssemblies.filter((sa) => sa.id !== id),
         parts: updatedParts,
-      });
+        // a dissolved weldment must not leave its members rigidly locked together
+        mates: s.mates.filter((m) => !rigidMateOf(m, members)),
+      }));
     } else {
       const updatedParts = parts.filter((p) => p.subAssemblyId !== id);
-      set({
+      const removed = new Set(parts.filter((p) => p.subAssemblyId === id).map((p) => p.id));
+      set((s) => ({
         subAssemblies: subAssemblies.filter((sa) => sa.id !== id),
         parts: updatedParts,
-      });
+        selectedId: s.selectedId && removed.has(s.selectedId) ? null : s.selectedId,
+        ...pruneRefsToRemovedParts(s, removed),
+      }));
     }
   },
   renameSubAssembly: (id, name) => {
@@ -3385,7 +3397,7 @@ export const useDesignStore = create<DesignState>()(
   clearMeasurements: () => set({ measurements: [], activeMeasureStart: null }),
 
   // CAD Import Model Action
-  importCADModel: (name, geom, position = { x: 0, y: 0, z: 0 }, color = '#60a5fa', initialParams?: Record<string, number>) => {
+  importCADModel: (name, geom, position = { x: 0, y: 0, z: 0 }, color = '#60a5fa', initialParams?: Record<string, number>, opts?: { grounded?: boolean }) => {
     get().pushHistory();
     const id = `cad-${Date.now().toString(36)}-${++seq}`;
     const params = initialParams || { width: 50, height: 50, depth: 50 };
@@ -3400,6 +3412,7 @@ export const useDesignStore = create<DesignState>()(
       color,
       visible: true,
       locked: false,
+      grounded: opts?.grounded ?? false,
       parentId: null,
       subAssemblyId: null,
       position,

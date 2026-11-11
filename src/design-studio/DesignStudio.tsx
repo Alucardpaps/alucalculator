@@ -10,7 +10,7 @@ import {
   Target, Crosshair, AlertTriangle, Layers2, Activity, Cpu, CheckCircle2, ArrowRight, Folder, Link2
 } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { LANGUAGE_OPTIONS } from '@/locales/siteNav';
 import { FlagIcon } from '@/components/ui/FlagIcon';
 import { kindLabel, PART_COLORS, useDesignStore, DEFAULT_DEMO_PART, type DesignKind, type RenderMode, type StudioMode, type SectionAxis, type DesignPart } from './designStore';
@@ -378,7 +378,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
         {
           projectName,
           partName: drawingTargetId === 'all'
-            ? (t12(language, `Full Assembly (${parts.length} Parts)`, `Tüm Montaj (${parts.length} Parça)`))
+            ? (t12f(language, 'Full Assembly ({n} Parts)', 'Tüm Montaj ({n} Parça)', { n: parts.length }))
             : (activeDrawingParts[0]?.name || (t12(language, 'Part', 'Parça'))),
           materialName: t12(language, activeMaterial.name, activeMaterial.nameTr),
           companyName,
@@ -762,7 +762,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
     if (!gate.allowed) {
       setShowDfmModal(true);
       ping(
-        t12(language, `⛔ DFM Blocked: ${gate.blockers.length} critical DFM issues! Check DFM report.`, `⛔ DFM Engeli: ${gate.blockers.length} kritik üretilebilirlik hatası! DFM raporunu inceleyin.`)
+        t12f(language, '⛔ DFM Blocked: {n} critical DFM issues! Check DFM report.', '⛔ DFM Engeli: {n} kritik üretilebilirlik hatası! DFM raporunu inceleyin.', { n: gate.blockers.length })
       );
       return;
     }
@@ -789,7 +789,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
     if (!gate.allowed) {
       setShowDfmModal(true);
       ping(
-        t12(language, `⛔ DFM Blocked: ${gate.blockers.length} critical DFM issues! Check DFM tab.`, `⛔ DFM Engeli: ${gate.blockers.length} kritik üretilebilirlik hatası! DFM sekmesini kontrol edin.`)
+        t12f(language, '⛔ DFM Blocked: {n} critical DFM issues! Check DFM tab.', '⛔ DFM Engeli: {n} kritik üretilebilirlik hatası! DFM sekmesini kontrol edin.', { n: gate.blockers.length })
       );
       return;
     }
@@ -800,13 +800,13 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
 
       const stepStr = generateAssemblyStep([selected], selected.name);
       downloadStepFile(stepStr, `${selected.name.replace(/\s+/g, '_')}.step`);
-      ping(t12(language, `${selected.name} exported as B-Rep STEP`, `${selected.name} B-Rep STEP (ISO 10303-21) olarak indirildi`));
+      ping(t12f(language, '{name} exported as B-Rep STEP', '{name} B-Rep STEP (ISO 10303-21) olarak indirildi', { name: selected.name }));
       return;
     }
 
     const stlStr = exportPartsToSTL([selected], selected.name);
     downloadFile(stlStr, `${selected.name.replace(/\s+/g, '_')}.stl`, 'application/sla');
-    ping(t12(language, `${selected.name} exported as STL`, `${selected.name} STL olarak indirildi`));
+    ping(t12f(language, '{name} exported as STL', '{name} STL olarak indirildi', { name: selected.name }));
   };
 
   return (
@@ -954,7 +954,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                       onClick={() => {
                         setToolsOpen(false);
                         setShowCenterOfGravity(!showCenterOfGravity);
-                        ping(showCenterOfGravity ? (t12(language, 'CoG hidden', 'Ağırlık merkezi gizlendi')) : (t12(language, `🎯 CoG Active: ${massProps.massKg} kg`, `🎯 Ağırlık Merkezi: ${massProps.massKg} kg`)));
+                        ping(showCenterOfGravity ? (t12(language, 'CoG hidden', 'Ağırlık merkezi gizlendi')) : (t12f(language, '🎯 CoG Active: {massKg} kg', '🎯 Ağırlık Merkezi: {massKg} kg', { massKg: massProps.massKg })));
                       }}
                       className={`flex items-center gap-2 mx-1 px-2.5 py-1.5 rounded-[var(--radius-s)] text-[9.5px] font-bold transition-all text-left ${
                         showCenterOfGravity
@@ -974,7 +974,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                       className="flex items-center gap-2 mx-1 px-2.5 py-1.5 rounded-[var(--radius-s)] text-[9.5px] font-bold text-amber-300 hover:bg-amber-500/15 transition-all text-left"
                     >
                       <Scale size={12} className="text-amber-400" />
-                      <span>{t12(language, `Material & Mass (${massProps.massKg} kg)`, `Malzeme & Kütle (${massProps.massKg} kg)`)}</span>
+                      <span>{t12f(language, 'Material & Mass ({massKg} kg)', 'Malzeme & Kütle ({massKg} kg)', { massKg: massProps.massKg })}</span>
                     </button>
                     <button
                       type="button"
@@ -1092,7 +1092,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
               onClick={() => {
                 if (selected) {
                   const res = CrossModuleBridge.exportDesignStudioToCad(selected, { clearCanvas: false });
-                  ping(t12(language, `📐 ${selected.name} exported to 2D CAD!`, `📐 ${selected.name} 2D CAD çizimine aktarıldı!`));
+                  ping(t12f(language, '📐 {name} exported to 2D CAD!', '📐 {name} 2D CAD çizimine aktarıldı!', { name: selected.name }));
                 }
                 window.location.href = '/cad-editor/';
               }}
@@ -1109,7 +1109,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                 type="button"
                 onClick={() => setLangOpen(!langOpen)}
                 className="flex items-center gap-1 px-1.5 py-1 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-0)] hover:bg-[var(--bg-2)] text-[9px] text-[var(--alu-dim)] font-bold transition-all"
-                title="Change Language / Dili Değiştir"
+                title={t12(language, 'Change language', 'Change Language / Dili Değiştir')}
               >
                 <FlagIcon lang={language} className="h-2.5 w-3.5 rounded-sm object-cover" />
                 <span className="uppercase text-[9px]">{language}</span>
@@ -1185,7 +1185,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                 type="button"
                 onClick={() => {
                   setShowDfmModal(true);
-                  ping(t12(language, `⛔ DFM: ${dfmReport.criticalCount} critical blockers!`, `⛔ DFM: ${dfmReport.criticalCount} kritik hata mevcut!`));
+                  ping(t12f(language, '⛔ DFM: {criticalCount} critical blockers!', '⛔ DFM: {criticalCount} kritik hata mevcut!', { criticalCount: dfmReport.criticalCount }));
                 }}
                 className="flex items-center gap-1 px-2 py-1 rounded-[var(--radius-s)] border border-rose-500/50 bg-rose-500/20 text-rose-300 text-[9px] font-bold uppercase transition animate-pulse shrink-0"
                 title={t12(language, 'DFM Critical Blocker: Export locked', 'DFM Kritik Engel: İhracat kilitli')}
@@ -2303,7 +2303,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                   </span>
                   <div>
                     <div className="text-xs font-black text-white font-mono uppercase tracking-wider flex items-center gap-1.5">
-                      <span>{t12(language, `SKETCH: ${pendingOp.toUpperCase()}`, `ÇİZİM: ${pendingOp.toUpperCase()}`)}</span>
+                      <span>{t12f(language, 'SKETCH: {pendingOp}', 'ÇİZİM: {pendingOp}', { pendingOp: pendingOp.toUpperCase() })}</span>
                     </div>
                     <div className="text-[10px] text-slate-400 font-mono">
                       {sketchPoints.length} {t12(language, 'pts', 'nokta')} · {sketchClosed ? (t12(language, '✓ Closed', '✓ Profil Kapalı')) : (t12(language, 'Click grid to sketch', 'Çizim için ızgaraya tıklayın'))}
@@ -3043,7 +3043,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                             <div className="mt-2 space-y-1.5 border-t border-rose-500/20 pt-1.5 text-[8.5px]">
                               {/* Face Selector */}
                               <div>
-                                <span className="text-[7.5px] text-slate-400 uppercase block mb-0.5">Hedef Yüzey:</span>
+                                <span className="text-[7.5px] text-slate-400 uppercase block mb-0.5">{t12(language, 'Target face:', 'Hedef Yüzey:')}</span>
                                 <div className="grid grid-cols-6 gap-0.5">
                                   {(['top', 'bottom', 'front', 'back', 'right', 'left'] as const).map((f) => (
                                     <button
@@ -3084,7 +3084,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                               <div className="grid grid-cols-2 gap-1">
                                 {c.type === 'circle' ? (
                                   <label className="block col-span-2">
-                                    <span className="text-[7.5px] text-slate-400 uppercase">Çap Ø (mm):</span>
+                                    <span className="text-[7.5px] text-slate-400 uppercase">{t12(language, 'Diameter Ø (mm):', 'Çap Ø (mm):')}</span>
                                     <input
                                       type="number"
                                       value={c.diameter || 20}
@@ -3095,7 +3095,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                                 ) : (
                                   <>
                                     <label className="block">
-                                      <span className="text-[7.5px] text-slate-400 uppercase">Genişlik W:</span>
+                                      <span className="text-[7.5px] text-slate-400 uppercase">{t12(language, 'Width W:', 'Genişlik W:')}</span>
                                       <input
                                         type="number"
                                         value={c.width || 25}
@@ -3238,7 +3238,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                             <div className="mt-2 space-y-1.5 border-t border-amber-500/20 pt-1.5 text-[8.5px]">
                               <div className="grid grid-cols-2 gap-1.5">
                                 <label className="block">
-                                  <span className="text-[7.5px] text-slate-400 uppercase">Metrik Çap:</span>
+                                  <span className="text-[7.5px] text-slate-400 uppercase">{t12(language, 'Metric size:', 'Metrik Çap:')}</span>
                                   <select
                                     value={h.size}
                                     onChange={(e) => updateHole(selected.id, h.id, { size: e.target.value })}
@@ -3256,10 +3256,10 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                                     onChange={(e) => updateHole(selected.id, h.id, { type: e.target.value as any })}
                                     className="w-full bg-black/60 border border-white/10 rounded px-1.5 py-0.5 text-white font-bold"
                                   >
-                                    <option value="counterbore">İmbus Havşalı</option>
-                                    <option value="tap">Dişli (Tap)</option>
-                                    <option value="clearance">Geçme Deliği</option>
-                                    <option value="countersink">90° Havşalı</option>
+                                    <option value="counterbore">{t12(language, 'Socket counterbore', 'İmbus Havşalı')}</option>
+                                    <option value="tap">{t12(language, 'Threaded (tap)', 'Dişli (Tap)')}</option>
+                                    <option value="clearance">{t12(language, 'Clearance hole', 'Geçme Deliği')}</option>
+                                    <option value="countersink">{t12(language, '90° countersink', '90° Havşalı')}</option>
                                   </select>
                                 </label>
                               </div>
@@ -3822,7 +3822,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                   className="bg-white/10 text-white font-mono text-xs rounded-xl px-2.5 py-1.5 border border-white/20 focus:outline-none focus:border-cyan-400 cursor-pointer"
                 >
                   <option value="all" className="bg-slate-900 text-white">
-                    🏢 {t12(language, `Full Assembly (${parts.length} Parts)`, `Tüm Montaj (${parts.length} Parça - Montaj Resmi)`)}
+                    🏢 {t12f(language, 'Full Assembly ({n} Parts)', 'Tüm Montaj ({n} Parça - Montaj Resmi)', { n: parts.length })}
                   </option>
                   {parts.map((p, idx) => (
                     <option key={p.id} value={p.id} className="bg-slate-900 text-white">
@@ -3973,7 +3973,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                       {
                         projectName,
                         partName: drawingTargetId === 'all'
-                          ? (t12(language, `Full Assembly (${parts.length} Parts)`, `Tüm Montaj (${parts.length} Parça)`))
+                          ? (t12f(language, 'Full Assembly ({n} Parts)', 'Tüm Montaj ({n} Parça)', { n: parts.length }))
                           : (activeDrawingParts[0]?.name || (t12(language, 'Part', 'Parça'))),
                         materialName: t12(language, activeMaterial.name, activeMaterial.nameTr),
                         companyName,
@@ -4022,7 +4022,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                         author: drawingAuthor,
                         templateStyle,
                         colorTheme,
-                        partName: t12(language, `Assembly: ${parts.length} Parts`, `Montaj: ${parts.length} Parça`),
+                        partName: t12f(language, 'Assembly: {n} Parts', 'Montaj: {n} Parça', { n: parts.length }),
                         lang: language,
                         sheetSize: 'A2',
                         showBomTable: true,
@@ -4045,13 +4045,13 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                             author: drawingAuthor,
                             templateStyle,
                             colorTheme,
-                            partName: p.name || (t12(language, `Part_${idx + 1}`, `Parça_${idx + 1}`)),
+                            partName: p.name || (t12f(language, 'Part_{idx}', 'Parça_{idx}', { idx: idx + 1 })),
                             lang: language,
                           });
                           downloadFile(pSvg, `${p.name || `Part_${idx + 1}`}_Drawing.svg`, 'image/svg+xml');
                         }, (idx + 1) * 250);
                       });
-                      ping(t12(language, `Downloading ${parts.length + 1} SVG drawings...`, `${parts.length + 1} adet SVG çizimi indiriliyor...`));
+                      ping(t12f(language, 'Downloading {n} SVG drawings...', '{n} adet SVG çizimi indiriliyor...', { n: parts.length + 1 }));
                     }}
                     className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-purple-500/20 border border-purple-500/40 text-purple-300 font-bold text-xs hover:bg-purple-500/30 transition-all"
                     title={t12(language, 'Batch Download All Part Drawings', 'Tüm Parçaların Teknik Resimlerini Ayrı Ayrı İndir')}
@@ -4071,7 +4071,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                       massProps,
                       config: {
                         projectName,
-                        partName: t12(language, `Full Assembly (${parts.length} Parts)`, `Tüm Montaj (${parts.length} Parça)`),
+                        partName: t12f(language, 'Full Assembly ({n} Parts)', 'Tüm Montaj ({n} Parça)', { n: parts.length }),
                         materialName: t12(language, activeMaterial.name, activeMaterial.nameTr),
                         companyName,
                         companySubtext,
@@ -4118,7 +4118,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
 
                     const fullHtml = generateBatchDrawingsHTML(
                       sheets,
-                      t12(language, `${projectName} - Technical Drawing Portfolio`, `${projectName} - Teknik Resim Portföyü`)
+                      t12f(language, '{projectName} - Technical Drawing Portfolio', '{projectName} - Teknik Resim Portföyü', { projectName })
                     );
                     const printWin = window.open('', '_blank');
                     if (printWin) {
@@ -4245,7 +4245,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                         onChange={(e) => setDrawingSurfaceFinish(e.target.value)}
                         className="w-full bg-slate-950 border border-white/10 rounded-lg px-2 py-1.5 text-white text-xs outline-none focus:border-cyan-400"
                       >
-                        <option value="Ra 0.8 μm">Ra 0.8 μm (Taşlama)</option>
+                        <option value="Ra 0.8 μm">{t12(language, 'Ra 0.8 μm (ground)', 'Ra 0.8 μm (Taşlama)')}</option>
                         <option value="Ra 1.6 μm">Ra 1.6 μm (CNC Hassas)</option>
                         <option value="Ra 3.2 μm">Ra 3.2 μm (Freze/Torna)</option>
                         <option value="Ra 6.3 μm">Ra 6.3 μm (Kaba)</option>
@@ -4279,7 +4279,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                             : 'border-white/10 text-slate-400 hover:text-white'
                         }`}
                       >
-                        1. Açı (Avrupa/ISO)
+                        {t12(language, '1st angle (Europe/ISO)', '1. Açı (Avrupa/ISO)')}
                       </button>
                       <button
                         type="button"
@@ -4290,7 +4290,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                             : 'border-white/10 text-slate-400 hover:text-white'
                         }`}
                       >
-                        3. Açı (ABD/ANSI)
+                        {t12(language, '3rd angle (USA/ANSI)', '3. Açı (ABD/ANSI)')}
                       </button>
                     </div>
                   </div>
@@ -4411,11 +4411,11 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                             <span className="font-bold text-amber-300">{mat.yieldStrength} MPa</span>
                           </div>
                           <div>
-                            <span className="text-slate-500 block">Çekme (σu):</span>
+                            <span className="text-slate-500 block">{t12(language, 'Tensile (σu):', 'Çekme (σu):')}</span>
                             <span className="font-bold text-cyan-300">{mat.ultimateStrength} MPa</span>
                           </div>
                           <div>
-                            <span className="text-slate-500 block">Modül (E):</span>
+                            <span className="text-slate-500 block">{t12(language, 'Modulus (E):', 'Modül (E):')}</span>
                             <span className="font-bold text-purple-300">{mat.elasticModulus} GPa</span>
                           </div>
                         </div>
@@ -4440,7 +4440,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
               holes: [...(selected.holes || []), ...newHoles],
             });
           }
-          ping(t12(language, `${newHoles.length} holes applied to part`, `${newHoles.length} delik başarıyla uygulandı`));
+          ping(t12f(language, '{n} holes applied to part', '{n} delik başarıyla uygulandı', { n: newHoles.length }));
         }}
       />
 
@@ -4462,7 +4462,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
         onSelectTSlot={(id: string, len: number) => {
           addTSlotPart(id, len);
           setShapesMenuOpen(false);
-          ping(t12(language, `T-Slot profile added (${len} mm)`, `T-Kanal profil eklendi (${len} mm)`));
+          ping(t12f(language, 'T-Slot profile added ({len} mm)', 'T-Kanal profil eklendi ({len} mm)', { len }));
         }}
       />
 

@@ -37,7 +37,7 @@ const SHEET_DIMENSIONS: Record<'A4' | 'A3' | 'A2', { w: number; h: number }> = {
   A2: { w: 1680, h: 1188 },
 };
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { useDesignStore, type DesignPart } from '@/design-studio/designStore';
 import {
   generateTechnicalDrawingSVG,
@@ -71,7 +71,7 @@ const AluCAD = dynamic(() => import('@/cad/components/AluCAD').then((m) => m.Alu
     <div className="flex h-full w-full items-center justify-center bg-[var(--bg-0)] text-[11px] font-mono text-cyan-400">
       <div className="flex flex-col items-center gap-2">
         <div className="h-7 w-7 animate-spin rounded-full border-2 border-cyan-400 border-t-transparent" />
-        <span>YÜKLENİYOR: 2D ALUCAD DRAFTING MOTORU...</span>
+        <span>{t12(useI18nStore.getState().language, 'LOADING: 2D ALUCAD DRAFTING ENGINE...', 'YÜKLENİYOR: 2D ALUCAD DRAFTING MOTORU...')}</span>
       </div>
     </div>
   ),
@@ -537,7 +537,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
     }
     setShowAiModal(false);
     setAiDraftKey(null);
-    ping(t12(language, `✨ ${n} sheets detailed individually`, `✨ ${n} pafta ayrı ayrı detaylandırıldı`));
+    ping(t12f(language, '✨ {n} sheets detailed individually', '✨ {n} pafta ayrı ayrı detaylandırıldı', { n }));
   };
 
   /** Every sheet (assembly + each part) with its own details and drawing number, one print job. */
@@ -650,7 +650,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
               onChange={(e) => setTargetPartId(e.target.value)}
               className="bg-[var(--bg-0)] border border-[var(--line)] rounded-[var(--radius-s)] px-2 py-1 text-[10px] text-white font-bold outline-none cursor-pointer"
             >
-              <option value="all">🏢 {t12(language, `Full Assembly (${parts.length})`, `Tüm Montaj (${parts.length} Parça)`)}</option>
+              <option value="all">🏢 {t12f(language, 'Full Assembly ({n})', 'Tüm Montaj ({n} Parça)', { n: parts.length })}</option>
               {parts.map((p, idx) => (
                 <option key={p.id} value={p.id}>
                   🧩 {p.name || `Parça ${idx + 1}`}
@@ -682,7 +682,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
                 }`}
                 title="1st Angle Projection (ISO / European Standard)"
               >
-                1. Açı (ISO)
+                {t12(language, '1st angle (ISO)', '1. Açı (ISO)')}
               </button>
               <button
                 onClick={() => setProjection('third-angle')}
@@ -691,7 +691,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
                 }`}
                 title="3rd Angle Projection (ASME / US Standard)"
               >
-                3. Açı (ASME)
+                {t12(language, '3rd angle (ASME)', '3. Açı (ASME)')}
               </button>
             </div>
 

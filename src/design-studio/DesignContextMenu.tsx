@@ -632,7 +632,7 @@ export function DesignContextMenu({
           className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] hover:text-[var(--cyan)] text-left text-[11px] font-mono text-[var(--alu)] transition-colors flex items-center gap-1.5"
         >
           <span>⬆️</span>
-          <span>Top (Üst)</span>
+          <span>{t12(language, 'Top', 'Top (Üst)')}</span>
         </button>
 
         <button
@@ -644,7 +644,7 @@ export function DesignContextMenu({
           className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] hover:text-[var(--cyan)] text-left text-[11px] font-mono text-[var(--alu)] transition-colors flex items-center gap-1.5"
         >
           <span>➡️</span>
-          <span>Front (Ön)</span>
+          <span>{t12(language, 'Front', 'Front (Ön)')}</span>
         </button>
 
         <button
@@ -656,7 +656,7 @@ export function DesignContextMenu({
           className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] hover:text-[var(--cyan)] text-left text-[11px] font-mono text-[var(--alu)] transition-colors flex items-center gap-1.5"
         >
           <span>↗️</span>
-          <span>Right (Sağ)</span>
+          <span>{t12(language, 'Right', 'Right (Sağ)')}</span>
         </button>
       </div>
 
