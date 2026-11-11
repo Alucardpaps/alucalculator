@@ -56,7 +56,10 @@ import { calculateAssemblyMassProperties } from '@/design-studio/materialsEngine
 import { resolvePartMaterial, defaultProcessSpec } from '@/design-studio/partMaterial';
 import { downloadFile } from '@/design-studio/exporter';
 import { extractPartManufacturingSpec } from '@/design-studio/drawingManufacturingDims';
-import { useDrawingDetailsStore, drawingSheetKey, sheetTitleBlockConfig, detailsFromAi } from './drawingDetailsStore';
+import { useDrawingDetailsStore, drawingSheetKey, sheetTitleBlockConfig, detailsFromAi, sheetOverrides } from './drawingDetailsStore';
+import { DrawingEditPanel, type DrawingEditMode } from './DrawingEditPanel';
+import { weldsFromBeads, buildDimensionPlanPrompt, validateDimensionPlan, rulesPlan, type SheetOverrides } from '@/design-studio/drawingAnnotations';
+import { askCopilot } from '@/lib/ai/copilotEngine';
 import {
   useReportBranding,
   peekDocumentNumber,
@@ -112,6 +115,20 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
   const setSheetDetails = useDrawingDetailsStore((s) => s.setSheetDetails);
   // The AI modal edits a draft of exactly one sheet.
   const [aiDraftKey, setAiDraftKey] = useState<string | null>(null);
+
+  // Manual drawing edits (per sheet, persisted with the sheet details)
+  const updateOverridesFor = useDrawingDetailsStore((s) => s.updateOverrides);
+  const overrides = useMemo(() => sheetOverrides(sheetDetails), [sheetDetails]);
+  const updateOverrides = useCallback((fn: (o: SheetOverrides) => SheetOverrides) => updateOverridesFor(sheetKey, fn), [updateOverridesFor, sheetKey]);
+  const weldBeads = useDesignStore((s) => s.weldBeads);
+  const [showEditor, setShowEditor] = useState(false);
+  const [editMode, setEditMode] = useState<DrawingEditMode>('off');
+  const [selectedItem, setSelectedItem] = useState<string | null>(null);
+  const [pickA, setPickA] = useState<[number, number] | null>(null);
+  const [planBusy, setPlanBusy] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const itemDragRef = useRef<{ id: string; el: SVGGElement; sx: number; sy: number; dx0: number; dy0: number; k: number; moved: boolean } | null>(null);
+  useEffect(() => { setSelectedItem(null); setPickA(null); }, [sheetKey]);
 
   // Drawing number from Settings → Reports & branding. A number is reserved only when assigned,
   // then it stays with this project + part.
@@ -424,8 +441,23 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
         surfaceTreatment: proc.surfaceTreatment,
       }),
       drawingNumber: brand.assigned[key] || undefined,
+      overrides: sheetOverrides(allSheetDetails[key]),
     };
   }, [allSheetDetails, projectName, language, brand]);
+
+  // Welds follow the Weld Studio beads of the parts on this sheet until the user edits them (ISO 2553 / ISO 4063).
+  const effectiveOverrides = useMemo<SheetOverrides>(() => {
+    if (overrides.annotations.weldsCustom) return overrides;
+    const ids = new Set(activeParts.map((p) => p.id));
+    const beads = (weldBeads || []).filter((b) => ids.has(b.partAId) || ids.has(b.partBId));
+    return beads.length ? { ...overrides, annotations: { ...overrides.annotations, welds: weldsFromBeads(beads) } } : overrides;
+  }, [overrides, activeParts, weldBeads]);
+
+  // Feature list of a single-part sheet (same ids as on the sheet) for the editor and the AI plan.
+  const sheetSpec = useMemo(() => {
+    if (!isSinglePartSheet || !activeParts[0]) return null;
+    try { return extractPartManufacturingSpec(activeParts[0], language); } catch { return null; }
+  }, [isSinglePartSheet, activeParts, language]);
 
   // Generate Technical Drawing SVG
   const drawingSvgString = useMemo(() => {
@@ -443,6 +475,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
       }),
       drawingNumber,
       showSectionView: hasInternalFeatures || undefined,
+      overrides: effectiveOverrides,
       date: new Date().toISOString().split('T')[0],
       templateStyle,
       colorTheme,
@@ -471,6 +504,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
     language,
     sheetDetails,
     hasInternalFeatures,
+    effectiveOverrides,
     showBalloons,
     resolvedMaterial,
     defaultProcess,
@@ -538,6 +572,184 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
     setShowAiModal(false);
     setAiDraftKey(null);
     ping(t12f(language, '✨ {n} sheets detailed individually', '✨ {n} pafta ayrı ayrı detaylandırıldı', { n }));
+  };
+
+  /* ── Manual editing on the sheet (ISO 129-1 dimensions, notes, symbols) ── */
+  const newId = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+  const toSheet = (clientX: number, clientY: number): [number, number] | null => {
+    const el = sheetRef.current;
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return [((clientX - r.left) / r.width) * sheetW, ((clientY - r.top) / r.height) * sheetH];
+  };
+  /** Snap a picked point to the nearest end of a drawn model edge within 6 sheet units. */
+  const snapToEdges = (pt: [number, number]): [number, number] => {
+    const svg = sheetRef.current?.querySelector('svg');
+    if (!svg) return pt;
+    let best = pt, bd = 6;
+    svg.querySelectorAll('line').forEach((ln) => {
+      if (ln.closest('[data-dim]')) return;
+      const m = ln.getCTM();
+      if (!m) return;
+      for (const [xa, ya] of [['x1', 'y1'], ['x2', 'y2']] as const) {
+        const q = new DOMPoint(Number(ln.getAttribute(xa)), Number(ln.getAttribute(ya))).matrixTransform(m);
+        const d = Math.hypot(q.x - pt[0], q.y - pt[1]);
+        if (d < bd) { bd = d; best = [q.x, q.y]; }
+      }
+    });
+    return best;
+  };
+  const sheetViewScale = () => Number(sheetRef.current?.querySelector('svg')?.getAttribute('data-view-scale')) || 1;
+
+  const onSheetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (editMode === 'off' || e.button !== 0) return;
+    e.stopPropagation();
+    const pt = toSheet(e.clientX, e.clientY);
+    if (!pt) return;
+    if (editMode === 'dim') {
+      const s = snapToEdges(pt);
+      if (!pickA) {
+        setPickA(s);
+        ping(t12(language, 'First point picked — click the second point', 'İlk nokta seçildi — ikinci noktaya tıklayın'));
+        return;
+      }
+      const value = Math.hypot(s[0] - pickA[0], s[1] - pickA[1]) / sheetViewScale();
+      if (value > 0.05) {
+        const id = newId('m');
+        const a = pickA;
+        updateOverrides((o) => ({ ...o, added: [...o.added, { id, a, b: s, value, offset: 14 }] }));
+        setSelectedItem(`manual:${id}`);
+      }
+      setPickA(null);
+      return;
+    }
+    if (editMode === 'note') {
+      const id = newId('n');
+      updateOverrides((o) => ({ ...o, notes: [...o.notes, { id, x: pt[0], y: pt[1], text: t12(language, 'Note', 'Not') }] }));
+      setSelectedItem(`note:${id}`);
+      setEditMode('select');
+      return;
+    }
+    const g = (e.target as Element).closest('[data-dim]') as SVGGElement | null;
+    if (!g) { setSelectedItem(null); return; }
+    const id = g.getAttribute('data-dim') || '';
+    setSelectedItem(id);
+    const cur = overrides.dims[id] || {};
+    const r = e.currentTarget.getBoundingClientRect();
+    itemDragRef.current = { id, el: g, sx: e.clientX, sy: e.clientY, dx0: cur.dx || 0, dy0: cur.dy || 0, k: sheetW / r.width, moved: false };
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* pen / synthetic pointer without capture */ }
+  };
+  const onSheetPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = itemDragRef.current;
+    if (!d) return;
+    const dx = (e.clientX - d.sx) * d.k, dy = (e.clientY - d.sy) * d.k;
+    if (Math.hypot(dx, dy) > 1) d.moved = true;
+    // live preview; the committed offset regenerates the sheet (extension lines stay on the feature)
+    const base = d.el.getAttribute('transform') ? [d.dx0, d.dy0] : [0, 0];
+    d.el.style.transform = `translate(${base[0] + dx}px, ${base[1] + dy}px)`;
+  };
+  const onSheetPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = itemDragRef.current;
+    itemDragRef.current = null;
+    if (!d) return;
+    if (d.moved) {
+      const dx = d.dx0 + (e.clientX - d.sx) * d.k, dy = d.dy0 + (e.clientY - d.sy) * d.k;
+      updateOverrides((o) => ({ ...o, dims: { ...o.dims, [d.id]: { ...o.dims[d.id], dx: Math.round(dx * 10) / 10, dy: Math.round(dy * 10) / 10 } } }));
+    }
+    d.el.style.transform = '';
+  };
+
+  // Selection frame drawn into the regenerated sheet (dashed box around the selected item).
+  useEffect(() => {
+    const svg = sheetRef.current?.querySelector('svg');
+    if (!svg) return;
+    svg.querySelector('#sel-frame')?.remove();
+    if (!selectedItem || editMode === 'off') return;
+    const el = [...svg.querySelectorAll('[data-dim]')].find((g) => g.getAttribute('data-dim') === selectedItem) as SVGGraphicsElement | undefined;
+    if (!el) return;
+    const bb = el.getBBox();
+    const m = el.getCTM();
+    if (!m) return;
+    const p0 = new DOMPoint(bb.x, bb.y).matrixTransform(m), p1 = new DOMPoint(bb.x + bb.width, bb.y + bb.height).matrixTransform(m);
+    const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    r.setAttribute('id', 'sel-frame');
+    r.setAttribute('x', String(Math.min(p0.x, p1.x) - 3));
+    r.setAttribute('y', String(Math.min(p0.y, p1.y) - 3));
+    r.setAttribute('width', String(Math.abs(p1.x - p0.x) + 6));
+    r.setAttribute('height', String(Math.abs(p1.y - p0.y) + 6));
+    r.setAttribute('fill', 'none');
+    r.setAttribute('stroke', '#06b6d4');
+    r.setAttribute('stroke-width', '0.8');
+    r.setAttribute('stroke-dasharray', '3,2');
+    r.setAttribute('pointer-events', 'none');
+    svg.appendChild(r);
+  }, [selectedItem, drawingSvgString, editMode]);
+
+  // Delete / Backspace hides an auto item or removes a manual one.
+  useEffect(() => {
+    if (!showEditor || !selectedItem) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Delete' && ev.key !== 'Backspace') return;
+      const t = ev.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      const id = selectedItem;
+      updateOverrides((o) => (id.startsWith('manual:') || id.startsWith('note:')
+        ? { ...o, added: o.added.filter((m) => `manual:${m.id}` !== id), notes: o.notes.filter((n) => `note:${n.id}` !== id) }
+        : { ...o, dims: { ...o.dims, [id]: { ...o.dims[id], hidden: true } } }));
+      setSelectedItem(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showEditor, selectedItem, updateOverrides]);
+
+  /** Labels of the sheet items for the editor (same ids as on the sheet). */
+  const itemLabels = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const d of sheetSpec?.dims || []) out[d.id] = `${d.feature}: ${d.label}`;
+    for (const c of sheetSpec?.callouts || []) out[c.id] = `${c.feature}: ${c.lines[0]}`;
+    for (const od of sheetSpec?.ordinates || []) out[od.id] = od.feature;
+    out['overall-x'] = t12(language, 'Overall width', 'Toplam genişlik');
+    out['overall-y'] = t12(language, 'Overall height', 'Toplam yükseklik');
+    out['overall-z'] = t12(language, 'Overall depth', 'Toplam derinlik');
+    for (const w of effectiveOverrides.annotations.welds) out[`weld:${w.id}`] = `${t12(language, 'Weld', 'Kaynak')} ${w.process}`;
+    for (const s of effectiveOverrides.annotations.surfaces) out[`surf:${s.id}`] = s.value;
+    return out;
+  }, [sheetSpec, effectiveOverrides, language]);
+
+  /**
+   * AeGiS dimension plan: the AI picks views, sides and ISO 286 classes for the real features;
+   * the answer is validated against the feature list. No connection / unusable answer → rules.
+   */
+  const handleAiPlan = async () => {
+    if (!sheetSpec || sheetSpec.dims.length === 0) {
+      updateOverrides((o) => ({ ...o, plan: rulesPlan() }));
+      ping(t12(language, 'No feature dimensions to plan — rule-based placement', 'Planlanacak özellik ölçüsü yok — kural tabanlı yerleşim'));
+      return;
+    }
+    setPlanBusy(true);
+    // a provider that never answers (e.g. waiting for a sign-in) must not block the sheet
+    const ac = new AbortController();
+    const timer = window.setTimeout(() => ac.abort(), 30000);
+    try {
+      const ans = await Promise.race([
+        askCopilot({
+          query: buildDimensionPlanPrompt(sheetSpec, activeParts[0]?.name || 'part', language),
+          history: [], language, pathname: '/design-studio', signal: ac.signal,
+        }),
+        new Promise<never>((_, reject) => ac.signal.addEventListener('abort', () => reject(new Error('timeout')))),
+      ]);
+      const plan = validateDimensionPlan(ans.answer, sheetSpec);
+      updateOverrides((o) => ({ ...o, plan: plan ?? rulesPlan() }));
+      ping(plan
+        ? t12(language, 'AI dimension plan applied', 'AI ölçü planı uygulandı')
+        : t12(language, 'AI answer was not usable — rule-based placement kept', 'AI yanıtı kullanılamadı — kural tabanlı yerleşim korundu'));
+    } catch {
+      updateOverrides((o) => ({ ...o, plan: rulesPlan() }));
+      ping(t12(language, 'No AI connection — rule-based placement', 'AI bağlantısı yok — kural tabanlı yerleşim'));
+    } finally {
+      window.clearTimeout(timer);
+      setPlanBusy(false);
+    }
   };
 
   /** Every sheet (assembly + each part) with its own details and drawing number, one print job. */
@@ -827,6 +1039,16 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
                 </button>
               )}
 
+              <button
+                type="button"
+                onClick={() => { const next = !showEditor; setShowEditor(next); setEditMode(next ? 'select' : 'off'); }}
+                className={`px-2 py-1 rounded-[var(--radius-s)] border text-[9.5px] font-bold flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)] ${showEditor ? 'border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--ink)]' : 'border-[var(--line)] bg-[var(--bg-2)] text-[var(--alu)]'}`}
+                title={t12(language, 'Edit dimensions, notes, surface, weld and heat-treatment data', 'Ölçüleri, notları, yüzey, kaynak ve ısıl işlem bilgilerini düzenle')}
+              >
+                <Edit3 size={11} />
+                <span>{t12(language, 'Edit drawing', 'Resmi düzenle')}</span>
+              </button>
+
               {/* ✨ AI Auto-Detailing & Smart Dimensions Button */}
               <button
                 onClick={() => handleOpenAiModal(false)}
@@ -890,6 +1112,24 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
 
       {/* ─── WORKBENCH CANVAS CONTENT ─── */}
       <div className="flex-1 min-h-0 relative overflow-hidden">
+        {viewMode === 'blueprint' && showEditor && (
+          <div className="absolute right-0 top-0 bottom-0 z-30 flex">
+            <DrawingEditPanel
+              language={language}
+              overrides={effectiveOverrides}
+              update={updateOverrides}
+              mode={editMode}
+              setMode={(m) => { setEditMode(m); setPickA(null); }}
+              selectedId={selectedItem}
+              setSelectedId={setSelectedItem}
+              labels={itemLabels}
+              sectionHalf={Number(drawingSvgString.match(/data-section-half="([\d.]+)"/)?.[1] || 0)}
+              aiBusy={planBusy}
+              onAiPlan={handleAiPlan}
+              onClose={() => { setShowEditor(false); setEditMode('off'); setSelectedItem(null); }}
+            />
+          </div>
+        )}
         {viewMode === 'blueprint' ? (
           <div
             ref={containerRef}
@@ -918,7 +1158,11 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
                   boxShadow: '0 25px 70px -15px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.12)',
                   transition: isDragging ? 'none' : 'transform 0.08s ease-out',
                 }}
-                className="absolute top-0 left-0 rounded-sm bg-white overflow-hidden pointer-events-none"
+                ref={sheetRef}
+                onPointerDown={onSheetPointerDown}
+                onPointerMove={onSheetPointerMove}
+                onPointerUp={onSheetPointerUp}
+                className={`absolute top-0 left-0 rounded-sm bg-white overflow-hidden ${editMode === 'off' ? 'pointer-events-none' : editMode === 'select' ? 'cursor-pointer [&_[data-dim]]:cursor-move' : 'cursor-crosshair'}`}
                 dangerouslySetInnerHTML={{ __html: drawingSvgString }}
               />
             )}

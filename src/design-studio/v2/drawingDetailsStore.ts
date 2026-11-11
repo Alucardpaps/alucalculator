@@ -9,6 +9,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { AiDrawingDetailingResult } from '@/design-studio/aiDrawingCopilot';
 import type { DrawingSheetConfig } from '@/design-studio/technicalDrawingGenerator';
+import { emptyOverrides, type SheetOverrides } from '@/design-studio/drawingAnnotations';
 
 export interface DrawingSheetDetails {
   material?: string;
@@ -21,7 +22,16 @@ export interface DrawingSheetDetails {
   aiApplied?: boolean;
   /** Last AI detailing result for this sheet (shown again when its modal reopens). */
   ai?: AiDrawingDetailingResult;
+  /** Manual dimension edits, added dimensions / notes, annotations, section plane, dimension plan. */
+  overrides?: SheetOverrides;
   updatedAt?: number;
+}
+
+/** Overrides of a sheet with every collection present (old saves may lack some). */
+export function sheetOverrides(details: DrawingSheetDetails | undefined): SheetOverrides {
+  const o = details?.overrides;
+  const e = emptyOverrides();
+  return o ? { ...e, ...o, dims: o.dims || {}, added: o.added || [], notes: o.notes || [], annotations: { ...e.annotations, ...(o.annotations || {}) } } : e;
 }
 
 /** Same key as the drawing number: one entry per sheet. */
@@ -61,6 +71,8 @@ interface DrawingDetailsState {
   byKey: Record<string, DrawingSheetDetails>;
   setSheetDetails: (key: string, patch: DrawingSheetDetails) => void;
   clearSheetDetails: (key: string) => void;
+  /** Immutable update of one sheet's overrides. */
+  updateOverrides: (key: string, fn: (o: SheetOverrides) => SheetOverrides) => void;
 }
 
 export const useDrawingDetailsStore = create<DrawingDetailsState>()(
@@ -69,6 +81,8 @@ export const useDrawingDetailsStore = create<DrawingDetailsState>()(
       byKey: {},
       setSheetDetails: (key, patch) =>
         set((s) => ({ byKey: { ...s.byKey, [key]: { ...s.byKey[key], ...patch, updatedAt: Date.now() } } })),
+      updateOverrides: (key, fn) =>
+        set((s) => ({ byKey: { ...s.byKey, [key]: { ...s.byKey[key], overrides: fn(sheetOverrides(s.byKey[key])), updatedAt: Date.now() } } })),
       clearSheetDetails: (key) =>
         set((s) => {
           const byKey = { ...s.byKey };
