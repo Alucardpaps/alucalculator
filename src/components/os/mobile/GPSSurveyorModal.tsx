@@ -167,7 +167,7 @@ export function GPSSurveyorModal({ isOpen, onClose, ft: propFt, debugMode }: GPS
                             <span className="text-xl font-black font-mono text-cyan-400 tracking-tighter">
                                 {Math.round(activeHeading)}°
                             </span>
-                            <span className="text-[8px] font-mono text-slate-500 uppercase tracking-widest">HEADING</span>
+                            <span className="text-[9px] font-mono text-slate-500 uppercase tracking-widest">HEADING</span>
                         </div>
                     </div>
                 </div>
@@ -175,28 +175,28 @@ export function GPSSurveyorModal({ isOpen, onClose, ft: propFt, debugMode }: GPS
                 {/* 2. Geolocation Telemetry Readout */}
                 <div className="grid grid-cols-2 gap-3">
                     <div className="p-4 bg-slate-950/30 border border-white/5 rounded-2xl space-y-1 text-center">
-                        <span className="text-[8px] font-mono text-slate-500 uppercase tracking-widest block">{ft.latitude || 'Latitude'}</span>
+                        <span className="text-[9px] font-mono text-slate-500 uppercase tracking-widest block">{ft.latitude || 'Latitude'}</span>
                         <span className="text-base font-black font-mono text-cyan-400 tracking-tight block">
                             {activeLat.toFixed(6)}°
                         </span>
                     </div>
 
                     <div className="p-4 bg-slate-950/30 border border-white/5 rounded-2xl space-y-1 text-center">
-                        <span className="text-[8px] font-mono text-slate-500 uppercase tracking-widest block">{ft.longitude || 'Longitude'}</span>
+                        <span className="text-[9px] font-mono text-slate-500 uppercase tracking-widest block">{ft.longitude || 'Longitude'}</span>
                         <span className="text-base font-black font-mono text-cyan-400 tracking-tight block">
                             {activeLon.toFixed(6)}°
                         </span>
                     </div>
 
                     <div className="p-4 bg-slate-950/30 border border-white/5 rounded-2xl space-y-1 text-center">
-                        <span className="text-[8px] font-mono text-slate-500 uppercase tracking-widest block">{ft.altitude || 'Altitude'}</span>
+                        <span className="text-[9px] font-mono text-slate-500 uppercase tracking-widest block">{ft.altitude || 'Altitude'}</span>
                         <span className="text-base font-black font-mono text-cyan-400 tracking-tight block">
                             {activeAlt !== null ? `${activeAlt.toFixed(1)} m` : 'N/A'}
                         </span>
                     </div>
 
                     <div className="p-4 bg-slate-950/30 border border-white/5 rounded-2xl space-y-1 text-center">
-                        <span className="text-[8px] font-mono text-slate-500 uppercase tracking-widest block">{ft.accuracy || 'Accuracy'}</span>
+                        <span className="text-[9px] font-mono text-slate-500 uppercase tracking-widest block">{ft.accuracy || 'Accuracy'}</span>
                         <span className="text-base font-black font-mono text-cyan-400 tracking-tight block">
                             ±{activeAcc.toFixed(1)} m
                         </span>
@@ -276,7 +276,7 @@ export function GPSSurveyorModal({ isOpen, onClose, ft: propFt, debugMode }: GPS
                 )}
 
                 {/* Footer status */}
-                <div className="text-center font-mono text-[8px] text-slate-600 pb-1 mt-1">
+                <div className="text-center font-mono text-[9px] text-slate-600 pb-1 mt-1">
                     {isSimulated ? 'RUNNING IN SIMULATION MODE (NO HARDWARE GPS LOCK)' : 'HARDWARE GEOLOCATION LOCK ESTABLISHED'}
                 </div>
             </div>

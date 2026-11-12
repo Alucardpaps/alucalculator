@@ -274,7 +274,7 @@ export const FlowSandbox: React.FC<FlowSandboxProps> = ({ onSwitchToCanvas }) =>
                                 onClick={() => handleLoadLab(lab.id)}
                                 className={`px-2 py-1 rounded-[var(--radius-s)] transition-colors text-[10px] font-medium ${
                                     selectedLabId === lab.id
-                                        ? 'bg-[var(--cyan)] text-black font-bold '
+                                        ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold '
                                         : 'text-[var(--alu)] hover:bg-[var(--bg-3)]'
                                 }`}
                                 title={lab.title}
@@ -295,7 +295,7 @@ export const FlowSandbox: React.FC<FlowSandboxProps> = ({ onSwitchToCanvas }) =>
 
                     <button
                         onClick={handleRun}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--cyan-dim)] hover:bg-[var(--cyan)] hover:text-black text-[var(--ink)] rounded-[var(--radius-s)] font-bold transition-all border border-[var(--cyan)] shadow-sm text-[11px] cursor-pointer"
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--cyan-dim)] hover:bg-[var(--cyan)] hover:text-[var(--accent-ink)] text-[var(--ink)] rounded-[var(--radius-s)] font-bold transition-all border border-[var(--cyan)] shadow-sm text-[11px] cursor-pointer"
                     >
                         <Play size={13} className="fill-current" />
                         <span>SOLVE</span>
@@ -994,7 +994,7 @@ export const FlowSandbox: React.FC<FlowSandboxProps> = ({ onSwitchToCanvas }) =>
                                             </div>
 
                                             {/* pH Gradient Meter Bar */}
-                                            <div className="w-4/5 h-4 rounded-full bg-gradient-to-r from-red-500 via-emerald-400 to-purple-600 relative border border-[var(--line)]">
+                                            <div className="w-4/5 h-4 rounded-full relative border border-[var(--line)] bg-[var(--cyan)]">
                                                 <div
                                                     className="absolute -top-1 bottom-[-4px] w-2 bg-white rounded -translate-x-1"
                                                     style={{
@@ -1046,7 +1046,7 @@ export const FlowSandbox: React.FC<FlowSandboxProps> = ({ onSwitchToCanvas }) =>
                                                 <div className="text-center text-[10px] text-[var(--alu)] truncate">
                                                     {(activeElementNode.data as any)?.outputs?.name || 'Demir'}
                                                 </div>
-                                                <div className="flex items-center justify-between text-[8px] text-[var(--alu-dim)] border-t border-[var(--line)] pt-1">
+                                                <div className="flex items-center justify-between text-[9px] text-[var(--alu-dim)] border-t border-[var(--line)] pt-1">
                                                     <span>χ={(activeElementNode.data as any)?.outputs?.electronegativity || 1.83}</span>
                                                     <span className="text-[var(--ok)]">{(activeElementNode.data as any)?.outputs?.phase || 'Solid'}</span>
                                                 </div>

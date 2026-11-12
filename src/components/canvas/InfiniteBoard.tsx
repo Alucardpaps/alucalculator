@@ -44,7 +44,7 @@ function Board() {
     const { nodes, edges, onNodesChange, onEdgesChange, onConnect } = useCanvasStore();
 
     return (
-        <div style={{ width: '100vw', height: '100vh', background: '#1e1e1e', position: 'relative' }}>
+        <div style={{ width: '100vw', height: '100vh', background: 'var(--bg-3)', position: 'relative' }}>
             {/* Layer 3: Floating UI */}
             <RibbonBar />
             <Dock />

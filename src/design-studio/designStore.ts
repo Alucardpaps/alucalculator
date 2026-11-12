@@ -352,7 +352,9 @@ export type DesignKind =
 export type DesignTool = 'select' | 'move' | 'rotate' | 'scale' | 'measure' | 'hole' | 'place' | 'sketch-add' | 'sketch-cut' | 'sketch-loft' | 'mate';
 export type RenderMode = 'solid' | 'wire' | 'matcap' | 'pbr' | 'xray' | 'normals' | 'edges' | 'grid';
 export type StudioMode = 'object' | 'inspect' | 'sculpt';
-export type SculptBrush = 'clay' | 'draw' | 'inflate' | 'smooth' | 'pinch' | 'flatten' | 'grab';
+export type PartMode = 'part' | 'sheet' | 'freeform';
+export type StudioWorkMode = PartMode | 'assembly' | 'weld' | 'drawing';
+export type SculptBrush ='clay' | 'draw' | 'inflate' | 'smooth' | 'pinch' | 'flatten' | 'grab';
 export type SectionAxis = 'NONE' | 'X' | 'Y' | 'Z';
 export type SketchShapeMode = 'line' | 'circle' | 'circle_2p' | 'arc_semi' | 'arc_3p' | 'ellipse' | 'rect' | 'polygon' | 'trim';
 
@@ -697,6 +699,11 @@ interface DesignState {
   // 3 Primary CAD Modes: 1. PARÇA (Part) | 2. KAYNAK + ÇATMA + İŞLEME (Weldment) | 3. MONTAJ (Assembly)
   cadMode: 'part' | 'weldment' | 'assembly';
   setCadMode: (mode: 'part' | 'weldment' | 'assembly') => void;
+  /** Which part-editing method is active while cadMode is 'part': sketch Part Studio, sheet metal or freeform. */
+  partMode: PartMode;
+  setPartMode: (mode: PartMode) => void;
+  /** One-click switch between the studio's work modes; keeps selection, parts, mates and welds. */
+  enterWorkMode: (mode: StudioWorkMode) => void;
 
   // Dedicated Studios State (SolidWorks / Inventor Workflow)
   isPartStudioOpen: boolean;
@@ -1069,6 +1076,7 @@ export const useDesignStore = create<DesignState>()(
     isPartStudioOpen,
     isWeldStudioOpen: isPartStudioOpen ? false : s.isWeldStudioOpen,
     cadMode: isPartStudioOpen ? 'part' : s.cadMode,
+    partMode: isPartStudioOpen ? 'part' as const : s.partMode,
     activeWorkbench: isPartStudioOpen ? 'cad' : s.activeWorkbench,
   })),
   isWeldStudioOpen: false,
@@ -1085,18 +1093,34 @@ export const useDesignStore = create<DesignState>()(
       console.warn('Failed to open Part Studio for part:', e);
     }
   },
-  setCadMode: (cadMode) => set({ 
+  partMode: 'part' as const,
+  setPartMode: (partMode) => set({ partMode }),
+  enterWorkMode: (mode) => set((s) => {
+    const closed = { isPartStudioOpen: false, isWeldStudioOpen: false };
+    const common = { selectedWeldId: null, isWeldModalOpen: false, studioMode: (mode === 'freeform' ? 'sculpt' : 'object') as StudioMode, showLiveFeaStress: false, showCamToolpath: false };
+    switch (mode) {
+      case 'part': return { ...common, cadMode: 'part' as const, partMode: 'part' as const, activeWorkbench: 'cad' as const, ...closed, isPartStudioOpen: true };
+      case 'sheet': return { ...common, cadMode: 'part' as const, partMode: 'sheet' as const, activeWorkbench: 'cad' as const, ...closed };
+      case 'freeform': return { ...common, cadMode: 'part' as const, partMode: 'freeform' as const, activeWorkbench: 'sculpt' as const, ...closed };
+      case 'weld': return { ...common, cadMode: 'weldment' as const, activeWorkbench: 'weldment' as const, ...closed, isWeldStudioOpen: true };
+      case 'drawing': return { ...common, cadMode: s.cadMode, activeWorkbench: 'drawing' as const, ...closed };
+      default: return { ...common, cadMode: 'assembly' as const, activeWorkbench: 'assembly' as const, ...closed };
+    }
+  }),
+  setCadMode: (cadMode) => set((s) => ({
     cadMode,
-    activeWorkbench: cadMode === 'assembly' ? 'assembly' : cadMode === 'weldment' ? 'weldment' : 'cad',
-    isPartStudioOpen: cadMode === 'part',
+    activeWorkbench: cadMode === 'assembly' ? 'assembly' : cadMode === 'weldment' ? 'weldment' : s.partMode === 'freeform' ? 'sculpt' : 'cad',
+    isPartStudioOpen: cadMode === 'part' && s.partMode === 'part',
     isWeldStudioOpen: cadMode === 'weldment',
+    studioMode: cadMode === 'part' && s.partMode === 'freeform' ? 'sculpt' : 'object',
     selectedWeldId: null,
     isWeldModalOpen: false,
-  }),
-  setActiveWorkbench: (activeWorkbench) => set((s) => ({ 
+  })),
+  setActiveWorkbench: (activeWorkbench) => set((s) => ({
     activeWorkbench,
-    cadMode: activeWorkbench === 'assembly' ? 'assembly' : activeWorkbench === 'weldment' ? 'weldment' : activeWorkbench === 'cad' ? 'part' : s.cadMode,
-    isPartStudioOpen: activeWorkbench === 'cad',
+    cadMode: activeWorkbench === 'assembly' ? 'assembly' : activeWorkbench === 'weldment' ? 'weldment' : activeWorkbench === 'cad' || activeWorkbench === 'sculpt' ? 'part' : s.cadMode,
+    partMode: activeWorkbench === 'sculpt' ? 'freeform' as const : activeWorkbench === 'cad' && s.partMode === 'freeform' ? 'part' as const : s.partMode,
+    isPartStudioOpen: activeWorkbench === 'cad' && s.partMode !== 'sheet',
     isWeldStudioOpen: activeWorkbench === 'weldment',
     studioMode: activeWorkbench === 'sculpt' ? 'sculpt' : 'object',
     showLiveFeaStress: activeWorkbench === 'fea',
@@ -1482,7 +1506,6 @@ export const useDesignStore = create<DesignState>()(
     set((s) => ({
       weldBeads: [...s.weldBeads, newBead],
       selectedWeldId: id,
-      cadMode: 'weldment',
     }));
     return id;
   },
@@ -1906,7 +1929,9 @@ export const useDesignStore = create<DesignState>()(
       selectedId: colId,
       selectedWeldId: weld1Id,
       cadMode: 'weldment',
-      activeWorkbench: 'cad',
+      activeWorkbench: 'weldment',
+      isWeldStudioOpen: true,
+      isPartStudioOpen: false,
       mates: [],
     });
   },

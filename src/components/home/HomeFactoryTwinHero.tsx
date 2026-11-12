@@ -387,7 +387,7 @@ export function HomeFactoryTwinHero() {
             <div className="flex items-center gap-2">
               <Link
                 href="/factory"
-                className="inline-flex items-center gap-2 h-9 px-4 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:bg-[var(--cyan)] text-[var(--bg-0)] font-tech font-bold text-xs tracking-wide transition-all "
+                className="inline-flex items-center gap-2 h-9 px-4 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:bg-[var(--cyan)] text-[var(--accent-ink)] font-tech font-bold text-xs tracking-wide transition-all "
               >
                 <Factory size={14} />
                 <span>{t12(language, 'Open 3D Factory Simulation', '3D Fabrika Simülasyonunu Başlat')}</span>

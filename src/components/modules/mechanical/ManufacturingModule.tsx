@@ -109,10 +109,10 @@ function PhaseDiagram({ carbonContent }: { carbonContent?: number }) {
                 <line x1={scaleX(0)} y1={scaleY(727)} x2={scaleX(2.0)} y2={scaleY(727)} className="stroke-red-500/30 stroke-dasharray-[4,4]" strokeDasharray="4,4" />
 
                 {/* Labels */}
-                <text x={scaleX(0.4)} y={scaleY(1000)} className="text-[14px] fill-amber-600 font-bold" textAnchor="middle">Austenite (γ)</text>
-                <text x={scaleX(0.4)} y={scaleY(600)} className="text-[14px] fill-slate-500 font-bold" textAnchor="middle">Ferrite + Pearlite (α+P)</text>
-                <text x={scaleX(1.4)} y={scaleY(600)} className="text-[14px] fill-slate-500 font-bold" textAnchor="middle">Cementite + Pearlite (Fe3C+P)</text>
-                <text x={scaleX(1.0)} y={scaleY(1400)} className="text-[14px] fill-blue-500 font-bold" textAnchor="middle">Liquid (L)</text>
+                <text x={scaleX(0.4)} y={scaleY(1000)} className="text-sm fill-amber-600 font-bold" textAnchor="middle">Austenite (γ)</text>
+                <text x={scaleX(0.4)} y={scaleY(600)} className="text-sm fill-slate-500 font-bold" textAnchor="middle">Ferrite + Pearlite (α+P)</text>
+                <text x={scaleX(1.4)} y={scaleY(600)} className="text-sm fill-slate-500 font-bold" textAnchor="middle">Cementite + Pearlite (Fe3C+P)</text>
+                <text x={scaleX(1.0)} y={scaleY(1400)} className="text-sm fill-blue-500 font-bold" textAnchor="middle">Liquid (L)</text>
 
                 {/* Static reference lines */}
                 <line x1={scaleX(0.8)} y1={padding} x2={scaleX(0.8)} y2={height - padding} className="stroke-slate-200 dark:stroke-slate-800" strokeDasharray="2,2" />
@@ -480,7 +480,7 @@ function ProcessChainTimeline({
                                     : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-blue-400'
                                 }`}
                         >
-                            <span className="text-[8px] font-black uppercase tracking-tighter opacity-60 mb-1">Step {index + 1}</span>
+                            <span className="text-[9px] font-black uppercase tracking-tighter opacity-60 mb-1">Step {index + 1}</span>
                             <span className="text-[10px] font-bold truncate max-w-[80px]">{step.method}</span>
                             {index > 0 && (
                                 <button
@@ -669,7 +669,7 @@ export function ManufacturingSandbox() {
                                                     {t.method}
                                                 </span>
                                                 {isRecommended && (
-                                                    <span className="text-[6px] font-black text-amber-500/80 uppercase tracking-[0.2em] flex items-center gap-1">
+                                                    <span className="text-[9px] font-black text-amber-500/80 uppercase tracking-[0.2em] flex items-center gap-1">
                                                         <Sparkles className="w-2 h-2" /> Recommended State
                                                     </span>
                                                 )}
@@ -690,7 +690,7 @@ export function ManufacturingSandbox() {
 
                         <div className="space-y-4">
                             <div>
-                                <label className="text-[7px] font-black text-white/30 uppercase tracking-widest block mb-2">Surface Finish (Ra)</label>
+                                <label className="text-[9px] font-black text-white/30 uppercase tracking-widest block mb-2">Surface Finish (Ra)</label>
                                 <div className="grid grid-cols-1 gap-1">
                                     {SURFACE_FINISH_DB.map(f => (
                                         <button
@@ -711,7 +711,7 @@ export function ManufacturingSandbox() {
                             </div>
 
                             <div>
-                                <label className="text-[7px] font-black text-white/30 uppercase tracking-widest block mb-2">Surface Coating</label>
+                                <label className="text-[9px] font-black text-white/30 uppercase tracking-widest block mb-2">Surface Coating</label>
                                 <div className="grid grid-cols-1 gap-1">
                                     <button
                                         onClick={() => setSelectedCoatingId(null)}
@@ -738,7 +738,7 @@ export function ManufacturingSandbox() {
                                             >
                                                 <div className="flex justify-between items-center">
                                                     <span>{c.name}</span>
-                                                    {isCompatible && <span className="text-[6px] opacity-40">{c.thicknessRange}</span>}
+                                                    {isCompatible && <span className="text-[9px] opacity-40">{c.thicknessRange}</span>}
                                                 </div>
                                             </button>
                                         );
@@ -755,10 +755,10 @@ export function ManufacturingSandbox() {
                     <div className="grid grid-cols-1 xl:grid-cols-4 gap-4">
                         <GlassCard className="xl:col-span-2 !p-5" glowColor="blue">
                             <div className="flex items-center justify-between mb-4">
-                                <div className="text-[7px] font-black uppercase tracking-[0.4em] text-white/30 flex items-center gap-2">
+                                <div className="text-[9px] font-black uppercase tracking-[0.4em] text-white/30 flex items-center gap-2">
                                     <Radio className="w-3 h-3 text-blue-500" /> Tracking Active Sequence
                                 </div>
-                                <div className="text-[8px] font-black text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded border border-blue-500/20 uppercase tracking-widest">Cockpit v3.0</div>
+                                <div className="text-[9px] font-black text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded border border-blue-500/20 uppercase tracking-widest">Cockpit v3.0</div>
                             </div>
                             <ProcessChainTimeline
                                 chain={processChain}
@@ -793,7 +793,7 @@ export function ManufacturingSandbox() {
 
                     <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
                         <GlassCard className="xl:col-span-12 2xl:col-span-5 !p-4 min-h-[300px] flex flex-col relative" glowColor="blue">
-                            <div className="absolute top-4 left-6 text-[7px] font-black uppercase tracking-[0.4em] text-white/20 z-10">Stress-Strain HUD</div>
+                            <div className="absolute top-4 left-6 text-[9px] font-black uppercase tracking-[0.4em] text-white/20 z-10">Stress-Strain HUD</div>
                             <div className="w-full flex-1 flex items-center">
                                 <StressStrainChart
                                     yieldStrength={currentState.yield}
@@ -807,7 +807,7 @@ export function ManufacturingSandbox() {
                         </GlassCard>
 
                         <GlassCard className="xl:col-span-12 2xl:col-span-7 !p-4 relative min-h-[300px]" glowColor="amber">
-                            <div className="absolute top-4 left-6 text-[7px] font-black uppercase tracking-[0.4em] text-white/20 z-10">Material Property Monitor</div>
+                            <div className="absolute top-4 left-6 text-[9px] font-black uppercase tracking-[0.4em] text-white/20 z-10">Material Property Monitor</div>
                             <div className="h-full flex flex-col justify-center pt-8">
                                 <PropertyTrendsChart stepStates={stepStates} />
                             </div>
@@ -835,21 +835,21 @@ export function ManufacturingSandbox() {
                                             { label: 'Medium', val: activeTreatment.medium || 'N/A' }
                                         ].map(item => (
                                             <div key={item.label} className="bg-white/[0.02] border border-white/[0.05] p-2 rounded-lg flex items-center justify-between">
-                                                <span className="text-[7px] font-black text-white/20 uppercase tracking-widest">{item.label}</span>
+                                                <span className="text-[9px] font-black text-white/20 uppercase tracking-widest">{item.label}</span>
                                                 <span className="text-[10px] font-black text-white/80">{item.val}</span>
                                             </div>
                                         ))}
                                     </div>
                                 </div>
                             ) : (
-                                <div className="h-20 flex items-center justify-center border border-dashed border-white/5 rounded-2xl text-white/10 text-[8px] font-black uppercase tracking-[0.4em]">Base State Active</div>
+                                <div className="h-20 flex items-center justify-center border border-dashed border-white/5 rounded-2xl text-white/10 text-[9px] font-black uppercase tracking-[0.4em]">Base State Active</div>
                             )}
                         </GlassCard>
 
                         <GlassCard className="!p-5 bg-gradient-to-br from-indigo-600/40 to-blue-700/40 border-blue-500/30" glowColor="blue">
                             <div className="flex justify-between items-start mb-4">
                                 <div>
-                                    <div className="text-[7px] font-black uppercase tracking-[0.4em] text-white/40 mb-1">Final Spec</div>
+                                    <div className="text-[9px] font-black uppercase tracking-[0.4em] text-white/40 mb-1">Final Spec</div>
                                     <div className="text-sm font-black text-white uppercase tracking-tighter tabular-nums leading-tight">
                                         {selectedMaterialName}
                                     </div>
@@ -857,10 +857,10 @@ export function ManufacturingSandbox() {
                                 <div className="p-2 bg-white/10 rounded-lg"><Target className="w-3 h-3 text-white" /></div>
                             </div>
                             <div className="space-y-3 border-t border-white/10 pt-3">
-                                <div className="text-[8px] text-white/40 font-bold uppercase tracking-widest line-clamp-1">
+                                <div className="text-[9px] text-white/40 font-bold uppercase tracking-widest line-clamp-1">
                                     {processChain.slice(1).map(p => p.method).join(' → ') || 'Unprocessed Core'}
                                 </div>
-                                <div className="flex items-center gap-4 text-[7px] font-black text-white/60 uppercase tracking-widest">
+                                <div className="flex items-center gap-4 text-[9px] font-black text-white/60 uppercase tracking-widest">
                                     <div className="flex items-center gap-1"><Maximize2 className="w-2 h-2 text-emerald-400" /> Ra {machiningProcess.raRange[0]}-{machiningProcess.raRange[1]}</div>
                                     <div className="flex items-center gap-1"><Sparkles className="w-2 h-2 text-blue-400" /> {selectedCoatingId ? SURFACE_COATING_DB.find(c => c.id === selectedCoatingId)?.name : 'No Coating'}</div>
                                 </div>

@@ -30,6 +30,7 @@ import {
     Sliders,
     BookmarkCheck
 } from 'lucide-react';
+import { modalScrimClass, modalPanelClass, modalHeaderClass, modalIconTileClass, modalTitleClass, modalBadgeClass, modalSubtitleClass, iconButtonClass } from '@/components/ui/ModalShell';
 
 interface SurfaceFinishBuilderModalProps {
     isOpen: boolean;
@@ -228,24 +229,24 @@ export function SurfaceFinishBuilderModal({ isOpen, onClose, onBlockSaved, onIns
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 font-sans">
-            <div className="flex h-[92vh] w-[95vw] max-w-5xl flex-col rounded-lg border border-[var(--line)] bg-[var(--bg-0)] shadow-2xl overflow-hidden">
+        <div className={`${modalScrimClass} font-sans`}>
+            <div className={`${modalPanelClass} h-[92vh] w-[95vw] max-w-5xl`}>
                 {/* ─── HEADER BAR ─── */}
-                <div className="flex items-center justify-between border-b border-[var(--line)] bg-[var(--bg-1)] px-5 py-3">
+                <div className={modalHeaderClass}>
                     <div className="flex items-center gap-3">
-                        <div className="flex h-7 w-7 items-center justify-center rounded border border-[var(--cyan)]/40 bg-[var(--cyan)]/10 text-[var(--cyan)]">
+                        <div className={modalIconTileClass}>
                             <Sparkles className="h-4 w-4" />
                         </div>
                         <div>
                             <div className="flex items-center gap-2">
-                                <h2 className="text-sm font-semibold text-[var(--ink)] tracking-wide uppercase font-mono">
+                                <h2 className={`${modalTitleClass} uppercase font-mono`}>
                                     {t12(language, 'ISO 1302 Surface Texture Builder', 'ISO 1302 Yüzey İşareti Sihirbazı')}
                                 </h2>
-                                <span className="rounded bg-[var(--bg-3)] px-2 py-0.5 text-[10px] font-mono text-[var(--cyan)] border border-[var(--line)]">
+                                <span className={modalBadgeClass}>
                                     DIN EN ISO 1302 / ISO 21920
                                 </span>
                             </div>
-                            <p className="text-[11px] text-[var(--alu-dim)]">
+                            <p className={modalSubtitleClass}>
                                 {t12(language, 'Parametric engineering surface finish generator with live CAD preview', 'Canlı CAD önizlemeli parametrik yüzey işleme işareti oluşturucu')}
                             </p>
                         </div>
@@ -253,7 +254,7 @@ export function SurfaceFinishBuilderModal({ isOpen, onClose, onBlockSaved, onIns
                     <button
                         type="button"
                         onClick={onClose}
-                        className="rounded p-1 text-[var(--alu-dim)] hover:bg-[var(--bg-3)] hover:text-[var(--ink)] transition-colors"
+                        className={iconButtonClass}
                     >
                         <X className="h-5 w-5" />
                     </button>
@@ -594,7 +595,7 @@ export function SurfaceFinishBuilderModal({ isOpen, onClose, onBlockSaved, onIns
                                         }`}
                                     >
                                         <span className="block text-sm font-bold">{opt.label}</span>
-                                        <span className="block text-[8px] truncate opacity-70">{opt.id}</span>
+                                        <span className="block text-[9px] truncate opacity-70">{opt.id}</span>
                                     </button>
                                 ))}
                             </div>
@@ -655,7 +656,7 @@ export function SurfaceFinishBuilderModal({ isOpen, onClose, onBlockSaved, onIns
                         <button
                             type="button"
                             onClick={handleInsert}
-                            className="flex items-center gap-1.5 rounded border border-[var(--cyan)] bg-[var(--cyan)] px-4 py-1.5 text-xs font-mono font-semibold text-[var(--bg-0)] hover:bg-[var(--cyan)]/90 transition-all "
+                            className="flex items-center gap-1.5 rounded border border-[var(--cyan)] bg-[var(--cyan)] px-4 py-1.5 text-xs font-mono font-semibold text-[var(--accent-ink)] hover:bg-[var(--cyan)]/90 transition-all "
                         >
                             <ArrowDownToLine className="h-4 w-4" />
                             {t12(language, 'Insert into Drawing (Çizime Yerleştir)', 'Çizime Yerleştir')}

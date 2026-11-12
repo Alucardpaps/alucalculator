@@ -83,7 +83,7 @@ export const ConsentBanner: React.FC = () => {
           </p>
 
           <div className="space-y-1.5 sm:space-y-2 py-0.5 sm:py-1">
-            <label className="flex items-start space-x-2 text-[10.5px] sm:text-[11px] text-[var(--alu)] cursor-pointer">
+            <label className="flex items-start space-x-2 text-[11px] sm:text-[11px] text-[var(--alu)] cursor-pointer">
               <input
                 type="checkbox"
                 checked={consentTelemetry}
@@ -95,7 +95,7 @@ export const ConsentBanner: React.FC = () => {
               </span>
             </label>
 
-            <label className="flex items-start space-x-2 text-[10.5px] sm:text-[11px] text-[var(--alu)] cursor-pointer">
+            <label className="flex items-start space-x-2 text-[11px] sm:text-[11px] text-[var(--alu)] cursor-pointer">
               <input
                 type="checkbox"
                 checked={consentScreenshot}
@@ -126,7 +126,7 @@ export const ConsentBanner: React.FC = () => {
             <button
               type="button"
               onClick={handleAcceptAll}
-              className="px-2 sm:px-3.5 py-1.5 rounded-[var(--radius-s)] text-[11px] sm:text-xs font-bold text-[var(--bg-0)] bg-[var(--cyan)] hover:bg-[var(--cyan)] transition shadow cursor-pointer font-mono uppercase text-center truncate"
+              className="px-2 sm:px-3.5 py-1.5 rounded-[var(--radius-s)] text-[11px] sm:text-xs font-bold text-[var(--accent-ink)] bg-[var(--cyan)] hover:bg-[var(--cyan)] transition shadow cursor-pointer font-mono uppercase text-center truncate"
             >
               {t12(language, 'Accept All', 'Tümünü kabul et')}
             </button>

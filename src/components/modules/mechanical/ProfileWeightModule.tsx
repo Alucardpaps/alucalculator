@@ -413,7 +413,7 @@ export default function ProfileWeightModule() {
                                     }`}
                                 >
                                     <span className="text-base leading-none mb-1 text-cyan-400">{s.icon}</span>
-                                    <span className="truncate w-full text-center text-[8.5px]">{t12(language, s.labelEn, s.labelTr).split(' ')[0]}</span>
+                                    <span className="truncate w-full text-center text-[9px]">{t12(language, s.labelEn, s.labelTr).split(' ')[0]}</span>
                                 </button>
                             );
                         })}
@@ -753,7 +753,7 @@ function InputRow({
     return (
         <div>
             <div className="flex justify-between items-baseline mb-1">
-                <span className="text-[9.5px] font-sans font-medium text-slate-400">{label}</span>
+                <span className="text-[10px] font-sans font-medium text-slate-400">{label}</span>
             </div>
             <div className="relative flex items-center bg-[var(--bg-0)] border border-white/10 rounded-lg overflow-hidden focus-within:border-cyan-500/50">
                 <input

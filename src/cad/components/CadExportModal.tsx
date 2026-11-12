@@ -36,6 +36,7 @@ import {
     Image,
     Columns3
 } from 'lucide-react';
+import { modalScrimClass, modalPanelClass, modalHeaderClass, modalIconTileClass, modalTitleClass, modalBadgeClass, modalSubtitleClass, iconButtonClass } from '@/components/ui/ModalShell';
 
 interface CadExportModalProps {
     isOpen: boolean;
@@ -248,30 +249,30 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 animate-in fade-in select-none font-mono">
-            <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-xl border border-[var(--line)] bg-[var(--bg-1)] shadow-2xl overflow-hidden text-[var(--ink)]">
+        <div className={`${modalScrimClass} animate-in fade-in select-none font-mono`}>
+            <div className={`${modalPanelClass} relative w-full max-w-4xl max-h-[92vh]`}>
                 
                 {/* ─── HEADER BAR ─── */}
-                <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--line)] bg-[var(--bg-0)]">
+                <div className={modalHeaderClass}>
                     <div className="flex items-center gap-3">
-                        <div className="p-1.5 rounded-lg bg-[var(--cyan)]/15 text-[var(--cyan)] border border-[var(--cyan)]/30">
+                        <div className={modalIconTileClass}>
                             <Download size={18} />
                         </div>
                         <div>
-                            <h2 className="text-sm font-bold tracking-wider text-[var(--ink)] flex items-center gap-2">
+                            <h2 className={modalTitleClass}>
                                 {t12(language, 'ALUCAD EXPORT CENTER', 'ALUCAD DIŞA AKTARMA MERKEZİ')}
-                                <span className="px-2 py-0.5 rounded text-[10px] bg-[var(--line-strong)] text-[var(--cyan)] border border-[var(--cyan)]/40">
+                                <span className={modalBadgeClass}>
                                     ISO / DIN / CAM
                                 </span>
                             </h2>
-                            <p className="text-[11px] text-[var(--alu-dim)]">
+                            <p className={modalSubtitleClass}>
                                 {tCad.exportModal.subtitle}
                             </p>
                         </div>
                     </div>
                     <button
                         onClick={onClose}
-                        className="p-1.5 rounded-lg hover:bg-white/10 text-[var(--alu-dim)] hover:text-white transition-all"
+                        className={iconButtonClass}
                         title={tCad.exportModal.cancelBtn}
                     >
                         <X size={18} />
@@ -600,7 +601,7 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
                                             onClick={() => setColorMode('COLOR')}
                                             className={`px-2 py-0.5 rounded text-[10px] ${
                                                 colorMode === 'COLOR'
-                                                    ? 'bg-[var(--cyan)] text-black font-bold'
+                                                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold'
                                                     : 'bg-[var(--bg-0)] text-[var(--alu-dim)]'
                                             }`}
                                         >
@@ -807,7 +808,7 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
                                 type="button"
                                 onClick={handleDownload}
                                 disabled={isExporting}
-                                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[var(--cyan)] to-[#0ea5e9] text-[var(--bg-0)] font-black text-xs uppercase tracking-widest hover:brightness-110 active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[var(--cyan)] to-[var(--cyan)] text-[var(--bg-0)] font-black text-xs uppercase tracking-widest hover:brightness-110 active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                             >
                                 {isExporting ? (
                                     <>

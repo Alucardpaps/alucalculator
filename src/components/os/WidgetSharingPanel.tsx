@@ -24,7 +24,7 @@ export const WidgetSharingPanel: React.FC<{ calculationId?: string }> = ({ calcu
   return (
     <div className="p-6 bg-zinc-900 border border-zinc-800 rounded-xl space-y-4 text-white">
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold bg-gradient-to-r from-blue-400 to-emerald-400 bg-clip-text text-transparent">
+        <h3 className="text-lg font-semibold text-[var(--ink)]">
           Embed sharing
         </h3>
         <span className="px-2 py-1 text-xs font-mono bg-zinc-800 rounded text-zinc-400">Headless API v4</span>

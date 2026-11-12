@@ -26,16 +26,17 @@ import { useGlobalPrecision, formatEngineeringValue } from '@/components/calcula
 // CONSTANTS & THEME
 // ════════════════════════════════════════════
 
+// theme tokens (used as inline text colours; literal hex broke contrast in light/paper)
 const COLORS = {
-  bg: '#020408',
-  panel: '#0a1018',
-  text: '#C5C6C7',
-  accent: '#00e5ff', // Cyan
-  accentDim: 'rgba(0, 229, 255, 0.15)',
-  glow: 'rgba(0, 229, 255, 0.3)',
-  danger: '#FF4D4D',
-  success: '#10B981',
-  warning: '#F59E0B',
+  bg: 'var(--bg-0)',
+  panel: 'var(--bg-2)',
+  text: 'var(--alu)',
+  accent: 'var(--cyan)',
+  accentDim: 'var(--accent-soft)',
+  glow: 'var(--cyan-glow)',
+  danger: 'var(--bad)',
+  success: 'var(--ok)',
+  warning: 'var(--warn)',
 };
 
 // ════════════════════════════════════════════
@@ -113,7 +114,7 @@ const ThreadEngagementVisualizer = ({ results, fastenerType }: any) => {
             </g>
 
             {/* Diameters overlays */}
-            <g className="text-[7px] font-mono fill-white/50 stroke-none">
+            <g className="text-[9px] font-mono fill-white/50 stroke-none">
                 {/* Major Diameter d */}
                 <line x1={-D/2} y1={P*2} x2={D/2} y2={P*2} stroke="#00e5ff" strokeWidth="0.5" strokeDasharray="2 2" />
                 <text x="0" y={P*2 - 2} textAnchor="middle" fill="#00e5ff" className="font-bold">d = {formatEngineeringValue(d, precision, false)} {unit}</text>
@@ -280,7 +281,7 @@ export function FastenersModule({ lang, dict }: { lang?: string, dict?: any } = 
                         <div className="bg-[var(--bg-1)] border border-[var(--cyan)]/10 rounded-xl flex flex-col items-center justify-center p-6 min-h-[300px] relative overflow-hidden">
                             <ThreadEngagementVisualizer results={results} fastenerType={fastenerType} length={length} />
                             <div className="absolute bottom-4 left-4 flex flex-col gap-1">
-                                <span className="text-[8px] font-black text-white/40 uppercase tracking-[0.2em]">{t.engagementDynamics}</span>
+                                <span className="text-[9px] font-black text-white/40 uppercase tracking-[0.2em]">{t.engagementDynamics}</span>
                             </div>
                         </div>
 
@@ -310,7 +311,7 @@ export function FastenersModule({ lang, dict }: { lang?: string, dict?: any } = 
                         <button
                             onClick={() => setIsReportModalOpen(true)}
                             disabled={status !== 'valid'}
-                            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[var(--cyan)] hover:bg-[var(--cyan)]/80 disabled:opacity-40 disabled:pointer-events-none text-black font-bold text-sm transition-all shadow-md active:scale-95 whitespace-nowrap"
+                            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[var(--cyan)] hover:bg-[var(--cyan)]/80 disabled:opacity-40 disabled:pointer-events-none text-[var(--accent-ink)] font-bold text-sm transition-all shadow-md active:scale-95 whitespace-nowrap"
                         >
                             <FileText size={14} />
                             PDF SPEC
@@ -392,7 +393,7 @@ export function FastenersModule({ lang, dict }: { lang?: string, dict?: any } = 
                                 <div className="flex gap-2">
                                     {(['fine', 'normal', 'coarse'] as const).map(s => (
                                         <button key={s} onClick={() => setClearanceSeries(s)}
-                                            className={`flex-1 py-1.5 text-[10px] font-bold uppercase rounded-lg ${clearanceSeries === s ? 'bg-[var(--cyan)] text-black' : 'bg-white/5 text-slate-400'}`}>
+                                            className={`flex-1 py-1.5 text-[10px] font-bold uppercase rounded-lg ${clearanceSeries === s ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'bg-white/5 text-slate-400'}`}>
                                             {s}
                                         </button>
                                     ))}

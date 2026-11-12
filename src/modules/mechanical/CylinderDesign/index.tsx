@@ -654,7 +654,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                         {/* 3D CAD Studio Export Button */}
                         <button
                             onClick={handleExportTo3D}
-                            className="px-2.5 py-1 rounded bg-[var(--cyan)] text-black hover:bg-[var(--cyan)]/90 font-mono font-bold text-xs flex items-center gap-1.5 transition-all "
+                            className="px-2.5 py-1 rounded bg-[var(--cyan)] text-[var(--accent-ink)] hover:bg-[var(--cyan)]/90 font-mono font-bold text-xs flex items-center gap-1.5 transition-all "
                         >
                             <Sparkles size={13} />
                             <span className="hidden md:inline">{exportSuccess ? t12(language, 'Exported!', '3D CAD Açıldı!') : t12(language, '3D CAD Studio', '3D CAD Studio')}</span>

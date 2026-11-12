@@ -43,8 +43,8 @@ export function RibbonBar({ mode, dock = false }: { mode?: WorkspaceMode, dock?:
 
     return (
         <div
-            className="flex flex-col shrink-0 border-b border-cyan-900/50"
-            style={{ backgroundColor: 'rgba(5, 9, 14, 0.90)', backdropFilter: 'blur(16px)' }}
+            className="flex flex-col shrink-0 border-b border-[var(--line)]"
+            style={{ backgroundColor: 'var(--bg-1)' }}
         >
             {mode === 'cad' ? <CADRibbon /> :
                 mode === 'cam' ? <CAMRibbon /> :

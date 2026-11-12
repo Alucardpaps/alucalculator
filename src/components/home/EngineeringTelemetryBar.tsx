@@ -59,7 +59,7 @@ export function EngineeringTelemetryBar() {
         <button
           type="button"
           onClick={() => openNotebookLMStudio()}
-          className="px-2.5 py-0.5 rounded-[2px] bg-[var(--cyan)]/15 border border-[var(--cyan)]/50 text-[var(--cyan)] hover:bg-[var(--cyan)] hover:text-[var(--bg-0)] transition-colors flex items-center gap-1 font-bold cursor-pointer"
+          className="px-2.5 py-0.5 rounded-[2px] bg-[var(--cyan)]/15 border border-[var(--cyan)]/50 text-[var(--cyan)] hover:bg-[var(--cyan)] hover:text-[var(--accent-ink)] transition-colors flex items-center gap-1 font-bold cursor-pointer"
         >
           <Radio size={11} />
           <span>NotebookLM Studio (Alt+N)</span>

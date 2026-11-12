@@ -10,6 +10,7 @@
  *   4. Everything stays editable: double-click a sketch or feature in the tree,
  *      change it, the solid regenerates.
  */
+import { Region, useStudioRegions } from '@/design-studio/v2/studioRegions';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import * as THREE from 'three';
@@ -54,6 +55,8 @@ const PartViewport = dynamic(() => import('./PartViewport').then((m) => m.PartVi
 export interface PartStudioProps {
   /** close button (when embedded in the 3D studio) */
   onClose?: () => void;
+  /** hosted by the 3D studio shell: its mode bar owns back/close, so the own close button is hidden */
+  embedded?: boolean;
   /** hand finished bodies to the host (e.g. add to assembly). Geometry in mm. */
   onSendBodies?: (bodies: { name: string; geometry: THREE.BufferGeometry }[], partName: string) => void;
   /** label of the send button (e.g. 'Apply to weldment' when hosted by Weld Studio) */
@@ -80,7 +83,7 @@ function Btn({ icon, label, onClick, active, disabled, title, tone, kbd }: { ico
       }`}
     >
       <span className="flex h-4 items-center">{icon}</span>
-      {label && <span className="whitespace-nowrap">{label}</span>}
+      {label && <span className="ps-label whitespace-nowrap">{label}</span>}
     </button>
   );
 }
@@ -174,14 +177,15 @@ const ERR: Record<string, [string, string]> = {
 /** Labelled ribbon group (Features / Modify / Reference …). */
 function Group({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex shrink-0 flex-col border-r border-[var(--line)] px-1 last:border-r-0">
+    <div role="group" aria-label={label} className="ps-group flex shrink-0 flex-col border-r border-[var(--line)] px-1 last:border-r-0">
       <div className="flex items-end gap-0.5">{children}</div>
-      <span className="text-center text-[9px] uppercase tracking-wide text-[var(--muted)]">{label}</span>
+      <span className="ps-label text-center text-[9px] uppercase tracking-wide text-[var(--muted)]">{label}</span>
     </div>
   );
 }
 
-export function PartStudio({ onClose, onSendBodies, sendLabel }: PartStudioProps) {
+export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartStudioProps) {
+  const regions = useStudioRegions();
   const language = useI18nStore((s) => s.language);
   const isTr = language === 'tr';
   const st = usePartStore();
@@ -633,7 +637,7 @@ export function PartStudio({ onClose, onSendBodies, sendLabel }: PartStudioProps
         />
       )}
       <Btn icon={<Plus size={15} />} label={t12(language, 'New part', 'Yeni parça')} onClick={() => { if (!doc.features.length || window.confirm(t12(language, 'Discard the current part?', 'Mevcut parça silinsin mi?'))) st.newPart(); }} />
-      {onClose && <Btn icon={<X size={15} />} label={t12(language, 'Close', 'Kapat')} onClick={onClose} />}
+      {onClose && !embedded && <Btn icon={<X size={15} />} label={t12(language, 'Close', 'Kapat')} onClick={onClose} />}
     </>
   );
 
@@ -2277,7 +2281,7 @@ export function PartStudio({ onClose, onSendBodies, sendLabel }: PartStudioProps
     f.operation === 'cut' ? <Scissors size={13} /> : <Box size={13} />
   );
   const tree = (
-    <aside className="flex w-56 shrink-0 flex-col border-r border-[var(--line)] bg-[var(--bg-1)] text-[12px]">
+    <aside className={regions ? 'flex h-full min-h-0 w-full flex-col text-[12px]' : 'flex w-[250px] xl:w-[270px] shrink-0 flex-col border-r border-[var(--line)] bg-[var(--bg-1)] text-[12px]'}>
       <div className="flex items-center justify-between border-b border-[var(--line)] px-2 py-1.5">
         <input value={doc.name} onChange={(e) => st.setDoc({ ...doc, name: e.target.value }, false)} className="w-full bg-transparent font-semibold text-[var(--ink)] outline-none" />
       </div>
@@ -2371,6 +2375,16 @@ export function PartStudio({ onClose, onSendBodies, sendLabel }: PartStudioProps
 
   return (
     <div className="flex h-full w-full flex-col bg-[var(--bg-0)] text-[var(--ink)]">
+      {regions ? (
+        // hosted by the studio shell: the tool strip lives in the shell's single ribbon
+        <Region region="ribbon">
+          <div className="ribbon-compact flex shrink-0 items-center gap-0.5">
+            {ribbon}
+            <Sep />
+            <Btn icon={<HelpCircle size={15} />} label={t12(language, 'Shortcuts', 'Kısayollar')} active={showHelp} onClick={() => setShowHelp((v) => !v)} />
+          </div>
+        </Region>
+      ) : (
       <div className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-[var(--line)] bg-[var(--bg-1)] px-2 py-1">
         <div className="mr-2 flex shrink-0 flex-col leading-tight">
           <span className="text-[12px] font-semibold text-[var(--ink)]">{t12(language, 'Part Studio', 'Parça Stüdyosu')}</span>
@@ -2382,11 +2396,13 @@ export function PartStudio({ onClose, onSendBodies, sendLabel }: PartStudioProps
         <Btn icon={<HelpCircle size={15} />} label={t12(language, 'Shortcuts', 'Kısayollar')} active={showHelp} onClick={() => setShowHelp((v) => !v)} />
       </div>
 
+      )}
+
       <div className="flex min-h-0 flex-1">
-        {tree}
+        {regions ? <Region region="left">{tree}</Region> : tree}
         <div className="relative min-w-0 flex-1">
           <PartViewport doc={doc} regen={shownRegen} previewTool={preview?.tool ?? null} isTr={isTr} />
-          {fdPanel}
+          {regions ? (fdPanel ? <Region region="right"><div className="region-flat">{fdPanel}</div></Region> : null) : fdPanel}
           {mode === 'model' && (showTemplates || st.templateFace) && (() => {
             const def = TEMPLATES.find((t) => t.id === tplId) ?? TEMPLATES[0];
             const vals: Record<string, number> = { ...Object.fromEntries(def.params.map((p) => [p.key, p.def])), ...(tplValues[def.id] || {}) };
@@ -2587,7 +2603,7 @@ export function PartStudio({ onClose, onSendBodies, sendLabel }: PartStudioProps
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-3 border-t border-[var(--line)] bg-[var(--bg-1)] px-3 py-1 text-[11px] text-[var(--muted)]">
+      <div className="flex shrink-0 items-center gap-3 h-6 border-t border-[var(--line)] bg-[var(--bg-1)] px-3 text-[10px] font-mono text-[var(--muted)]">
         <span className="truncate">{hint}</span>
         <span className="ml-auto flex shrink-0 items-center gap-3 font-mono">
           {mode === 'sketch' && hud.cursor && <span>u {hud.cursor.x.toFixed(2)} · v {hud.cursor.y.toFixed(2)} mm</span>}

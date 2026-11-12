@@ -382,7 +382,7 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                     </button>
                     {headerOutputs.map((o) => (
                         <div key={o.key} className="px-3 py-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg-1)] min-w-[96px]">
-                            <div className="text-[8px] font-bold text-[var(--alu-dim)] uppercase tracking-wider truncate">{o.label}</div>
+                            <div className="text-[9px] font-bold text-[var(--alu-dim)] uppercase tracking-wider truncate">{o.label}</div>
                             <div className="text-base font-black font-mono tabular-nums" style={{ color: accent }}>
                                 {outputs[o.key] != null ? formatEngineeringValue(Number(outputs[o.key]), (o as any).precision !== undefined ? (o as any).precision : precision, true) : '-'}
                                 <span className="text-[9px] text-[var(--alu-dim)] ml-1">{o.unit !== '-' ? o.unit : ''}</span>

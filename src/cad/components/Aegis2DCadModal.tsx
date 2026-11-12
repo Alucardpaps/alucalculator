@@ -46,6 +46,7 @@ import { useAISettings, useAIReady } from '@/lib/ai/aiSettingsStore';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12, t12f } from '@/locales/t12';
 import { useCadStore } from '@/cad/store/cadStore';
+import { modalScrimClass, modalPanelClass, modalHeaderClass, modalIconTileClass, modalTitleClass, modalBadgeClass, modalSubtitleClass, iconButtonClass } from '@/components/ui/ModalShell';
 
 interface Aegis2DCadModalProps {
   isOpen: boolean;
@@ -239,22 +240,22 @@ export function Aegis2DCadModal({
 
   return (
     <>
-      <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-in fade-in select-none">
-        <div className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-[var(--radius-m)] bg-[var(--bg-1)] border border-[var(--line)] shadow-2xl overflow-hidden font-mono text-xs">
+      <div className={`${modalScrimClass} animate-in fade-in select-none`}>
+        <div className={`${modalPanelClass} w-full max-w-4xl max-h-[92vh] font-mono text-xs`}>
           {/* Header */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--line)] bg-[var(--bg-2)] shrink-0">
+          <div className={modalHeaderClass}>
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-[var(--radius-s)] bg-cyan-500/15 border border-cyan-500/35 flex items-center justify-center text-cyan-400">
+              <div className={modalIconTileClass}>
                 <Wand2 size={16} />
               </div>
               <div>
-                <h2 className="text-sm font-black text-white flex items-center gap-2">
+                <h2 className={modalTitleClass}>
                   <span>AluCAD · AeGiS AI 2D Drafter</span>
-                  <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                  <span className={modalBadgeClass}>
                     ISO 128 / DIN 2768
                   </span>
                 </h2>
-                <p className="text-[11px] text-[var(--muted)]">
+                <p className={modalSubtitleClass}>
                   {t12(language, 'Synthesizes dimensioned 2D CAD technical drawings from text prompts, sketches, or 2D PDFs', 'Doğal dil, eskiz fotoğrafı veya 2B PDF teknik resimden tam ölçülü 2D CAD teknik çizimi üretir')}
                 </p>
               </div>
@@ -274,7 +275,7 @@ export function Aegis2DCadModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1 rounded-[var(--radius-s)] text-[var(--muted)] hover:text-white hover:bg-[var(--bg-3)] transition-colors"
+                className={iconButtonClass}
               >
                 <X size={16} />
               </button>
@@ -526,7 +527,7 @@ export function Aegis2DCadModal({
               type="button"
               onClick={handleSynthesize}
               disabled={isSynthesizing}
-              className="flex items-center gap-2 px-5 py-2 rounded-[var(--radius-s)] bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs uppercase tracking-wider transition-all disabled:opacity-50"
+              className="flex items-center gap-2 px-5 py-2 rounded-[var(--radius-s)] bg-cyan-500 hover:bg-cyan-400 text-[var(--accent-ink)] font-extrabold text-xs uppercase tracking-wider transition-all disabled:opacity-50"
             >
               {isSynthesizing ? (
                 <>

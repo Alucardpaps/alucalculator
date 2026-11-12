@@ -31,17 +31,9 @@ const AppGridItem = ({ id, title, hint, icon: Icon, accentColor, onSelect }: {
         className="flex flex-col items-center gap-2 p-3 sm:p-4 rounded-xl hover:bg-white/10 transition-all group text-center relative overflow-hidden"
     >
         <div
-            className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center group-hover:scale-105 transition-transform duration-300 relative shrink-0"
-            style={{
-                background: `linear-gradient(135deg, ${accentColor}cc, ${accentColor}40 50%, ${accentColor}10)`,
-                border: `1px solid ${accentColor}40`,
-                boxShadow: `0 4px 12px ${accentColor}20, inset 0 1px 0 rgba(255,255,255,0.2)`,
-            }}
+            className="w-14 h-14 sm:w-16 sm:h-16 rounded-[var(--radius-l)] flex items-center justify-center transition-colors duration-150 relative shrink-0 border border-[var(--line)] bg-[var(--bg-2)] group-hover:border-[var(--line-strong)] group-hover:bg-[var(--bg-3)]"
         >
-            <div className="absolute inset-0 pointer-events-none"
-                style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.3) 0%, transparent 40%)' }}
-            />
-            <Icon size={28} className="text-white relative z-10" style={{ filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.4))' }} />
+            <Icon size={28} style={{ color: accentColor }} />
         </div>
         <div className="flex flex-col flex-1 min-w-0 items-center justify-start mt-1">
             <span className="text-[10px] sm:text-[11px] uppercase tracking-wider font-extrabold text-[var(--alu)] group-hover:text-white leading-tight line-clamp-2 transition-colors w-full">

@@ -279,7 +279,7 @@ ${t12(language, 'Standard', 'Standart')}: ISO 281:2007 · ISO 76`;
                             ))}
                         </select>
                     </WorkbenchField>
-                    <p className="text-[10.5px] font-mono text-[var(--muted)]">
+                    <p className="text-[11px] font-mono text-[var(--muted)]">
                         ν₁ = {formatEngineeringValue(iso.nu1 ?? 0, precision, true)} mm²/s · κ = ν/ν₁ = {formatEngineeringValue(iso.viscosityRatio ?? 0, precision, true)} · Cu ≈ {formatEngineeringValue(iso.Cu ?? 0, precision, true)} kN
                     </p>
                 </WorkbenchSection>

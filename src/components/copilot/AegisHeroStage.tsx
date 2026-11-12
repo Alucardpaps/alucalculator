@@ -1200,15 +1200,15 @@ export function AegisHeroStage() {
           <button
             type="button"
             onClick={handleMascotClick}
-            className="h-8 w-8 rounded-lg bg-[#f8fafc] border border-slate-300 flex items-center justify-center shadow-sm shrink-0 hover:scale-105 active:scale-95 transition-transform cursor-pointer"
+            className="h-8 w-8 rounded-lg bg-[var(--bg-3)] border border-[var(--line-strong)] flex items-center justify-center shadow-sm shrink-0 hover:scale-105 active:scale-95 transition-transform cursor-pointer"
             title={t12(language, "Click Dr. AeGiS to interact!", "Dr. AeGiS'e tıkla ve konuş!")}
           >
-            <span className="text-xs font-mono font-black text-slate-900">Dr.</span>
+            <span className="text-xs font-mono font-black text-[var(--ink)]">Dr.</span>
           </button>
           <div className="min-w-0 truncate">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-mono text-[11px] font-bold text-white tracking-wide truncate">{g.title}</span>
-              <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-emerald-500/10 border border-emerald-500/30 text-[8.5px] font-mono font-bold text-emerald-400">
+              <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-emerald-500/10 border border-emerald-500/30 text-[9px] font-mono font-bold text-emerald-400">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                 {g.badge}
               </span>
@@ -1259,13 +1259,13 @@ export function AegisHeroStage() {
                   <span className="h-1.5 w-1.5 rounded-full bg-[var(--cyan)] animate-pulse shrink-0" />
                   <span className="truncate">{activeDialog.badge}</span>
                 </div>
-                <span className="text-[8px] font-mono text-slate-400 uppercase shrink-0 font-bold">
+                <span className="text-[9px] font-mono text-slate-400 uppercase shrink-0 font-bold">
                   {activeDialog.standard}
                 </span>
               </div>
 
               {/* Exact Formula Readout */}
-              <div className="text-[9.5px] font-mono font-bold text-amber-300 bg-black/60 px-2 py-0.5 rounded border border-amber-400/20 mb-1 truncate shadow-inner">
+              <div className="text-[10px] font-mono font-bold text-amber-300 bg-black/60 px-2 py-0.5 rounded border border-amber-400/20 mb-1 truncate shadow-inner">
                 {activeDialog.formula}
               </div>
 
@@ -1339,7 +1339,7 @@ export function AegisHeroStage() {
                     }`}
                   />
                 </div>
-                <span className="text-[8.5px] text-[var(--alu-dim)] line-clamp-2 leading-tight" title={chip.desc}>
+                <span className="text-[9px] text-[var(--alu-dim)] line-clamp-2 leading-tight" title={chip.desc}>
                   {chip.desc}
                 </span>
               </div>

@@ -145,7 +145,7 @@ export function MaterialsHubClient() {
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`px-2 py-0.5 rounded border text-[9.5px] font-mono font-bold ${item.accent}`}>
+                    <span className={`px-2 py-0.5 rounded border text-[10px] font-mono font-bold ${item.accent}`}>
                       {item.badge}
                     </span>
                     <span className="font-mono text-xs font-bold text-slate-400">ρ={a.density.toFixed(2)}</span>
@@ -340,7 +340,7 @@ export function MaterialsHubClient() {
 
           <div className="lg:col-span-5 grid grid-cols-3 gap-2.5">
             <div className="rounded-xl border border-cyan-500/40 bg-cyan-950/20 p-3 flex flex-col justify-between">
-              <div className="text-[9.5px] font-mono uppercase text-cyan-300 font-bold">
+              <div className="text-[10px] font-mono uppercase text-cyan-300 font-bold">
                 True Mass (ρ={activeDensity.toFixed(2)})
               </div>
               <div className="text-xl sm:text-2xl font-black font-mono text-white my-1">
@@ -352,7 +352,7 @@ export function MaterialsHubClient() {
             </div>
 
             <div className="rounded-xl border border-amber-500/30 bg-amber-950/15 p-3 flex flex-col justify-between">
-              <div className="text-[9.5px] font-mono uppercase text-amber-300 font-bold">
+              <div className="text-[10px] font-mono uppercase text-amber-300 font-bold">
                 vs 2.70 Myth
               </div>
               <div className="text-xl sm:text-2xl font-black font-mono text-white my-1">
@@ -366,7 +366,7 @@ export function MaterialsHubClient() {
             </div>
 
             <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/15 p-3 flex flex-col justify-between">
-              <div className="text-[9.5px] font-mono uppercase text-emerald-300 font-bold">
+              <div className="text-[10px] font-mono uppercase text-emerald-300 font-bold">
                 Est. Cost
               </div>
               <div className="text-xl sm:text-2xl font-black font-mono text-white my-1">

@@ -245,7 +245,7 @@ export function QuickEngineeringScratchpad() {
                   />
                   <button
                     type="submit"
-                    className="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-bold text-xs transition-colors"
+                    className="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-[var(--accent-ink)] font-bold text-xs transition-colors"
                   >
                     =
                   </button>

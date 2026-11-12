@@ -457,7 +457,7 @@ export function AssemblyPropertiesPanel() {
                   })}
               </svg>
               {/* Ruler Labels */}
-              <div className="flex justify-between text-[8px] font-mono text-slate-500 px-1 mt-1">
+              <div className="flex justify-between text-[9px] font-mono text-slate-500 px-1 mt-1">
                 <span>{activeFace === 'side' ? '-8mm' : '0mm'}</span>
                 <span>{activeFace === 'side' ? '0mm' : `${length / 2}mm`}</span>
                 <span>{activeFace === 'side' ? '8mm' : `${length}mm`}</span>
@@ -563,7 +563,7 @@ export function AssemblyPropertiesPanel() {
                       }`} />
                       <div className="flex flex-col">
                         <span className="text-[9px] font-bold text-white font-mono uppercase tracking-wider">{mod.type}</span>
-                        <span className="text-[8px] text-slate-500 font-mono">
+                        <span className="text-[9px] text-slate-500 font-mono">
                           Face: {mod.face || 'top'} • X: {mod.x}mm • Y: {mod.y}mm
                         </span>
                       </div>

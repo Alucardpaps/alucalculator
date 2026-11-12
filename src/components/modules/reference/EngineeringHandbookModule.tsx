@@ -960,7 +960,7 @@ export function EngineeringHandbookModule({ defaultTab = 'standards', lang }: En
                                         <div className="relative h-20 bg-[var(--bg-0)] rounded border border-[var(--line)] flex items-center px-4">
                                             {/* Zero line */}
                                             <div className="absolute top-0 bottom-0 left-1/3 w-[1px] bg-[var(--cyan)]/40 flex items-center">
-                                                <span className="text-[8px] font-mono text-[var(--cyan)] -translate-x-1/2 -top-3 absolute">Zero Line</span>
+                                                <span className="text-[9px] font-mono text-[var(--cyan)] -translate-x-1/2 -top-3 absolute">Zero Line</span>
                                             </div>
                                             {/* Hole band */}
                                             <div className="h-6 bg-[var(--cyan)]/20 border border-[var(--cyan)] rounded absolute left-1/3 flex items-center px-2" style={{ width: `${Math.max(30, isoCalculation.holeES * 2)}px` }}>
@@ -1429,7 +1429,7 @@ export function EngineeringHandbookModule({ defaultTab = 'standards', lang }: En
                                 onClick={() => setSelectedCategory(cat)}
                                 className={`px-2.5 py-0.5 rounded text-[11px] font-mono transition-all whitespace-nowrap ${
                                     selectedCategory === cat
-                                        ? 'bg-[var(--cyan)] text-[var(--bg-0)] font-black'
+                                        ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-black'
                                         : 'bg-[var(--bg-2)] text-[var(--alu-dim)] hover:text-white border border-[var(--line)]'
                                 }`}
                             >
@@ -2157,7 +2157,7 @@ export function EngineeringHandbookModule({ defaultTab = 'standards', lang }: En
                                         <div className="flex items-center gap-3">
                                             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[var(--cyan)]" /> Al</span>
                                             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[var(--std)]" /> Steel</span>
-                                            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#c084fc]" /> Superalloy</span>
+                                            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[var(--cyan)]" /> Superalloy</span>
                                             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[var(--ok)]" /> Composite</span>
                                         </div>
                                     </div>

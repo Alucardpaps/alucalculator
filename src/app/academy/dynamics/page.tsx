@@ -11,7 +11,7 @@ export default function DynamicsPage() {
     <div className="min-h-screen bg-neutral-900 text-neutral-100 p-8 font-sans">
       <div className="max-w-4xl mx-auto space-y-8">
         <header className="space-y-4 border-b border-neutral-700 pb-6">
-          <h1 className="text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-500">
+          <h1 className="text-4xl font-bold text-[var(--ink)]">
             Dynamics & Vibration Analysis
           </h1>
           <p className="text-lg text-neutral-400">Foundations of Kinematics and Mechanical Vibrations</p>

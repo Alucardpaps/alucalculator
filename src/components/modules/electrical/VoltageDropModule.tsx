@@ -266,7 +266,7 @@ function RegulationItem({ label, status, desc }: any) {
              <div className="flex-1">
                 <div className="flex items-center gap-2">
                     <span className="text-[10px] font-black text-white/50 tracking-widest uppercase">{label}</span>
-                    <span className="text-[8px] font-bold text-slate-600">{status}</span>
+                    <span className="text-[9px] font-bold text-slate-600">{status}</span>
                 </div>
                 <div className="text-[10px] text-slate-500 italic">{desc}</div>
              </div>

@@ -1301,7 +1301,7 @@ export function DynamicBlockConfigurator({
                             <div className="absolute right-0 top-full mt-1.5 z-50 w-52 rounded-xl border border-[var(--cyan)]/30 bg-[var(--bg-1)]/98 p-1.5 shadow-2xl text-[11px] font-mono space-y-0.5 animate-in fade-in slide-in-from-top-1 max-h-72 overflow-y-auto">
                                 <div className="px-2 py-1 text-[9px] uppercase font-bold text-[var(--cyan)] tracking-wider border-b border-[var(--line)] flex items-center justify-between">
                                     <span>{t12(language, 'Language', 'Dil')}</span>
-                                    <span className="text-[8px] text-[var(--muted)] font-normal">12 Locales</span>
+                                    <span className="text-[9px] text-[var(--muted)] font-normal">12 Locales</span>
                                 </div>
                                 {CAD_LANGUAGES.map((lang) => {
                                     const isCurrent = language === lang.id;
@@ -1351,7 +1351,7 @@ export function DynamicBlockConfigurator({
                                     onClick={() => setSelectedBlockId(block.id)}
                                     className={`p-2.5 rounded border cursor-pointer transition-all ${
                                         isSelected
-                                            ? 'bg-[var(--cyan)]/10 border-[var(--cyan)] text-[var(--ink)] shadow-md shadow-[#00e5ff]/5'
+                                            ? 'bg-[var(--cyan)]/10 border-[var(--cyan)] text-[var(--ink)] shadow-md'
                                             : 'bg-[var(--bg-2)] border-[var(--line)] text-[var(--alu-dim)] hover:border-[var(--line-strong)] hover:bg-[var(--bg-2)]'
                                     }`}
                                 >
@@ -1477,7 +1477,7 @@ export function DynamicBlockConfigurator({
                                 <span>⇄</span>
                                 <span>{t12(language, 'Axis Flip', 'Aynalama / Çevirme (Flip)')}</span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-[#c084fc]">
+                            <div className="flex items-center gap-1.5 text-[var(--cyan)]">
                                 <span>●</span>
                                 <span>{t12(language, 'Visibility State', 'Görünüş / Durum Seçici (Visibility)')}</span>
                             </div>
@@ -1512,7 +1512,7 @@ export function DynamicBlockConfigurator({
                                             if (res?.message) alert(res.message);
                                         }}
                                         title={t12(language, 'Add block to Flow Engine graph', 'Bu bloku hesaplama parametreleriyle Flow Engine grafiğine ekle')}
-                                        className="flex items-center gap-1 px-2 py-1 bg-[#8b5cf6]/15 hover:bg-[#8b5cf6]/25 text-[#a78bfa] border border-[#8b5cf6]/40 rounded text-[10px] font-mono font-bold transition-all shadow-sm hover:scale-[1.02] active:scale-[0.98]"
+                                        className="flex items-center gap-1 px-2 py-1 bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 text-[var(--cyan)] border border-[var(--cyan)]/40 rounded text-[10px] font-mono font-bold transition-all shadow-sm hover:scale-[1.02] active:scale-[0.98]"
                                     >
                                         <Workflow className="w-3 h-3" />
                                         <span>Flow</span>
@@ -1627,7 +1627,7 @@ export function DynamicBlockConfigurator({
                         {activeBlock.visibilityParam && (
                             <div className="space-y-1.5">
                                 <label className="text-[10px] font-mono uppercase tracking-wider text-[var(--alu-dim)] flex items-center gap-1">
-                                    <Eye className="w-3 h-3 text-[#c084fc]" />
+                                    <Eye className="w-3 h-3 text-[var(--cyan)]" />
                                     {t12(language, activeBlock.visibilityParam.label, activeBlock.visibilityParam.labelTr)}
                                 </label>
                                 <div className="grid grid-cols-1 gap-1">
@@ -1639,12 +1639,12 @@ export function DynamicBlockConfigurator({
                                                 onClick={() => handleParamChange(activeBlock.visibilityParam!.id, st.id)}
                                                 className={`px-2.5 py-1.5 rounded text-[11px] font-mono text-left transition-all border flex items-center justify-between ${
                                                     isAct
-                                                        ? 'bg-[#c084fc]/15 text-[var(--ink)] border-[#c084fc]/50 font-semibold shadow-sm'
+                                                        ? 'bg-[var(--cyan)]/15 text-[var(--ink)] border-[var(--cyan)]/50 font-semibold shadow-sm'
                                                         : 'bg-[var(--bg-2)] text-[var(--alu-dim)] border-[var(--line)] hover:text-[var(--ink)] hover:border-[var(--line-strong)]'
                                                 }`}
                                             >
                                                 <span>{t12(language, st.label, st.labelTr)}</span>
-                                                {isAct && <Check className="w-3.5 h-3.5 text-[#c084fc]" />}
+                                                {isAct && <Check className="w-3.5 h-3.5 text-[var(--cyan)]" />}
                                             </button>
                                         );
                                     })}
@@ -2119,7 +2119,7 @@ export function DynamicBlockConfigurator({
                                             const res = CrossModuleBridge.exportBlockToFlow(activeBlock.id, paramValues, { switchWindow: true });
                                             if (res?.message) alert(res.message);
                                         }}
-                                        className="w-full py-1.5 px-2 bg-[#8b5cf6]/15 hover:bg-[#8b5cf6]/25 text-[#a78bfa] border border-[#8b5cf6]/40 rounded text-[11px] font-mono font-bold flex items-center justify-center gap-1.5 transition-all shadow-sm"
+                                        className="w-full py-1.5 px-2 bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 text-[var(--cyan)] border border-[var(--cyan)]/40 rounded text-[11px] font-mono font-bold flex items-center justify-center gap-1.5 transition-all shadow-sm"
                                     >
                                         <Workflow className="w-3.5 h-3.5" />
                                         <span>Flow Engine ↗</span>
@@ -2220,7 +2220,7 @@ export function DynamicBlockConfigurator({
                                     onSaveInstance(paramValues);
                                     onClose?.();
                                 }}
-                                className="w-full bg-[var(--cyan)] text-[var(--bg-0)] hover:bg-[var(--cyan)] font-mono text-xs font-bold py-2.5 px-3 rounded flex items-center justify-center gap-1.5 transition-colors shadow-lg shadow-[#00e5ff]/20 cursor-pointer"
+                                className="w-full bg-[var(--cyan)] text-[var(--accent-ink)] hover:bg-[var(--cyan)] font-mono text-xs font-bold py-2.5 px-3 rounded flex items-center justify-center gap-1.5 transition-colors shadow-lg cursor-pointer"
                             >
                                 <Check className="w-4 h-4" />
                                 {t12(language, 'Apply Changes to Placed Block', 'Değişiklikleri Çizimdeki Bloka Uygula')}
@@ -2229,7 +2229,7 @@ export function DynamicBlockConfigurator({
                             <div className="grid grid-cols-2 gap-2 pt-1">
                                 <button
                                     onClick={handleInsert2D}
-                                    className="w-full bg-[var(--cyan)] text-[var(--bg-0)] hover:bg-[var(--cyan)] font-mono text-xs font-bold py-2 px-3 rounded flex items-center justify-center gap-1.5 transition-colors shadow-lg shadow-[#00e5ff]/10 cursor-pointer"
+                                    className="w-full bg-[var(--cyan)] text-[var(--accent-ink)] hover:bg-[var(--cyan)] font-mono text-xs font-bold py-2 px-3 rounded flex items-center justify-center gap-1.5 transition-colors shadow-lg cursor-pointer"
                                 >
                                     <Plus className="w-3.5 h-3.5" />
                                     {onStampToSketch

@@ -337,7 +337,7 @@ const Rulers: React.FC<{
 
             {/* Corner */}
             <div
-                className="absolute top-0 left-0 z-40 flex items-center justify-center text-[8px]"
+                className="absolute top-0 left-0 z-40 flex items-center justify-center text-[9px]"
                 style={{
                     width: rulerSize,
                     height: rulerSize,
@@ -381,7 +381,7 @@ const SnapIndicator: React.FC<{
                 className="w-4 h-4 rounded-full border-2 flex items-center justify-center text-[10px] font-bold"
                 style={{
                     borderColor: snapInfo.color,
-                    backgroundColor: 'rgba(0,0,0,0.7)',
+                    backgroundColor: 'var(--bg-1)',
                     color: snapInfo.color
                 }}
             >
@@ -764,7 +764,7 @@ export function CADCanvas({ className }: CADCanvasProps) {
             ref={containerRef}
             className={`relative w-full h-full overflow-hidden ${className}`}
             style={{
-                backgroundColor: '#1a1a1a',
+                backgroundColor: 'var(--bg-2)',
                 cursor: isPanning ? 'grabbing' : (currentTool === 'pan' ? 'grab' : 'crosshair')
             }}
             onMouseMove={handleMouseMove}
@@ -912,7 +912,7 @@ export function CADCanvas({ className }: CADCanvasProps) {
             <div
                 className="absolute bottom-4 right-4 px-3 py-2 rounded text-xs font-mono flex gap-4"
                 style={{
-                    backgroundColor: 'rgba(0,0,0,0.7)',
+                    backgroundColor: 'var(--bg-1)',
                     color: 'var(--color-os-text-primary)',
                     border: '1px solid var(--color-os-border)'
                 }}

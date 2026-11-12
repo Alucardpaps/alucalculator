@@ -943,11 +943,11 @@ export default function EngineeringSelectionSystem() {
                     <div className="space-y-2 group">
                         <label className="text-[10px] font-black text-gray-500 uppercase flex justify-between">
                             <span>Transmitted Power</span>
-                            <span className="text-[#8b5cf6]">{gearWizardInputs.power} kW</span>
+                            <span className="text-[var(--cyan)]">{gearWizardInputs.power} kW</span>
                         </label>
                         <input
                             type="range" min="1" max="150" step="5"
-                            className="w-full accent-[#8b5cf6] h-1 bg-white/10 rounded-full appearance-none cursor-ew-resize"
+                            className="w-full accent-[var(--cyan)] h-1 bg-white/10 rounded-full appearance-none cursor-ew-resize"
                             value={gearWizardInputs.power}
                             onChange={(e) => setGearWizardInputs({ ...gearWizardInputs, power: Number(e.target.value) })}
                         />
@@ -996,9 +996,9 @@ export default function EngineeringSelectionSystem() {
                     <div className="grid grid-cols-3 gap-6">
                         <div className="bg-black/40 border border-white/5 p-5 rounded-3xl">
                             <div className="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-2 flex items-center gap-2">
-                                <Zap size={12} className="text-[#8b5cf6]" /> Input Torque
+                                <Zap size={12} className="text-[var(--cyan)]" /> Input Torque
                             </div>
-                            <div className="text-3xl font-black font-mono text-[#8b5cf6]">
+                            <div className="text-3xl font-black font-mono text-[var(--cyan)]">
                                 {formatEngineeringValue(torque, precision, false)}
                                 <span className="text-xs text-gray-500 ml-1">Nm</span>
                             </div>
@@ -1423,11 +1423,11 @@ export default function EngineeringSelectionSystem() {
                     <div className="space-y-2 group">
                         <label className="text-[10px] font-black text-gray-500 uppercase flex justify-between">
                             <span>Initial Length (L0)</span>
-                            <span className="text-[#f97316]">{thermalWizardInputs.length} mm</span>
+                            <span className="text-[var(--warn)]">{thermalWizardInputs.length} mm</span>
                         </label>
                         <input
                             type="range" min="10" max="10000" step="10"
-                            className="w-full accent-[#f97316] h-1 bg-white/10 rounded-full appearance-none cursor-ew-resize"
+                            className="w-full accent-[var(--warn)] h-1 bg-white/10 rounded-full appearance-none cursor-ew-resize"
                             value={thermalWizardInputs.length}
                             onChange={(e) => setThermalWizardInputs({ ...thermalWizardInputs, length: Number(e.target.value) })}
                         />
@@ -1469,16 +1469,16 @@ export default function EngineeringSelectionSystem() {
                             <p className="text-gray-400 font-bold uppercase tracking-widest mt-2">{t.thermal?.finalLength || 'Final Length'} (mm)</p>
                         </div>
                         <div className="hidden md:block opacity-20">
-                            <Thermometer size={100} className="text-[#f97316] animate-pulse" />
+                            <Thermometer size={100} className="text-[var(--warn)] animate-pulse" />
                         </div>
                     </div>
 
                     <div className="grid grid-cols-3 gap-6">
                         <div className="bg-black/40 border border-white/5 p-5 rounded-3xl">
                             <div className="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-2 flex items-center gap-2">
-                                <Zap size={12} className="text-[#f97316]" /> {t.thermal?.expansion || 'Expansion ∆L'}
+                                <Zap size={12} className="text-[var(--warn)]" /> {t.thermal?.expansion || 'Expansion ∆L'}
                             </div>
-                            <div className="text-3xl font-black font-mono text-[#f97316]">
+                            <div className="text-3xl font-black font-mono text-[var(--warn)]">
                                 {dL >= 0 ? "+" : ""}{formatEngineeringValue(dL, precision, false)}
                                 <span className="text-xs text-gray-500 ml-1">mm</span>
                             </div>
@@ -1562,7 +1562,7 @@ export default function EngineeringSelectionSystem() {
                         </div>
                         <div>
                             <h1 className="text-2xl font-black text-white tracking-tighter flex items-center gap-2">
-                                ALU<span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-300">CALC</span> OS <span className="opacity-20 font-light">|</span> <span className="text-lg italic text-gray-300 font-normal">Engineering Standards</span>
+                                ALU<span className="text-[var(--ink)]">CALC</span> OS <span className="opacity-20 font-light">|</span> <span className="text-lg italic text-gray-300 font-normal">Engineering Standards</span>
                             </h1>
                         </div>
                     </div>

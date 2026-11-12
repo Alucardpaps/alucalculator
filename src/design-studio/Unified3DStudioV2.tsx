@@ -54,6 +54,7 @@ import {
   type DesignKind,
   type RenderMode,
   type SectionAxis,
+  type StudioWorkMode,
 } from '@/design-studio/designStore';
 import { WorkbenchHeader, type V2WorkbenchId } from './v2/WorkbenchHeader';
 import { SolversDrawer } from './v2/SolversDrawer';
@@ -117,6 +118,8 @@ import { loadCADFile } from '@/design-studio/cadImporter';
 import { generateSolidFromPrompt, generateSolidWithAI } from '@/engines/cad/AegisGenerativeEngine';
 import { useAIReady } from '@/lib/ai/aiSettingsStore';
 import { SheetMetalStudioModal } from '@/design-studio/SheetMetalStudioModal';
+import { StudioRegionsContext, type StudioRegionEls } from '@/design-studio/v2/studioRegions';
+import { ModeSwitchBar, MODE_META, type Crumb } from '@/design-studio/v2/ModeSwitchBar';
 import { useAegisCadHost } from '@/store/aegisStore';
 import {
   consumePendingSheetMetalForStudio,
@@ -127,6 +130,7 @@ import {
 
 // Dynamic 3D Viewport with Three.js / WebGL / OrbitControls
 const PartStudioHost = dynamic(() => import('./v2/PartStudioHost').then((m) => m.PartStudioHost), { ssr: false });
+const FreeformHost = dynamic(() => import('./v2/FreeformHost').then((m) => m.FreeformHost), { ssr: false });
 const WeldStudioHost = dynamic(() => import('./weldments/WeldStudioHost').then((m) => m.WeldStudioHost), { ssr: false });
 const SubAssemblyStudio = dynamic(() => import('./SubAssemblyStudio').then((m) => m.SubAssemblyStudio), { ssr: false });
 const DesignViewport = dynamic(
@@ -179,8 +183,12 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
 
   // Left Drawer Tabs: 'tree' | 'solvers'
   const [leftTab, setLeftTab] = useState<'tree' | 'solvers'>('tree');
-  const [leftOpen, setLeftOpen] = useState<boolean>(true);
-  const [rightOpen, setRightOpen] = useState<boolean>(true);
+  const [leftOpen, setLeftOpenRaw] = useState<boolean>(true);
+  const [rightOpen, setRightOpenRaw] = useState<boolean>(true);
+  // panel collapsed state is shared by every mode and survives F5
+  const persistPanel = (key: string, v: boolean) => { try { window.localStorage.setItem(key, v ? '1' : '0'); } catch { /* storage unavailable */ } };
+  const setLeftOpen = (v: boolean) => { setLeftOpenRaw(v); persistPanel('alucad-3d-left-open', v); };
+  const setRightOpen = (v: boolean) => { setRightOpenRaw(v); persistPanel('alucad-3d-right-open', v); };
   const [templatesMenuOpen, setTemplatesMenuOpen] = useState<boolean>(false);
 
   // Inline AeGiS AI Generator Input
@@ -230,15 +238,21 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (window.innerWidth >= 1024) {
-      setLeftOpen(true);
-      setRightOpen(true);
+      setLeftOpenRaw(true);
+      setRightOpenRaw(true);
     } else if (window.innerWidth >= 768) {
-      setLeftOpen(true);
-      setRightOpen(false);
+      setLeftOpenRaw(true);
+      setRightOpenRaw(false);
     } else {
-      setLeftOpen(false);
-      setRightOpen(false);
+      setLeftOpenRaw(false);
+      setRightOpenRaw(false);
     }
+    try {
+      const lo = window.localStorage.getItem('alucad-3d-left-open');
+      const ro = window.localStorage.getItem('alucad-3d-right-open');
+      if (lo !== null && window.innerWidth >= 768) setLeftOpenRaw(lo === '1');
+      if (ro !== null && window.innerWidth >= 1024) setRightOpenRaw(ro === '1');
+    } catch { /* storage unavailable */ }
     const params = new URLSearchParams(window.location.search);
     const wb = params.get('wb') as V2WorkbenchId;
     if (wb && ['cad', 'weldment', 'assembly', 'fea', 'cam', 'factory', 'cost', 'drawing'].includes(wb)) {
@@ -250,19 +264,18 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
     }
 
     const modeParam = params.get('mode');
+    const ds0 = useDesignStore.getState();
     if (modeParam === 'weldment') {
-      useDesignStore.getState().setCadMode('weldment');
-      setCurrentWorkbench('cad');
+      ds0.enterWorkMode('weld');
     } else if (modeParam === 'assembly') {
-      useDesignStore.getState().setCadMode('assembly');
-      setCurrentWorkbench('assembly');
+      ds0.enterWorkMode('assembly');
     } else if (modeParam === 'part') {
-      useDesignStore.getState().setCadMode('part');
-      setCurrentWorkbench('cad');
-    } else if (!wb && useDesignStore.getState().parts.length > 1 && useDesignStore.getState().cadMode !== 'weldment') {
-      // A multi-part scene is an assembly: open it there, part-editing tools stay in Part / Weld Studio.
-      useDesignStore.getState().setCadMode('assembly');
-      setCurrentWorkbench('assembly');
+      ds0.enterWorkMode('part');
+      setPartStudioOpen(true);
+    } else if (!wb) {
+      // Reload: land in the scene. A weldment session returns to Weld, everything else (the
+      // persisted Part / Sheet / Freeform contexts and Drawing are transient) to Assembly.
+      ds0.enterWorkMode(ds0.cadMode === 'weldment' ? 'weld' : 'assembly');
     }
 
     const sampleParam = params.get('sample');
@@ -304,7 +317,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
   // Automatically open right inspector when a part is selected
   useEffect(() => {
     if (selectedId) {
-      setRightOpen(true);
+      setRightOpenRaw(true);
     }
   }, [selectedId]);
   const addPart = useDesignStore((s) => s.addPart);
@@ -336,6 +349,8 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
   // 3 Primary CAD Modes: 1. PARÇA | 2. KAYNAK + ÇATMA + İŞLEME | 3. MONTAJ
   const cadMode = useDesignStore((s) => s.cadMode);
   const setCadMode = useDesignStore((s) => s.setCadMode);
+  const partMode = useDesignStore((s) => s.partMode);
+  const enterWorkMode = useDesignStore((s) => s.enterWorkMode);
   const weldBeads = useDesignStore((s) => s.weldBeads);
   const isWeldModalOpen = useDesignStore((s) => s.isWeldModalOpen);
   const openWeldModal = useDesignStore((s) => s.openWeldModal);
@@ -591,6 +606,19 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
         return;
       }
 
+      if (e.key === 'Escape') {
+        const st = useDesignStore.getState();
+        const ps = usePartStore.getState();
+        const inPartLevel = st.cadMode === 'part' || st.activeWorkbench === 'drawing';
+        const partStudioBusy = st.cadMode === 'part' && st.partMode === 'part' && (ps.mode !== 'model' || !!ps.draft || !!ps.featureDraft);
+        const dialogOpen = !!document.querySelector('[role="dialog"], [aria-modal="true"]');
+        if (inPartLevel && st.tool === 'select' && !partStudioBusy && !dialogOpen) {
+          setPartStudioOpen(false);
+          st.enterWorkMode('assembly');
+          return;
+        }
+      }
+
       if (e.key === 'q' || e.key === 'Q') {
         useDesignStore.getState().setTool('select');
       } else if (e.key === 'w' || e.key === 'W') {
@@ -607,12 +635,15 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
           ping(t12(language, 'Scale Gizmo Activated (R)', '3D Ölçekleme Gizmosu Aktif (R)'));
         }
       } else if ((e.key === 'j' || e.key === 'J' || e.key === 'c' || e.key === 'C') && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        // C (or J): mate wizard
-        useDesignStore.getState().openMateModal();
+        // C (or J): mate wizard — only in plain assembly mode
+        const st = useDesignStore.getState();
+        if (st.cadMode !== 'assembly' || st.activeWorkbench !== 'assembly') return;
+        st.openMateModal();
         ping(t12(language, 'Mate wizard (C)', 'İlişki sihirbazı (C)'));
       } else if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        // M: measure
+        // M: measure — in the scene modes (assembly, weld, freeform), not inside a studio screen
         const st = useDesignStore.getState();
+        if (st.isPartStudioOpen || st.activeWorkbench === 'drawing') return;
         st.setTool(st.tool === 'measure' ? 'select' : 'measure');
         ping(st.tool === 'measure' ? t12(language, 'Measure off', 'Ölçüm kapandı') : t12(language, 'Measure (M): click two points', 'Ölçüm (M): iki nokta tıklayın'));
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -741,6 +772,167 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
     } finally {
       setIsQuickAiBusy(false);
     }
+  };
+
+  // Active work mode shown by the mode switch bar (derived from the store so every navigation path agrees)
+  const activeMode: StudioWorkMode = currentWorkbench === 'drawing'
+    ? 'drawing'
+    : cadMode === 'part'
+      ? partMode
+      : cadMode === 'weldment'
+        ? 'weld'
+        : 'assembly';
+
+  // Part, Weld and Drawing bring their own tree / inspector; the scene drawers would only duplicate them
+  const ownWorkspace = activeMode === 'part' || activeMode === 'weld' || activeMode === 'drawing';
+
+  /** Opens the existing sheet-metal workspace for the selected sheet-metal part (or a new one). */
+  const openSheetMetalWorkspace = () => {
+    const cur = useDesignStore.getState();
+    if (cur.cadMode !== 'part' || cur.partMode !== 'sheet') enterWorkMode('sheet');
+    const sel = useDesignStore.getState().getSelected();
+    const spec = (sel?.params as { sheetMetalSpec?: SheetMetalSpec } | undefined)?.sheetMetalSpec;
+    if (sel && spec) {
+      setSheetMetalEditingPartId(sel.id);
+      setSheetMetalInitialSpec(spec);
+    } else {
+      setSheetMetalEditingPartId(null);
+      setSheetMetalInitialSpec(null);
+    }
+    setSheetMetalModalOpen(true);
+  };
+
+  const projectName = useDesignStore((s) => s.projectName);
+  const subAssemblies = useDesignStore((s) => s.subAssemblies);
+  const [addMenuOpen, setAddMenuOpen] = useState<boolean>(false);
+  // DOM slots that hosted workspaces render their tree / tools / inspector into (see studioRegions.tsx)
+  const [regionEls, setRegionEls] = useState<StudioRegionEls>({ left: null, ribbon: null, right: null });
+  const setLeftRegion = useCallback((el: HTMLElement | null) => setRegionEls((r) => (r.left === el ? r : { ...r, left: el })), []);
+  const setRibbonRegion = useCallback((el: HTMLElement | null) => setRegionEls((r) => (r.ribbon === el ? r : { ...r, ribbon: el })), []);
+  const setRightRegion = useCallback((el: HTMLElement | null) => setRegionEls((r) => (r.right === el ? r : { ...r, right: el })), []);
+  const [statusMsg, setStatusMsg] = useState<string>('');
+
+  const partLevel = activeMode === 'part' || activeMode === 'sheet' || activeMode === 'freeform';
+  const canGoBack = partLevel || activeMode === 'drawing';
+
+  /** Back to the scene (the fixed control, the first crumbs and Esc all use this). */
+  const goBackToAssembly = () => {
+    setPartStudioOpen(false);
+    enterWorkMode('assembly');
+  };
+
+  const crumbs: Crumb[] = (() => {
+    const out: Crumb[] = [{ label: projectName || t12(language, 'Project', 'Proje'), onClick: () => { useDesignStore.getState().closeSubAssembly(); goBackToAssembly(); } }];
+    const sub = openSubAssemblyId ? subAssemblies.find((sa) => sa.id === openSubAssemblyId) : null;
+    out.push({ label: sub ? sub.name : t12(language, 'Assembly', 'Montaj'), onClick: goBackToAssembly });
+    if ((partLevel || activeMode === 'weld') && selected) out.push({ label: selected.name });
+    if (activeMode !== 'assembly') out.push({ label: t12(language, MODE_META[activeMode].en, MODE_META[activeMode].tr) });
+    return out;
+  })();
+
+  /** One line telling what to do first in the active mode (empty states). */
+  const guidance = (() => {
+    const hasSheet = !!(selected?.params as { sheetMetalSpec?: unknown } | undefined)?.sheetMetalSpec;
+    switch (activeMode) {
+      case 'assembly':
+        return parts.length === 0
+          ? t12(language, 'Add a part from the Add menu to begin', 'Başlamak için Ekle menüsünden bir parça ekleyin')
+          : mates.length === 0 && parts.length > 1
+            ? t12(language, 'Select two faces and press + New Mate', 'İki yüzey seçip + Yeni İlişki ye basın')
+            : '';
+      case 'weld':
+        return parts.length < 2
+          ? t12(language, 'Welding needs at least two parts', 'Kaynak için en az iki parça gerekir')
+          : weldBeads.length === 0
+            ? t12(language, 'Pick two faces to place the first weld', 'İlk dikişi koymak için iki yüzey seçin')
+            : '';
+      case 'sheet':
+        return hasSheet
+          ? ''
+          : t12(language, 'Select a sketch or rectangle for the base flange', 'Taban flanş için bir eskiz veya dikdörtgen seçin');
+      case 'freeform':
+        return selected ? '' : t12(language, 'Select a part to sculpt', 'Şekillendirmek için parça seçin');
+      case 'part':
+        return selected ? '' : t12(language, 'Nothing selected: a new part will be started', 'Seçim yok: yeni bir parça başlatılır');
+      default:
+        return parts.length === 0 ? t12(language, 'Add a part first to create a drawing', 'Çizim için önce bir parça ekleyin') : '';
+    }
+  })();
+
+  const modeStatusText = (mode: StudioWorkMode, ds: ReturnType<typeof useDesignStore.getState>): string => {
+    const name = t12(language, MODE_META[mode].en, MODE_META[mode].tr);
+    if (mode === 'weld') return `${name} — ${ds.weldBeads.length} ${t12(language, 'welds', 'dikiş')}`;
+    if (mode === 'assembly') return `${name} — ${ds.parts.length} ${t12(language, 'parts', 'parça')}, ${ds.mates.length} ${t12(language, 'mates', 'ilişki')}`;
+    const sel = ds.selectedId ? ds.getSelected()?.name : '';
+    return sel ? `${name} — ${sel}` : name;
+  };
+
+  // one status message per mode change, whatever triggered it (bar, back control, Esc, sheet workspace closing)
+  useEffect(() => {
+    setStatusMsg(modeStatusText(activeMode, useDesignStore.getState()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeMode]);
+
+  const sheetWorkspaceOpen = sheetMetalModalOpen || showSheetMetalModal;
+  useEffect(() => {
+    const st = useDesignStore.getState();
+    if (sheetWorkspaceOpen && (st.cadMode !== 'part' || st.partMode !== 'sheet')) st.enterWorkMode('sheet');
+  }, [sheetWorkspaceOpen]);
+
+  // the sheet-metal workspace is a full-region overlay: keep it below the mode bar + ribbon so the shell stays visible
+  const ribbonRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = ribbonRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const apply = () => document.documentElement.style.setProperty('--studio-shell-top', Math.round(el.getBoundingClientRect().bottom) + 'px');
+    apply();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(apply) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', apply);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', apply); document.documentElement.style.removeProperty('--studio-shell-top'); };
+  }, []);
+
+  const sheetModalEl = (
+      <SheetMetalStudioModal
+        embedded={activeMode === 'sheet'}
+        isOpen={sheetMetalModalOpen || showSheetMetalModal}
+        onClose={() => {
+          setSheetMetalModalOpen(false);
+          setSheetMetalEditingPartId(null);
+          setSheetMetalInitialSpec(null);
+          closeSheetMetalModal();
+          // Sheet mode has no screen besides its workspace: closing it (sent to assembly or cancelled) returns to the scene
+          if (useDesignStore.getState().partMode === 'sheet' && useDesignStore.getState().cadMode === 'part') enterWorkMode('assembly');
+        }}
+        initialSpec={sheetMetalInitialSpec || sheetMetalInitialSpecStore}
+        editingPartId={sheetMetalEditingPartId || sheetMetalEditingPartIdStore}
+        initialTab={sheetMetalInitialTabStore || 'bends'}
+      />
+  );
+
+  /** One-click mode switch: the scene, selection and mates stay in the store. */
+  const selectWorkMode = (mode: StudioWorkMode) => {
+    const ds = useDesignStore.getState();
+    if (mode !== 'sheet') { setSheetMetalModalOpen(false); setSheetMetalEditingPartId(null); setSheetMetalInitialSpec(null); closeSheetMetalModal(); }
+    if (mode === 'part') {
+      // open the sketch Part Studio for the selected part (a new part when nothing is selected)
+      if (ds.selectedId) {
+        ds.openPartStudioForPart(ds.selectedId);
+      } else if (usePartStore.getState().linkedPartId) {
+        // nothing selected: start a fresh part instead of re-editing the one linked last time
+        usePartStore.getState().newPart();
+      }
+      enterWorkMode('part');
+      setPartStudioOpen(true);
+      return;
+    }
+    setPartStudioOpen(false);
+    enterWorkMode(mode);
+    if (mode === 'assembly') {
+      setLeftOpen(true);
+      setLeftTab('tree');
+    }
+    if (mode === 'sheet') openSheetMetalWorkspace();
   };
 
   const handleRunInterferenceCheck = () => {
@@ -913,87 +1105,114 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
         onOpenTextToCad={() => setTextToCadModalOpen(true)}
       />
 
-      {/* ─── TIER 2: 1-CLICK QUICK PRIMITIVES, ASSEMBLY TEMPLATES & INLINE AI SOLID SYNTHESIZER ─── */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 border-b border-[var(--line)] bg-[var(--bg-0)] z-30 shrink-0 text-[10px]">
-        {/* Left: 1-Click Quick Primitives & Machine Elements */}
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
-          <span className="text-[9px] font-bold uppercase text-[var(--cyan)] mr-1 shrink-0">
-            {t12(language, 'Quick Add:', 'Hızlı Ekle:')}
-          </span>
-          {QUICK_PRIMITIVES.map((item) => (
-            <button
-              key={item.kind}
-              type="button"
-              onClick={() => handleQuickAddItem(item.kind)}
-              className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--cyan)]/20 border border-[var(--line)] hover:border-[var(--cyan)]/50 text-slate-200 hover:text-[var(--cyan)] font-bold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
-              title={t12f(language, 'Add {name}', '{name} Ekle', { name: t12(language, item.labelEn, item.labelTr) })}
-            >
-              <span>{item.icon}</span>
-              <span>{t12(language, item.labelEn, item.labelTr)}</span>
+      {/* ─── MODE SWITCH: PART [Part | Sheet | Freeform] · ASSEMBLY [Assembly | Weld] · Drawing ─── */}
+      <ModeSwitchBar language={language} active={activeMode} onSelect={selectWorkMode} crumbs={crumbs} canGoBack={canGoBack} onBack={goBackToAssembly} />
+
+      {/* ─── ONE RIBBON: mode identity + the active mode's tools (left), global AI actions (right, never move) ─── */}
+      <div
+        ref={ribbonRef}
+        data-testid="mode-ribbon"
+        data-mode={activeMode}
+        style={{ borderBottomColor: MODE_META[activeMode].accent }}
+        className="relative flex flex-nowrap whitespace-nowrap items-center justify-between gap-x-3 px-3 py-1 min-h-[38px] border-b-2 bg-[var(--bg-0)] z-30 shrink-0 text-[10px]"
+      >
+        <div className={`flex flex-nowrap items-center gap-x-3 min-w-0 flex-1 ${activeMode === 'assembly' || activeMode === 'weld' ? '' : 'overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'}`}>
+          {/* first cell: mode name + icon */}
+          <div className="flex items-center gap-1.5 pr-3 border-r border-[var(--line)] font-bold text-[11px]" style={{ color: MODE_META[activeMode].accent }}>
+            {React.createElement(MODE_META[activeMode].icon, { size: 14 })}
+            <span>{t12(language, MODE_META[activeMode].en, MODE_META[activeMode].tr)}</span>
+          </div>
+
+          {/* tool strip of the hosted workspace (Part, Weld, Sheet metal, Freeform, Drawing) */}
+          {activeMode !== 'assembly' && <div ref={setRibbonRegion} data-testid="region-ribbon" className="flex min-w-0 flex-1 items-center gap-x-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden empty:hidden" />}
+
+          {/* group: Add (catalogue shortcuts collapse into one menu; Assembly and Weld) */}
+          {(activeMode === 'assembly' || activeMode === 'weld') && (
+            <div className="relative flex items-center gap-1">
+              <span className="text-[9px] font-bold text-[var(--alu-dim)]">{t12(language, 'Add', 'Ekle')}</span>
+              <button
+                type="button"
+                data-testid="ribbon-add-menu"
+                aria-expanded={addMenuOpen}
+                onClick={() => setAddMenuOpen((v) => !v)}
+                className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] hover:border-[var(--cyan)] text-[var(--ink)] font-bold flex items-center gap-1 cursor-pointer focus-visible:[box-shadow:var(--focus-ring)]"
+              >
+                <Plus size={11} />
+                <span>{t12(language, 'Add', 'Ekle')}</span>
+                <ChevronDown size={11} />
+              </button>
+              {addMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setAddMenuOpen(false)} />
+                  <div data-testid="ribbon-add-panel" className="absolute left-0 top-full mt-1 z-50 w-[280px] max-h-[70vh] overflow-y-auto rounded-[var(--radius-m)] border border-[var(--line-strong)] bg-[var(--bg-1)] shadow-[var(--shadow-2)] p-2 text-[10.5px]">
+                    <div className="px-1 pb-1 text-[9px] font-bold text-[var(--alu-dim)]">{t12(language, 'Quick Add', 'Hızlı Ekle')}</div>
+                    <div className="grid grid-cols-2 gap-1 pb-2 border-b border-[var(--line)]">
+                      {QUICK_PRIMITIVES.map((item) => (
+                        <button
+                          key={item.kind}
+                          type="button"
+                          onClick={() => { handleQuickAddItem(item.kind); setAddMenuOpen(false); }}
+                          className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--hover)] border border-[var(--line)] text-[var(--ink)] font-bold flex items-center gap-1.5 text-left cursor-pointer"
+                          title={t12f(language, 'Add {name}', '{name} Ekle', { name: t12(language, item.labelEn, item.labelTr) })}
+                        >
+                          <span>{item.icon}</span>
+                          <span className="truncate">{t12(language, item.labelEn, item.labelTr)}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex flex-col gap-1 pt-2">
+                      <button type="button" onClick={() => { setShapeCatalogOpen(true); setAddMenuOpen(false); }} className="px-2 py-1.5 rounded-[var(--radius-s)] hover:bg-[var(--hover)] text-left font-bold text-[var(--ink)] cursor-pointer">{t12(language, 'Full Catalog', 'Tüm Katalog')}</button>
+                      <button type="button" onClick={() => { setTemplatesMenuOpen(true); setAddMenuOpen(false); }} className="px-2 py-1.5 rounded-[var(--radius-s)] hover:bg-[var(--hover)] text-left font-bold text-[var(--ink)] cursor-pointer" title={t12(language, 'Open Assembly Templates Window', 'Hazır Montaj Şablonları Penceresini Aç')}>{t12(language, 'Assembly Templates', 'Hazır Montaj Şablonları')}</button>
+                      <button type="button" onClick={() => { setDynBlockModalOpen(true); setAddMenuOpen(false); }} className="px-2 py-1.5 rounded-[var(--radius-s)] hover:bg-[var(--hover)] text-left font-bold text-[var(--ink)] cursor-pointer" title={t12(language, 'AutoCAD-Grade Dynamic Blocks Library', 'DWG & AutoCAD Tarzı Dinamik Bloklar Kütüphanesi')}>{t12(language, '⚡ Dynamic Blocks', '⚡ Dinamik Bloklar')}</button>
+                      <button type="button" onClick={() => { openSheetMetalWorkspace(); setAddMenuOpen(false); }} className="px-2 py-1.5 rounded-[var(--radius-s)] hover:bg-[var(--hover)] text-left font-bold text-[var(--ink)] cursor-pointer" title={t12(language, '3D Parametric Sheet Metal & Unfolder (DIN 6935)', '3B Parametrik Sac Levha ve Açınım Simülatörü (DIN 6935)')}>{t12(language, 'Sheet Metal', 'Sac Levha (Sheet Metal)')}</button>
+                      <button type="button" onClick={() => { setCadAcademyModalOpen(true); setAddMenuOpen(false); }} className="px-2 py-1.5 rounded-[var(--radius-s)] hover:bg-[var(--hover)] text-left font-bold text-[var(--ink)] cursor-pointer" title={t12(language, 'CAD Academy (Interactive Masterclasses)', 'CAD Akademisi (SolidWorks, Inventor, NX, CATIA, Blender Eğitimleri)')}>{t12(language, 'CAD Academy', 'CAD Akademisi')}</button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Assembly groups: Mate | Analysis | View */}
+          {activeMode === 'assembly' && (
+            <>
+              <div className="flex items-center gap-1">
+                <span className="text-[9px] font-bold text-[var(--alu-dim)]">{t12(language, 'Mate', 'İlişki')}</span>
+                <button type="button" onClick={() => openMateModal()} className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--ok)] text-[var(--accent-ink)] font-bold flex items-center gap-1 cursor-pointer">
+                  <span>{t12(language, '+ New Mate', '+ Yeni İlişki')}</span>
+                </button>
+                <button type="button" onClick={() => openFastenersModal()} className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] hover:border-[var(--cyan)] text-[var(--ink)] font-bold cursor-pointer">
+                  {t12(language, 'Smart Fasteners', 'Akıllı Cıvatalar')}
+                </button>
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="text-[9px] font-bold text-[var(--alu-dim)]">{t12(language, 'Analysis', 'Analiz')}</span>
+                <button type="button" onClick={() => handleRunInterferenceCheck()} className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] hover:border-[var(--cyan)] text-[var(--ink)] font-bold cursor-pointer">
+                  {t12(language, 'Check Interference', 'Çakışma')}
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[9px] font-bold text-[var(--alu-dim)]">{t12(language, 'View', 'Görünüm')}</span>
+                <span className="text-[var(--alu)]">{t12(language, 'Explode:', 'Patlat:')}</span>
+                <input type="range" min={0} max={100} value={explodeFactor} onChange={(e) => setExplodeFactor(Number(e.target.value))} className="w-16 accent-[var(--cyan)] cursor-pointer" />
+                <span className="w-7 text-[var(--ink)] tabular-nums">{explodeFactor}%</span>
+              </div>
+            </>
+          )}
+
+          {/* Sheet metal: single entry to the workspace */}
+          {activeMode === 'sheet' && (
+            <button type="button" onClick={() => openSheetMetalWorkspace()} className="px-2.5 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-bold cursor-pointer">
+              {t12(language, 'Open Sheet Metal Workspace', 'Sac Levha Çalışma Alanını Aç')}
             </button>
-          ))}
+          )}
 
-          <button
-            type="button"
-            onClick={() => setShapeCatalogOpen(true)}
-            className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 border border-[var(--cyan)]/40 text-[var(--cyan)] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
-          >
-            <Plus size={11} />
-            <span>{t12(language, 'Full Catalog', 'Tüm Katalog')}</span>
-          </button>
-
-          {/* Ready-Made Multi-Part Assembly Templates Button */}
-          <button
-            type="button"
-            onClick={() => setTemplatesMenuOpen(true)}
-            className="px-2.5 py-1 rounded-[var(--radius-s)] bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 font-bold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer shadow-sm active:scale-95 ml-1"
-            title={t12(language, 'Open Assembly Templates Window', 'Hazır Montaj Şablonları Penceresini Aç')}
-          >
-            <Sparkles size={11} className="text-amber-400" />
-            <span>{t12(language, 'Assembly Templates', 'Hazır Montaj Şablonları')}</span>
-            <ChevronDown size={11} className="text-amber-400/80" />
-          </button>
-
-          {/* Dynamic Blocks & Parametric Architecture/Furniture Library Button */}
-          <button
-            type="button"
-            onClick={() => setDynBlockModalOpen(true)}
-            className="px-2.5 py-1 rounded-[var(--radius-s)] bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 font-bold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer shadow-sm active:scale-95 ml-1"
-            title={t12(language, 'AutoCAD-Grade Dynamic Blocks Library', 'DWG & AutoCAD Tarzı Dinamik Bloklar Kütüphanesi')}
-          >
-            <Sparkles size={11} className="text-cyan-400" />
-            <span>{t12(language, '⚡ Dynamic Blocks', '⚡ Dinamik Bloklar')}</span>
-          </button>
-
-          {/* 📐 3D Sheet Metal & DIN 6935 Unfolder Button */}
-          <button
-            type="button"
-            onClick={() => {
-              setSheetMetalEditingPartId(null);
-              setSheetMetalInitialSpec(null);
-              setSheetMetalModalOpen(true);
-            }}
-            className="px-2.5 py-1 rounded-[var(--radius-s)] bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/45 text-violet-200 font-bold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer shadow-sm active:scale-95 ml-1"
-            title={t12(language, '3D Parametric Sheet Metal & Unfolder (DIN 6935)', '3B Parametrik Sac Levha ve Açınım Simülatörü (DIN 6935)')}
-          >
-            <span className="text-violet-400 font-black">📐</span>
-            <span>{t12(language, 'Sheet Metal', 'Sac Levha (Sheet Metal)')}</span>
-          </button>
-
-          {/* 🎓 CAD Academy & Interactive Masterclasses Button */}
-          <button
-            type="button"
-            onClick={() => setCadAcademyModalOpen(true)}
-            className="px-2.5 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)]/20 hover:bg-[var(--cyan)]/30 border border-[var(--cyan)]/45 text-[var(--cyan)] font-bold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer shadow-sm active:scale-95 ml-1"
-            title={t12(language, 'CAD Academy (Interactive Masterclasses)', 'CAD Akademisi (SolidWorks, Inventor, NX, CATIA, Blender Eğitimleri)')}
-          >
-            <span className="font-black">🎓</span>
-            <span>{t12(language, 'CAD Academy', 'CAD Akademisi')}</span>
-          </button>
+          {/* one guidance line: what to do first in this mode */}
+          <span data-testid="mode-guidance" className="text-[var(--muted)] truncate max-w-[46ch]">{guidance}</span>
         </div>
 
         {/* Right: Inline AeGiS Natural Language & Multimodal AI 3D Solid Synthesizer */}
-        <div className="hidden xl:flex items-center gap-1.5 min-w-[340px] max-w-[480px] flex-1">
+        <div className="hidden xl:flex items-center gap-1.5 w-[400px] shrink-0">
           <div className="relative flex-1">
             <Wand2 size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--cyan)]" />
             <input
@@ -1059,7 +1278,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
       {/* ─── MAIN WORKSPACE ROW: LEFT DRAWER + 3D VIEWPORT + RIGHT INSPECTOR ─── */}
       <div className="relative flex flex-1 min-h-0 overflow-hidden">
         {/* 1. LEFT SMART DRAWER (TREE & ENGINEERING SOLVERS) */}
-        {leftOpen && (
+        {leftOpen && activeMode === 'assembly' && (
           <aside data-tour="ds-left-panel" className="fixed md:relative inset-y-0 left-0 w-[250px] xl:w-[270px] max-w-[85vw] shrink-0 flex-none h-full border-r border-[var(--line)] bg-[var(--bg-1)] flex flex-col z-40 md:z-10 overflow-hidden shadow-2xl md:shadow-none">
             <div className="flex h-9 border-b border-[var(--line)] bg-[var(--bg-0)] shrink-0 items-center">
               <button
@@ -1152,6 +1371,11 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
           </aside>
         )}
 
+        {/* LEFT REGION for the hosted workspaces' trees (empty = hidden) */}
+        {leftOpen && activeMode !== 'assembly' && (
+          <aside ref={setLeftRegion} data-testid="region-left" className="relative w-[250px] xl:w-[270px] shrink-0 flex-none h-full border-r border-[var(--line)] bg-[var(--bg-1)] flex flex-col z-10 overflow-hidden empty:hidden" />
+        )}
+
         {/* Toggle Left Drawer Button */}
         <button
           onClick={() => setLeftOpen(!leftOpen)}
@@ -1164,22 +1388,24 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
         </button>
 
         {/* 2. CENTRAL 3D MASTER VIEWPORT */}
+        <StudioRegionsContext.Provider value={regionEls}>
         <main data-tour="ds-viewport" className="relative flex-1 min-w-0 min-h-0 h-full overflow-hidden bg-[var(--bg-0)]">
+          <div key={'veil-' + activeMode} aria-hidden="true" className="mode-fade-veil pointer-events-none absolute inset-0 z-10" />
           {partStudioOpen || isPartStudioOpenStore ? (
             <PartStudioHost onClose={() => {
               setPartStudioOpen(false);
-              setPartStudioOpenStore(false);
+              enterWorkMode('assembly');
             }} />
+          ) : activeMode === 'freeform' ? (
+            <FreeformHost />
           ) : isWeldStudioOpenStore || currentWorkbench === 'weldment' ? (
-            <WeldStudioHost onClose={() => {
-              setWeldStudioOpenStore(false);
-              setCurrentWorkbench('assembly');
-              useDesignStore.getState().setCadMode('assembly');
-            }} />
+            <WeldStudioHost onClose={() => enterWorkMode('assembly')} />
+          ) : activeMode === 'sheet' && sheetWorkspaceOpen ? (
+            sheetModalEl
           ) : openSubAssemblyId ? (
             <SubAssemblyStudio />
           ) : currentWorkbench === 'drawing' ? (
-            <DrawingWorkbenchView onClose={() => setCurrentWorkbench('cad')} />
+            <DrawingWorkbenchView onClose={() => enterWorkMode(useDesignStore.getState().cadMode === 'weldment' ? 'weld' : 'assembly')} />
           ) : currentWorkbench === 'factory' ? (
             <FactoryWorkbenchView />
           ) : (
@@ -1187,217 +1413,25 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
               <DesignViewport />
 
               {/* TOP-CENTER CAD 3-MODE MASTER HUD: 1. PARÇA | 2. KAYNAK + ÇATMA + İŞLEME | 3. MONTAJ */}
-              {(currentWorkbench === 'cad' || currentWorkbench === 'assembly') && (
+              {(currentWorkbench === 'cad' || currentWorkbench === 'assembly' || currentWorkbench === 'sculpt') && (
                 <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5 max-w-[96vw] pointer-events-none">
-                  {/* Row 1: The 3 Primary CAD Modes (Pill Segmented Switcher) */}
-                  <div className="pointer-events-auto flex items-center gap-1 p-1 rounded-[var(--radius-m)] bg-[var(--bg-0)]/95 border border-[var(--line-strong)] shadow-2xl font-mono text-[11px]">
-                    {/* Mode 1: PARÇA -> Opens Part Studio */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const ds = useDesignStore.getState();
-                        const selId = ds.selectedId;
-                        if (selId) {
-                          ds.openPartStudioForPart(selId);
-                        }
-                        setCadMode('part');
-                        setCurrentWorkbench('cad');
-                        setPartStudioOpen(true);
-                        setPartStudioOpenStore(true);
-                      }}
-                      className={`px-3 py-1 rounded-[var(--radius-s)] font-extrabold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
-                        cadMode === 'part'
-                          ? 'bg-[var(--cyan)] text-[var(--accent-ink)] '
-                          : 'text-[var(--alu)] hover:text-[var(--ink)] hover:bg-[var(--bg-2)]'
-                      }`}
-                      title={t12(language, '1. Mode: Part Studio (parametric sketch & B-Rep solid modelling)', '1. Mod: Parça Stüdyosu (Parametrik Eskiz & B-Rep Katı Modelleme)')}
-                    >
-                      <Box size={13} className={cadMode === 'part' ? 'text-[var(--accent-ink)]' : 'text-[var(--cyan)]'} />
-                      <span>{t12(language, '1. PART STUDIO', '1. PARÇA STÜDYOSU')}</span>
-                    </button>
-
-                    {/* Mode 2: KAYNAKLI MONTAJ & İŞLEME -> Opens Weld Studio */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCadMode('weldment');
-                        setCurrentWorkbench('weldment');
-                        setWeldStudioOpenStore(true);
-                      }}
-                      className={`px-3 py-1 rounded-[var(--radius-s)] font-extrabold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
-                        cadMode === 'weldment'
-                          ? 'bg-[var(--cyan)] text-[var(--accent-ink)] '
-                          : 'text-[var(--alu)] hover:text-[var(--ink)] hover:bg-[var(--bg-2)]'
-                      }`}
-                      title={t12(language, '2. Mode: Weld Studio (ISO 2553 welded fabrication, extrusion & machining)', '2. Mod: Kaynak Stüdyosu (ISO 2553 Kaynaklı Çatma, Ekstrüzyon & Talaşlı İşleme)')}
-                    >
-                      <Flame size={13} className={cadMode === 'weldment' ? 'text-[var(--accent-ink)]' : 'text-[var(--warn)]'} />
-                      <span>{t12(language, '2. WELD STUDIO', '2. KAYNAK STÜDYOSU')}</span>
-                      {weldBeads.length > 0 && (
-                        <span className={`text-[9px] px-1 py-0.2 rounded font-black ${
-                          cadMode === 'weldment' ? 'bg-black/25 text-[var(--accent-ink)]' : 'bg-[var(--warn)]/15 text-[var(--warn)]'
-                        }`}>
-                          {weldBeads.length}
-                        </span>
-                      )}
-                    </button>
-
-                    {/* Mode 3: MONTAJ -> Assembly with Mating only */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCadMode('assembly');
-                        setCurrentWorkbench('assembly');
-                        setPartStudioOpen(false);
-                        setPartStudioOpenStore(false);
-                        setWeldStudioOpenStore(false);
-                      }}
-                      className={`px-3 py-1 rounded-[var(--radius-s)] font-extrabold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
-                        cadMode === 'assembly'
-                          ? 'bg-[var(--cyan)] text-[var(--accent-ink)] '
-                          : 'text-[var(--alu)] hover:text-[var(--ink)] hover:bg-[var(--bg-2)]'
-                      }`}
-                      title={t12(language, '3. Mode: Mechanical assembly & kinematics (mates / assembly only)', '3. Mod: Mekanik Montaj ve Kinematik (Sadece İlişkiler / Montaj / Mate)')}
-                    >
-                      <Layers size={13} className={cadMode === 'assembly' ? 'text-[var(--accent-ink)]' : 'text-[var(--ok)]'} />
-                      <span>{t12(language, '3. ASSEMBLY', '3. MONTAJ')}</span>
-                      {mates.length > 0 && (
-                        <span className={`text-[9px] px-1 py-0.2 rounded font-black ${
-                          cadMode === 'assembly' ? 'bg-black/25 text-[var(--accent-ink)]' : 'bg-[var(--ok)]/15 text-[var(--ok)]'
-                        }`}>
-                          {mates.length}
-                        </span>
-                      )}
-                    </button>
-                  
-                    {/* Mode 4: TEKNİK RESİM -> ISO 128 drawing of the current part / assembly */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPartStudioOpen(false);
-                        setPartStudioOpenStore(false);
-                        setWeldStudioOpenStore(false);
-                        setCurrentWorkbench('drawing');
-                      }}
-                      className="px-3 py-1 rounded-[var(--radius-s)] font-extrabold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer text-[var(--alu)] hover:text-[var(--ink)] hover:bg-[var(--bg-2)]"
-                      title={t12(language, '4. Drawing: ISO 128 / ISO 7200 sheet of the active part or assembly', '4. Teknik Resim: aktif parça veya montajın ISO 128 / ISO 7200 paftası')}
-                    >
-                      <FileText size={13} className="text-[var(--cyan)]" />
-                      <span>{t12(language, '4. DRAWING', '4. TEKNİK RESİM')}</span>
-                    </button>
-                  </div>
-
-                  {/* Row 2: Contextual Tool Ribbon for the Active Mode (part-editing tools stay out of the way while mating) */}
-                  {cadMode === 'part' && tool !== 'mate' && (
-                    <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-m)] bg-[var(--bg-0)]/95 border border-[var(--line-strong)] shadow-2xl text-[10px]">
-                      {/* 2D Sketch Add on Face */}
+                  {/* Sheet metal: the dedicated workspace holds flange / bend / relief / flat pattern */}
+                  {cadMode === 'part' && partMode === 'sheet' && (
+                    <div data-testid="sheet-ribbon" className="pointer-events-auto flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-[var(--radius-m)] bg-[var(--bg-0)] border border-[var(--line-strong)] shadow-lg font-mono text-[10.5px]">
                       <button
                         type="button"
-                        onClick={() => {
-                          setTool('select');
-                          setPartStudioOpen(true);
-                        }}
-                        title={t12(language, 'Part Studio: pick plane → sketch → dimension → extrude / revolve (fully editable)', 'Parça Stüdyosu: düzlem seç → çiz → ölçülendir → ekstrüzyon / döndür (düzenlenebilir)')}
-                        className={`px-2 py-1 rounded-[var(--radius-s)] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
-                          tool === 'sketch-add'
-                            ? 'bg-emerald-500 text-black'
-                            : 'bg-[var(--bg-2)] text-slate-200 hover:text-[var(--cyan)]'
-                        }`}
+                        onClick={() => openSheetMetalWorkspace()}
+                        className="px-2.5 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-extrabold cursor-pointer"
                       >
-                        <span>✏️</span>
-                        <span>{t12(language, 'Sketch → Solid (Part Studio)', 'Eskiz → Katı (Parça Stüdyosu)')}</span>
+                        {t12(language, 'Open Sheet Metal Workspace', 'Sac Levha Çalışma Alanını Aç')}
                       </button>
-
-                      {/* 2D Sketch Cut */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTool(tool === 'sketch-cut' ? 'select' : 'sketch-cut');
-                          ping(t12(language, '2D Sketch Cut Active', '2D Kesme Çizimi Aktif'));
-                        }}
-                        className={`px-2 py-1 rounded-[var(--radius-s)] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
-                          tool === 'sketch-cut'
-                            ? 'bg-rose-500 text-white'
-                            : 'bg-[var(--bg-2)] text-slate-200 hover:text-rose-300'
-                        }`}
-                      >
-                        <Scissors size={11} />
-                        <span>{t12(language, 'Sketch Cut', 'Profil Kes')}</span>
-                      </button>
-
-                      {/* Interactive Hole Wizard */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTool(tool === 'hole' ? 'select' : 'hole');
-                          useDesignStore.getState().setClickToPlaceHole(tool !== 'hole');
-                          ping(
-                            t12(language, 'Hole Wizard: Click any part face to drill ISO hole', 'Delik Sihirbazı: Parça yüzeyine tıklayarak ISO delik açın')
-                          );
-                        }}
-                        className={`px-2 py-1 rounded-[var(--radius-s)] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
-                          tool === 'hole'
-                            ? 'bg-[var(--cyan)] text-black'
-                            : 'bg-[var(--bg-2)] text-slate-200 hover:text-[var(--cyan)]'
-                        }`}
-                      >
-                        <CircleDot size={11} />
-                        <span>{t12(language, 'Drill Hole', 'Delik Del')}</span>
-                      </button>
-
-                      {/* 3D Caliper Measure Tool */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTool(tool === 'measure' ? 'select' : 'measure');
-                          ping(
-                            t12(language, '3D Caliper Measure: Click two points on model', '3D Kumpas Ölçüm Modu: İki noktaya tıklayarak mesafe/çap ölçün')
-                          );
-                        }}
-                        className={`px-2 py-1 rounded-[var(--radius-s)] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
-                          tool === 'measure'
-                            ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
-                            : 'bg-[var(--bg-2)] text-slate-200 hover:text-amber-300'
-                        }`}
-                      >
-                        <Ruler size={11} />
-                        <span>{t12(language, 'Measure', 'Kumpas')}</span>
-                      </button>
-
-                      <div className="w-[1px] h-4 bg-[var(--line)] mx-0.5" />
-
-                      {/* Cross-Section Plane Slicer */}
-                      <div className="flex items-center gap-1">
-                        <span className="text-[9px] text-[var(--alu-dim)]">{t12(language, 'Sec:', 'Kesit:')}</span>
-                        {(['NONE', 'X', 'Y', 'Z'] as SectionAxis[]).map((ax) => (
-                          <button
-                            key={ax}
-                            type="button"
-                            onClick={() => setSectionAxis(ax)}
-                            className={`px-1.5 py-0.5 rounded text-[9px] font-bold cursor-pointer ${
-                              sectionAxis === ax
-                                ? 'bg-[var(--cyan)] text-black'
-                                : 'bg-[var(--bg-2)] text-slate-400 hover:text-white'
-                            }`}
-                          >
-                            {ax === 'NONE' ? (t12(language, 'Off', 'Kapalı')) : ax}
-                          </button>
-                        ))}
-                        {sectionAxis !== 'NONE' && (
-                          <input
-                            type="range"
-                            min={-60}
-                            max={60}
-                            step={1}
-                            value={sectionOffset}
-                            onChange={(e) => setSectionOffset(Number(e.target.value))}
-                            className="w-16 accent-[var(--cyan)] cursor-pointer"
-                            title={`Section Offset: ${sectionOffset} mm`}
-                          />
-                        )}
-                      </div>
+                      <span className="text-[var(--muted)]">
+                        {t12(language, 'Flange, bend, relief and flat pattern', 'Flanş, büküm, gevşetme ve açınım')}
+                      </span>
                     </div>
                   )}
+
+                  {/* Freeform: the viewport's own sculpt studio panel (brushes, subdivide) plus DirectFaceModelingBar push-pull below */}
 
                   {/* Mode 2: KAYNAK + ÇATMA + İŞLEME Ribbon */}
                   {cadMode === 'weldment' && (
@@ -1506,68 +1540,23 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                     </div>
                   )}
 
-                  {/* Mode 3: MONTAJ Ribbon */}
-                  {cadMode === 'assembly' && (
-                    <div className="pointer-events-auto flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-[var(--radius-m)] bg-[var(--bg-0)]/95 border border-emerald-500/50 shadow-2xl font-mono text-[11px] text-white">
-                      <button
-                        type="button"
-                        onClick={() => openMateModal()}
-                        className="px-2.5 py-1 rounded-[var(--radius-s)] bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-[10px] flex items-center gap-1 transition-all cursor-pointer"
-                      >
-                        <span>📎</span>
-                        <span>{t12(language, '+ New Mate', '+ Yeni İlişki')}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => openFastenersModal()}
-                        className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-emerald-300 font-bold text-[10px] flex items-center gap-1 cursor-pointer"
-                      >
-                        <span>⚡</span>
-                        <span>{t12(language, 'Smart Fasteners', 'Akıllı Cıvatalar')}</span>
-                      </button>
-
-                      {/* Exploded View Slider */}
-                      <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-[var(--bg-1)] border border-[var(--line)] text-[10px]">
-                        <span className="text-emerald-300 font-bold">{t12(language, 'Explode:', 'Patlat:')}</span>
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          value={explodeFactor}
-                          onChange={(e) => setExplodeFactor(Number(e.target.value))}
-                          className="w-16 accent-[var(--cyan)] cursor-pointer"
-                        />
-                        <span className="text-[9px] text-slate-300 w-7">{explodeFactor}%</span>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleRunInterferenceCheck()}
-                        className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-rose-300 font-bold text-[10px] flex items-center gap-1 cursor-pointer"
-                      >
-                        <span>🛡️</span>
-                        <span>{t12(language, 'Check Interference', 'Çakışma')}</span>
-                      </button>
-                    </div>
-                  )}
                 </div>
               )}
 
               {currentWorkbench === 'fea' && (
-                <FeaOverlay3D onClose={() => setCurrentWorkbench('cad')} />
+                <FeaOverlay3D onClose={() => enterWorkMode('assembly')} />
               )}
 
               {currentWorkbench === 'cam' && (
-                <CamOverlay3D onClose={() => setCurrentWorkbench('cad')} />
+                <CamOverlay3D onClose={() => enterWorkMode('assembly')} />
               )}
 
               {currentWorkbench === 'cost' && (
-                <CostOverlayHud onClose={() => setCurrentWorkbench('cad')} />
+                <CostOverlayHud onClose={() => enterWorkMode('assembly')} />
               )}
 
               {/* Live DFM Machinability Health Indicator & In-Canvas Design Doctor */}
-              {currentWorkbench === 'cad' && cadMode === 'part' && tool !== 'mate' && (
+              {cadMode === 'part' && partMode !== 'part' && (currentWorkbench === 'cad' || currentWorkbench === 'sculpt') && tool !== 'mate' && (
                 <>
                   {selected && <DfmHealthIndicator selectedPart={selected} />}
                   <DesignDoctorHud onNotification={ping} />
@@ -1575,7 +1564,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
               )}
 
               {/* Next-Gen Direct Face Modeling Capsule (Push-Pull & Smart Stamps) */}
-              {currentWorkbench === 'cad' && cadMode === 'part' && selected && (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'hole') && (
+              {currentWorkbench === 'sculpt' && cadMode === 'part' && partMode === 'freeform' && selected && (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'hole') && (
                 <DirectFaceModelingBar
                   activeFace={activeFace || 'top'}
                   selectedPart={selected}
@@ -1666,6 +1655,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
             )}
           </div>
         </main>
+        </StudioRegionsContext.Provider>
 
         {/* Toggle Right Drawer Button */}
         <button
@@ -1678,8 +1668,13 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
           {rightOpen ? <ChevronRight size={12} /> : <ChevronLeft size={12} />}
         </button>
 
+        {/* RIGHT REGION for the hosted workspaces' inspectors (empty = hidden) */}
+        {rightOpen && activeMode !== 'assembly' && (
+          <aside ref={setRightRegion} data-testid="region-right" className="relative w-[290px] xl:w-[320px] shrink-0 flex-none h-full border-l border-[var(--line)] bg-[var(--bg-1)] flex flex-col z-10 overflow-y-auto font-mono text-[11px] empty:hidden" />
+        )}
+
         {/* 3. RIGHT PARAMETERS, 3D TRANSFORM & ARRAY PATTERN INSPECTOR */}
-        {rightOpen && (
+        {rightOpen && activeMode === 'assembly' && (
           <aside data-tour="ds-inspector" className="fixed md:relative inset-y-0 right-0 w-[290px] xl:w-[320px] max-w-[88vw] shrink-0 flex-none h-full border-l border-[var(--line)] bg-[var(--bg-1)] flex flex-col z-40 md:z-10 overflow-hidden shadow-2xl md:shadow-none font-mono text-[11px]">
             {/* Header */}
             <div className="flex h-9 items-center justify-between px-3 border-b border-[var(--line)] bg-[var(--bg-0)] shrink-0">
@@ -2525,6 +2520,11 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
       </div>
 
       {/* ─── MOBILE BOTTOM ERGONOMIC TOUCH BAR (< 768px) ─── */}
+      {/* status line: where you are + what just happened */}
+      <div data-testid="status-line" className={`${activeMode === 'part' ? 'hidden' : 'hidden md:flex'} shrink-0 items-center gap-3 h-6 px-3 border-t border-[var(--line)] bg-[var(--bg-1)] text-[10px] font-mono text-[var(--alu-dim)]`}>
+        <span className="truncate text-[var(--alu)]" style={{ borderLeft: '2px solid ' + MODE_META[activeMode].accent, paddingLeft: 8 }} aria-live="polite">{statusMsg || `${parts.length} ${t12(language, 'parts', 'parça')} · ${mates.length} ${t12(language, 'mates', 'ilişki')} · ${weldBeads.length} ${t12(language, 'welds', 'dikiş')}`}</span>
+      </div>
+
       <div className="md:hidden flex items-center justify-around h-12 bg-[var(--bg-0)] border-t border-[var(--line)] z-40 px-2 shrink-0 text-[10px]">
         <button
           type="button"
@@ -2620,7 +2620,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
       />
 
       <AssemblyBomModal isOpen={bomModalOpen} onClose={() => setBomModalOpen(false)} />
-      <AssemblyToolsPanel />
+      {activeMode === 'assembly' && <AssemblyToolsPanel />}
       <WeldmentModal isOpen={isWeldModalOpen} onClose={closeWeldModal} />
       <AssemblyMateModal />
       <SmartFastenersModal />
@@ -2852,19 +2852,8 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
         </div>
       )}
 
-      {/* ─── 3D SHEET METAL BUILDER & UNFOLD STUDIO MODAL ─── */}
-      <SheetMetalStudioModal
-        isOpen={sheetMetalModalOpen || showSheetMetalModal}
-        onClose={() => {
-          setSheetMetalModalOpen(false);
-          setSheetMetalEditingPartId(null);
-          setSheetMetalInitialSpec(null);
-          closeSheetMetalModal();
-        }}
-        initialSpec={sheetMetalInitialSpec || sheetMetalInitialSpecStore}
-        editingPartId={sheetMetalEditingPartId || sheetMetalEditingPartIdStore}
-        initialTab={sheetMetalInitialTabStore || 'bends'}
-      />
+      {/* ─── 3D SHEET METAL BUILDER & UNFOLD STUDIO MODAL (outside the sheet mode; in it the workspace sits in the main region) ─── */}
+      {activeMode !== 'sheet' && sheetModalEl}
     </div>
   );
 }

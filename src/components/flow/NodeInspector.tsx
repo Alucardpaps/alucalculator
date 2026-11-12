@@ -221,7 +221,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({ onClose }) => {
                         </span>
                         <span className="text-[9px] text-slate-500 font-mono">v{schema.version}</span>
                         {schema.isoStandard && (
-                            <span className="text-[8px] font-mono px-1 py-0.5 rounded bg-cyan-950/80 border border-cyan-900/50 text-cyan-400 font-bold">
+                            <span className="text-[9px] font-mono px-1 py-0.5 rounded bg-cyan-950/80 border border-cyan-900/50 text-cyan-400 font-bold">
                                 {schema.isoStandard}
                             </span>
                         )}
@@ -251,7 +251,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({ onClose }) => {
                                 <Activity size={12} className="text-cyan-400" />
                                 Canlı Mühendislik Şeması
                             </div>
-                            <div className="text-[8px] font-mono text-slate-400">
+                            <div className="text-[9px] font-mono text-slate-400">
                                 {linkInfo?.info.standard || 'Parametrik Vektör Çizimi'}
                             </div>
                         </div>
@@ -346,7 +346,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({ onClose }) => {
                         <div className="p-2.5 flex items-center justify-between">
                             <div>
                                 <div className="text-[10px] font-bold text-emerald-300">AutoCAD R12 DXF Önizleme</div>
-                                <div className="text-[8px] font-mono text-slate-400">Katmanlı kontur · canlı çıktı</div>
+                                <div className="text-[9px] font-mono text-slate-400">Katmanlı kontur · canlı çıktı</div>
                             </div>
                             <button
                                 type="button"
@@ -371,7 +371,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({ onClose }) => {
                         <div className="p-2.5 flex items-center justify-between">
                             <div>
                                 <div className="text-[10px] font-bold text-violet-300">PDF Rapor Önizleme</div>
-                                <div className="text-[8px] font-mono text-slate-400">ISO 7200 hesap raporu</div>
+                                <div className="text-[9px] font-mono text-slate-400">ISO 7200 hesap raporu</div>
                             </div>
                             <button
                                 type="button"
@@ -412,11 +412,11 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({ onClose }) => {
                                     <div className="flex-1 min-w-0">
                                         <div className="text-[10px] text-slate-200 font-medium truncate flex items-center gap-1">
                                             {input.label}
-                                            <span className="text-[8px] text-slate-500 font-mono">[{unit}]</span>
+                                            <span className="text-[9px] text-slate-500 font-mono">[{unit}]</span>
                                         </div>
                                     </div>
                                     {isConnected ? (
-                                        <div className="flex items-center gap-1 text-[8px] font-mono text-cyan-400 bg-cyan-950/40 border border-cyan-900/40 px-1.5 py-0.5 rounded">
+                                        <div className="flex items-center gap-1 text-[9px] font-mono text-cyan-400 bg-cyan-950/40 border border-cyan-900/40 px-1.5 py-0.5 rounded">
                                             <Link2 size={9} />
                                             BAĞLI
                                         </div>
@@ -484,7 +484,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({ onClose }) => {
                                 >
                                     <div className="text-[10px] text-slate-400 truncate max-w-[150px]" title={output.label}>
                                         {output.label}
-                                        <span className="ml-1 text-[8px] text-slate-600 font-mono">[{unit}]</span>
+                                        <span className="ml-1 text-[9px] text-slate-600 font-mono">[{unit}]</span>
                                     </div>
                                     <button
                                         type="button"

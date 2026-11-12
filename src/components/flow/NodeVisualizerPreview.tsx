@@ -131,7 +131,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
         </svg>
 
         {/* Telemetry pill */}
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold">
             z₁={z1} / z₂={z2} (i = {ratio})
           </span>
@@ -231,7 +231,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
         </svg>
 
         {/* Telemetry pill */}
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-500/40 text-purple-300 font-bold">
             zs={zs} / zp={zp} / zr={zr} (N={N})
           </span>
@@ -267,7 +267,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
             fa={fa}
           />
         </div>
-        <div className="absolute bottom-1.5 right-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute bottom-1.5 right-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 font-bold">
             {l10h ? `L₁₀ₕ: ${Math.round(l10h).toLocaleString()} h` : `Ø${d} x Ø${D} B=${B}`}
           </span>
@@ -300,7 +300,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
             showLegend={!isCompact}
           />
         </div>
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold">
             Ø{d1} → Ø{d2} mm (C={centerDist}mm)
           </span>
@@ -331,7 +331,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
             showLegend={!isCompact}
           />
         </div>
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 font-bold">
             z₁={z1} / z₂={z2} · p={pitch.toFixed(1)}mm
           </span>
@@ -401,7 +401,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
           </text>
         </svg>
 
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-500/40 text-amber-300 font-bold">
             P = {(P / 1000).toFixed(1)} kN
           </span>
@@ -463,7 +463,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
           </text>
         </svg>
 
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold">
             Kiriş L = {L} mm
           </span>
@@ -512,7 +512,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
           </text>
         </svg>
 
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold">
             İtme: {pushF.toFixed(1)} kN
           </span>
@@ -560,7 +560,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
           <text x={cx + 8} y={cy - 70} fill="#f43f5e" fontSize="8" fontWeight="bold">F={(F/1000).toFixed(1)}kN</text>
         </svg>
 
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-500/40 text-amber-300 font-bold">
             Köşe Kaynak a={a}mm · L={L}mm
           </span>
@@ -612,7 +612,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
           <line x1={cx + 30} y1={cy - 16} x2={cx + 30} y2={cy - 4} stroke="#38bdf8" strokeWidth="1.5" />
         </svg>
 
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold">
             M{Math.round(dia)}x{pitch}
           </span>
@@ -668,7 +668,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
           </text>
         </svg>
 
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold">
             d={d}mm · D_dış={D}mm (n={n})
           </span>
@@ -716,7 +716,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
           </text>
         </svg>
 
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold">
             Ø{D} mm · t = {t.toFixed(1)} mm
           </span>
@@ -757,7 +757,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
           <polygon points={`${cx + shaftW / 2 + 4},${cy + 14} ${cx + shaftW / 2 + 10},${cy + 8} ${cx + shaftW / 2 + 8},${cy + 15}`} fill="#f59e0b" />
         </svg>
 
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold">
             Ø{d} mm · L={L} mm
           </span>
@@ -796,7 +796,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
           </text>
         </svg>
 
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold">
             Büküm Payı (BA) = {ba.toFixed(2)} mm
           </span>
@@ -812,7 +812,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
     return (
       <div className={`relative bg-[var(--bg-0)] border border-cyan-950/60 rounded-lg overflow-hidden flex flex-col items-center justify-center p-1.5 ${className}`}>
         <div dangerouslySetInnerHTML={{ __html: dxfSvg }} className="w-full h-full" />
-        <div className="absolute top-1.5 left-2 text-[8px] font-mono px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 font-bold">
+        <div className="absolute top-1.5 left-2 text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 font-bold">
           CAD R12 Çıktı
         </div>
       </div>
@@ -899,7 +899,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
         </svg>
 
         {/* Telemetry pill */}
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold">
             A = {area > 0 ? (area / 100).toFixed(1) : '—'} cm²
           </span>
@@ -979,7 +979,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
           </text>
         </svg>
 
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold">
             Sy = {sy} MPa · Su = {su} MPa
           </span>
@@ -1038,7 +1038,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
           </text>
         </svg>
 
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold">
             fn = {fn.toFixed(2)} Hz
           </span>
@@ -1064,18 +1064,18 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
         <div className="w-28 h-28 rounded-lg bg-gradient-to-br from-[var(--bg-2)] to-[var(--bg-0)] border-2 border-cyan-400/50 flex flex-col justify-between p-2 font-mono">
           <div className="flex items-center justify-between text-[10px] text-cyan-400">
             <span className="font-bold">{z}</span>
-            <span className="text-[8px] text-slate-400">{mass.toFixed(2)}</span>
+            <span className="text-[9px] text-slate-400">{mass.toFixed(2)}</span>
           </div>
           <div className="text-center font-bold text-3xl text-cyan-200 tracking-wider">
             {symbol}
           </div>
-          <div className="flex items-center justify-between text-[8px] text-slate-400">
+          <div className="flex items-center justify-between text-[9px] text-slate-400">
             <span className="truncate max-w-[55px]">{name}</span>
             <span className="text-emerald-400">χ={en}</span>
           </div>
         </div>
 
-        <div className="absolute top-1.5 left-2 text-[8px] font-mono px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold">
+        <div className="absolute top-1.5 left-2 text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold">
           IUPAC Element · Faz: {phase}
         </div>
       </div>
@@ -1124,7 +1124,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
           </text>
         </svg>
 
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold">
             P_ideal: {pIdeal.toFixed(1)} kPa
           </span>
@@ -1184,7 +1184,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
           </text>
         </svg>
 
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 font-bold">
             pOH = {poh.toFixed(2)}
           </span>
@@ -1245,7 +1245,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
           </text>
         </svg>
 
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold">
             v_son = {vFinal.toFixed(1)} m/s
           </span>
@@ -1301,7 +1301,7 @@ export const NodeVisualizerPreview: React.FC<NodeVisualizerPreviewProps> = ({
           </text>
         </svg>
 
-        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[8px] font-mono">
+        <div className="absolute top-1.5 left-2 flex items-center gap-1.5 text-[9px] font-mono">
           <span className="px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold">
             İvme a = {a.toFixed(2)} m/s²
           </span>

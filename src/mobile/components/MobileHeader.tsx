@@ -17,7 +17,7 @@ export function MobileHeader({ m, language, projectName, onLanguagePress }: Prop
       <div className="flex items-center gap-2.5 min-w-0">
         <AluCalcLogo size={26} animate={false} />
         <div className="flex flex-col min-w-0">
-          <span className="text-[9.5px] font-black text-cyan-400/80 tracking-[0.2em] font-mono leading-none uppercase">
+          <span className="text-[10px] font-black text-cyan-400/80 tracking-[0.2em] font-mono leading-none uppercase">
             ALUCAD OS
           </span>
           <span className="text-xs font-bold text-white tracking-tight mt-0.5 truncate">{projectName}</span>
@@ -26,7 +26,7 @@ export function MobileHeader({ m, language, projectName, onLanguagePress }: Prop
       <div className="flex items-center gap-2 shrink-0">
         <div className="flex items-center gap-1.5 px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/20 rounded-full">
           <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-          <span className="text-[8px] font-mono font-bold text-emerald-400">{m.online}</span>
+          <span className="text-[9px] font-mono font-bold text-emerald-400">{m.online}</span>
         </div>
         <button
           onClick={onLanguagePress}

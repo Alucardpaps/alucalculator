@@ -52,7 +52,7 @@ class CadErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
               <button
                 type="button"
                 onClick={() => this.setState({ hasError: false, error: null })}
-                className="w-full py-2 px-4 rounded bg-cyan-500 hover:bg-cyan-400 text-[var(--bg-0)] font-bold text-xs uppercase transition-all shadow"
+                className="w-full py-2 px-4 rounded bg-cyan-500 hover:bg-cyan-400 text-[var(--accent-ink)] font-bold text-xs uppercase transition-all shadow"
               >
                 Çizim Masasını Yeniden Başlat
               </button>

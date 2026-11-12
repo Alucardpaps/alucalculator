@@ -229,7 +229,7 @@ export function VoiceMemoModule({ ft: propFt }: { ft?: FieldToolsStrings }) {
                     ) : (
                         <button
                             onClick={startRecording}
-                            className="w-14 h-14 rounded-full bg-cyan-500 text-black flex items-center justify-center hover:bg-cyan-400 transition-all active:scale-95 cursor-pointer"
+                            className="w-14 h-14 rounded-full bg-cyan-500 text-[var(--accent-ink)] flex items-center justify-center hover:bg-cyan-400 transition-all active:scale-95 cursor-pointer"
                         >
                             <Mic size={22} className="fill-black" />
                         </button>

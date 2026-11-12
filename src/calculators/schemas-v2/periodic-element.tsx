@@ -150,7 +150,7 @@ export const periodicElementSchema: CalculatorSchemaV2 = {
                         </div>
 
                         {/* Top-right classification */}
-                        <div className="absolute top-2 right-2 text-[8px] uppercase font-bold tracking-wider" style={{ color: 'rgba(255,255,255,0.4)' }}>
+                        <div className="absolute top-2 right-2 text-[9px] uppercase font-bold tracking-wider" style={{ color: 'rgba(255,255,255,0.4)' }}>
                             {el.type}
                         </div>
                     </div>

@@ -72,6 +72,8 @@ export interface SheetMetalBendRow {
   flangeWidth?: number; // z (mm)
   offsetEnd?: number;   // x (mm)
   /** Köşe / Kenar yırtılma boşaltması (Relief Cut) genişliği (varsayılan: t veya 1.5mm) */
+  /** Relief shape where a partial flange meets a wider flange: rectangular, obround, tear (slit) or none. */
+  reliefType?: 'rectangular' | 'obround' | 'tear' | 'none';
   reliefWidth?: number;
   reliefDepth?: number;
 }
@@ -410,7 +412,8 @@ export function lookupSheetMetalKFactor(
   kTable: SheetMetalKRow[] = DEFAULT_DIN6935_K_TABLE
 ): number {
   const safeRt = Math.max(0, rtRatio);
-  const row = kTable.find((r) => safeRt >= r.rtMin && safeRt < r.rtMax);
+  // rtMax is null after a JSON round trip of Infinity: treat it as open-ended
+  const row = kTable.find((r) => safeRt >= r.rtMin && safeRt < (r.rtMax ?? Infinity));
   return row ? row.k : 0.50;
 }
 

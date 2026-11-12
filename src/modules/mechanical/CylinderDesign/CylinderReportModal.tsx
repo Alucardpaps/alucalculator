@@ -246,7 +246,7 @@ export function CylinderReportModal({
                         </button>
                         <button
                             onClick={handlePrint}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[var(--cyan)] hover:bg-[var(--cyan-dim)] text-black font-bold transition-colors"
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[var(--cyan)] hover:bg-[var(--cyan-dim)] text-[var(--accent-ink)] font-bold transition-colors"
                         >
                             <Printer size={13} />
                             <span>{t12(language, 'Print / PDF', 'Yazdır / PDF')}</span>

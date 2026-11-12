@@ -49,23 +49,12 @@ export function WelcomeModal() {
 
     return (
         <AnimatePresence>
-            <div className="fixed inset-0 z-[9999] overflow-hidden" style={{ background: 'linear-gradient(135deg, #050810 0%, #0a0e18 40%, #0d1020 100%)' }}>
-
-                {/* Animated gradient orb */}
-                <motion.div
-                    animate={{ scale: [1, 1.2, 1], rotate: [0, 180, 360] }}
-                    transition={{ duration: 20, repeat: Infinity, ease: 'linear' }}
-                    className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] rounded-full pointer-events-none"
-                    style={{
-                        background: 'radial-gradient(circle, rgba(6,182,212,0.08) 0%, rgba(59,130,246,0.04) 40%, transparent 70%)',
-                        filter: 'blur(80px)',
-                    }}
-                />
+            <div className="fixed inset-0 z-[9999] overflow-hidden" style={{ background: 'var(--bg-0)' }}>
 
                 {/* Subtle grid */}
-                <div className="absolute inset-0 opacity-[0.03] pointer-events-none"
+                <div className="absolute inset-0 opacity-40 pointer-events-none"
                     style={{
-                        backgroundImage: 'linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)',
+                        backgroundImage: 'linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px)',
                         backgroundSize: '60px 60px',
                     }}
                 />
@@ -85,14 +74,8 @@ export function WelcomeModal() {
                             transition={{ duration: 0.5 }}
                             className="mb-12 relative"
                         >
-                            <div className="w-20 h-20 rounded-3xl flex items-center justify-center relative overflow-hidden"
-                                style={{
-                                    background: 'linear-gradient(145deg, rgba(6,182,212,0.8), rgba(59,130,246,0.4) 50%, rgba(139,92,246,0.2))',
-                                    boxShadow: '0 0 60px rgba(6,182,212,0.3), inset 0 1px 0 rgba(255,255,255,0.2)',
-                                }}
-                            >
-                                <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.15) 0%, transparent 50%)' }} />
-                                <Cpu size={36} className="text-white relative z-10" style={{ filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.3))' }} />
+                            <div className="w-20 h-20 rounded-[var(--radius-l)] flex items-center justify-center relative border border-[var(--accent-line)] bg-[var(--accent-soft)]">
+                                <Cpu size={36} className="text-[var(--cyan)]" />
                             </div>
                         </motion.div>
 
@@ -106,16 +89,13 @@ export function WelcomeModal() {
 
 
                         {/* Premium loading bar */}
-                        <div className="w-72 h-1 rounded-full overflow-hidden relative" style={{ background: 'rgba(255,255,255,0.05)' }}>
+                        <div className="w-72 h-1 rounded-full overflow-hidden relative" style={{ background: 'var(--bg-3)' }}>
                             <motion.div
                                 initial={{ width: 0 }}
                                 animate={{ width: "100%" }}
                                 transition={{ duration: 2.5, ease: "easeInOut" }}
                                 className="h-full rounded-full relative"
-                                style={{
-                                    background: 'linear-gradient(90deg, #06b6d4, #3b82f6, #8b5cf6)',
-                                    boxShadow: '0 0 16px rgba(6,182,212,0.5)',
-                                }}
+                                style={{ background: 'var(--cyan)' }}
                             />
                         </div>
 
@@ -150,9 +130,9 @@ export function WelcomeModal() {
                                 transition={{ delay: 0.1 }}
                                 className="inline-flex items-center gap-2 mb-6 px-4 py-1.5 rounded-full text-[10px] tracking-[0.2em] uppercase font-medium"
                                 style={{
-                                    background: 'rgba(6,182,212,0.08)',
-                                    border: '1px solid rgba(6,182,212,0.15)',
-                                    color: 'rgba(6,182,212,0.9)',
+                                    background: 'var(--accent-soft)',
+                                    border: '1px solid var(--accent-line)',
+                                    color: 'var(--cyan)',
                                 }}
                             >
                                 <Sparkles size={12} />
@@ -164,7 +144,7 @@ export function WelcomeModal() {
                                 transition={{ delay: 0.2 }}
                                 className="text-4xl md:text-5xl font-black text-white tracking-tight mb-3"
                             >
-                                {t.welcomeTitle} <span className="text-transparent bg-clip-text" style={{ backgroundImage: 'linear-gradient(135deg, #06b6d4, #3b82f6, #8b5cf6)' }}>{t.welcomeHighlight}</span>
+                                {t.welcomeTitle} <span className="text-[var(--cyan)]">{t.welcomeHighlight}</span>
                             </motion.h1>
                             <motion.p
                                 initial={{ opacity: 0 }}
@@ -181,7 +161,7 @@ export function WelcomeModal() {
                                 title={t.flowTitle}
                                 desc={t.flowDesc}
                                 icon={Grid3X3}
-                                color="#06b6d4"
+                                color="var(--cyan)"
                                 delay={0.3}
                                 onClick={() => handleSelect('flow')}
                             />
@@ -189,7 +169,7 @@ export function WelcomeModal() {
                                 title={t.cadTitle}
                                 desc={t.cadDesc}
                                 icon={MousePointer2}
-                                color="#10b981"
+                                color="var(--ok)"
                                 delay={0.4}
                                 onClick={() => handleSelect('cad')}
                             />
@@ -197,7 +177,7 @@ export function WelcomeModal() {
                                 title={t.deskTitle}
                                 desc={t.deskDesc}
                                 icon={Terminal}
-                                color="#8b5cf6"
+                                color="var(--std)"
                                 delay={0.5}
                                 onClick={() => handleSelect('desk')}
                             />
@@ -243,41 +223,16 @@ function BootCard({ title, desc, icon: Icon, color, delay, onClick }: {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
             onClick={onClick}
-            className="group relative p-8 h-56 text-left rounded-2xl overflow-hidden transition-all duration-300"
-            style={{
-                background: `linear-gradient(160deg, ${color}10, rgba(255,255,255,0.02) 50%, transparent)`,
-                border: `1px solid ${color}18`,
-            }}
-            onMouseEnter={(e) => {
-                (e.currentTarget as HTMLElement).style.borderColor = `${color}50`;
-                (e.currentTarget as HTMLElement).style.background = `linear-gradient(160deg, ${color}18, rgba(255,255,255,0.03) 50%, transparent)`;
-                (e.currentTarget as HTMLElement).style.boxShadow = `0 8px 40px ${color}15, inset 0 1px 0 rgba(255,255,255,0.03)`;
-            }}
-            onMouseLeave={(e) => {
-                (e.currentTarget as HTMLElement).style.borderColor = `${color}18`;
-                (e.currentTarget as HTMLElement).style.background = `linear-gradient(160deg, ${color}10, rgba(255,255,255,0.02) 50%, transparent)`;
-                (e.currentTarget as HTMLElement).style.boxShadow = 'none';
-            }}
+            className="group relative p-8 h-56 text-left rounded-[var(--radius-l)] overflow-hidden transition-colors duration-200 border border-[var(--line)] bg-[var(--bg-2)] hover:border-[var(--accent-line)] hover:bg-[var(--bg-3)] focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)]"
         >
-            {/* Gradient orb */}
-            <div className="absolute top-0 right-0 w-40 h-40 -translate-y-12 translate-x-12 rounded-full opacity-20 group-hover:opacity-40 transition-opacity duration-500 pointer-events-none"
-                style={{ background: `radial-gradient(circle, ${color}, transparent)`, filter: 'blur(40px)' }}
-            />
 
             {/* Icon */}
-            <div className="w-12 h-12 rounded-2xl flex items-center justify-center mb-5 overflow-hidden relative"
-                style={{
-                    background: `linear-gradient(145deg, ${color}cc, ${color}40 50%, ${color}20)`,
-                    border: `1px solid ${color}30`,
-                    boxShadow: `0 4px 12px ${color}20, inset 0 1px 0 rgba(255,255,255,0.15)`,
-                }}
-            >
-                <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.2) 0%, transparent 50%)' }} />
-                <Icon size={22} className="text-white relative z-10" style={{ filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.3))' }} />
+            <div className="w-12 h-12 rounded-[var(--radius-m)] flex items-center justify-center mb-5 border border-[var(--line)] bg-[var(--bg-3)]">
+                <Icon size={22} style={{ color }} />
             </div>
 
             <h3 className="text-lg font-bold text-white mb-2 tracking-wide">{title}</h3>
-            <p className="text-xs text-white/30 group-hover:text-white/50 transition-colors leading-relaxed">{desc}</p>
+            <p className="text-xs text-[var(--alu-dim)] group-hover:text-[var(--alu)] transition-colors leading-relaxed">{desc}</p>
 
             <div className="absolute bottom-6 right-6 opacity-0 group-hover:opacity-100 transition-all duration-300 translate-x-2 group-hover:translate-x-0" style={{ color }}>
                 <ArrowRight size={18} />

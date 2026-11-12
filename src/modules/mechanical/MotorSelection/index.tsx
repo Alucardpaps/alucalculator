@@ -310,7 +310,7 @@ Standard Dimensions: Shaft Ø${results.matchedMotor.shaftD}x${results.matchedMot
                 {/* Industrial Application Presets Bar */}
                 <div className="px-4 py-3 border-b border-white/5 bg-[var(--bg-0)]">
                     <div className="flex items-center justify-between mb-2">
-                        <span className="text-[9.5px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5">
+                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5">
                             <Factory size={11} className="text-cyan-400" /> {t12(language, 'Application Template', 'Uygulama Şablonu')}
                         </span>
                         <span className="text-[9px] font-mono text-cyan-400/80 font-bold">
@@ -404,7 +404,7 @@ Standard Dimensions: Shaft Ø${results.matchedMotor.shaftD}x${results.matchedMot
                         {openSections.transmission && (
                             <div className="p-4 pt-1 space-y-3.5 border-t border-white/5">
                                 <div>
-                                    <label className="text-[9.5px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
                                         {t12(language, 'Transmission Type', 'Aktarma Türü')}
                                     </label>
                                     <select
@@ -458,7 +458,7 @@ Standard Dimensions: Shaft Ø${results.matchedMotor.shaftD}x${results.matchedMot
                             <div className="p-4 pt-1 space-y-3.5 border-t border-white/5">
                                 <div className="grid grid-cols-2 gap-3">
                                     <div>
-                                        <label className="text-[9.5px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
+                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
                                             {t12(language, 'Pole Count (P)', 'Kutup Sayısı (P)')}
                                         </label>
                                         <div className="grid grid-cols-4 gap-1 bg-[var(--bg-0)] p-1 rounded-xl border border-white/10">
@@ -477,7 +477,7 @@ Standard Dimensions: Shaft Ø${results.matchedMotor.shaftD}x${results.matchedMot
                                     </div>
 
                                     <div>
-                                        <label className="text-[9.5px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
+                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
                                             {t12(language, 'Grid Frequency', 'Şebeke Frekansı')}
                                         </label>
                                         <div className="grid grid-cols-2 gap-1 bg-[var(--bg-0)] p-1 rounded-xl border border-white/10">
@@ -498,7 +498,7 @@ Standard Dimensions: Shaft Ø${results.matchedMotor.shaftD}x${results.matchedMot
 
                                 <div className="grid grid-cols-2 gap-3">
                                     <div>
-                                        <label className="text-[9.5px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
+                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
                                             {t12(language, 'Grid Voltage', 'Şebeke Gerilimi')}
                                         </label>
                                         <select
@@ -513,7 +513,7 @@ Standard Dimensions: Shaft Ø${results.matchedMotor.shaftD}x${results.matchedMot
                                     </div>
 
                                     <div>
-                                        <label className="text-[9.5px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
+                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
                                             {t12(language, 'Efficiency Class', 'Verim Sınıfı')}
                                         </label>
                                         <select
@@ -1007,7 +1007,7 @@ function TorqueSpeedCurveVisualizer({ motor, nominalTorque, nominalRpm, operatin
             </svg>
             
             <div className="flex items-center gap-6 mt-1 text-[10px] font-mono text-gray-400">
-                <div className="flex items-center gap-1.5"><span className="w-3 h-1 bg-[#c084fc] rounded" /> {t12(language, 'Motor Characteristic (Kloss)', 'Motor Karakteristiği (Kloss)')}</div>
+                <div className="flex items-center gap-1.5"><span className="w-3 h-1 bg-[var(--cyan)] rounded" /> {t12(language, 'Motor Characteristic (Kloss)', 'Motor Karakteristiği (Kloss)')}</div>
                 <div className="flex items-center gap-1.5"><span className="w-3 h-1 bg-[var(--warn)] rounded border-b border-dashed" /> {t12(language, 'Load Curve', 'Yük Eğrisi')} ({loadType === 'quadratic' ? t12(language, 'Fan/Pump T∝n²', 'Fan/Pompa T∝n²') : t12(language, 'Constant Torque', 'Sabit Tork')})</div>
             </div>
         </div>
@@ -1018,7 +1018,7 @@ function NumericInput({ label, unit, value, min, max, step, onChange, desc }: an
     return (
         <div>
             <div className="flex items-center justify-between mb-1">
-                <label className="text-[9.5px] font-black text-gray-400 uppercase tracking-wider">{label}</label>
+                <label className="text-[10px] font-black text-gray-400 uppercase tracking-wider">{label}</label>
                 <span className="text-[10px] font-mono font-bold text-cyan-400">{value} {unit}</span>
             </div>
             <input
@@ -1028,7 +1028,7 @@ function NumericInput({ label, unit, value, min, max, step, onChange, desc }: an
                 onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
                 className="w-full bg-[var(--bg-0)] border border-white/10 focus:border-cyan-500/50 rounded-xl px-3 py-1.5 text-xs font-mono font-bold text-white outline-none transition-all"
             />
-            {desc && <p className="text-[8.5px] text-gray-500 mt-0.5 italic">{desc}</p>}
+            {desc && <p className="text-[9px] text-gray-500 mt-0.5 italic">{desc}</p>}
         </div>
     );
 }
@@ -1043,7 +1043,7 @@ function QuickStatCard({ label, value, sub, color, icon }: any) {
             <div className="text-2xl font-black font-mono tracking-tight" style={{ color }}>
                 {value}
             </div>
-            <div className="text-[9.5px] font-mono text-gray-400 mt-1 truncate">
+            <div className="text-[10px] font-mono text-gray-400 mt-1 truncate">
                 {sub}
             </div>
         </div>
@@ -1062,7 +1062,7 @@ function SpecRow({ label, value, highlight, color }: any) {
 function DimBox({ label, value }: any) {
     return (
         <div className="p-2 rounded-xl bg-white/[0.03] border border-white/5">
-            <div className="text-[8.5px] text-gray-500 uppercase">{label}</div>
+            <div className="text-[9px] text-gray-500 uppercase">{label}</div>
             <div className="text-xs font-bold text-amber-300 mt-0.5">{value}</div>
         </div>
     );

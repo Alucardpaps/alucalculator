@@ -195,7 +195,7 @@ export const AdminDashboard: React.FC = () => {
             className="cursor-default select-none group"
             title="404"
           >
-            <span className="text-5xl sm:text-5xl font-black font-mono text-transparent bg-clip-text bg-gradient-to-b from-white to-slate-600 group-hover:from-cyan-400 group-hover:to-blue-600 transition-all">
+            <span className="text-5xl sm:text-5xl font-black font-mono transition-all text-[var(--ink)]">
               404
             </span>
           </div>

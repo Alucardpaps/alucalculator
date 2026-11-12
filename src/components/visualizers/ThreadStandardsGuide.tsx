@@ -871,7 +871,7 @@ export const ThreadStandardsGuide: React.FC<ThreadStandardsGuideProps> = ({
                                     <ArrowLeftRight size={16} className="text-sky-400" />
                                     <span>{t12(language, 'Male & Female Thread Assembly Engagement & Fit Analysis (ISO 965 Fit)', 'Erkek ve Dişi Diş Montaj Kavraması & Boşluk Analizi (ISO 965 Fit)')}</span>
                                 </h4>
-                                <p className="text-[11.5px] text-slate-400">
+                                <p className="text-[12px] text-slate-400">
                                     {t12(language, 'Under tensile preload, active load flanks bear in compression. Crest and root gaps (c) prevent jamming.', 'Civata çekme yükü altındayken aktif taşıyıcı yan yüzeyler (load flank) basma teması yapar. Kret ve köklerde sıkışmayı önleyen radyal boşluk (c) kalır.')}
                                 </p>
                             </div>

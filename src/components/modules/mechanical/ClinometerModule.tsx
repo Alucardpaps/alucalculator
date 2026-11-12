@@ -136,7 +136,7 @@ export default function ClinometerModule() {
                         {!isMeasuring ? (
                             <button
                                 onClick={requestPermissionsAndStart}
-                                className="flex-1 py-3.5 bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+                                className="flex-1 py-3.5 bg-cyan-500 hover:bg-cyan-400 text-[var(--accent-ink)] font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
                             >
                                 <Play size={14} className="fill-black" />
                                 {ft.enableGyroscope || 'Start Camera View'}
@@ -202,7 +202,7 @@ export default function ClinometerModule() {
                         <div className="absolute h-40 w-0.5 border-l border-cyan-500/20" />
                         
                         <div className="absolute right-6 top-6 bg-black/75 border border-cyan-400/20 px-4 py-2 rounded-xl text-center font-mono">
-                            <span className="text-[8px] text-slate-500 uppercase tracking-widest block">{ft.pitchAngle || 'Pitch Angle'}</span>
+                            <span className="text-[9px] text-slate-500 uppercase tracking-widest block">{ft.pitchAngle || 'Pitch Angle'}</span>
                             <span className="text-base font-black text-cyan-400">
                                 {formatEngineeringValue(activePitch, precision, false)}°
                             </span>

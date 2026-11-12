@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { SurfaceFinishBuilderModal } from './SurfaceFinishBuilderModal';
 import { DynamicBlockConfigurator } from './DynamicBlockConfigurator';
+import { modalScrimClass, modalPanelClass, modalHeaderClass, modalIconTileClass, modalTitleClass, modalBadgeClass, modalSubtitleClass, iconButtonClass } from '@/components/ui/ModalShell';
 
 interface BlockLibraryModalProps {
     isOpen: boolean;
@@ -237,18 +238,18 @@ export function BlockLibraryModal({ isOpen, onClose }: BlockLibraryModalProps) {
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-            <div className="flex h-[90vh] w-[95vw] max-w-7xl flex-col rounded-lg border border-[var(--line)] bg-[var(--bg-0)] shadow-2xl overflow-hidden font-sans">
+        <div className={modalScrimClass}>
+            <div className={`${modalPanelClass} h-[90vh] w-[95vw] max-w-7xl font-sans`}>
                 {/* Header Bar */}
-                <div className="flex items-center justify-between border-b border-[var(--line)] bg-[var(--bg-1)] px-5 py-3">
+                <div className={modalHeaderClass}>
                     <div className="flex items-center gap-3">
                         <Box className="h-5 w-5 text-[var(--cyan)]" />
                         <div>
                             <div className="flex items-center gap-2">
-                                <h2 className="text-sm font-semibold text-[var(--ink)] tracking-wide uppercase">
+                                <h2 className={`${modalTitleClass} uppercase`}>
                                     {tCad.blockManager.modalTitle}
                                 </h2>
-                                <span className="rounded bg-[var(--bg-3)] px-2 py-0.5 text-[10px] font-mono text-[var(--cyan)] border border-[var(--line)]">
+                                <span className={modalBadgeClass}>
                                     {blocks.length} {t12(language, 'Blocks', 'Blok')}
                                 </span>
                             </div>
@@ -284,7 +285,7 @@ export function BlockLibraryModal({ isOpen, onClose }: BlockLibraryModalProps) {
                         />
                         <button
                             onClick={onClose}
-                            className="rounded p-1 text-[var(--alu-dim)] hover:bg-[var(--bg-3)] hover:text-[var(--ink)] transition-colors"
+                            className={iconButtonClass}
                         >
                             <X className="h-5 w-5" />
                         </button>
@@ -309,7 +310,7 @@ export function BlockLibraryModal({ isOpen, onClose }: BlockLibraryModalProps) {
                                 >
                                     <span>{cat.label}</span>
                                     <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
-                                        isSelected ? 'bg-[var(--cyan)] text-[var(--bg-0)] font-bold' : 'bg-[var(--bg-3)] text-[var(--alu-dim)]'
+                                        isSelected ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold' : 'bg-[var(--bg-3)] text-[var(--alu-dim)]'
                                     }`}>
                                         {count}
                                     </span>
@@ -369,7 +370,7 @@ export function BlockLibraryModal({ isOpen, onClose }: BlockLibraryModalProps) {
                         {selectedEntities.length > 0 && (
                             <button
                                 onClick={() => setIsCreating(!isCreating)}
-                                className="flex items-center gap-1.5 rounded bg-[var(--bg-3)] border border-[var(--cyan)] px-3 py-1 text-xs font-semibold text-[var(--cyan)] hover:bg-[var(--cyan)] hover:text-[var(--bg-0)] transition-colors"
+                                className="flex items-center gap-1.5 rounded bg-[var(--bg-3)] border border-[var(--cyan)] px-3 py-1 text-xs font-semibold text-[var(--cyan)] hover:bg-[var(--cyan)] hover:text-[var(--accent-ink)] transition-colors"
                             >
                                 <Plus className="h-3.5 w-3.5" />
                                 {tCad.blockManager.saveSelected} ({selectedEntities.length})
@@ -480,7 +481,7 @@ export function BlockLibraryModal({ isOpen, onClose }: BlockLibraryModalProps) {
                                         onClick={() => setSelectedBlockId(block.id)}
                                         className={`group flex flex-col rounded border p-2.5 cursor-pointer transition-all ${
                                             isSelected
-                                                ? 'border-[var(--cyan)] bg-[var(--bg-3)] shadow-lg shadow-[#3ad0e6]/10'
+                                                ? 'border-[var(--cyan)] bg-[var(--bg-3)] shadow-lg'
                                                 : 'border-[var(--line)] bg-[var(--bg-1)] hover:border-[var(--line-strong)] hover:bg-[var(--bg-2)]'
                                         }`}
                                     >
@@ -491,20 +492,20 @@ export function BlockLibraryModal({ isOpen, onClose }: BlockLibraryModalProps) {
                                                 {block.entities.length}e
                                             </span>
                                             {block.isDynamic ? (
-                                                <span className="absolute top-1 left-1.5 text-[8px] font-mono text-[var(--cyan)] bg-[var(--cyan)]/20 px-1 rounded border border-[var(--cyan)]/40 font-bold">
+                                                <span className="absolute top-1 left-1.5 text-[9px] font-mono text-[var(--cyan)] bg-[var(--cyan)]/20 px-1 rounded border border-[var(--cyan)]/40 font-bold">
                                                     ⚡ DYN
                                                 </span>
                                             ) : isStandard ? (
-                                                <span className="absolute top-1 left-1.5 text-[8px] font-mono text-[var(--std)] bg-[var(--bg-3)]/90 px-1 rounded border border-[var(--std)]/30">
+                                                <span className="absolute top-1 left-1.5 text-[9px] font-mono text-[var(--std)] bg-[var(--bg-3)]/90 px-1 rounded border border-[var(--std)]/30">
                                                     ISO/DIN
                                                 </span>
                                             ) : (
-                                                <span className="absolute top-1 left-1.5 text-[8px] font-mono text-[var(--ok)] bg-[var(--bg-3)]/90 px-1 rounded border border-[var(--ok)]/30">
+                                                <span className="absolute top-1 left-1.5 text-[9px] font-mono text-[var(--ok)] bg-[var(--bg-3)]/90 px-1 rounded border border-[var(--ok)]/30">
                                                     USER
                                                 </span>
                                             )}
                                             {block.subcategory && (
-                                                <span className="absolute bottom-1 left-1.5 text-[8px] font-mono text-[var(--alu-dim)] bg-[var(--bg-0)]/90 px-1 rounded truncate max-w-[90px]">
+                                                <span className="absolute bottom-1 left-1.5 text-[9px] font-mono text-[var(--alu-dim)] bg-[var(--bg-0)]/90 px-1 rounded truncate max-w-[90px]">
                                                     {block.subcategory}
                                                 </span>
                                             )}
@@ -527,7 +528,7 @@ export function BlockLibraryModal({ isOpen, onClose }: BlockLibraryModalProps) {
                                                     e.stopPropagation();
                                                     handleInsert(block);
                                                 }}
-                                                className="rounded bg-[var(--cyan)] px-2.5 py-1 text-[10px] font-semibold text-[var(--bg-0)] hover:bg-[var(--cyan)] transition-colors"
+                                                className="rounded bg-[var(--cyan)] px-2.5 py-1 text-[10px] font-semibold text-[var(--accent-ink)] hover:bg-[var(--cyan)] transition-colors"
                                             >
                                                 Insert
                                             </button>
@@ -667,7 +668,7 @@ export function BlockLibraryModal({ isOpen, onClose }: BlockLibraryModalProps) {
                                 {activeBlock.isDynamic && (
                                     <button
                                         onClick={() => setSelectedCategory('Dynamic')}
-                                        className="w-full rounded bg-[var(--cyan)]/15 border border-[var(--cyan)]/50 py-2 text-xs font-semibold text-[var(--cyan)] hover:bg-[var(--cyan)]/25 flex items-center justify-center gap-2 transition-colors uppercase font-mono shadow-md shadow-[#00e5ff]/10"
+                                        className="w-full rounded bg-[var(--cyan)]/15 border border-[var(--cyan)]/50 py-2 text-xs font-semibold text-[var(--cyan)] hover:bg-[var(--cyan)]/25 flex items-center justify-center gap-2 transition-colors uppercase font-mono shadow-md"
                                     >
                                         <Sparkles className="h-4 w-4" />
                                         {t12(language, 'Configure Dynamic Block', 'Dinamik Bloğu Yapılandır')}
@@ -675,7 +676,7 @@ export function BlockLibraryModal({ isOpen, onClose }: BlockLibraryModalProps) {
                                 )}
                                 <button
                                     onClick={() => handleInsert(activeBlock, insertScale, insertRotation)}
-                                    className="w-full rounded bg-[var(--cyan)] py-2 text-xs font-semibold text-[var(--bg-0)] hover:bg-[var(--cyan)] flex items-center justify-center gap-2 transition-colors shadow-lg shadow-[#3ad0e6]/10 uppercase"
+                                    className="w-full rounded bg-[var(--cyan)] py-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--cyan)] flex items-center justify-center gap-2 transition-colors shadow-lg uppercase"
                                 >
                                     <Plus className="h-4 w-4" />
                                     {tCad.blockManager.insertBlock} (I)

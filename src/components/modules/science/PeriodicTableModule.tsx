@@ -622,7 +622,7 @@ export default function PeriodicTableModule({ lang: propLang, initialMode = 'Ele
                       }}
                     >
                       {/* Atomic Number */}
-                      <span className={`text-[8px] absolute top-0.5 left-1 font-mono font-bold ${active ? 'text-black/70' : 'text-white/40'}`}>
+                      <span className={`text-[9px] absolute top-0.5 left-1 font-mono font-bold ${active ? 'text-black/70' : 'text-white/40'}`}>
                         {el.number}
                       </span>
 
@@ -641,7 +641,7 @@ export default function PeriodicTableModule({ lang: propLang, initialMode = 'Ele
                       </span>
 
                       {/* Metric Display Subtext (e.g. EN, Density, Melt, Mass) */}
-                      <span className={`text-[6px] truncate leading-none max-w-[90%] font-mono font-bold uppercase ${active ? 'text-black/80' : 'text-white/50'}`}>
+                      <span className={`text-[9px] truncate leading-none max-w-[90%] font-mono font-bold uppercase ${active ? 'text-black/80' : 'text-white/50'}`}>
                         {heatmapMetric === 'electronegativity' ? (ELECTRONEGATIVITY[el.number] ? `EN ${ELECTRONEGATIVITY[el.number]}` : el.name) :
                          heatmapMetric === 'density' ? (el.density ? `${el.density} g/c` : el.name) :
                          heatmapMetric === 'melt' ? (el.melt ? `${el.melt} K` : el.name) :
@@ -652,8 +652,8 @@ export default function PeriodicTableModule({ lang: propLang, initialMode = 'Ele
                 })}
 
                 {/* Lanthanide & Actinide Series Spacers */}
-                <div className="flex items-center justify-center text-[7px] font-mono tracking-widest text-slate-500 uppercase font-bold" style={{ gridColumn: 3, gridRow: 6 }}>57-71</div>
-                <div className="flex items-center justify-center text-[7px] font-mono tracking-widest text-slate-500 uppercase font-bold" style={{ gridColumn: 3, gridRow: 7 }}>89-103</div>
+                <div className="flex items-center justify-center text-[9px] font-mono tracking-widest text-slate-500 uppercase font-bold" style={{ gridColumn: 3, gridRow: 6 }}>57-71</div>
+                <div className="flex items-center justify-center text-[9px] font-mono tracking-widest text-slate-500 uppercase font-bold" style={{ gridColumn: 3, gridRow: 7 }}>89-103</div>
               </div>
             </div>
 

@@ -195,7 +195,7 @@ export default function AiCoPilotModule() {
                 )}
 
                 <div className="relative group">
-                    <div className="absolute inset-0 bg-gradient-to-r from-blue-500/20 to-purple-500/20 rounded-xl blur transition-opacity opacity-50 group-focus-within:opacity-100"></div>
+                    <div className="absolute inset-0 rounded-xl blur transition-opacity opacity-50 group-focus-within:opacity-100 bg-[var(--accent-soft)]"></div>
                     <div className="relative bg-slate-950/80 border border-slate-800 focus-within:border-purple-500/50 rounded-xl flex items-end p-2 transition-colors">
                         <textarea
                             value={input}

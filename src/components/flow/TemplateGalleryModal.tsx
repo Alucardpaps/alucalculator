@@ -530,12 +530,12 @@ export const TemplateGalleryModal: React.FC<TemplateGalleryModalProps> = ({ isOp
 
                                     {/* Badges on Banner */}
                                     {t.featured ? (
-                                        <span className="absolute top-2.5 left-2.5 flex items-center gap-1 text-[8.5px] font-mono font-bold tracking-wider uppercase text-cyan-300 bg-cyan-950/90 border border-cyan-400/50 px-2 py-0.5 rounded z-10">
+                                        <span className="absolute top-2.5 left-2.5 flex items-center gap-1 text-[9px] font-mono font-bold tracking-wider uppercase text-cyan-300 bg-cyan-950/90 border border-cyan-400/50 px-2 py-0.5 rounded z-10">
                                             <Sparkles size={10} className="text-cyan-400" />
                                             Vitrin
                                         </span>
                                     ) : (
-                                        <span className="absolute top-2.5 left-2.5 text-[8.5px] font-mono px-2 py-0.5 rounded bg-slate-900/90 border border-slate-800 text-slate-300 z-10">
+                                        <span className="absolute top-2.5 left-2.5 text-[9px] font-mono px-2 py-0.5 rounded bg-slate-900/90 border border-slate-800 text-slate-300 z-10">
                                             {TEMPLATE_CATEGORY_META[t.category]?.labelTr ?? t.category}
                                         </span>
                                     )}
@@ -544,7 +544,7 @@ export const TemplateGalleryModal: React.FC<TemplateGalleryModalProps> = ({ isOp
                                         {t.standard.split(' ')[0]}
                                     </span>
 
-                                    <span className="absolute bottom-2 right-2.5 text-[8.5px] font-mono px-1.5 py-0.5 rounded bg-black/70 border border-slate-800 text-slate-400 z-10">
+                                    <span className="absolute bottom-2 right-2.5 text-[9px] font-mono px-1.5 py-0.5 rounded bg-black/70 border border-slate-800 text-slate-400 z-10">
                                         {t.nodes.length} düğüm · {t.edges.length} hat
                                     </span>
                                 </div>
@@ -572,7 +572,7 @@ export const TemplateGalleryModal: React.FC<TemplateGalleryModalProps> = ({ isOp
                                                 {(t.tags ?? []).slice(0, 3).map((tag) => (
                                                     <span
                                                         key={tag}
-                                                        className="text-[8.5px] font-mono px-1.5 py-0.5 rounded bg-slate-900/90 border border-slate-800/90 text-slate-400"
+                                                        className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-900/90 border border-slate-800/90 text-slate-400"
                                                     >
                                                         #{tag}
                                                     </span>

@@ -905,7 +905,7 @@ export function CalculatorModule() {
                 </div>
               </div>
 
-              <button type="button" onClick={computeVectorMath} className="w-full py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-bold uppercase tracking-wider">
+              <button type="button" onClick={computeVectorMath} className="w-full py-3 rounded-xl text-[var(--accent-ink)] font-bold uppercase tracking-wider bg-[var(--cyan)]">
                 {t12(language, 'Vector Analysis (Dot, Cross Product, Angle & Proj)', 'Vektör Analizi (Nokta, Çapraz Çarpım, Açı & İzdüşüm)')}
               </button>
 

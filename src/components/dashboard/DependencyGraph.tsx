@@ -79,7 +79,7 @@ export const DependencyGraph = ({ calculations, onSelectNode }: DependencyGraphP
                         <div className="absolute -top-16 w-full flex justify-center h-16 pointer-events-none">
                             {node.dependencies.map((dep, dIdx) => (
                                 <div key={dIdx} className="absolute inset-0">
-                                    <div className="absolute -top-8 left-1/2 -translate-x-1/2 px-2 py-1 bg-slate-800 border border-blue-500/30 rounded-md text-[7px] font-mono font-bold text-blue-400 opacity-0 group-hover:opacity-100 transition-all duration-300 z-50 shadow-2xl">
+                                    <div className="absolute -top-8 left-1/2 -translate-x-1/2 px-2 py-1 bg-slate-800 border border-blue-500/30 rounded-md text-[9px] font-mono font-bold text-blue-400 opacity-0 group-hover:opacity-100 transition-all duration-300 z-50 shadow-2xl">
                                         $REF::DATA_TRANSIT[{dep.id}]
                                     </div>
                                     <svg className="absolute inset-0 w-full h-full overflow-visible">
@@ -155,7 +155,7 @@ export const DependencyGraph = ({ calculations, onSelectNode }: DependencyGraphP
 
                             <div className="flex items-baseline justify-between pt-5 border-t border-slate-800/50">
                                 <div className="flex flex-col">
-                                    <span className="text-[8px] font-black text-slate-600 uppercase tracking-[0.2em]">Output Signal</span>
+                                    <span className="text-[9px] font-black text-slate-600 uppercase tracking-[0.2em]">Output Signal</span>
                                     <span className="text-xs font-mono font-bold text-slate-400 mt-1 uppercase tracking-tighter">{node.type}::RESULT</span>
                                 </div>
                                 <div className="text-right">

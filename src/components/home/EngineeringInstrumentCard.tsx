@@ -142,7 +142,7 @@ export function EngineeringInstrumentCard() {
               onClick={() => setActiveId(p.id)}
               className={`py-1.5 px-2 rounded-[var(--radius-s)] text-[10px] font-bold text-center transition-all cursor-pointer ${
                 isActive
-                  ? 'bg-[var(--cyan)] text-[var(--bg-0)] shadow-sm'
+                  ? 'bg-[var(--cyan)] text-[var(--accent-ink)] shadow-sm'
                   : 'bg-[var(--bg-2)] text-[var(--alu-dim)] hover:text-white hover:bg-[var(--bg-3)]'
               }`}
             >
@@ -193,7 +193,7 @@ export function EngineeringInstrumentCard() {
         </span>
         <Link
           href={preset.href}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--cyan)] hover:text-[var(--bg-0)] text-[var(--cyan)] font-bold text-[10px] transition-all border border-[var(--cyan)]/30 hover:border-[var(--cyan)] cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--cyan)] hover:text-[var(--accent-ink)] text-[var(--cyan)] font-bold text-[10px] transition-all border border-[var(--cyan)]/30 hover:border-[var(--cyan)] cursor-pointer"
         >
           <span>{language === 'tr' ? preset.btnTextTr : preset.btnTextEn}</span>
           <ArrowRight size={11} />

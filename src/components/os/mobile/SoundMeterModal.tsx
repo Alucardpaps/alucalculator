@@ -340,17 +340,17 @@ export function SoundMeterModal({ isOpen, onClose, ft: propFt, debugMode = false
                                 className="w-full h-[140px] bg-slate-950/60 rounded-2xl border border-white/5 shadow-inner"
                             />
                             
-                            <div className="absolute top-6 left-6 text-[8px] font-mono text-cyan-400/50 uppercase select-none">
+                            <div className="absolute top-6 left-6 text-[9px] font-mono text-cyan-400/50 uppercase select-none">
                                 FFT Frequency Spectrum (125Hz - 8kHz)
                             </div>
 
                             <div className="absolute top-6 right-6 select-none">
                                 {isMeasuring ? (
-                                    <span className="flex items-center gap-1 text-[8px] font-mono font-bold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded-full animate-pulse">
+                                    <span className="flex items-center gap-1 text-[9px] font-mono font-bold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded-full animate-pulse">
                                         LIVE FFT
                                     </span>
                                 ) : (
-                                    <span className="text-[8px] font-mono font-bold text-slate-500 bg-slate-900 border border-white/5 px-2 py-0.5 rounded-full">
+                                    <span className="text-[9px] font-mono font-bold text-slate-500 bg-slate-900 border border-white/5 px-2 py-0.5 rounded-full">
                                         STANDBY
                                     </span>
                                 )}
@@ -364,14 +364,14 @@ export function SoundMeterModal({ isOpen, onClose, ft: propFt, debugMode = false
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="p-4 bg-slate-950/30 border border-white/5 rounded-2xl text-center space-y-1 relative group overflow-hidden">
                                     <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity" />
-                                    <span className="text-[8px] font-mono text-slate-500 uppercase tracking-wider block">{ft.soundIntensityDb || 'Sound Intensity'}</span>
+                                    <span className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block">{ft.soundIntensityDb || 'Sound Intensity'}</span>
                                     <span className={`text-3xl font-black font-mono tracking-tighter ${currentDb > 85 ? 'text-red-400 animate-pulse' : 'text-cyan-400'}`}>
                                         {currentDb.toFixed(1)} <span className="text-xs font-normal text-slate-400 font-sans">dB</span>
                                     </span>
                                 </div>
 
                                 <div className="p-4 bg-slate-950/30 border border-white/5 rounded-2xl text-center space-y-1 relative overflow-hidden">
-                                    <span className="text-[8px] font-mono text-slate-500 uppercase tracking-wider block">{ft.peakDb || 'Peak level'}</span>
+                                    <span className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block">{ft.peakDb || 'Peak level'}</span>
                                     <div className="flex items-baseline justify-center gap-1.5">
                                         <span className="text-3xl font-black font-mono text-slate-300 tracking-tighter">
                                             {peakDb.toFixed(1)} <span className="text-xs font-normal text-slate-400 font-sans">dB</span>
@@ -390,7 +390,7 @@ export function SoundMeterModal({ isOpen, onClose, ft: propFt, debugMode = false
                             {/* OSHA safety classification card */}
                             <div className={`p-4 rounded-2xl border transition-all duration-300 flex items-center justify-between ${severity.color}`}>
                                 <div className="space-y-1">
-                                    <span className="text-[8px] font-mono font-bold block uppercase tracking-wider">{ft.noiseSeverityOSHA || 'OSHA Noise Compliance'}</span>
+                                    <span className="text-[9px] font-mono font-bold block uppercase tracking-wider">{ft.noiseSeverityOSHA || 'OSHA Noise Compliance'}</span>
                                     <h4 className="font-extrabold text-sm text-white leading-tight">
                                         {severity.label}
                                     </h4>
@@ -407,14 +407,14 @@ export function SoundMeterModal({ isOpen, onClose, ft: propFt, debugMode = false
                             {(isSimulated || micPermission === 'denied' || debugMode) && (
                                 <div className="p-4 bg-slate-950/60 border border-yellow-500/10 rounded-2xl space-y-3">
                                     <div className="flex items-center justify-between pb-1 border-b border-white/5">
-                                        <span className="text-[8px] font-mono font-bold text-yellow-500 uppercase tracking-wider flex items-center gap-1">
+                                        <span className="text-[9px] font-mono font-bold text-yellow-500 uppercase tracking-wider flex items-center gap-1">
                                             <Settings size={10} />
                                             {ft.noiseSimulator || 'Noise Simulator (Sandbox)'}
                                         </span>
-                                        <span className="text-[8px] font-mono text-slate-500">SIMULATING</span>
+                                        <span className="text-[9px] font-mono text-slate-500">SIMULATING</span>
                                     </div>
                                     <div className="space-y-1 text-[10px] font-mono">
-                                        <label className="text-slate-500 block text-[8px] uppercase tracking-wider">{ft.noiseSource || 'Select Noise Source'}</label>
+                                        <label className="text-slate-500 block text-[9px] uppercase tracking-wider">{ft.noiseSource || 'Select Noise Source'}</label>
                                         <select 
                                             value={simSource} 
                                             onChange={e => {
@@ -463,7 +463,7 @@ export function SoundMeterModal({ isOpen, onClose, ft: propFt, debugMode = false
                                             else if (streamRef.current) startAudioAnalysis(streamRef.current);
                                             else requestPermissionAndStart();
                                         }}
-                                        className="flex-1 py-3.5 bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+                                        className="flex-1 py-3.5 bg-cyan-500 hover:bg-cyan-400 text-[var(--accent-ink)] font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
                                     >
                                         <Play size={14} className="fill-black" />
                                         {ft.startAnalysis || 'Start Analysis'}

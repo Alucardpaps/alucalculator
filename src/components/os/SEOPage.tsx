@@ -90,7 +90,7 @@ const CalculationHistoryCard = ({ id }: { id: string }) => {
             onClick={() => handleRestore(item)}
             className="w-full text-left p-2 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] hover:border-[var(--cyan)]/40 transition-colors font-mono text-[10px] text-[var(--alu)] space-y-0.5 block cursor-pointer"
           >
-            <div className="flex justify-between items-center text-[8px] text-[var(--alu-dim)]">
+            <div className="flex justify-between items-center text-[9px] text-[var(--alu-dim)]">
               <span>{new Date(item.timestamp).toLocaleTimeString()}</span>
               <span className="text-[var(--cyan)]">{t.load} ↩</span>
             </div>
@@ -361,7 +361,7 @@ export const SEOPage: React.FC<SEOPageProps> = ({ data }) => {
                   Access advanced 3D visual CAD modelling, live material databases, and professional datasheet generations inside AluCAD OS.
                 </p>
                 <Link href={data.cta.link || '/workspace'}
-                      className="block w-full bg-[var(--cyan)] hover:bg-[var(--cyan-dim)] text-[var(--bg-0)] hover:text-white font-bold py-2.5 px-3 rounded-[var(--radius-s)] text-xs text-center uppercase tracking-wider transition-colors">
+                      className="block w-full bg-[var(--cyan)] hover:bg-[var(--cyan-dim)] text-[var(--accent-ink)] hover:text-[var(--accent-ink)] font-bold py-2.5 px-3 rounded-[var(--radius-s)] text-xs text-center uppercase tracking-wider transition-colors">
                   {data.cta.label || 'Open Workspace'}
                 </Link>
               </div>

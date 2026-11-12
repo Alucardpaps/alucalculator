@@ -1252,7 +1252,7 @@ Standard: ISO 9906 / HI 14.3`;
               <div className="lg:col-span-7 space-y-6">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Annual Electricity Cost */}
-                  <div className="bg-gradient-to-br from-[var(--bg-3)] to-[#123163] border border-cyan-500/40 p-5 rounded-2xl shadow-xl">
+                  <div className="bg-gradient-to-br from-[var(--bg-3)] to-[var(--cyan)] border border-cyan-500/40 p-5 rounded-2xl shadow-xl">
                     <div className="text-xs font-bold text-cyan-300 uppercase mb-2 flex items-center gap-2">
                       <DollarSign size={16} /> {t12(lang, 'ANNUAL ELECTRICITY COST', 'YILLIK ENERJİ MALİYETİ')}
                     </div>

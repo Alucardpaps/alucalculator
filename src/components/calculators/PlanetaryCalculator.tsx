@@ -17,14 +17,15 @@ import { useGlobalPrecision, formatEngineeringValue } from '@/components/calcula
 // CONSTANTS & STYLES
 // ════════════════════════════════════════════
 
+// theme tokens (follow the active theme; literal hex broke contrast in light/paper)
 const COLORS = {
-  bg: '#020408',
-  panel: '#0a1018',
-  text: '#C5C6C7',
-  accent: '#00e5ff',
-  accentDim: 'rgba(0, 229, 255, 0.2)',
-  glow: 'rgba(0, 229, 255, 0.4)',
-  danger: '#ef4444',
+  bg: 'var(--bg-0)',
+  panel: 'var(--bg-2)',
+  text: 'var(--alu)',
+  accent: 'var(--cyan)',
+  accentDim: 'var(--accent-soft)',
+  glow: 'var(--cyan-glow)',
+  danger: 'var(--bad)',
 };
 
 // ════════════════════════════════════════════
@@ -206,7 +207,7 @@ export const PlanetaryCalculator = () => {
                   key={i}
                   onClick={() => setActiveStageIdx(i)}
                   className={`px-3.5 py-1.5 rounded-lg text-[10px] font-bold font-mono uppercase transition-all flex items-center gap-2 shrink-0 ${
-                    activeStageIdx === i ? 'bg-[var(--cyan)] text-black ' : 'bg-white/5 text-white/50 hover:text-white border border-white/5'
+                    activeStageIdx === i ? 'bg-[var(--cyan)] text-[var(--accent-ink)] ' : 'bg-white/5 text-white/50 hover:text-white border border-white/5'
                   }`}
                 >
                   {t.stage} {i + 1}

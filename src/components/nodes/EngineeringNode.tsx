@@ -117,7 +117,7 @@ const EngineeringNode = ({ data, id, selected }: NodeProps<EngineeringNodeData>)
             case 'visualizer':
                 return {
                     border: 'border-purple-500/35',
-                    header: 'from-purple-950/70 via-[var(--bg-1)] to-[var(--bg-1)]',
+                    header: 'from-[var(--accent-soft)] via-[var(--bg-1)] to-[var(--bg-1)]',
                     badge: 'bg-purple-950/80 border-purple-500/50 text-purple-300',
                     iconColor: 'text-purple-400',
                 };
@@ -235,7 +235,7 @@ const EngineeringNode = ({ data, id, selected }: NodeProps<EngineeringNodeData>)
                     )}
 
                     {schema.isoStandard && (
-                        <div className={`px-1.5 py-0.5 rounded text-[8px] font-mono font-bold border ${categoryTheme.badge} shrink-0`}>
+                        <div className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border ${categoryTheme.badge} shrink-0`}>
                             {schema.isoStandard}
                         </div>
                     )}
@@ -280,7 +280,7 @@ const EngineeringNode = ({ data, id, selected }: NodeProps<EngineeringNodeData>)
                                             title={describePort(input)}
                                         >
                                             {input.label}
-                                            {unit && <span className="ml-1 text-[8px] text-slate-500 font-mono">{unit}</span>}
+                                            {unit && <span className="ml-1 text-[9px] text-slate-500 font-mono">{unit}</span>}
                                         </div>
                                         {!connected ? (
                                             <div className="flex-1 max-w-[95px]">
@@ -294,7 +294,7 @@ const EngineeringNode = ({ data, id, selected }: NodeProps<EngineeringNodeData>)
                                                 />
                                             </div>
                                         ) : (
-                                            <div className="text-[8px] text-cyan-400 font-mono border border-cyan-500/30 bg-cyan-950/40 px-1.5 py-0.2 rounded font-semibold">
+                                            <div className="text-[9px] text-cyan-400 font-mono border border-cyan-500/30 bg-cyan-950/40 px-1.5 py-0.2 rounded font-semibold">
                                                 BAĞLI
                                             </div>
                                         )}
@@ -322,7 +322,7 @@ const EngineeringNode = ({ data, id, selected }: NodeProps<EngineeringNodeData>)
                                         >
                                             <div className="flex items-center justify-end gap-1">
                                                 <span>{output.label}</span>
-                                                {unit && <span className="text-[8px] text-slate-500 font-mono">{unit}</span>}
+                                                {unit && <span className="text-[9px] text-slate-500 font-mono">{unit}</span>}
                                             </div>
                                             <button
                                                 type="button"
@@ -361,7 +361,7 @@ const EngineeringNode = ({ data, id, selected }: NodeProps<EngineeringNodeData>)
                                                         document.body.removeChild(a);
                                                         URL.revokeObjectURL(url);
                                                     }}
-                                                    className="mt-1 flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-[8px] font-bold text-emerald-300 hover:bg-emerald-500/30 transition-all cursor-pointer ml-auto "
+                                                    className="mt-1 flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-[9px] font-bold text-emerald-300 hover:bg-emerald-500/30 transition-all cursor-pointer ml-auto "
                                                     title="AutoCAD R12 DXF İndir"
                                                 >
                                                     <Download size={9} />
@@ -389,7 +389,7 @@ const EngineeringNode = ({ data, id, selected }: NodeProps<EngineeringNodeData>)
 
                     {linkInfo && (
                         <div className="pt-1.5 border-t border-slate-800/60 flex items-center justify-between">
-                            <span className="text-[8px] font-mono text-slate-500 uppercase tracking-wider truncate max-w-[150px]">
+                            <span className="text-[9px] font-mono text-slate-500 uppercase tracking-wider truncate max-w-[150px]">
                                 {linkInfo.info.standard || linkInfo.info.moduleTitleTr}
                             </span>
                             <a
@@ -397,7 +397,7 @@ const EngineeringNode = ({ data, id, selected }: NodeProps<EngineeringNodeData>)
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}
-                                className="inline-flex items-center gap-1 text-[8px] font-mono text-cyan-400 hover:text-cyan-300 font-semibold hover:underline shrink-0"
+                                className="inline-flex items-center gap-1 text-[9px] font-mono text-cyan-400 hover:text-cyan-300 font-semibold hover:underline shrink-0"
                             >
                                 <span>Modülde İncele</span>
                                 <ExternalLink size={9} />

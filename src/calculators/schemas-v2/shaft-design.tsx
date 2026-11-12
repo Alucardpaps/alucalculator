@@ -173,35 +173,35 @@ export const shaftDesignSchema: CalculatorSchemaV2 = {
                     {/* Engineering Data Summary Cards */}
                     <div className="flex-1 grid grid-cols-2 gap-2 w-full text-[10px]">
                         <div className="p-2.5 rounded-lg bg-black/40 border border-white/5 space-y-1">
-                            <div className="text-slate-500 uppercase text-[8px] font-bold">Gerekli Mil Çapı (dreq)</div>
+                            <div className="text-slate-500 uppercase text-[9px] font-bold">Gerekli Mil Çapı (dreq)</div>
                             <div className="text-base font-bold text-cyan-300">
                                 Ø{dReq.toFixed(2)} <span className="text-[10px] text-slate-500 font-normal">mm</span>
                             </div>
-                            <div className="text-[8px] text-slate-500">ASME B106.1M Standardı</div>
+                            <div className="text-[9px] text-slate-500">ASME B106.1M Standardı</div>
                         </div>
 
                         <div className="p-2.5 rounded-lg bg-black/40 border border-white/5 space-y-1">
-                            <div className="text-slate-500 uppercase text-[8px] font-bold">Genlik Eşdeğer Gerilme</div>
+                            <div className="text-slate-500 uppercase text-[9px] font-bold">Genlik Eşdeğer Gerilme</div>
                             <div className="text-base font-bold text-amber-300">
                                 {Sa.toFixed(1)} <span className="text-[10px] text-slate-500 font-normal">MPa</span>
                             </div>
-                            <div className="text-[8px] text-slate-500">Dönel Eğilme Genliği (σa')</div>
+                            <div className="text-[9px] text-slate-500">Dönel Eğilme Genliği (σa')</div>
                         </div>
 
                         <div className="p-2.5 rounded-lg bg-black/40 border border-white/5 space-y-1">
-                            <div className="text-slate-500 uppercase text-[8px] font-bold">Ortalama Eşdeğer Gerilme</div>
+                            <div className="text-slate-500 uppercase text-[9px] font-bold">Ortalama Eşdeğer Gerilme</div>
                             <div className="text-base font-bold text-blue-300">
                                 {Sm.toFixed(1)} <span className="text-[10px] text-slate-500 font-normal">MPa</span>
                             </div>
-                            <div className="text-[8px] text-slate-500">Statik Burulma/Eğilme (σm')</div>
+                            <div className="text-[9px] text-slate-500">Statik Burulma/Eğilme (σm')</div>
                         </div>
 
                         <div className="p-2.5 rounded-lg bg-black/40 border border-white/5 space-y-1">
-                            <div className="text-slate-500 uppercase text-[8px] font-bold">Yorulma Güvenliği</div>
+                            <div className="text-slate-500 uppercase text-[9px] font-bold">Yorulma Güvenliği</div>
                             <div className="text-base font-bold text-emerald-300">
                                 n = 2.00 (Hedef)
                             </div>
-                            <div className="text-[8px] text-slate-500">DE-Goodman Yorulma Kriteri</div>
+                            <div className="text-[9px] text-slate-500">DE-Goodman Yorulma Kriteri</div>
                         </div>
                     </div>
                 </div>

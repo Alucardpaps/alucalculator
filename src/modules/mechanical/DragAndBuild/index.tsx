@@ -213,7 +213,7 @@ function RenderComponent({ comp, isTarget, onStartDrag, onRotate, onDelete }: an
             </div>
             
             {/* Tooltip */}
-            <div className="absolute -top-10 left-1/2 -translate-x-1/2 px-2 py-1 bg-[var(--bg-1)] border border-white/10 rounded text-[8px] font-black uppercase text-blue-400 opacity-0 group-hover:opacity-100 transition-all pointer-events-none shadow-2xl">
+            <div className="absolute -top-10 left-1/2 -translate-x-1/2 px-2 py-1 bg-[var(--bg-1)] border border-white/10 rounded text-[9px] font-black uppercase text-blue-400 opacity-0 group-hover:opacity-100 transition-all pointer-events-none shadow-2xl">
                 {comp.name}
             </div>
         </motion.div>

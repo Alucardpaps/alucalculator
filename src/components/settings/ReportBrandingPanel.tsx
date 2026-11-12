@@ -19,7 +19,7 @@ const btn =
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <label className="block space-y-1">
-      <span className="block text-[11.5px] font-medium text-[var(--alu-dim)]">{label}</span>
+      <span className="block text-[12px] font-medium text-[var(--alu-dim)]">{label}</span>
       {children}
       {hint && <span className="block text-[11px] text-[var(--muted)]">{hint}</span>}
     </label>
@@ -136,7 +136,7 @@ export function ReportBrandingPanel() {
                 <div className="truncate text-[11px] text-slate-600">{b.companyLine || tr('Engineering calculation report', 'Mühendislik hesap raporu')}</div>
               </div>
             </div>
-            <div className="text-right font-mono text-[10.5px] text-slate-700">
+            <div className="text-right font-mono text-[11px] text-slate-700">
               <div className="font-bold">{tr('SHAFT CHECK · DIN 743', 'MİL KONTROLÜ · DIN 743')}</div>
               <div>{nextDocumentNumber(b)}</div>
             </div>
@@ -203,7 +203,7 @@ function DocumentNumbering({ tr }: { tr: (en: string, trk: string) => string }) 
       ) : (
         <>
           <div className="space-y-1.5">
-            <span className="block text-[11.5px] font-medium text-[var(--alu-dim)]">{tr('Start from a scheme', 'Hazır şemadan başla')}</span>
+            <span className="block text-[12px] font-medium text-[var(--alu-dim)]">{tr('Start from a scheme', 'Hazır şemadan başla')}</span>
             <div className="flex flex-wrap gap-1.5">
               {DOC_PRESETS.map((p) => (
                 <button
@@ -250,7 +250,7 @@ function DocumentNumbering({ tr }: { tr: (en: string, trk: string) => string }) 
           </div>
 
           <div className="space-y-2">
-            <span className="block text-[11.5px] font-medium text-[var(--alu-dim)]">
+            <span className="block text-[12px] font-medium text-[var(--alu-dim)]">
               {usesDept
                 ? tr('Departments / part groups {DEPT} — each one counts on its own', 'Bölümler / parça grupları {DEPT} — her biri kendi sırasını sayar')
                 : tr('Series', 'Seri')}

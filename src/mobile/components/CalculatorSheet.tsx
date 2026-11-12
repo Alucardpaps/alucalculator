@@ -54,7 +54,7 @@ export function CalculatorSheet({
               <ChevronLeft size={20} />
             </button>
             <div className="flex flex-col min-w-0">
-              <span className="text-[8px] font-mono font-bold text-cyan-400 uppercase tracking-widest truncate">
+              <span className="text-[9px] font-mono font-bold text-cyan-400 uppercase tracking-widest truncate">
                 {categoryLabel}
               </span>
               <span className="font-bold text-xs text-white truncate leading-none mt-0.5">{moduleTitle}</span>

@@ -138,7 +138,7 @@ export function ORingCrossSectionSVG({
                             ? t12(language, 'Radial Rod', 'Radyal Boğaz')
                             : t12(language, 'Radial Piston', 'Radyal Piston')}
                     </span>
-                    <span className="text-slate-500 whitespace-nowrap text-[9.5px]">
+                    <span className="text-slate-500 whitespace-nowrap text-[10px]">
                         {isAxial ? t12(language, 'Face Seal', 'Alın Sızdırmazlık') : 'ISO 3601-2'}
                     </span>
                 </div>

@@ -361,7 +361,7 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                             />
                             
                             {/* Graph Channels Legend overlay */}
-                            <div className="absolute top-6 left-6 flex gap-3 text-[8px] font-mono select-none">
+                            <div className="absolute top-6 left-6 flex gap-3 text-[9px] font-mono select-none">
                                 <span className="flex items-center gap-1"><div className="w-2 h-0.5 bg-[var(--bad)]"></div>{ft.accXAxis}</span>
                                 <span className="flex items-center gap-1"><div className="w-2 h-0.5 bg-[var(--ok)]"></div>{ft.accYAxis}</span>
                                 <span className="flex items-center gap-1"><div className="w-2 h-0.5 bg-[var(--std)]"></div>{ft.accZAxis}</span>
@@ -370,11 +370,11 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                             {/* Measurement Status badge */}
                             <div className="absolute top-6 right-6 select-none">
                                 {isMeasuring ? (
-                                    <span className="flex items-center gap-1 text-[8px] font-mono font-bold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded-full animate-pulse">
+                                    <span className="flex items-center gap-1 text-[9px] font-mono font-bold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded-full animate-pulse">
                                         {ft.analyzing}
                                     </span>
                                 ) : (
-                                    <span className="text-[8px] font-mono font-bold text-slate-500 bg-slate-900 border border-white/5 px-2 py-0.5 rounded-full">
+                                    <span className="text-[9px] font-mono font-bold text-slate-500 bg-slate-900 border border-white/5 px-2 py-0.5 rounded-full">
                                         {ft.standby}
                                     </span>
                                 )}
@@ -387,25 +387,25 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                             {/* Class selector & diagnostics numbers */}
                             <div className="grid grid-cols-3 gap-3">
                                 <div className="p-3 bg-slate-950/20 border border-white/5 rounded-xl text-center space-y-1 col-span-2">
-                                    <span className="text-[8px] font-mono text-slate-500 uppercase tracking-wider block">{ft.rmsVibrationVelocity}</span>
+                                    <span className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block">{ft.rmsVibrationVelocity}</span>
                                     <span className={`text-xl font-bold font-mono tracking-tight ${velocityRMS > 4.5 ? 'text-red-400 animate-pulse' : 'text-cyan-400'}`}>
                                         {velocityRMS.toFixed(2)} mm/s
                                     </span>
-                                    <span className="text-[8px] text-slate-500 block">{ft.evaluatedIso10816}</span>
+                                    <span className="text-[9px] text-slate-500 block">{ft.evaluatedIso10816}</span>
                                 </div>
                                 <div className="p-3 bg-slate-950/20 border border-white/5 rounded-xl text-center space-y-1">
-                                    <span className="text-[8px] font-mono text-slate-500 uppercase tracking-wider block">{ft.freqPeak}</span>
+                                    <span className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block">{ft.freqPeak}</span>
                                     <span className="text-xl font-bold font-mono text-slate-300">
                                         {vibrationFrequency.toFixed(0)} Hz
                                     </span>
-                                    <span className="text-[8px] text-slate-500 block">({(vibrationFrequency * 60).toFixed(0)} RPM)</span>
+                                    <span className="text-[9px] text-slate-500 block">({(vibrationFrequency * 60).toFixed(0)} RPM)</span>
                                 </div>
                             </div>
 
                             {/* Diagnostics ISO severity zone message */}
                             <div className={`p-4 rounded-2xl border transition-all duration-300 flex items-center justify-between ${diagnosticResult.color}`}>
                                 <div className="space-y-1">
-                                    <span className="text-[8px] font-mono font-bold block uppercase tracking-wider">{ft.iso10816Diagnosis}</span>
+                                    <span className="text-[9px] font-mono font-bold block uppercase tracking-wider">{ft.iso10816Diagnosis}</span>
                                     <h4 className="font-extrabold text-sm text-white leading-tight">
                                         {diagnosticResult.label}
                                     </h4>
@@ -423,7 +423,7 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
 
                             {/* Machine Class Selection */}
                             <div className="p-4 bg-slate-950/20 border border-white/5 rounded-2xl space-y-3">
-                                <label className="text-[8px] font-mono font-bold text-slate-500 uppercase tracking-wider block">{ft.isoMachineClassification}</label>
+                                <label className="text-[9px] font-mono font-bold text-slate-500 uppercase tracking-wider block">{ft.isoMachineClassification}</label>
                                 <div className="flex gap-2">
                                     {[
                                         { id: 'ClassI', label: ft.classI, desc: ft.classIDesc },
@@ -440,7 +440,7 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                                             className={`flex-1 p-2 border rounded-xl text-center transition-all ${motorClass === cls.id ? 'bg-cyan-500/15 border-cyan-500 text-cyan-400' : 'bg-transparent border-white/5 text-slate-400'}`}
                                         >
                                             <span className="block text-xs font-bold">{cls.label}</span>
-                                            <span className="text-[7px] font-mono text-slate-500 block">{cls.desc}</span>
+                                            <span className="text-[9px] font-mono text-slate-500 block">{cls.desc}</span>
                                         </button>
                                     ))}
                                 </div>
@@ -450,16 +450,16 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                             {debugMode && isSimulated && (
                                 <div className="p-4 bg-slate-950/60 border border-yellow-500/10 rounded-2xl space-y-4">
                                     <div className="flex items-center justify-between pb-1 border-b border-white/5">
-                                        <span className="text-[8px] font-mono font-bold text-yellow-500 uppercase tracking-wider flex items-center gap-1">
+                                        <span className="text-[9px] font-mono font-bold text-yellow-500 uppercase tracking-wider flex items-center gap-1">
                                             <Settings size={10} />
                                             {ft.motorSimulatorPanel}
                                         </span>
-                                        <span className="text-[8px] font-mono text-slate-500">{ft.noGyroDetected}</span>
+                                        <span className="text-[9px] font-mono text-slate-500">{ft.noGyroDetected}</span>
                                     </div>
                                     
                                     <div className="grid grid-cols-2 gap-3">
                                         <div className="space-y-1 text-[10px] font-mono">
-                                            <label className="text-slate-500 block text-[8px] uppercase tracking-wider">{ft.rpmSizing}</label>
+                                            <label className="text-slate-500 block text-[9px] uppercase tracking-wider">{ft.rpmSizing}</label>
                                             <select 
                                                 value={simRPM} 
                                                 onChange={e => setSimRPM(Number(e.target.value))}
@@ -471,7 +471,7 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                                             </select>
                                         </div>
                                         <div className="space-y-1 text-[10px] font-mono">
-                                            <label className="text-slate-500 block text-[8px] uppercase tracking-wider">{ft.vibrationState}</label>
+                                            <label className="text-slate-500 block text-[9px] uppercase tracking-wider">{ft.vibrationState}</label>
                                             <select 
                                                 value={simVibeState} 
                                                 onChange={e => setSimVibeState(e.target.value as any)}
@@ -511,7 +511,7 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                             ) : (
                                 <button
                                     onClick={startMeasurement}
-                                    className="flex-1 py-3.5 bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 "
+                                    className="flex-1 py-3.5 bg-cyan-500 hover:bg-cyan-400 text-[var(--accent-ink)] font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 "
                                 >
                                     <Play size={14} className="fill-black" />
                                     {ft.startDiagnostics}

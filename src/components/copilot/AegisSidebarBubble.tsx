@@ -351,7 +351,7 @@ export function AegisSidebarBubble({ collapsed = false }: AegisSidebarBubbleProp
           >
             <div className="flex items-center justify-between gap-1 mb-1.5 border-b border-[var(--line)] pb-1">
               <span className="text-[9px] font-mono font-semibold text-[var(--cyan)] truncate">AeGiS Copilot</span>
-              <span className="text-[8px] font-mono text-[var(--alu-dim)] shrink-0">ISO / DIN / VDI</span>
+              <span className="text-[9px] font-mono text-[var(--alu-dim)] shrink-0">ISO / DIN / VDI</span>
             </div>
 
             <p className="text-[10px] text-[var(--alu)] leading-snug mb-2">
@@ -420,7 +420,7 @@ export function AegisSidebarBubble({ collapsed = false }: AegisSidebarBubbleProp
               <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--cyan)] truncate">
                 AeGiS
               </div>
-              <div className="text-[8.5px] font-mono text-[var(--alu-dim)] truncate">
+              <div className="text-[9px] font-mono text-[var(--alu-dim)] truncate">
                 {t.subtitle}
               </div>
             </div>
@@ -516,7 +516,7 @@ export function AegisSidebarBubble({ collapsed = false }: AegisSidebarBubbleProp
                         </div>
                       )}
                     </div>
-                    <span className="text-[8px] text-[var(--muted)] px-1">
+                    <span className="text-[9px] text-[var(--muted)] px-1">
                       {msg.timestamp}
                     </span>
                   </div>
@@ -524,7 +524,7 @@ export function AegisSidebarBubble({ collapsed = false }: AegisSidebarBubbleProp
 
                 {/* Thinking Indicator */}
                 {isThinking && (
-                  <div className="flex items-center gap-2 text-[var(--cyan)] text-[10.5px] p-2 bg-[var(--cyan)]/10 rounded-xl border border-cyan-500/20 animate-pulse">
+                  <div className="flex items-center gap-2 text-[var(--cyan)] text-[11px] p-2 bg-[var(--cyan)]/10 rounded-xl border border-cyan-500/20 animate-pulse">
                     <Sparkles size={13} className="animate-spin" />
                     <span>{t.thinking}</span>
                   </div>
@@ -535,7 +535,7 @@ export function AegisSidebarBubble({ collapsed = false }: AegisSidebarBubbleProp
               {/* Quick Topics Pill Bar (when conversation is fresh) */}
               {messages.length <= 2 && (
                 <div className="px-3 pb-2 pt-1 border-t border-[var(--line)] space-y-1">
-                  <p className="text-[8.5px] font-mono font-bold uppercase tracking-wider text-[var(--muted)]">
+                  <p className="text-[9px] font-mono font-bold uppercase tracking-wider text-[var(--muted)]">
                     {t.quickActions}
                   </p>
                   <div className="grid grid-cols-1 gap-1">
@@ -544,7 +544,7 @@ export function AegisSidebarBubble({ collapsed = false }: AegisSidebarBubbleProp
                         key={i}
                         type="button"
                         onClick={() => handleSendMessage(act.prompt)}
-                        className="flex items-center justify-between w-full px-2 py-1 rounded-lg bg-[var(--bg-2)] hover:bg-cyan-500/15 border border-[var(--line)] hover:border-cyan-500/30 text-[var(--alu)] hover:text-[var(--cyan)] text-[9.5px] font-mono transition-all text-left group min-w-0"
+                        className="flex items-center justify-between w-full px-2 py-1 rounded-lg bg-[var(--bg-2)] hover:bg-cyan-500/15 border border-[var(--line)] hover:border-cyan-500/30 text-[var(--alu)] hover:text-[var(--cyan)] text-[10px] font-mono transition-all text-left group min-w-0"
                       >
                         <span className="truncate flex-1 min-w-0">{act.label}</span>
                         <ChevronRight size={10} className="text-[var(--muted)] group-hover:text-[var(--cyan)] group-hover:translate-x-0.5 transition-all shrink-0 ml-1" />
@@ -586,12 +586,12 @@ export function AegisSidebarBubble({ collapsed = false }: AegisSidebarBubbleProp
                   value={inputVal}
                   onChange={(e) => setInputVal(e.target.value)}
                   placeholder={language === 'tr' ? 'Soru ya da “/2d DN50 flanş”…' : language === 'en' ? 'Ask, or “/2d DN50 flange”…' : t.askPlaceholder}
-                  className="min-w-0 flex-1 rounded-xl bg-[var(--bg-2)] border border-[var(--line)] px-2.5 py-1.5 text-[10.5px] text-[var(--ink)] placeholder-[var(--muted)] font-mono outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/30 transition-all truncate"
+                  className="min-w-0 flex-1 rounded-xl bg-[var(--bg-2)] border border-[var(--line)] px-2.5 py-1.5 text-[11px] text-[var(--ink)] placeholder-[var(--muted)] font-mono outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/30 transition-all truncate"
                 />
                 <button
                   type="submit"
                   disabled={!inputVal.trim() || isThinking}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--cyan)] text-[var(--accent-ink)] font-black font-mono text-[9.5px] uppercase hover:opacity-90 active:scale-95 transition-all shadow-md shrink-0 disabled:opacity-40"
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--cyan)] text-[var(--accent-ink)] font-black font-mono text-[10px] uppercase hover:opacity-90 active:scale-95 transition-all shadow-md shrink-0 disabled:opacity-40"
                 >
                   <Send size={10} className="stroke-[2.5]" />
                   <span>{t.askBtn}</span>

@@ -733,7 +733,7 @@ Gereken Isıtma: +${pressFitResults.requiredTempDiffHub} °C -> Fırın: ${press
                                         </span>
                                         <span className="font-mono text-indigo-400 font-bold text-sm">Ø{pfContactDia} mm</span>
                                     </div>
-                                    <p className="text-[10.5px] text-indigo-300/80 mb-1.5 leading-tight">
+                                    <p className="text-[11px] text-indigo-300/80 mb-1.5 leading-tight">
                                         {t12(language, 'Nominal joint diameter between shaft and hub interface (Shaft OD = Hub ID)', 'Mil dış çapı ile göbek deliğinin birleştiği temas/sıkılık arayüz çapı (Mil Çapı = Göbek Deliği)')}
                                     </p>
                                     <input
@@ -758,7 +758,7 @@ Gereken Isıtma: +${pressFitResults.requiredTempDiffHub} °C -> Fırın: ${press
                                         </span>
                                         <span className="font-mono text-amber-400 font-bold text-sm">Ø{pfHubOuterDia} mm</span>
                                     </div>
-                                    <p className="text-[10.5px] text-amber-300/80 mb-1.5 leading-tight">
+                                    <p className="text-[11px] text-amber-300/80 mb-1.5 leading-tight">
                                         {t12(language, 'Outer diameter of gear, pulley, coupling, or flange mounted on shaft (D_a > d_F)', 'Mile preslenen dişli, kasnak, kaplin veya volanın en dış silindirik çapı (D_a > d_F)')}
                                     </p>
                                     <input
@@ -776,7 +776,7 @@ Gereken Isıtma: +${pressFitResults.requiredTempDiffHub} °C -> Fırın: ${press
                                                 {formatEngineeringValue((pfContactDia / pfHubOuterDia), precision, true)}
                                             </span>
                                         </div>
-                                        <div className="flex justify-between items-center text-[9.5px] text-slate-500 pt-1 border-t border-slate-800/50">
+                                        <div className="flex justify-between items-center text-[10px] text-slate-500 pt-1 border-t border-slate-800/50">
                                             <span>{t12(language, 'Standard Limit:', 'Standart Sınır:')}</span>
                                             <span className={(pfContactDia / pfHubOuterDia) > 0.85 ? 'text-rose-400 font-semibold' : 'text-slate-400'}>
                                                 {(pfContactDia / pfHubOuterDia) > 0.85 ? t12(language, 'Thin-walled Hub (>0.85)', 'İnce Etli Göbek (>0.85)') : 'DIN 7190: 0.25 – 0.85'}
@@ -793,7 +793,7 @@ Gereken Isıtma: +${pressFitResults.requiredTempDiffHub} °C -> Fırın: ${press
                                         </span>
                                         <span className="font-mono text-emerald-400 font-bold text-sm">{pfContactLength} mm</span>
                                     </div>
-                                    <p className="text-[10.5px] text-emerald-300/80 mb-1.5 leading-tight">
+                                    <p className="text-[11px] text-emerald-300/80 mb-1.5 leading-tight">
                                         {t12(language, 'Axial engagement length between shaft and hub', 'Mil ve göbeğin birbirine temas ettiği eksenel sıkı geçme boyu (Kavrama Uzunluğu)')}
                                     </p>
                                     <input

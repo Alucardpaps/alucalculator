@@ -140,7 +140,7 @@ function GradePanel({ onClose }: { onClose: () => void }) {
             onClick={() => setCls(x.cls)}
             className={`h-12 rounded-[var(--radius-s)] border font-mono text-sm font-bold transition ${
               cls === x.cls
-                ? 'bg-[var(--cyan)] text-[var(--bg-0)] border-[var(--cyan)]'
+                ? 'bg-[var(--cyan)] text-[var(--accent-ink)] border-[var(--cyan)]'
                 : 'bg-[var(--bg-0)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--line-strong)]'
             }`}
           >
@@ -370,7 +370,7 @@ function LimitsFitsPanel({ onClose }: { onClose: () => void }) {
                   onClick={() => setD(quickD)}
                   className={`px-2.5 h-12 rounded-[var(--radius-s)] border font-mono text-xs ${
                     d === quickD
-                      ? 'bg-[var(--cyan)] text-black border-[var(--cyan)] font-bold'
+                      ? 'bg-[var(--cyan)] text-[var(--accent-ink)] border-[var(--cyan)] font-bold'
                       : 'bg-[var(--bg-0)] border-[var(--line)] text-[var(--alu)]'
                   }`}
                 >
@@ -452,7 +452,7 @@ function LimitsFitsPanel({ onClose }: { onClose: () => void }) {
             <button
               type="button"
               onClick={copySpecs}
-              className="w-full h-11 rounded-[var(--radius-s)] bg-[var(--cyan)] text-black font-mono font-bold text-xs uppercase flex items-center justify-center gap-2 shadow active:scale-98 transition"
+              className="w-full h-11 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-mono font-bold text-xs uppercase flex items-center justify-center gap-2 shadow active:scale-98 transition"
             >
               {copied ? <Check size={14} /> : <Copy size={14} />}
               <span>{copied ? t12(language, 'Copied!', 'Kopyalandı!') : t12(language, 'Copy ISO 286 Tolerances', 'Toleransları Kopyala')}</span>
@@ -566,7 +566,7 @@ function CncFeedsPanel({ onClose }: { onClose: () => void }) {
                   onClick={() => setFlutes(zNum)}
                   className={`h-11 rounded-[var(--radius-s)] border font-bold ${
                     flutes === zNum
-                      ? 'bg-[var(--cyan)] text-black border-[var(--cyan)]'
+                      ? 'bg-[var(--cyan)] text-[var(--accent-ink)] border-[var(--cyan)]'
                       : 'bg-[var(--bg-0)] border-[var(--line)] text-[var(--alu)]'
                   }`}
                 >
@@ -638,7 +638,7 @@ function CncFeedsPanel({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           onClick={copySpecs}
-          className="w-full h-11 rounded-[var(--radius-s)] bg-[var(--cyan)] text-black font-bold text-xs uppercase flex items-center justify-center gap-2 shadow active:scale-98 transition"
+          className="w-full h-11 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-bold text-xs uppercase flex items-center justify-center gap-2 shadow active:scale-98 transition"
         >
           {copied ? <Check size={14} /> : <Copy size={14} />}
           <span>{copied ? t12(language, 'Copied!', 'Kopyalandı!') : t12(language, 'Copy CNC Parameters', 'CNC Parametrelerini Kopyala')}</span>
@@ -967,7 +967,7 @@ function UnitConverterPanel({ onClose }: { onClose: () => void }) {
               }}
               className={`py-2 rounded-[var(--radius-s)] border text-[11px] font-bold ${
                 tab === cat.id
-                  ? 'bg-[var(--cyan)] text-black border-[var(--cyan)]'
+                  ? 'bg-[var(--cyan)] text-[var(--accent-ink)] border-[var(--cyan)]'
                   : 'bg-[var(--bg-0)] border-[var(--line)] text-[var(--alu)]'
               }`}
             >
@@ -1092,7 +1092,7 @@ function PhotoInspectionPanel({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="h-12 rounded-[var(--radius-s)] bg-[var(--cyan)] text-black font-bold flex items-center justify-center gap-2"
+            className="h-12 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-bold flex items-center justify-center gap-2"
           >
             <Camera size={16} />
             <span>{t12(language, 'Snap / Upload Photo', 'Fotoğraf Çek / Yükle')}</span>
@@ -1222,7 +1222,7 @@ function VernierCaliperPanel({ onClose }: { onClose: () => void }) {
                 onClick={() => setMeasureMm(blade)}
                 className={`px-2 py-1 rounded text-[10px] border transition ${
                   Math.abs(measureMm - blade) < 0.01
-                    ? 'bg-[var(--cyan)] text-black font-bold border-[var(--cyan)]'
+                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold border-[var(--cyan)]'
                     : 'bg-black/50 border-[var(--line)] text-slate-300'
                 }`}
               >

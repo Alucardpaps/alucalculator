@@ -1565,7 +1565,7 @@ ${critList}
                                                 </div>
 
                                                 {/* Calculated Gear Telemetry */}
-                                                <div className="p-1.5 rounded bg-[var(--bg-2)] border border-[var(--line)] space-y-1 text-[9.5px]">
+                                                <div className="p-1.5 rounded bg-[var(--bg-2)] border border-[var(--line)] space-y-1 text-[10px]">
                                                     <div className="flex justify-between">
                                                         <span className="text-[var(--alu-dim)]">{t12(language, 'Pitch Dia d₀:', 'Taksimat Çapı d₀:')}</span>
                                                         <span className="text-[var(--warn)] font-bold">Ø{feat.pitchDiameter} mm</span>
@@ -1897,7 +1897,7 @@ ${critList}
                                         L₁₀h ≈ {((supportABearing?.lifeHoursL10h || 0) / 1000).toFixed(1)}k {t12(language, 'hrs', 'sa')}
                                     </span>
                                 </div>
-                                <div className="grid grid-cols-2 gap-1 text-[9.5px] text-[var(--alu-dim)]">
+                                <div className="grid grid-cols-2 gap-1 text-[10px] text-[var(--alu-dim)]">
                                     <div>{t12(language, 'Size:', 'Boyut:')} Ø{supportABearing?.boreDia}×Ø{supportABearing?.outerDia}×{supportABearing?.width} mm</div>
                                     <div>{t12(language, 'Dynamic C:', 'Dinamik C:')} {supportABearing?.dynamicLoadRatingKN} kN</div>
                                     <div>{t12(language, 'Reaction Ra:', 'Tepki Ra:')} {Math.round(supportABearing?.reactionForceN || result?.supportReactions.RaN || 0)} N</div>
@@ -1935,7 +1935,7 @@ ${critList}
                                         L₁₀h ≈ {((supportBBearing?.lifeHoursL10h || 0) / 1000).toFixed(1)}k {t12(language, 'hrs', 'sa')}
                                     </span>
                                 </div>
-                                <div className="grid grid-cols-2 gap-1 text-[9.5px] text-[var(--alu-dim)]">
+                                <div className="grid grid-cols-2 gap-1 text-[10px] text-[var(--alu-dim)]">
                                     <div>{t12(language, 'Size:', 'Boyut:')} Ø{supportBBearing?.boreDia}×Ø{supportBBearing?.outerDia}×{supportBBearing?.width} mm</div>
                                     <div>{t12(language, 'Dynamic C:', 'Dinamik C:')} {supportBBearing?.dynamicLoadRatingKN} kN</div>
                                     <div>{t12(language, 'Reaction Rb:', 'Tepki Rb:')} {Math.round(supportBBearing?.reactionForceN || result?.supportReactions.RbN || 0)} N</div>
@@ -2221,7 +2221,7 @@ ${critList}
                                 }
 
                                 return (
-                                    <table className="w-full text-left border-collapse text-[10.5px]">
+                                    <table className="w-full text-left border-collapse text-[11px]">
                                         <thead className="bg-[var(--bg-2)] sticky top-0 border-b border-[var(--line)] text-[var(--alu-dim)] uppercase text-[9px] tracking-wider z-10">
                                             <tr>
                                                 <th className="p-2.5">{t12(language, 'Bearing Code', 'Rulman Kodu')}</th>

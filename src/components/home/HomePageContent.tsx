@@ -119,7 +119,7 @@ export function HomePageContent() {
       >
         {t12(language, 'What do you want to calculate?', 'Ne hesaplamak istersin?')}
       </h1>
-      <p className={`max-w-[34rem] text-[15px] leading-relaxed text-[var(--alu-dim)] sm:text-base ${styles.lede}`}>
+      <p className={`max-w-[34rem] text-base leading-relaxed text-[var(--alu-dim)] sm:text-base ${styles.lede}`}>
         {t12(
           language,
           `${solverCount} ISO, DIN and VDI calculations, 3D CAD and 2D drawing in one place.`,
@@ -159,7 +159,7 @@ export function HomePageContent() {
             spellCheck={false}
             // the box itself shows focus (border + ring); the global :focus-visible outline is unlayered
             style={{ outline: 'none' }}
-            className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-[var(--ink)] placeholder:text-[var(--muted)]"
+            className="h-full min-w-0 flex-1 bg-transparent text-base text-[var(--ink)] placeholder:text-[var(--muted)]"
           />
           <button
             type="button"

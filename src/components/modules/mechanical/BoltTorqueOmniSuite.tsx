@@ -904,7 +904,7 @@ export function BoltTorqueOmniSuite({
                                             x={cx}
                                             y={cy + 3}
                                             textAnchor="middle"
-                                            className="fill-white font-mono text-[7px] font-bold"
+                                            className="fill-white font-mono text-[9px] font-bold"
                                         >
                                             {h.tightenOrder}
                                         </text>

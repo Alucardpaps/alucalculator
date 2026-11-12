@@ -276,7 +276,7 @@ export default function StandardCalculatorNode({ id, data, selected }: NodeProps
                             onChange={(e) => setExpr(e.target.value)}
                             placeholder="y = x^2"
                         />
-                        <button className="nodrag bg-cyan-600 text-white px-3 rounded text-xs" onClick={() => setActiveTab('GRAPH')}>Plot</button>
+                        <button className="nodrag bg-cyan-600 text-[var(--accent-ink)] px-3 rounded text-xs" onClick={() => setActiveTab('GRAPH')}>Plot</button>
                     </div>
                     <div ref={graphRef} className="nodrag bg-[var(--bg-0)] rounded overflow-hidden" />
                     <div className="text-[10px] text-gray-500 mt-2 text-center">

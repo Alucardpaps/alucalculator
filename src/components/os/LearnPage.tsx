@@ -124,7 +124,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ data }) => {
         </article>
 
         {/* CTA Bridge to Workstation */}
-        <div className="mt-24 bg-gradient-to-br from-blue-600/20 to-purple-600/10 border border-blue-500/20 rounded-2xl p-8 md:p-12 text-center shadow-2xl relative overflow-hidden">
+        <div className="mt-24 border border-blue-500/20 rounded-2xl p-8 md:p-12 text-center shadow-2xl relative overflow-hidden bg-[var(--accent-soft)]">
            <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:16px_16px]"></div>
            <div className="relative z-10">
               <h3 className="text-2xl font-bold text-white mb-4 tracking-tight">Ready to verify these numbers?</h3>

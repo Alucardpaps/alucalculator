@@ -218,7 +218,7 @@ export function FieldHomeScreenWidget({ isEmbedded = false }: { isEmbedded?: boo
               className={`absolute w-6 h-6 rounded-full shadow-lg transition-transform duration-75 flex items-center justify-center ${
                 isLevel
                   ? 'bg-emerald-400 text-black'
-                  : 'bg-cyan-400 text-black'
+                  : 'bg-cyan-400 text-[var(--accent-ink)]'
               }`}
               style={{
                 transform: `translate(${Math.max(-42, Math.min(42, effectiveRoll * 2.2))}px, ${Math.max(

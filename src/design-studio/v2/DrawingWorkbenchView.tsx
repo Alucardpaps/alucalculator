@@ -60,6 +60,7 @@ import { useDrawingDetailsStore, drawingSheetKey, sheetTitleBlockConfig, details
 import { DrawingEditPanel, type DrawingEditMode } from './DrawingEditPanel';
 import { weldsFromBeads, buildDimensionPlanPrompt, validateDimensionPlan, rulesPlan, type SheetOverrides } from '@/design-studio/drawingAnnotations';
 import { askCopilot } from '@/lib/ai/copilotEngine';
+import { Slot } from './studioRegions';
 import {
   useReportBranding,
   peekDocumentNumber,
@@ -823,7 +824,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--bg-0)] text-slate-200 select-none font-mono">
       {/* ─── WORKBENCH SUB-HEADER BAR ─── */}
-      <div className="flex h-10 items-center justify-between border-b border-[var(--line)] bg-[var(--bg-1)] px-3 shrink-0 z-30">
+      <Slot region="ribbon" className="flex h-10 items-center justify-between border-b border-[var(--line)] bg-[var(--bg-1)] px-3 shrink-0 z-30" hostedClassName="region-ribbon-flat flex shrink-0 flex-nowrap items-center gap-2">
         {/* Left: Mode Switcher */}
         <div className="flex items-center gap-2 min-w-0">
           <div className="flex items-center gap-1.5 p-0.5 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)]">
@@ -1091,16 +1092,8 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
             </>
           )}
 
-          <button
-            onClick={onClose}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-[var(--radius-s)] bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 font-bold text-[10px] transition-colors cursor-pointer ml-1"
-            title="Return to 3D CAD"
-          >
-            <X size={12} />
-            <span>{t12(language, 'Close 2D', '3D CAD\'e Dön')}</span>
-          </button>
         </div>
-      </div>
+      </Slot>
 
       {/* Toast Alert */}
       {toastMsg && (
@@ -1113,7 +1106,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
       {/* ─── WORKBENCH CANVAS CONTENT ─── */}
       <div className="flex-1 min-h-0 relative overflow-hidden">
         {viewMode === 'blueprint' && showEditor && (
-          <div className="absolute right-0 top-0 bottom-0 z-30 flex">
+          <Slot region="right" className="absolute right-0 top-0 bottom-0 z-30 flex" hostedClassName="region-fit flex h-full min-h-0 flex-col">
             <DrawingEditPanel
               language={language}
               overrides={effectiveOverrides}
@@ -1128,7 +1121,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
               onAiPlan={handleAiPlan}
               onClose={() => { setShowEditor(false); setEditMode('off'); setSelectedItem(null); }}
             />
-          </div>
+          </Slot>
         )}
         {viewMode === 'blueprint' ? (
           <div

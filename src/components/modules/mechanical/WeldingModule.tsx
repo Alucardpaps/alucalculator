@@ -444,7 +444,7 @@ export function WeldingModule() {
                                     onClick={() => setActiveTab(tab.id)}
                                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] font-mono text-[11px] font-bold transition-colors cursor-pointer ${
                                         active
-                                            ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                                            ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                                             : 'text-[var(--alu)] hover:text-[var(--ink)] hover:bg-[var(--bg-2)]'
                                     }`}
                                 >
@@ -1174,7 +1174,7 @@ export function WeldingModule() {
                                         onClick={() => applyCevPreset(p.id)}
                                         className={`px-2.5 py-1 rounded-[2px] font-mono text-[10.5px] font-bold border cursor-pointer transition-colors ${
                                             cevPresetId === p.id
-                                                ? 'bg-[var(--cyan)] text-[var(--bg-0)] border-[var(--cyan)]'
+                                                ? 'bg-[var(--cyan)] text-[var(--accent-ink)] border-[var(--cyan)]'
                                                 : 'bg-[var(--bg-0)] text-[var(--alu)] border-[var(--line)] hover:text-[var(--ink)]'
                                         }`}
                                     >
@@ -1399,7 +1399,7 @@ export function WeldingModule() {
 function ReadoutBox({ label, value, sub, color }: { label: string; value: string; sub: string; color: string }) {
     return (
         <div className="p-2.5 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] flex flex-col justify-between">
-            <span className="text-[9.5px] font-mono uppercase tracking-wider text-[var(--alu-dim)] truncate">{label}</span>
+            <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--alu-dim)] truncate">{label}</span>
             <span className="text-base sm:text-lg font-mono font-bold mt-1 truncate" style={{ color }}>
                 {value}
             </span>

@@ -52,7 +52,7 @@ export default function SettingsModule() {
     const themes = [
         { id: 'dark', label: t.themeDark, icon: Moon, color: 'bg-[var(--bg-1)]', desc: t.themeDarkDesc },
         { id: 'light', label: t.themeLight, icon: Sun, color: 'bg-[#f8fafc]', desc: t.themeLightDesc },
-        { id: 'paper', label: t.themePaper, icon: BookOpen, color: 'bg-[#2c5ea8]', desc: t.themePaperDesc },
+        { id: 'paper', label: t.themePaper, icon: BookOpen, color: 'bg-[var(--cyan)]', desc: t.themePaperDesc },
         { id: 'sea', label: t.themeSea, icon: Droplets, color: 'bg-[var(--bg-2)]', desc: t.themeSeaDesc },
         { id: 'sky', label: t.themeSky, icon: Cloud, color: 'bg-[var(--ink)]', desc: t.themeSkyDesc },
     ];

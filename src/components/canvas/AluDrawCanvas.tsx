@@ -317,7 +317,7 @@ function ToolButton({ active, onClick, icon }: { active: boolean, onClick: () =>
     return (
         <button
             onClick={onClick}
-            className={`w-8 h-8 flex items-center justify-center rounded ${active ? 'bg-[var(--cyan)] text-black' : 'text-gray-400 hover:bg-[var(--line-strong)]'}`}
+            className={`w-8 h-8 flex items-center justify-center rounded ${active ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'text-gray-400 hover:bg-[var(--line-strong)]'}`}
         >
             {icon}
         </button>

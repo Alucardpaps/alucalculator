@@ -489,7 +489,7 @@ export default function AdvancedSpringModule() {
                                     className="w-full bg-[var(--bg-2)] border border-[var(--line)] rounded-lg p-2 font-mono text-sm text-[var(--cyan)] focus:border-cyan-500 outline-none mt-1"
                                 />
                                 {isExtension && (
-                                    <div className="text-[8px] font-mono text-[var(--muted)] mt-1">
+                                    <div className="text-[9px] font-mono text-[var(--muted)] mt-1">
                                         (Lk + 2·LH = {formatEngineeringValue((spring.Lk + 2 * spring.LH), precision, false)} mm)
                                     </div>
                                 )}
@@ -619,7 +619,7 @@ export default function AdvancedSpringModule() {
                                     onChange={e => setInitialTensionForce(e.target.value)}
                                     className="w-full bg-[var(--bg-2)] border border-[var(--line)] rounded-lg p-2 font-mono text-sm text-[var(--cyan)] focus:border-cyan-500 outline-none mt-1"
                                 />
-                                <div className="text-[8.5px] font-mono text-[var(--muted)] mt-1">
+                                <div className="text-[9px] font-mono text-[var(--muted)] mt-1">
                                     {initialTensionForce ? `F₀: ${initialTensionForce} N` : `F₀: ${formatEngineeringValue(spring.F0, precision, false)} N (${t.initialTensionAuto})`}
                                 </div>
                             </div>
@@ -706,7 +706,7 @@ export default function AdvancedSpringModule() {
                                         className="w-full bg-[var(--bg-2)] border border-[var(--line)] rounded-lg p-2 font-mono text-sm text-[var(--cyan)] focus:border-cyan-500 outline-none mt-1"
                                     />
                                     {housingDiameter && spring.housingClearance !== null && (
-                                        <div className={`text-[8.5px] font-mono mt-1 ${spring.isHousingOk ? 'text-[var(--ok)]' : 'text-red-400 font-bold'}`}>
+                                        <div className={`text-[9px] font-mono mt-1 ${spring.isHousingOk ? 'text-[var(--ok)]' : 'text-red-400 font-bold'}`}>
                                             Açıklık: {formatEngineeringValue(spring.housingClearance, precision, false)} mm {spring.isHousingOk ? '✓' : '(Çakışma!)'}
                                         </div>
                                     )}
@@ -722,7 +722,7 @@ export default function AdvancedSpringModule() {
                                         className="w-full bg-[var(--bg-2)] border border-[var(--line)] rounded-lg p-2 font-mono text-sm text-[var(--cyan)] focus:border-cyan-500 outline-none mt-1"
                                     />
                                     {mandrelDiameter && spring.mandrelClearance !== null && (
-                                        <div className={`text-[8.5px] font-mono mt-1 ${spring.isMandrelOk ? 'text-[var(--ok)]' : 'text-red-400 font-bold'}`}>
+                                        <div className={`text-[9px] font-mono mt-1 ${spring.isMandrelOk ? 'text-[var(--ok)]' : 'text-red-400 font-bold'}`}>
                                             Açıklık: {formatEngineeringValue(spring.mandrelClearance, precision, false)} mm {spring.isMandrelOk ? '✓' : '(Sıkışma!)'}
                                         </div>
                                     )}
@@ -1053,7 +1053,7 @@ export default function AdvancedSpringModule() {
                                 <>
                                     <div className="text-[var(--alu-dim)] font-bold border-b border-[var(--line)] pb-1 flex items-center justify-between">
                                         <span>{t.radialBoreTitle}</span>
-                                        <span className="text-[8.5px] text-[var(--cyan)] font-mono">DIN 13906-1</span>
+                                        <span className="text-[9px] text-[var(--cyan)] font-mono">DIN 13906-1</span>
                                     </div>
                                     <div className="flex justify-between">
                                         <span className="text-[var(--muted)]">{t.loadedExpansion}</span>
@@ -1088,7 +1088,7 @@ export default function AdvancedSpringModule() {
                                 <>
                                     <div className="text-[var(--alu-dim)] font-bold border-b border-[var(--line)] pb-1 flex items-center justify-between">
                                         <span>{t.hookIntegrityTitle}</span>
-                                        <span className="text-[8.5px] text-[var(--cyan)] font-mono">DIN 2097</span>
+                                        <span className="text-[9px] text-[var(--cyan)] font-mono">DIN 2097</span>
                                     </div>
                                     <div className="flex justify-between">
                                         <span className="text-[var(--muted)]">{t.hookBendingStress}</span>
@@ -1139,22 +1139,22 @@ export default function AdvancedSpringModule() {
                         <div className="p-2.5 rounded-lg bg-[var(--bg-1)] border border-[var(--line)]">
                             <div className="text-[var(--muted)]">{t.dimDe}:</div>
                             <div className="text-[var(--ink)] font-bold mt-1">± {formatEngineeringValue(spring.tol_De, precision, false)} mm</div>
-                            <div className="text-[8.5px] text-[var(--muted)]">{formatEngineeringValue((spring.De - spring.tol_De), precision, false)} ... {formatEngineeringValue((spring.De + spring.tol_De), precision, false)}</div>
+                            <div className="text-[9px] text-[var(--muted)]">{formatEngineeringValue((spring.De - spring.tol_De), precision, false)} ... {formatEngineeringValue((spring.De + spring.tol_De), precision, false)}</div>
                         </div>
                         <div className="p-2.5 rounded-lg bg-[var(--bg-1)] border border-[var(--line)]">
                             <div className="text-[var(--muted)]">{t.dimL0}:</div>
                             <div className="text-[var(--ink)] font-bold mt-1">± {formatEngineeringValue(spring.tol_L0, precision, false)} mm</div>
-                            <div className="text-[8.5px] text-[var(--muted)]">{formatEngineeringValue((spring.L0 - spring.tol_L0), precision, false)} ... {formatEngineeringValue((spring.L0 + spring.tol_L0), precision, false)}</div>
+                            <div className="text-[9px] text-[var(--muted)]">{formatEngineeringValue((spring.L0 - spring.tol_L0), precision, false)} ... {formatEngineeringValue((spring.L0 + spring.tol_L0), precision, false)}</div>
                         </div>
                         <div className="p-2.5 rounded-lg bg-[var(--bg-1)] border border-[var(--line)]">
                             <div className="text-[var(--muted)]">{t.forceF1}:</div>
                             <div className="text-[var(--cyan)] font-bold mt-1">± {formatEngineeringValue(spring.tol_F1, precision, false)} N</div>
-                            <div className="text-[8.5px] text-[var(--muted)]">{formatEngineeringValue((spring.F1 - spring.tol_F1), precision, false)} ... {formatEngineeringValue((spring.F1 + spring.tol_F1), precision, false)}</div>
+                            <div className="text-[9px] text-[var(--muted)]">{formatEngineeringValue((spring.F1 - spring.tol_F1), precision, false)} ... {formatEngineeringValue((spring.F1 + spring.tol_F1), precision, false)}</div>
                         </div>
                         <div className="p-2.5 rounded-lg bg-[var(--bg-1)] border border-[var(--line)]">
                             <div className="text-[var(--muted)]">{t.forceF2}:</div>
                             <div className="text-[var(--warn)] font-bold mt-1">± {formatEngineeringValue(spring.tol_F2, precision, false)} N</div>
-                            <div className="text-[8.5px] text-[var(--muted)]">{formatEngineeringValue((spring.F2 - spring.tol_F2), precision, false)} ... {formatEngineeringValue((spring.F2 + spring.tol_F2), precision, false)}</div>
+                            <div className="text-[9px] text-[var(--muted)]">{formatEngineeringValue((spring.F2 - spring.tol_F2), precision, false)} ... {formatEngineeringValue((spring.F2 + spring.tol_F2), precision, false)}</div>
                         </div>
 
                         {!isExtension ? (
@@ -1162,19 +1162,19 @@ export default function AdvancedSpringModule() {
                                 <div className="p-2.5 rounded-lg bg-[var(--bg-1)] border border-[var(--line)]">
                                     <div className="text-[var(--muted)]">{t.perpendicularity}:</div>
                                     <div className="text-[var(--ink)] font-bold mt-1">≤ {formatEngineeringValue(spring.perpendicularity_e1, precision, false)} mm</div>
-                                    <div className="text-[8.5px] text-[var(--muted)]">0.025·L0·f_grade</div>
+                                    <div className="text-[9px] text-[var(--muted)]">0.025·L0·f_grade</div>
                                 </div>
                                 <div className="p-2.5 rounded-lg bg-[var(--bg-1)] border border-[var(--line)]">
                                     <div className="text-[var(--muted)]">{t.parallelism}:</div>
                                     <div className="text-[var(--ink)] font-bold mt-1">≤ {formatEngineeringValue(spring.parallelism_e2, precision, false)} mm</div>
-                                    <div className="text-[8.5px] text-[var(--muted)]">0.015·De·f_grade</div>
+                                    <div className="text-[9px] text-[var(--muted)]">0.015·De·f_grade</div>
                                 </div>
                                 <div className="p-2.5 rounded-lg bg-[var(--bg-1)] border border-[var(--line)]">
                                     <div className="text-[var(--muted)]">Eğim Açısı (α):</div>
                                     <div className={`font-bold mt-1 ${spring.isPitchAngleOk ? 'text-[var(--ok)]' : 'text-[var(--warn)]'}`}>
                                         {formatEngineeringValue(spring.pitchAngleDeg, precision, false)}° {spring.isPitchAngleOk ? '✓ (α ≤ 7.5°)' : '⚠️ (Eğilme Riski)'}
                                     </div>
-                                    <div className="text-[8.5px] text-[var(--muted)]">p / (π·Dm)</div>
+                                    <div className="text-[9px] text-[var(--muted)]">p / (π·Dm)</div>
                                 </div>
                             </>
                         ) : (
@@ -1182,17 +1182,17 @@ export default function AdvancedSpringModule() {
                                 <div className="p-2.5 rounded-lg bg-[var(--bg-1)] border border-[var(--line)]">
                                     <div className="text-[var(--muted)]">{t.dimLk}:</div>
                                     <div className="text-[var(--ink)] font-bold mt-1">± {formatEngineeringValue((spring.tol_L0 * 0.75), precision, false)} mm</div>
-                                    <div className="text-[8.5px] text-[var(--muted)]">Lk = {formatEngineeringValue(spring.Lk, precision, false)} mm</div>
+                                    <div className="text-[9px] text-[var(--muted)]">Lk = {formatEngineeringValue(spring.Lk, precision, false)} mm</div>
                                 </div>
                                 <div className="p-2.5 rounded-lg bg-[var(--bg-1)] border border-[var(--line)]">
                                     <div className="text-[var(--muted)]">Kanca Açıklık Toleransı:</div>
                                     <div className="text-[var(--ink)] font-bold mt-1">± {formatEngineeringValue((0.15 * spring.d), precision, false)} mm</div>
-                                    <div className="text-[8.5px] text-[var(--muted)]">DIN 2097 Form A/B</div>
+                                    <div className="text-[9px] text-[var(--muted)]">DIN 2097 Form A/B</div>
                                 </div>
                                 <div className="p-2.5 rounded-lg bg-[var(--bg-1)] border border-[var(--line)]">
                                     <div className="text-[var(--muted)]">Kanca Eğilme Faktörü (kb):</div>
                                     <div className="text-[var(--cyan)] font-bold mt-1">{formatEngineeringValue(spring.kb, precision, false)}</div>
-                                    <div className="text-[8.5px] text-[var(--muted)]">C = {formatEngineeringValue(spring.C, precision, false)}</div>
+                                    <div className="text-[9px] text-[var(--muted)]">C = {formatEngineeringValue(spring.C, precision, false)}</div>
                                 </div>
                             </>
                         )}
@@ -1202,7 +1202,7 @@ export default function AdvancedSpringModule() {
                             <div className="text-[var(--ink)] font-bold mt-1">
                                 {spring.windingDirection === 'right' ? t.windingRight : t.windingLeft}
                             </div>
-                            <div className="text-[8.5px] text-[var(--muted)]">DIN 2089</div>
+                            <div className="text-[9px] text-[var(--muted)]">DIN 2089</div>
                         </div>
                     </div>
                 </div>

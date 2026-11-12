@@ -433,7 +433,7 @@ export function CylinderSectionSVG({
                             title={isPlaying ? t12(language, 'Pause Cycle', 'Durdur') : t12(language, 'Automatic Cycle', 'Otomatik Çevrim (Cycle)')}
                             className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-colors flex items-center gap-1 ${
                                 isPlaying
-                                    ? 'bg-[var(--cyan)] text-black border-[var(--cyan)] '
+                                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)] border-[var(--cyan)] '
                                     : 'bg-[var(--cyan)]/15 border-[var(--cyan)]/40 text-[var(--cyan)] hover:bg-[var(--cyan)]/25'
                             }`}
                         >

@@ -414,7 +414,7 @@ export function Mobile2DCad({
                 onClick={() => setActiveCategory(cat)}
                 className={`px-2 py-1 rounded text-[9px] font-bold uppercase transition-all whitespace-nowrap ${
                   activeCategory === cat
-                    ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                     : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
                 }`}
               >
@@ -432,14 +432,14 @@ export function Mobile2DCad({
               <button
                 type="button"
                 onClick={() => onViewModeChange('auto')}
-                className={`px-1.5 py-0.5 rounded ${viewMode === 'auto' ? 'bg-[var(--cyan)] text-[var(--bg-0)] font-bold' : 'text-[var(--alu-dim)]'}`}
+                className={`px-1.5 py-0.5 rounded ${viewMode === 'auto' ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold' : 'text-[var(--alu-dim)]'}`}
               >
                 Auto
               </button>
               <button
                 type="button"
                 onClick={() => onViewModeChange('desktop')}
-                className={`px-1.5 py-0.5 rounded ${viewMode === 'desktop' ? 'bg-[var(--cyan)] text-[var(--bg-0)] font-bold' : 'text-[var(--alu-dim)]'}`}
+                className={`px-1.5 py-0.5 rounded ${viewMode === 'desktop' ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold' : 'text-[var(--alu-dim)]'}`}
                 title="Pro Desktop Studio"
               >
                 Pro
@@ -551,7 +551,7 @@ export function Mobile2DCad({
           <button
             type="button"
             onClick={handleTransferTo3D}
-            className="flex items-center gap-1 px-2 h-7 rounded bg-[var(--cyan)] text-[var(--bg-0)] text-[9px] font-black uppercase shadow active:scale-95"
+            className="flex items-center gap-1 px-2 h-7 rounded bg-[var(--cyan)] text-[var(--accent-ink)] text-[9px] font-black uppercase shadow active:scale-95"
             title={t12(language, 'Extrude to 3D solid model', '3D Katı Modele Dönüştür')}
           >
             <Box size={11} />
@@ -564,7 +564,7 @@ export function Mobile2DCad({
       {activeCommand && (
         <div className="flex-none flex items-center justify-between px-3 py-1 bg-[var(--bg-2)] border-b border-[var(--cyan)]/40 text-xs z-20 animate-in fade-in">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="px-1.5 py-0.5 rounded bg-[var(--cyan)] text-[var(--bg-0)] font-black text-[10px] uppercase tracking-wider">
+            <span className="px-1.5 py-0.5 rounded bg-[var(--cyan)] text-[var(--accent-ink)] font-black text-[10px] uppercase tracking-wider">
               {activeCommand}
             </span>
             <span className="text-[11px] text-[var(--ink)] truncate">
@@ -678,12 +678,12 @@ export function Mobile2DCad({
                 onClick={() => handleToolClick(t.cmd, t.label)}
                 className={`flex flex-col items-center justify-center min-w-[58px] h-[48px] px-1 rounded transition-all active:scale-95 ${
                   isActive
-                    ? 'bg-[var(--cyan)] text-[var(--bg-0)] font-black shadow-md'
+                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-black shadow-md'
                     : 'bg-[var(--bg-2)] text-[var(--alu)] hover:text-white border border-[var(--line)]'
                 }`}
               >
                 <Icon size={16} className={isActive ? 'stroke-[2.5]' : 'stroke-[1.8]'} />
-                <span className="text-[8px] font-black uppercase tracking-tight truncate max-w-full mt-0.5">
+                <span className="text-[9px] font-black uppercase tracking-tight truncate max-w-full mt-0.5">
                   {t.label.split(' ')[0]}
                 </span>
               </button>
@@ -728,7 +728,7 @@ export function Mobile2DCad({
                 <button
                   type="button"
                   onClick={handleNumpadSubmit}
-                  className="px-4 py-2 rounded bg-[var(--cyan)] text-[var(--bg-0)] font-black text-xs uppercase active:scale-95"
+                  className="px-4 py-2 rounded bg-[var(--cyan)] text-[var(--accent-ink)] font-black text-xs uppercase active:scale-95"
                 >
                   ENTER
                 </button>
@@ -931,7 +931,7 @@ export function Mobile2DCad({
                         }}
                         className={`py-1.5 rounded border text-center font-bold transition-all ${
                           units === 'mm'
-                            ? 'bg-[var(--cyan)] text-[var(--bg-0)] border-[var(--cyan)]'
+                            ? 'bg-[var(--cyan)] text-[var(--accent-ink)] border-[var(--cyan)]'
                             : 'bg-[var(--bg-0)] text-[var(--alu-dim)] border-[var(--line)] hover:text-[var(--ink)]'
                         }`}
                       >
@@ -1043,7 +1043,7 @@ export function Mobile2DCad({
                     >
                       <Box size={14} className="mx-auto text-[var(--cyan)]" />
                       <div className="text-[10px] font-bold text-[var(--ink)]">{item.label}</div>
-                      <div className="text-[7px] text-[var(--alu-dim)]">T-Kanal</div>
+                      <div className="text-[9px] text-[var(--alu-dim)]">T-Kanal</div>
                     </button>
                   ))}
                 </div>
@@ -1068,7 +1068,7 @@ export function Mobile2DCad({
                     >
                       <Nut size={16} className="mx-auto text-[var(--warn)]" />
                       <div className="text-[11px] font-bold text-[var(--ink)]">M{f.d}×{f.l}</div>
-                      <div className="text-[8px] text-[var(--alu-dim)]">Civata</div>
+                      <div className="text-[9px] text-[var(--alu-dim)]">Civata</div>
                     </button>
                   ))}
                 </div>
@@ -1087,7 +1087,7 @@ export function Mobile2DCad({
                   >
                     <Cog size={16} className="mx-auto text-[var(--ok)]" />
                     <div className="text-[11px] font-bold text-[var(--ink)]">Z=20 M=2</div>
-                    <div className="text-[8px] text-[var(--alu-dim)]">{t12(language, 'Spur gear', 'Düz Dişli')}</div>
+                    <div className="text-[9px] text-[var(--alu-dim)]">{t12(language, 'Spur gear', 'Düz Dişli')}</div>
                   </button>
 
                   <button
@@ -1097,7 +1097,7 @@ export function Mobile2DCad({
                   >
                     <Square size={16} className="mx-auto text-[var(--cyan)]" />
                     <div className="text-[11px] font-bold text-[var(--ink)]">100×50</div>
-                    <div className="text-[8px] text-[var(--alu-dim)]">Plaka</div>
+                    <div className="text-[9px] text-[var(--alu-dim)]">Plaka</div>
                   </button>
 
                   <button
@@ -1107,7 +1107,7 @@ export function Mobile2DCad({
                   >
                     <Circle size={16} className="mx-auto text-[var(--cyan)]" />
                     <div className="text-[11px] font-bold text-[var(--ink)]">Ø60 / Ø20</div>
-                    <div className="text-[8px] text-[var(--alu-dim)]">{t12(language, 'Flange', 'Flanş')}</div>
+                    <div className="text-[9px] text-[var(--alu-dim)]">{t12(language, 'Flange', 'Flanş')}</div>
                   </button>
                 </div>
               </div>

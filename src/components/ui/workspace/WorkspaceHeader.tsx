@@ -100,7 +100,7 @@ export const WorkspaceHeader = () => {
         <img src="/icons/icon-72.png" alt="" width="28" height="28" className="h-7 w-7 rounded-md border border-white/10" />
         <div className="hidden sm:flex flex-col leading-none">
           <span className="text-[13px] font-bold tracking-tight text-white">AluCAD OS</span>
-          <span className="text-[8px] font-medium tracking-wide text-white/35 mt-0.5">Workspace</span>
+          <span className="text-[9px] font-medium tracking-wide text-white/35 mt-0.5">Workspace</span>
         </div>
       </Link>
 
@@ -145,12 +145,12 @@ export const WorkspaceHeader = () => {
           type="button"
           onClick={() => useCopilotStore.getState().setIsOpen(!useCopilotStore.getState().isOpen)}
           className="relative z-[60] pointer-events-auto flex items-center gap-1 px-2 py-1 md:px-2.5 md:py-1.5 rounded-lg text-[9px] md:text-[10px] font-mono font-black uppercase tracking-widest transition-all cursor-pointer hover:opacity-90 active:scale-95 shrink-0"
-          style={{ background: 'rgba(107, 159, 255, 0.14)', color: 'var(--std)', border: '1px solid rgba(107, 159, 255, 0.32)' }}
+          style={{ background: 'color-mix(in oklab, var(--std) 14%, transparent)', color: 'var(--std)', border: '1px solid color-mix(in oklab, var(--std) 32%, transparent)' }}
           title={t12(language, 'AeGiS engineering assistant (Alt+C)', 'AeGiS mühendislik asistanı (Alt+C)')}
         >
           <AegisIcon size={16} mode="idle" />
           <span className="hidden sm:inline">AeGiS</span>
-          <span className="hidden lg:inline text-[8px] font-normal opacity-60 normal-case tracking-normal">AI</span>
+          <span className="hidden lg:inline text-[9px] font-normal opacity-60 normal-case tracking-normal">AI</span>
         </button>
       </div>
     </div>

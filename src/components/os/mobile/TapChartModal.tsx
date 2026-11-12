@@ -174,27 +174,27 @@ export function TapChartModal({ isOpen, onClose, ft: propFt }: TapChartModalProp
 
                                         <div className="grid grid-cols-2 gap-3 text-[10px] font-mono">
                                             <div className="p-3 bg-black/30 rounded-xl space-y-1">
-                                                <span className="text-slate-500 block uppercase text-[8px] tracking-wider">{ft.tapDrillSize}</span>
+                                                <span className="text-slate-500 block uppercase text-[9px] tracking-wider">{ft.tapDrillSize}</span>
                                                 <span className="text-md font-bold text-cyan-400">Ø {selectedScrew.tapDrill} mm</span>
-                                                <span className="text-[8px] text-slate-600 block">{ft.requiredDrillBit}</span>
+                                                <span className="text-[9px] text-slate-600 block">{ft.requiredDrillBit}</span>
                                             </div>
                                             <div className="p-3 bg-black/30 rounded-xl space-y-1">
-                                                <span className="text-slate-500 block uppercase text-[8px] tracking-wider">{ft.tensileStressArea}</span>
+                                                <span className="text-slate-500 block uppercase text-[9px] tracking-wider">{ft.tensileStressArea}</span>
                                                 <span className="text-md font-bold text-slate-300">{selectedScrew.tensileArea} mm²</span>
-                                                <span className="text-[8px] text-slate-600 block">{ft.effectiveSection}</span>
+                                                <span className="text-[9px] text-slate-600 block">{ft.effectiveSection}</span>
                                             </div>
                                             <div className="p-3 bg-black/30 rounded-xl space-y-1">
-                                                <span className="text-slate-500 block uppercase text-[8px] tracking-wider">{ft.clearanceDrillClose}</span>
+                                                <span className="text-slate-500 block uppercase text-[9px] tracking-wider">{ft.clearanceDrillClose}</span>
                                                 <span className="text-md font-bold text-slate-300">Ø {selectedScrew.clearanceClose} mm</span>
-                                                <span className="text-[8px] text-slate-600 block">{ft.freeClearanceFit}: Ø {selectedScrew.clearanceFree} mm</span>
+                                                <span className="text-[9px] text-slate-600 block">{ft.freeClearanceFit}: Ø {selectedScrew.clearanceFree} mm</span>
                                             </div>
                                             <div className="p-3 bg-black/30 rounded-xl space-y-1">
-                                                <span className="text-slate-500 block uppercase text-[8px] tracking-wider font-bold text-orange-500/80">{ft.recTighteningTorque}</span>
+                                                <span className="text-slate-500 block uppercase text-[9px] tracking-wider font-bold text-orange-500/80">{ft.recTighteningTorque}</span>
                                                 <div className="flex justify-between items-baseline pt-0.5">
                                                     <span className="text-[9px] text-slate-400">{ft.grade88SteelDefault}: <strong className="text-orange-400">{selectedScrew.torque88} Nm</strong></span>
                                                     <span className="text-[9px] text-slate-400">{ft.grade109SteelDefault}: <strong className="text-red-400">{selectedScrew.torque109} Nm</strong></span>
                                                 </div>
-                                                <span className="text-[8px] text-slate-600 block">{ft.dryTorque}</span>
+                                                <span className="text-[9px] text-slate-600 block">{ft.dryTorque}</span>
                                             </div>
                                         </div>
                                     </motion.div>

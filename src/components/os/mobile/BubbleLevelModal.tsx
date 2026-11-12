@@ -196,7 +196,7 @@ export function BubbleLevelModal({ isOpen, onClose, ft: propFt, debugMode = fals
                                     </div>
                                     <button
                                         onClick={requestPermission}
-                                        className="px-6 py-3 bg-cyan-500 text-black font-black text-xs uppercase tracking-wider rounded-xl hover:bg-cyan-400 transition-all active:scale-95"
+                                        className="px-6 py-3 bg-cyan-500 text-[var(--accent-ink)] font-black text-xs uppercase tracking-wider rounded-xl hover:bg-cyan-400 transition-all active:scale-95"
                                     >
                                         {ft.enableGyroscope}
                                     </button>
@@ -233,11 +233,11 @@ export function BubbleLevelModal({ isOpen, onClose, ft: propFt, debugMode = fals
                             {/* Numeric Angle Telemetry HUD */}
                             <div className="w-full grid grid-cols-2 gap-4">
                                 <div className={`p-4 rounded-2xl border text-center transition-colors ${Math.abs(currentX) <= 0.4 ? 'bg-emerald-500/5 border-emerald-500/20' : 'bg-slate-950/40 border-white/5'}`}>
-                                    <span className="block text-[8px] font-mono font-bold text-slate-500 uppercase tracking-wider">{ft.xAxisRoll}</span>
+                                    <span className="block text-[9px] font-mono font-bold text-slate-500 uppercase tracking-wider">{ft.xAxisRoll}</span>
                                     <span className={`text-xl font-mono font-bold ${Math.abs(currentX) <= 0.4 ? 'text-emerald-400' : 'text-white'}`}>{currentX > 0 ? `+${currentX}` : currentX}°</span>
                                 </div>
                                 <div className={`p-4 rounded-2xl border text-center transition-colors ${Math.abs(currentY) <= 0.4 ? 'bg-emerald-500/5 border-emerald-500/20' : 'bg-slate-950/40 border-white/5'}`}>
-                                    <span className="block text-[8px] font-mono font-bold text-slate-500 uppercase tracking-wider">{ft.yAxisPitch}</span>
+                                    <span className="block text-[9px] font-mono font-bold text-slate-500 uppercase tracking-wider">{ft.yAxisPitch}</span>
                                     <span className={`text-xl font-mono font-bold ${Math.abs(currentY) <= 0.4 ? 'text-emerald-400' : 'text-white'}`}>{currentY > 0 ? `+${currentY}` : currentY}°</span>
                                 </div>
                             </div>
@@ -265,7 +265,7 @@ export function BubbleLevelModal({ isOpen, onClose, ft: propFt, debugMode = fals
                             {debugMode && isSimulated && (
                                 <div className="p-4 bg-slate-950/60 border border-yellow-500/10 rounded-2xl space-y-3">
                                     <div className="flex items-center justify-between">
-                                        <span className="text-[8px] font-mono font-bold text-yellow-500 uppercase tracking-wider">{ft.simulatedTiltSliders}</span>
+                                        <span className="text-[9px] font-mono font-bold text-yellow-500 uppercase tracking-wider">{ft.simulatedTiltSliders}</span>
                                         <HelpCircle size={10} className="text-yellow-500/60" />
                                     </div>
                                     <div className="space-y-2 text-[10px] font-mono">

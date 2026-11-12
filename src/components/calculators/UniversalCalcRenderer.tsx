@@ -877,7 +877,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                 onClick={() => setUnitSystem(uSys.id)}
                 className={`px-2 py-0.5 rounded-[2px] font-mono text-[9px] font-bold transition-colors ${
                   unitSystem === uSys.id
-                    ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                     : 'text-[var(--muted)] hover:text-[var(--ink)]'
                 }`}
               >
@@ -1049,7 +1049,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                   onClick={() => setRightTab('visualizer')}
                   className={`px-2.5 py-1 text-[10px] font-bold uppercase rounded-[2px] transition-colors ${
                     rightTab === 'visualizer'
-                      ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                      ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                       : 'text-[var(--muted)] hover:text-[var(--ink)]'
                   }`}
                 >
@@ -1060,7 +1060,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                   onClick={() => setRightTab('sensitivity')}
                   className={`px-2.5 py-1 text-[10px] font-bold uppercase rounded-[2px] transition-colors flex items-center gap-1 ${
                     rightTab === 'sensitivity'
-                      ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                      ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                       : 'text-[var(--muted)] hover:text-[var(--ink)]'
                   }`}
                 >
@@ -1072,7 +1072,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                   onClick={() => setRightTab('montecarlo')}
                   className={`px-2.5 py-1 text-[10px] font-bold uppercase rounded-[2px] transition-colors flex items-center gap-1 ${
                     rightTab === 'montecarlo'
-                      ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                      ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                       : 'text-[var(--muted)] hover:text-[var(--ink)]'
                   }`}
                 >
@@ -1084,7 +1084,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                   onClick={() => setRightTab('comparison')}
                   className={`px-2.5 py-1 text-[10px] font-bold uppercase rounded-[2px] transition-colors ${
                     rightTab === 'comparison'
-                      ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                      ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                       : 'text-[var(--muted)] hover:text-[var(--ink)]'
                   }`}
                 >
@@ -1256,7 +1256,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                         onClick={() => setMcTolerancePct(tol)}
                         className={`px-2 py-0.5 rounded-[2px] text-[10px] font-bold border ${
                           mcTolerancePct === tol
-                            ? 'bg-[var(--cyan)] text-[var(--bg-0)] border-[var(--cyan)]'
+                            ? 'bg-[var(--cyan)] text-[var(--accent-ink)] border-[var(--cyan)]'
                             : 'bg-[var(--bg-2)] text-[var(--muted)] border-[var(--line)]'
                         }`}
                       >
@@ -1317,7 +1317,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                                 key={idx}
                                 className="flex flex-col items-center justify-end h-full gap-1"
                               >
-                                <span className="text-[8px] text-[var(--muted)]">{count}</span>
+                                <span className="text-[9px] text-[var(--muted)]">{count}</span>
                                 <div
                                   style={{ height: `${hPct}%` }}
                                   className="w-full bg-[var(--cyan)]/80 border border-[var(--cyan)] rounded-t-[2px]"
@@ -1377,7 +1377,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                                       setInputValues(sc.inputs);
                                       scheduleHistoryPush(sc.inputs);
                                     }}
-                                    className="px-1.5 py-0.5 bg-[var(--cyan)] text-[var(--bg-0)] rounded-[2px] text-[8px] font-black"
+                                    className="px-1.5 py-0.5 bg-[var(--cyan)] text-[var(--accent-ink)] rounded-[2px] text-[9px] font-black"
                                   >
                                     LOAD
                                   </button>
@@ -1385,7 +1385,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                                     onClick={() =>
                                       setScenarios((prev) => prev.filter((p) => p.id !== sc.id))
                                     }
-                                    className="px-1.5 py-0.5 bg-[var(--bad)]/20 text-[var(--bad)] rounded-[2px] text-[8px] font-black"
+                                    className="px-1.5 py-0.5 bg-[var(--bad)]/20 text-[var(--bad)] rounded-[2px] text-[9px] font-black"
                                   >
                                     DEL
                                   </button>
@@ -1513,7 +1513,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                     />
                     <button
                       onClick={handleSaveToProject}
-                      className="px-3 py-1 bg-[var(--cyan)] text-[var(--bg-0)] text-[9px] font-bold rounded-[2px] uppercase"
+                      className="px-3 py-1 bg-[var(--cyan)] text-[var(--accent-ink)] text-[9px] font-bold rounded-[2px] uppercase"
                     >
                       Confirm
                     </button>
@@ -1537,7 +1537,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                 )}
                 <button
                   onClick={() => setReportOpen(true)}
-                  className="flex items-center gap-2 px-4 py-2 bg-[var(--cyan)]/15 hover:bg-[var(--cyan)] text-[var(--cyan)] hover:text-[var(--bg-0)] border border-[var(--cyan)]/40 rounded-[var(--radius-s)] text-[10px] font-bold uppercase tracking-wider transition-colors"
+                  className="flex items-center gap-2 px-4 py-2 bg-[var(--cyan)]/15 hover:bg-[var(--cyan)] text-[var(--cyan)] hover:text-[var(--accent-ink)] border border-[var(--cyan)]/40 rounded-[var(--radius-s)] text-[10px] font-bold uppercase tracking-wider transition-colors"
                 >
                   <ShieldCheck size={13} /> ISO 7200 Audit Report &amp; SHA-256
                 </button>

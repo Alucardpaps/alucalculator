@@ -355,7 +355,7 @@ export default function SoundMeterModule() {
                                         else if (streamRef.current) startAudioAnalysis(streamRef.current);
                                         else requestPermissionAndStart();
                                     }}
-                                    className="flex-1 py-3 bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+                                    className="flex-1 py-3 bg-cyan-500 hover:bg-cyan-400 text-[var(--accent-ink)] font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
                                 >
                                     <Play size={14} className="fill-black" />
                                     {ft.startAnalysis || 'Start Analysis'}

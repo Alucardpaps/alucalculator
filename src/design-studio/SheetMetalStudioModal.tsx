@@ -63,6 +63,9 @@ import {
   parseDxfOrSvgCutouts,
 } from '@/design-studio/sheetMetalEngine';
 import { SheetMetal3DPreview } from '@/components/modules/mechanical/SheetMetal3DPreview';
+import { SheetMetalFlatPatternPanel } from './SheetMetalFlatPatternPanel';
+import { SheetMetalWorkspace } from './sheetmetal/SheetMetalWorkspace';
+import { flatPatternToDxf } from './sheetMetalFlatPattern';
 
 interface SheetMetalStudioModalProps {
   isOpen: boolean;
@@ -70,9 +73,12 @@ interface SheetMetalStudioModalProps {
   initialSpec?: SheetMetalSpec | null;
   editingPartId?: string | null;
   initialTab?: 'bends' | 'cutouts' | 'pressbrake';
+  /** rendered inside the studio shell's main region (its tree / tools / inspector go to the shared regions) */
+  embedded?: boolean;
 }
 
 export function SheetMetalStudioModal({
+  embedded,
   isOpen,
   onClose,
   initialSpec,
@@ -82,6 +88,9 @@ export function SheetMetalStudioModal({
   const router = useRouter();
   const { language } = useI18nStore();
   const isTr = language === 'tr';
+  // direct (free) sheet-metal workspace by default; parts made with the parametric form open in the form
+  const [directMode, setDirectMode] = useState<boolean>(!initialSpec);
+  React.useEffect(() => { if (isOpen) setDirectMode(!initialSpec); }, [isOpen, initialSpec]);
 
   const defaultSpec = useMemo<SheetMetalSpec>(() => {
     if (initialSpec) return initialSpec;
@@ -108,6 +117,22 @@ export function SheetMetalStudioModal({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   if (!isOpen) return null;
+
+  if (directMode && embedded) {
+    return (
+      <div className="flex h-full w-full min-h-0 bg-[var(--bg-0)]">
+        <SheetMetalWorkspace editingPartId={editingPartId} onClose={onClose} onSwitchToForm={() => setDirectMode(false)} />
+      </div>
+    );
+  }
+
+  if (directMode) {
+    return (
+      <div className="fixed left-0 right-0 bottom-0 top-[var(--studio-shell-top,0px)] z-[120] flex bg-[var(--bg-0)]">
+        <SheetMetalWorkspace editingPartId={editingPartId} onClose={onClose} onSwitchToForm={() => setDirectMode(false)} />
+      </div>
+    );
+  }
 
   const updateSpec = (patch: Partial<SheetMetalSpec>) => {
     setSpec((prev) => ({ ...prev, ...patch }));
@@ -341,7 +366,8 @@ export function SheetMetalStudioModal({
   };
 
   const handleDownloadDXF = () => {
-    const dxf = exportSheetMetalFlatPatternDXF(spec);
+    // flat pattern DXF: outline + cut-outs on CUT, bend lines on BEND_UP / BEND_DOWN (sheetMetalFlatPattern.ts)
+    const dxf = flatPatternToDxf(spec);
     const blob = new Blob([dxf], { type: 'application/dxf' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -357,8 +383,8 @@ export function SheetMetalStudioModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/85 p-3 sm:p-5 select-none animate-fadeIn">
-      <div className="relative w-full max-w-7xl h-[92vh] flex flex-col bg-[var(--bg-0)] border border-cyan-500/40 rounded-xl shadow-2xl overflow-hidden text-slate-200">
+    <div className="fixed left-0 right-0 bottom-0 top-[var(--studio-shell-top,0px)] z-[120] flex bg-[var(--bg-0)] select-none">
+      <div className="relative w-full h-full flex flex-col bg-[var(--bg-0)] overflow-hidden text-slate-200">
         {/* Header Strip */}
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-800 bg-[var(--bg-1)] flex-shrink-0">
           <div className="flex items-center gap-3">
@@ -1594,6 +1620,13 @@ export function SheetMetalStudioModal({
                   </span>
                 </div>
               )}
+
+              <SheetMetalFlatPatternPanel
+                spec={spec}
+                language={language}
+                onChange={updateSpec}
+                onBendChange={(i, patch) => setSpec((prev) => ({ ...prev, bends: prev.bends.map((b, k) => (k === i ? { ...b, ...patch } : b)) }))}
+              />
 
               {/* Bend Deduction Table */}
               <div className="rounded-lg border border-slate-800 bg-[var(--bg-1)] overflow-hidden">

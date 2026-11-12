@@ -549,7 +549,7 @@ export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = f
 
       {/* Quick Presets Carousel with Games & Jokes */}
       <div className="px-4 py-2.5 border-b border-[var(--line)] bg-[var(--bg-1)] flex items-center gap-1.5 overflow-x-auto custom-scrollbar">
-        <span className="text-[8px] font-mono font-bold text-[var(--muted)] uppercase tracking-wider shrink-0">{strings.promptsLabel}</span>
+        <span className="text-[9px] font-mono font-bold text-[var(--muted)] uppercase tracking-wider shrink-0">{strings.promptsLabel}</span>
         {([
           ['/3d ', '🧊', language === 'tr' ? '3D model' : '3D model'],
           ['/2d ', '📐', language === 'tr' ? '2D çizim' : '2D drawing'],
@@ -680,12 +680,12 @@ export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = f
               {msg.intent && !msg.intent.replyOverride && (
                 <div className="mt-2 pt-2 border-t border-[var(--line)] flex flex-wrap gap-1">
                   {msg.intent.materialType && (
-                    <span className="text-[8px] bg-[var(--bg-2)] text-[var(--muted)] px-1.5 py-0.5 rounded border border-[var(--line)] uppercase">
+                    <span className="text-[9px] bg-[var(--bg-2)] text-[var(--muted)] px-1.5 py-0.5 rounded border border-[var(--line)] uppercase">
                       Mat: {msg.intent.materialType}
                     </span>
                   )}
                   {msg.intent.forceApplied && (
-                    <span className="text-[8px] bg-[var(--bg-2)] text-[var(--muted)] px-1.5 py-0.5 rounded border border-[var(--line)]">
+                    <span className="text-[9px] bg-[var(--bg-2)] text-[var(--muted)] px-1.5 py-0.5 rounded border border-[var(--line)]">
                       Load: {msg.intent.forceApplied}N
                     </span>
                   )}
@@ -706,7 +706,7 @@ export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = f
                 </div>
               )}
 
-              <div suppressHydrationWarning className={`text-[8px] mt-1.5 text-right ${msg.sender === 'user' ? 'text-[var(--accent-ink)]/60' : 'text-[var(--muted)]'}`}>
+              <div suppressHydrationWarning className={`text-[9px] mt-1.5 text-right ${msg.sender === 'user' ? 'text-[var(--accent-ink)]/60' : 'text-[var(--muted)]'}`}>
                 {msg.timestamp}
               </div>
             </div>
@@ -767,8 +767,8 @@ export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = f
           </button>
         </div>
         <div className="flex items-center justify-between mt-2 px-1">
-          <span className="text-[8px] font-mono text-[var(--muted)]">{strings.pressEnter}</span>
-          <span className="text-[8px] font-mono text-[var(--cyan)]/60 flex items-center gap-1">
+          <span className="text-[9px] font-mono text-[var(--muted)]">{strings.pressEnter}</span>
+          <span className="text-[9px] font-mono text-[var(--cyan)]/60 flex items-center gap-1">
             <CheckCircle size={8} /> {strings.activeGovernance}
           </span>
         </div>

@@ -490,7 +490,7 @@ export const AdvancedCalculator = ({ isOpen, onClose }: { isOpen: boolean, onClo
                             <div className="grid grid-cols-5 gap-2 bg-surface-800 p-3 rounded-xl mt-auto shadow-inner border border-surface-700">
                                 {numButtons.map((btn, i) => (
                                     <div key={i} className="relative flex flex-col items-center">
-                                        {btn.shift && <div className="text-[8px] text-brand-yellow font-bold mb-0.5 w-full text-center leading-none">{btn.shift.label}</div>}
+                                        {btn.shift && <div className="text-[9px] text-brand-yellow font-bold mb-0.5 w-full text-center leading-none">{btn.shift.label}</div>}
                                         <button
                                             onClick={() => handleKey(btn)}
                                             className={`

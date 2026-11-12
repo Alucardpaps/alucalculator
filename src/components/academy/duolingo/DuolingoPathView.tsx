@@ -254,7 +254,7 @@ export function DuolingoPathView({ onStartLesson, activeUnitIndex: externalUnitI
                     ? 'bg-gradient-to-br from-amber-400 to-yellow-500 border-amber-300 text-slate-950 border-b-6 border-b-amber-700 active:translate-y-1'
                     : status === 'active'
                     ? isBoss
-                      ? 'bg-gradient-to-br from-amber-400 via-rose-500 to-purple-600 border-amber-300 text-slate-950 border-b-6 border-b-purple-900 animate-pulse active:translate-y-1'
+                      ? 'border-amber-300 text-[var(--accent-ink)] border-b-6 border-b-purple-900 animate-pulse active:translate-y-1 bg-[var(--cyan)]'
                       : 'bg-gradient-to-br from-cyan-400 to-blue-500 border-cyan-300 text-slate-950 border-b-6 border-b-blue-700 animate-pulse active:translate-y-1'
                     : 'bg-slate-900/90 border-slate-800 text-slate-600 cursor-not-allowed border-b-6 border-b-slate-950'
                 }`}
@@ -366,7 +366,7 @@ export function DuolingoPathView({ onStartLesson, activeUnitIndex: externalUnitI
                 }}
                 className={`w-full py-4 rounded-2xl font-mono font-black text-sm uppercase tracking-wider shadow-xl transition cursor-pointer flex items-center justify-center gap-2 ${
                   selectedLesson.isBoss
-                    ? 'bg-gradient-to-r from-amber-400 via-rose-500 to-purple-600 hover:from-amber-300 hover:to-purple-500 text-slate-950 '
+                    ? 'text-[var(--accent-ink)] bg-[var(--cyan)] hover:bg-[var(--cyan-dim)] '
                     : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 '
                 }`}
               >

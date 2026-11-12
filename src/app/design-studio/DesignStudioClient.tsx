@@ -194,7 +194,7 @@ export function DesignStudioClient() {
             onClick={() => setActiveTab('3d')}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-s)] text-xs font-bold transition-colors ${
               activeTab === '3d'
-                ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                 : 'text-[var(--alu-dim)] hover:text-white'
             }`}
           >
@@ -207,7 +207,7 @@ export function DesignStudioClient() {
             onClick={() => setActiveTab('2d')}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-s)] text-xs font-bold transition-colors ${
               activeTab === '2d'
-                ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                 : 'text-[var(--alu-dim)] hover:text-white'
             }`}
           >
@@ -220,7 +220,7 @@ export function DesignStudioClient() {
             onClick={() => setActiveTab('invent')}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-s)] text-xs font-bold transition-colors ${
               activeTab === 'invent'
-                ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                 : 'text-[var(--alu-dim)] hover:text-white'
             }`}
           >
@@ -347,7 +347,7 @@ export function DesignStudioClient() {
                 type="button"
                 onClick={handleGenerateSolid}
                 disabled={!inventPrompt.trim() || inventLoading}
-                className="w-full py-3 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:bg-[var(--cyan-dim)] text-[var(--bg-0)] hover:text-white text-xs font-bold uppercase tracking-wider disabled:opacity-40 transition-colors flex items-center justify-center gap-2"
+                className="w-full py-3 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:bg-[var(--cyan-dim)] text-[var(--accent-ink)] hover:text-[var(--accent-ink)] text-xs font-bold uppercase tracking-wider disabled:opacity-40 transition-colors flex items-center justify-center gap-2"
               >
                 <Wand2 size={15} className={inventLoading ? 'animate-spin' : ''} />
                 <span>{inventLoading ? (t12(language, 'Synthesizing 3D Solid...', '3D Katı Model Çözümleniyor...')) : (t12(language, '✨ Generate & Open 3D Solid', '✨ 3D Katı Modeli Çiz & Aç'))}</span>

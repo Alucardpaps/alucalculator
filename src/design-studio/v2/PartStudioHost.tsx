@@ -16,6 +16,7 @@ export function PartStudioHost({ onClose }: { onClose: () => void }) {
   return (
     <PartStudio
       onClose={onClose}
+      embedded
       onSendBodies={(bodies, partName) => {
         const geoms = bodies.map((b) => {
           const g = b.geometry.clone();

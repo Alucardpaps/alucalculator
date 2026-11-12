@@ -174,7 +174,7 @@ export function AcademyGamificationHUD() {
                     <button
                       onClick={() => buyStreakFreeze()}
                       disabled={gems < 80}
-                      className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-[10px] font-bold text-white transition-all flex items-center gap-1"
+                      className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-[10px] font-bold text-[var(--accent-ink)] transition-all flex items-center gap-1"
                     >
                       <Gem size={10} /> 80
                     </button>
@@ -243,7 +243,7 @@ export function AcademyGamificationHUD() {
                   <button
                     onClick={() => buyStreakFreeze()}
                     disabled={gems < 80 || hasStreakFreeze}
-                    className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-xs font-bold text-white transition-all flex items-center gap-1"
+                    className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-xs font-bold text-[var(--accent-ink)] transition-all flex items-center gap-1"
                   >
                     {hasStreakFreeze ? (t12(language, 'Owned', 'Sahipsin')) : <><Gem size={11} /> 80</>}
                   </button>

@@ -126,7 +126,7 @@ export default function CostEstimatorModule({ lang, dict }: { lang: string; dict
                     </div>
                     <div>
                         <h2 className="text-xs font-black uppercase tracking-widest text-white">{t.costTitle}</h2>
-                        <p className="text-[8px] text-gray-500">{t.costDesc}</p>
+                        <p className="text-[9px] text-gray-500">{t.costDesc}</p>
                     </div>
                 </div>
                 <div className="flex gap-1.5">
@@ -147,19 +147,19 @@ export default function CostEstimatorModule({ lang, dict }: { lang: string; dict
                     >
                         <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-white/[0.02] border border-white/5">
                             <div>
-                                <label className="text-[8px] text-gray-500 uppercase font-bold">{t.costOverhead}</label>
+                                <label className="text-[9px] text-gray-500 uppercase font-bold">{t.costOverhead}</label>
                                 <input type="number" value={overheadPct} onChange={e => setOverheadPct(Number(e.target.value))}
                                     className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-[11px] text-white font-mono text-center outline-none focus:border-emerald-500/40"
                                 />
                             </div>
                             <div>
-                                <label className="text-[8px] text-gray-500 uppercase font-bold">{t.costMargin}</label>
+                                <label className="text-[9px] text-gray-500 uppercase font-bold">{t.costMargin}</label>
                                 <input type="number" value={marginPct} onChange={e => setMarginPct(Number(e.target.value))}
                                     className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-[11px] text-white font-mono text-center outline-none focus:border-emerald-500/40"
                                 />
                             </div>
                             <div>
-                                <label className="text-[8px] text-gray-500 uppercase font-bold">{t.costBatch}</label>
+                                <label className="text-[9px] text-gray-500 uppercase font-bold">{t.costBatch}</label>
                                 <input type="number" value={batchSize} onChange={e => setBatchSize(Math.max(1, Number(e.target.value)))} min={1}
                                     className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-[11px] text-white font-mono text-center outline-none focus:border-emerald-500/40"
                                 />
@@ -175,7 +175,7 @@ export default function CostEstimatorModule({ lang, dict }: { lang: string; dict
                     <h3 className="text-[9px] font-bold uppercase tracking-widest text-gray-500 flex items-center gap-1.5">
                         <Package size={10} className="text-blue-400" /> {t.costBom}
                     </h3>
-                    <button onClick={addPart} className="flex items-center gap-1 text-[8px] text-emerald-400 hover:text-emerald-300 transition-colors">
+                    <button onClick={addPart} className="flex items-center gap-1 text-[9px] text-emerald-400 hover:text-emerald-300 transition-colors">
                         <Plus size={10} /> Add
                     </button>
                 </div>
@@ -195,11 +195,11 @@ export default function CostEstimatorModule({ lang, dict }: { lang: string; dict
                             <input type="number" value={p.massKg} onChange={e => updatePart(p.id, 'massKg', Number(e.target.value))} step="0.1"
                                 className="w-12 bg-black/30 border border-white/5 rounded text-[10px] text-white font-mono text-center outline-none px-1 py-0.5"
                             />
-                            <span className="text-[8px] text-gray-600">kg</span>
+                            <span className="text-[9px] text-gray-600">kg</span>
                             <input type="number" value={p.qty} onChange={e => updatePart(p.id, 'qty', Math.max(1, Number(e.target.value)))} min={1}
                                 className="w-8 bg-black/30 border border-white/5 rounded text-[10px] text-white font-mono text-center outline-none px-1 py-0.5"
                             />
-                            <span className="text-[8px] text-gray-600">×</span>
+                            <span className="text-[9px] text-gray-600">×</span>
                             <span className="text-[10px] font-mono text-emerald-400 w-14 text-right">
                                 ${formatEngineeringValue(((MATERIAL_PRICES[p.material]?.pricePerKg || 0) * p.massKg * p.qty), precision, false)}
                             </span>
@@ -217,7 +217,7 @@ export default function CostEstimatorModule({ lang, dict }: { lang: string; dict
                     <h3 className="text-[9px] font-bold uppercase tracking-widest text-gray-500 flex items-center gap-1.5">
                         <Wrench size={10} className="text-amber-400" /> {t.costOps}
                     </h3>
-                    <button onClick={addOp} className="flex items-center gap-1 text-[8px] text-emerald-400 hover:text-emerald-300 transition-colors">
+                    <button onClick={addOp} className="flex items-center gap-1 text-[9px] text-emerald-400 hover:text-emerald-300 transition-colors">
                         <Plus size={10} /> Add
                     </button>
                 </div>
@@ -234,11 +234,11 @@ export default function CostEstimatorModule({ lang, dict }: { lang: string; dict
                             <input type="number" value={o.timeMin} onChange={e => updateOp(o.id, 'timeMin', Number(e.target.value))}
                                 className="w-12 bg-black/30 border border-white/5 rounded text-[10px] text-white font-mono text-center outline-none px-1 py-0.5"
                             />
-                            <span className="text-[8px] text-gray-600">min</span>
+                            <span className="text-[9px] text-gray-600">min</span>
                             <input type="number" value={o.qty} onChange={e => updateOp(o.id, 'qty', Math.max(1, Number(e.target.value)))} min={1}
                                 className="w-8 bg-black/30 border border-white/5 rounded text-[10px] text-white font-mono text-center outline-none px-1 py-0.5"
                             />
-                            <span className="text-[8px] text-gray-600">×</span>
+                            <span className="text-[9px] text-gray-600">×</span>
                             <span className="text-[10px] font-mono text-amber-400 w-14 text-right">
                                 ${formatEngineeringValue(((PROCESS_RATES[o.process]?.ratePerHour || 0) / 60 * o.timeMin * o.qty), precision, false)}
                             </span>
@@ -268,14 +268,14 @@ export default function CostEstimatorModule({ lang, dict }: { lang: string; dict
                 <div className="bg-emerald-500/10 border-t border-emerald-500/20 p-3">
                     <div className="flex justify-between items-end">
                         <div>
-                            <div className="text-[8px] font-bold uppercase tracking-widest text-emerald-400/60">{t.costUnit}</div>
+                            <div className="text-[9px] font-bold uppercase tracking-widest text-emerald-400/60">{t.costUnit}</div>
                             <div className="text-2xl font-black font-mono text-emerald-400 leading-none mt-0.5">
                                 ${formatEngineeringValue(costs.unitPrice, precision, false)}
                             </div>
                         </div>
                         {batchSize > 1 && (
                             <div className="text-right">
-                                <div className="text-[8px] font-bold uppercase tracking-widest text-gray-500">Batch ({batchSize}×)</div>
+                                <div className="text-[9px] font-bold uppercase tracking-widest text-gray-500">Batch ({batchSize}×)</div>
                                 <div className="text-sm font-bold font-mono text-white">${formatEngineeringValue(costs.batchTotal, precision, false)}</div>
                             </div>
                         )}

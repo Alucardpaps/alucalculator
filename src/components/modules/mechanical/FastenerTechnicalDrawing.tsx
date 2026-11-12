@@ -538,11 +538,11 @@ export function FastenerTechnicalDrawing({ results, size, length, lang = 'en', h
       {/* 1. Turning side view */}
       <section className="space-y-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-[14px] font-bold text-[var(--ink)]">
+          <h3 className="text-sm font-bold text-[var(--ink)]">
             {t12(lang, 'Turning Drawing (1:1 CAD SVG)', 'Torna Resmi (1:1 CAD SVG)')}
           </h3>
           {!isPipe && (
-            <span className="font-mono text-[10.5px] text-[var(--muted)]">
+            <span className="font-mono text-[11px] text-[var(--muted)]">
               {t12(lang, 'Part drawing · joint section (VDI 2230)', 'Parça resmi · bağlantı kesiti (VDI 2230)')}
             </span>
           )}
@@ -922,7 +922,7 @@ function ThreadProfileSheet({
 
   return (
     <section className="space-y-2">
-      <h3 className="text-[15px] font-bold text-[var(--ink)]">
+      <h3 className="text-base font-bold text-[var(--ink)]">
         {isPipe
           ? (isNPT
             ? t12(lang, 'NPT Pipe thread (ASME B1.20.1) — female port section', 'NPT Boru dişi (ASME B1.20.1) — dişi port kesiti ve kılavuz')
@@ -1129,7 +1129,7 @@ function PipeTurning({
     <div className="rounded-[var(--radius-l)] border border-[var(--line)] bg-[var(--bg-1)]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-2.5 py-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-mono text-[11.5px] font-bold text-[var(--cyan)]">{stdLabel}</span>
+          <span className="font-mono text-[12px] font-bold text-[var(--cyan)]">{stdLabel}</span>
           {isNPT && (
             <div className="flex items-center gap-1" role="group" aria-label="NPT / NPTF">
               <button type="button" aria-pressed={!nptfMode} className={!nptfMode ? PIPE_BTN_ON : PIPE_BTN} onClick={() => setNptfMode(false)}
@@ -1284,7 +1284,7 @@ function PipeCoordinateSection({
 
   return (
     <section className="space-y-3">
-      <h3 className="text-[15px] font-bold text-[var(--ink)]">
+      <h3 className="text-base font-bold text-[var(--ink)]">
         {t12(lang, `Pipe thread — male + female, every turn / station (${size})`, `Boru dişi — erkek + dişi, her hatve / her koordinat (${size})`)}
       </h3>
       <p className="text-[13px] text-[var(--alu-dim)]">
@@ -1334,7 +1334,7 @@ function PipeCoordinateSection({
         ].map(([k, v]) => (
           <div key={k} className="rounded-lg border border-[var(--line)] bg-[var(--bg-1)] px-3 py-2">
             <div className="text-[11px] text-[var(--muted)]">{k}</div>
-            <div className="font-mono text-[14px] font-bold text-[var(--ink)]">{v}</div>
+            <div className="font-mono text-sm font-bold text-[var(--ink)]">{v}</div>
           </div>
         ))}
       </div>

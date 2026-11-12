@@ -115,7 +115,7 @@ export default function GPSSurveyorModule() {
                             <span className="text-2xl font-black font-mono text-cyan-400 tracking-tighter">
                                 {Math.round(activeHeading)}°
                             </span>
-                            <span className="text-[8px] font-mono text-slate-500 uppercase tracking-widest">HEADING</span>
+                            <span className="text-[9px] font-mono text-slate-500 uppercase tracking-widest">HEADING</span>
                         </div>
                     </div>
                 </div>

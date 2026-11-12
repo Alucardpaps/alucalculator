@@ -1200,7 +1200,7 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
           <button
             type="button"
             onClick={handleSendTo3DStudio}
-            className="w-full mb-2.5 py-2 px-3 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-[10.5px] font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all "
+            className="w-full mb-2.5 py-2 px-3 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-[11px] font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all "
           >
             <Box size={13} className="text-cyan-400" />
             {t12(lang, 'Open Part in 3D CAD Studio (/design-studio)', "3B Tasarım Stüdyosu'na Gönder (/design-studio)")}
@@ -1319,7 +1319,7 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
             })}
 
             <div className="rounded-xl border border-violet-500/20 p-4">
-              <p className="text-[11.5px] font-black uppercase tracking-widest text-violet-400/50 mb-1">{s.totalFlatPattern}</p>
+              <p className="text-[12px] font-black uppercase tracking-widest text-violet-400/50 mb-1">{s.totalFlatPattern}</p>
               <motion.p key={multiBends.total} initial={{opacity:0.5}} animate={{opacity:1}}
                 className="text-3xl font-black font-mono text-white">
                 {formatEngineeringValue(multiBends.total, precision, false)} <span className="text-sm text-slate-500">mm</span>
@@ -1336,7 +1336,7 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
                   <p className="text-[11px] font-black uppercase tracking-widest text-cyan-400">
                     {t12(lang, 'Flange Holes & Cutouts', 'Flanş Delikleri & Kesikler')}
                   </p>
-                  <p className="text-[9.5px] font-mono text-slate-500 mt-0.5">
+                  <p className="text-[10px] font-mono text-slate-500 mt-0.5">
                     {t12(lang, 'With live plastic strain & hole distortion analysis', 'Canlı plastik sünme / çekme simülasyonlu')}
                   </p>
                 </div>
@@ -1417,7 +1417,7 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
                       {/* Controls */}
                       <div className="grid grid-cols-2 gap-2 mb-2 text-[11px] font-mono">
                         <div>
-                          <label className="text-[9.5px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
                             {t12(lang, 'Flange', 'Flanş')}
                           </label>
                           <select
@@ -1530,7 +1530,7 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
                             </span>
                           </div>
 
-                          <div className="grid grid-cols-2 gap-1 text-[9.5px] opacity-90 mb-1">
+                          <div className="grid grid-cols-2 gap-1 text-[10px] opacity-90 mb-1">
                             <span>Güvenli Sınır: <b>{def.safeDistanceMm}mm</b></span>
                             <span>Uzama: <b>+%{def.elongationPercent}</b></span>
                             {cutout.type === 'round_hole' && (
@@ -1567,8 +1567,8 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
               </div>
               {kTable.map((row, i) => (
                 <div key={i} className="grid grid-cols-3 px-3 py-2 border-b border-white/[0.03] items-center hover:bg-white/[0.01]">
-                  <span className="text-[11.5px] font-mono text-slate-500">{row.rtMin}</span>
-                  <span className="text-[11.5px] font-mono text-slate-500">{row.rtMax === Infinity ? '∞' : row.rtMax}</span>
+                  <span className="text-[12px] font-mono text-slate-500">{row.rtMin}</span>
+                  <span className="text-[12px] font-mono text-slate-500">{row.rtMax === Infinity ? '∞' : row.rtMax}</span>
                   <input type="number" value={row.k} step="0.01" min="0.01" max="0.99"
                     onChange={e => updateK(i, +e.target.value)}
                     className="bg-transparent text-[12px] font-black font-mono text-violet-400 outline-none w-16 focus:text-violet-200" />
@@ -1586,7 +1586,7 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
                 {[0.5, 1, 2, 3, 5, 8].map(rt => (
                   <div key={rt} className="text-center bg-[var(--bg-1)] rounded-lg p-2 border border-white/5">
                     <div className="text-[10px] text-slate-600 font-mono mb-0.5">R/t = {rt}</div>
-                    <div className="text-[14px] font-black font-mono text-violet-400">{formatEngineeringValue(getK(rt, kTable), precision, false)}</div>
+                    <div className="text-sm font-black font-mono text-violet-400">{formatEngineeringValue(getK(rt, kTable), precision, false)}</div>
                   </div>
                 ))}
               </div>
@@ -1711,7 +1711,7 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
                 <div className="flex items-center gap-2 mb-3">
                   <span className="text-[11px] font-black uppercase tracking-widest text-slate-400">{t12(lang, 'Flat Pattern Layout', 'Açılım (Sac Düz Boyu)')}</span>
                   <div className="flex-1 h-px bg-white/5" />
-                  <span className="text-[11.5px] font-mono text-violet-400 font-black">{dp(multiBends.total, 2)} {t12(lang, 'total', 'toplam')}</span>
+                  <span className="text-[12px] font-mono text-violet-400 font-black">{dp(multiBends.total, 2)} {t12(lang, 'total', 'toplam')}</span>
                 </div>
                 <div className="w-full overflow-x-auto custom-scrollbar">
                   <div className="min-w-[600px]">
@@ -1779,7 +1779,7 @@ function NumInput({ label, unit, value, onChange, min, max }: {
         <input type="number" value={value} step="any" min={min} max={max}
           onChange={e => onChange(+e.target.value)}
           className="w-full bg-transparent text-[13px] font-black font-mono px-2.5 py-2 text-white outline-none appearance-none" />
-        <span className="px-2 text-[9.5px] font-bold text-violet-500 border-l border-white/5 bg-white/[0.01] shrink-0">{unit}</span>
+        <span className="px-2 text-[10px] font-bold text-violet-500 border-l border-white/5 bg-white/[0.01] shrink-0">{unit}</span>
       </div>
     </div>
   );
@@ -1790,10 +1790,10 @@ function ResultItem({ label, value, sub, color }: { label: string; value: string
     <div className="flex items-center justify-between py-1.5 border-b border-white/[0.04] last:border-0">
       <div className="min-w-0">
         <p className="text-[11px] font-black text-slate-400 uppercase tracking-wide truncate">{label}</p>
-        <p className="text-[9.5px] font-mono text-slate-700 truncate">{sub}</p>
+        <p className="text-[10px] font-mono text-slate-700 truncate">{sub}</p>
       </div>
       <motion.p key={value} initial={{ opacity: 0.4, x: 4 }} animate={{ opacity: 1, x: 0 }}
-        className="font-mono font-black text-[14px] ml-3 shrink-0" style={{ color }}>
+        className="font-mono font-black text-sm ml-3 shrink-0" style={{ color }}>
         {value}
       </motion.p>
     </div>
@@ -1814,7 +1814,7 @@ function KPI({ label, value, color }: { label: string; value: string; color: str
     <div>
       <p className="text-[10px] font-black uppercase tracking-widest text-slate-600">{label}</p>
       <motion.p key={value} initial={{ opacity: 0.5, y: -3 }} animate={{ opacity: 1, y: 0 }}
-        className="text-[18px] font-black font-mono" style={{ color }}>
+        className="text-lg font-black font-mono" style={{ color }}>
         {value}
       </motion.p>
     </div>

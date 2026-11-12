@@ -294,7 +294,7 @@ export function GlobalCommandPalette() {
               isChaosMode ? 'border-red-500/50 ' : 'border-cyan-500/30'
             }`}
             style={{
-              backgroundColor: 'rgba(5, 9, 14, 0.98)',
+              backgroundColor: 'var(--bg-1)',
             }}
           >
             <Command className="flex flex-col w-full h-full text-cyan-50" loop>

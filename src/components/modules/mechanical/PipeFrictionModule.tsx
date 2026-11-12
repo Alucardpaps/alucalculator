@@ -190,7 +190,7 @@ export default function PipeFrictionModule() {
                                     onChange={e => setRoughness(Math.max(0, Number(e.target.value)))} 
                                     className="w-full bg-[var(--bg-2)] border border-[var(--line)] rounded px-3 py-2 text-xs outline-none font-mono text-[var(--ink)] focus:border-cyan-500 mt-1" 
                                 />
-                                <div className="text-[8px] font-mono text-[var(--alu-dim)] mt-1">{t12(language, 'Comm. Steel: 0.045 mm | Smooth PVC: 0.0015 mm', 'Ticari Çelik: 0.045 mm | Pürüzsüz PVC: 0.0015 mm')}</div>
+                                <div className="text-[9px] font-mono text-[var(--alu-dim)] mt-1">{t12(language, 'Comm. Steel: 0.045 mm | Smooth PVC: 0.0015 mm', 'Ticari Çelik: 0.045 mm | Pürüzsüz PVC: 0.0015 mm')}</div>
                             </div>
                         </div>
                     </div>
@@ -222,7 +222,7 @@ export default function PipeFrictionModule() {
                         </div>
 
                         <div className="space-y-1.5">
-                            <span className="text-[8px] font-mono text-[var(--alu-dim)] uppercase">{t12(language, 'Quick Add Fitting (Crane TP-410):', 'Hızlı Ek Parça Ekle (Crane TP-410):')}</span>
+                            <span className="text-[9px] font-mono text-[var(--alu-dim)] uppercase">{t12(language, 'Quick Add Fitting (Crane TP-410):', 'Hızlı Ek Parça Ekle (Crane TP-410):')}</span>
                             <div className="grid grid-cols-2 gap-1.5">
                                 <button 
                                     onClick={() => addFitting(0.75)} 

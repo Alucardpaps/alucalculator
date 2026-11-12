@@ -401,7 +401,7 @@ function ToolCard({ tool, lang, isTr, pinned, onPin }: { tool: CanonicalToolEntr
       </div>
       {/* text */}
       <div className="flex flex-1 flex-col gap-2 p-3">
-        <h3 className="font-tech text-[15px] font-semibold leading-snug">
+        <h3 className="font-tech text-base font-semibold leading-snug">
           <Link href={tool.route} className="after:absolute after:inset-0 group-hover:text-[var(--cyan)] focus-visible:outline-none">
             {name}
           </Link>
@@ -409,9 +409,9 @@ function ToolCard({ tool, lang, isTr, pinned, onPin }: { tool: CanonicalToolEntr
         {std.length > 0 && (
           <div className="flex flex-wrap gap-1 font-mono">
             {std.slice(0, 3).map((s) => (
-              <span key={s} className="rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] px-1.5 py-0.5 text-[10.5px] text-[var(--std)]">{s}</span>
+              <span key={s} className="rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] px-1.5 py-0.5 text-[11px] text-[var(--std)]">{s}</span>
             ))}
-            {std.length > 3 && <span className="px-1 py-0.5 text-[10.5px] text-[var(--muted)]">+{std.length - 3}</span>}
+            {std.length > 3 && <span className="px-1 py-0.5 text-[11px] text-[var(--muted)]">+{std.length - 3}</span>}
           </div>
         )}
         <div className="mt-auto flex items-center justify-between pt-1 font-mono text-[11px]">

@@ -655,7 +655,7 @@ ${dialogueScript.map((t) => `- **${t.role} [${t.citation}]:** "${t.text}"`).join
                 }}
                 className={`px-2 py-1 font-mono text-[10px] font-bold rounded-[2px] transition-colors ${
                   lang === 'tr'
-                    ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                     : 'text-[var(--muted)] hover:text-[var(--ink)]'
                 }`}
               >
@@ -669,7 +669,7 @@ ${dialogueScript.map((t) => `- **${t.role} [${t.citation}]:** "${t.text}"`).join
                 }}
                 className={`px-2 py-1 font-mono text-[10px] font-bold rounded-[2px] transition-colors ${
                   lang === 'en'
-                    ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                     : 'text-[var(--muted)] hover:text-[var(--ink)]'
                 }`}
               >
@@ -852,7 +852,7 @@ ${dialogueScript.map((t) => `- **${t.role} [${t.citation}]:** "${t.text}"`).join
                       <button
                         type="button"
                         onClick={handleTogglePlay}
-                        className="w-11 h-11 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--bg-0)] flex items-center justify-center hover:brightness-110 transition-all shadow-md"
+                        className="w-11 h-11 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] flex items-center justify-center hover:brightness-110 transition-all shadow-md"
                         title={isPlaying ? 'Pause Briefing' : 'Play Audio Overview'}
                       >
                         {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 fill-current" />}
@@ -1230,7 +1230,7 @@ ${dialogueScript.map((t) => `- **${t.role} [${t.citation}]:** "${t.text}"`).join
                   <Link
                     href={`/${selectedGraphNode.slug}`}
                     onClick={() => setIsOpen(false)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--bg-0)] font-mono text-xs font-bold uppercase tracking-wider hover:brightness-110 transition-all"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-mono text-xs font-bold uppercase tracking-wider hover:brightness-110 transition-all"
                   >
                     <span>Open Workbench</span>
                     <ArrowUpRight className="w-4 h-4" />
@@ -1263,7 +1263,7 @@ ${dialogueScript.map((t) => `- **${t.role} [${t.citation}]:** "${t.text}"`).join
                     <button
                       type="button"
                       onClick={() => handleDownloadBundle('md')}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--bg-0)] text-xs font-mono font-bold hover:brightness-110 transition-all"
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] text-xs font-mono font-bold hover:brightness-110 transition-all"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>.MD PACK</span>

@@ -276,7 +276,7 @@ export function InteractiveGameTour() {
               left: targetRect.left,
               width: targetRect.width,
               height: targetRect.height,
-              boxShadow: '0 0 0 4px rgba(0, 229, 255, 0.22), 0 0 28px rgba(0, 229, 255, 0.45)',
+              boxShadow: 'var(--shadow-2)',
             }}
           >
             {/* 4 Tactical Corner Reticle Brackets */}
@@ -298,7 +298,7 @@ export function InteractiveGameTour() {
           >
             <Crosshair size={13} />
             <span>{isTr ? currentStep.actionBadgeTr : currentStep.actionBadgeEn}</span>
-            <span className="ml-1 px-1.5 py-0.2 rounded bg-black/20 text-[9.5px]">
+            <span className="ml-1 px-1.5 py-0.2 rounded bg-black/20 text-[10px]">
               +{currentStep.xpReward} XP
             </span>
           </div>
@@ -312,11 +312,11 @@ export function InteractiveGameTour() {
         {/* Top Tactical Header Bar */}
         <div className="px-3.5 py-2 bg-[var(--bg-2)] border-b border-[var(--line-strong)] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="px-1.5 py-0.5 rounded-[2px] bg-[var(--cyan)] text-[var(--bg-0)] text-[9.5px] font-extrabold uppercase tracking-wider shrink-0 flex items-center gap-1">
+            <span className="px-1.5 py-0.5 rounded-[2px] bg-[var(--cyan)] text-[var(--accent-ink)] text-[10px] font-extrabold uppercase tracking-wider shrink-0 flex items-center gap-1">
               <Gamepad2 size={11} />
               {t12(language, 'DEMO TOUR', 'DEMO TURU')}
             </span>
-            <span className="text-[10.5px] font-bold text-[var(--ink)] truncate">
+            <span className="text-[11px] font-bold text-[var(--ink)] truncate">
               {isTr ? activeTour.questTitleTr : activeTour.questTitleEn}
             </span>
           </div>
@@ -351,7 +351,7 @@ export function InteractiveGameTour() {
             {/* AeGiS Commander Avatar */}
             <div className="relative p-1 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line-strong)] shrink-0">
               <AegisMascot size={62} variant="compact" pose={currentStep.pose} />
-              <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded bg-[var(--warn)] text-[var(--bg-0)] text-[8.5px] font-extrabold uppercase">
+              <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded bg-[var(--warn)] text-[var(--bg-0)] text-[9px] font-extrabold uppercase">
                 AEGIS
               </span>
             </div>
@@ -382,14 +382,14 @@ export function InteractiveGameTour() {
           </div>
 
           {/* Pro-Tip Callout Box */}
-          <div className="p-2.5 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] text-[10.5px] text-[var(--alu)] flex items-start gap-2">
+          <div className="p-2.5 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] text-[11px] text-[var(--alu)] flex items-start gap-2">
             <Sparkles size={13} className="text-[var(--warn)] shrink-0 mt-0.5" />
             <span>{isTr ? currentStep.proTipTr : currentStep.proTipEn}</span>
           </div>
 
           {/* Floating XP Reward Toast */}
           {xpToast !== null && (
-            <div className="px-2.5 py-1 rounded bg-[var(--ok)]/20 border border-[var(--ok)] text-[var(--ok)] text-[10.5px] font-bold flex items-center justify-center gap-1.5">
+            <div className="px-2.5 py-1 rounded bg-[var(--ok)]/20 border border-[var(--ok)] text-[var(--ok)] text-[11px] font-bold flex items-center justify-center gap-1.5">
               <CheckCircle2 size={12} />
               <span>
                 +{xpToast} XP {t12(language, 'Quest Step Completed!', 'Görev Adımı Tamamlandı!')}
@@ -404,7 +404,7 @@ export function InteractiveGameTour() {
                 type="button"
                 onClick={prevStep}
                 disabled={stepIndex === 0}
-                className="px-2.5 py-1.5 rounded-[var(--radius-s)] bg-[var(--bg-0)] hover:bg-[var(--bg-2)] disabled:opacity-35 border border-[var(--line)] text-[10.5px] font-bold text-[var(--alu)] hover:text-white flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-[var(--radius-s)] bg-[var(--bg-0)] hover:bg-[var(--bg-2)] disabled:opacity-35 border border-[var(--line)] text-[11px] font-bold text-[var(--alu)] hover:text-white flex items-center gap-1 cursor-pointer"
               >
                 <ArrowLeft size={12} />
                 <span>{t12(language, 'Back', 'Geri')}</span>
@@ -414,7 +414,7 @@ export function InteractiveGameTour() {
                 <button
                   type="button"
                   onClick={handleAdvanceStep}
-                  className="flex-1 py-1.5 px-3 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:brightness-110 text-[var(--bg-0)] font-extrabold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg cursor-pointer"
+                  className="flex-1 py-1.5 px-3 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:brightness-110 text-[var(--accent-ink)] font-extrabold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg cursor-pointer"
                 >
                   <span>{t12(language, 'Next Quest Step', 'Sonraki Görev Adımı')}</span>
                   <ArrowRight size={13} />
@@ -424,7 +424,7 @@ export function InteractiveGameTour() {
                   <button
                     type="button"
                     onClick={handleAdvanceStep}
-                    className="px-3 py-1.5 rounded-[var(--radius-s)] bg-[var(--ok)] hover:brightness-110 text-[var(--bg-0)] font-extrabold text-[10.5px] uppercase flex items-center gap-1 cursor-pointer"
+                    className="px-3 py-1.5 rounded-[var(--radius-s)] bg-[var(--ok)] hover:brightness-110 text-[var(--bg-0)] font-extrabold text-[11px] uppercase flex items-center gap-1 cursor-pointer"
                   >
                     <CheckCircle2 size={12} />
                     <span>{t12(language, 'Finish', 'Bitir')}</span>
@@ -434,7 +434,7 @@ export function InteractiveGameTour() {
                     <button
                       type="button"
                       onClick={handleGoToNextPageTour}
-                      className="flex-1 py-1.5 px-2.5 rounded-[var(--radius-s)] bg-[var(--warn)] hover:brightness-110 text-[var(--bg-0)] font-extrabold text-[10.5px] uppercase flex items-center justify-center gap-1 cursor-pointer truncate"
+                      className="flex-1 py-1.5 px-2.5 rounded-[var(--radius-s)] bg-[var(--warn)] hover:brightness-110 text-[var(--bg-0)] font-extrabold text-[11px] uppercase flex items-center justify-center gap-1 cursor-pointer truncate"
                     >
                       <span className="truncate">
                         {isTr ? activeTour.nextPageLabelTr : activeTour.nextPageLabelEn}
@@ -446,7 +446,7 @@ export function InteractiveGameTour() {
             </div>
 
             {/* Secondary Opt-Out Row ("İSTEMESE ATLAYABİLSİN") */}
-            <div className="flex items-center justify-between pt-1 border-t border-[var(--line)] text-[9.5px] text-[var(--muted)]">
+            <div className="flex items-center justify-between pt-1 border-t border-[var(--line)] text-[10px] text-[var(--muted)]">
               <button
                 type="button"
                 onClick={skipCurrentPageTour}

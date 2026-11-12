@@ -152,7 +152,7 @@ export default function FilterDesignModule() {
                                  <line x1="250" y1="0" x2="250" y2="200" stroke="#ef4444" strokeWidth="1" strokeDasharray="4 4" strokeOpacity="0.5" />
                              </svg>
                              
-                             <div className="flex justify-between mt-4 text-[8px] font-black text-slate-700 uppercase tracking-widest">
+                             <div className="flex justify-between mt-4 text-[9px] font-black text-slate-700 uppercase tracking-widest">
                                  <span>10 Hz</span>
                                  <span>100 Hz</span>
                                  <span>1 kHz</span>
@@ -224,7 +224,7 @@ function ParameterInput({ label, value, unit, color, onChange, min, max, step = 
         <div className="space-y-3 group">
             <div className="flex justify-between items-center px-1">
                 <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">{label}</span>
-                <div className="text-[11px] font-mono font-black text-white">{value.toLocaleString()} <span className="text-[8px] opacity-40">{unit}</span></div>
+                <div className="text-[11px] font-mono font-black text-white">{value.toLocaleString()} <span className="text-[9px] opacity-40">{unit}</span></div>
             </div>
             <input 
                 type="range" 

@@ -49,7 +49,7 @@ export const CookieConsent: React.FC = () => {
                         <div className="flex gap-2">
                             <button
                                 onClick={handleAccept}
-                                className="flex-1 bg-[var(--cyan)] hover:bg-[var(--cyan-dim)] text-[var(--bg-0)] hover:text-white font-bold py-2 rounded-[var(--radius-s)] text-[11px] transition-colors"
+                                className="flex-1 bg-[var(--cyan)] hover:bg-[var(--cyan-dim)] text-[var(--accent-ink)] hover:text-[var(--accent-ink)] font-bold py-2 rounded-[var(--radius-s)] text-[11px] transition-colors"
                             >
                                 ACCEPT
                             </button>

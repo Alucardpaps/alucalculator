@@ -1186,10 +1186,10 @@ export function CadCanvas({ className, onContextMenuOpen }: CadCanvasProps) {
                             10,
                             (cursorScreen?.y || 100) - 32
                         ),
-                        background: '#0c1016',
-                        borderColor: '#3ad0e6',
-                        color: '#e7edf4',
-                        boxShadow: '0 4px 20px rgba(0, 0, 0, 0.7), 0 0 12px rgba(58, 208, 230, 0.3)',
+                        background: 'var(--bg-1)',
+                        borderColor: 'var(--cyan)',
+                        color: 'var(--ink)',
+                        boxShadow: 'var(--shadow-2)',
                     }}
                 >
                     <span className="text-[10px] uppercase font-bold tracking-wider text-[var(--cyan)]">
@@ -1261,10 +1261,10 @@ export function CadCanvas({ className, onContextMenuOpen }: CadCanvasProps) {
                             (containerRef.current?.clientWidth || 800) - 220
                         ),
                         top: Math.max(10, activeGripTooltip.screenY),
-                        background: '#07090c',
-                        borderColor: '#00e5ff',
-                        color: '#f8fafc',
-                        boxShadow: '0 4px 20px rgba(0, 0, 0, 0.8), 0 0 12px rgba(0, 229, 255, 0.4)',
+                        background: 'var(--bg-0)',
+                        borderColor: 'var(--cyan)',
+                        color: 'var(--ink)',
+                        boxShadow: 'var(--shadow-2)',
                     }}
                 >
                     <span className="w-2 h-2 rounded-full bg-[var(--cyan)] animate-ping inline-block mr-1" />

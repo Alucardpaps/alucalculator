@@ -252,7 +252,7 @@ export function HomePanoramicShowcase() {
             <div className="flex flex-col gap-1.5 text-left font-mono text-xs">
               <button
                 onClick={handleMascotClick}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--bg-0)] font-bold text-[11px] shadow-sm hover:bg-[var(--cyan)] transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-bold text-[11px] shadow-sm hover:bg-[var(--cyan)] transition-all cursor-pointer"
               >
                 <Zap size={13} />
                 <span>{t12(language, 'Laser Scan / Celebrate 🚀', 'Lazer Tara / Kutla 🚀')}</span>
@@ -503,7 +503,7 @@ export function HomePanoramicShowcase() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
             <Link
               href="/design-studio"
-              className="flex items-center justify-between p-3 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:bg-[var(--cyan)] text-[var(--bg-0)] font-tech font-bold text-xs tracking-wide transition-all group"
+              className="flex items-center justify-between p-3 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:bg-[var(--cyan)] text-[var(--accent-ink)] font-tech font-bold text-xs tracking-wide transition-all group"
             >
               <div className="flex items-center gap-2">
                 <Box size={16} />

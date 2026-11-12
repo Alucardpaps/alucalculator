@@ -33,7 +33,7 @@ export default memo(({ id, data }: any) => {
                     </button>
                 </div>
 
-                <div className="text-[8px] text-gray-600 text-center">
+                <div className="text-[9px] text-gray-600 text-center">
                     Running on Local Key (OpenAI/Gemini) • No Server Cost
                 </div>
             </div>

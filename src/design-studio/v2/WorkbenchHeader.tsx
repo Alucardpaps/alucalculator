@@ -91,15 +91,10 @@ export function WorkbenchHeader({
     nameTr: string;
     color: string;
   }[] = [
-    { id: 'cad', icon: Box, nameEn: '1. PART', nameTr: '1. PARÇA', color: 'text-[var(--cyan)]' },
-    { id: 'weldment', icon: Flame, nameEn: '2. WELDMENT', nameTr: '2. KAYNAK & ÇATMA', color: 'text-amber-400' },
-    { id: 'assembly', icon: Layers, nameEn: '3. ASSEMBLY', nameTr: '3. MONTAJ', color: 'text-emerald-400' },
     { id: 'fea', icon: Activity, nameEn: 'FEA', nameTr: 'FEA', color: 'text-rose-400' },
     { id: 'cam', icon: Scissors, nameEn: 'CAM', nameTr: 'CAM', color: 'text-teal-400' },
     { id: 'factory', icon: Factory, nameEn: 'FACTORY', nameTr: 'FABRİKA', color: 'text-emerald-400' },
     { id: 'cost', icon: DollarSign, nameEn: 'COST & ESG', nameTr: 'MALİYET & ESG', color: 'text-sky-400' },
-    { id: 'drawing', icon: Pencil, nameEn: '2D DRAWING', nameTr: '2D ÇİZİM', color: 'text-purple-400' },
-    { id: 'sculpt', icon: Sparkles, nameEn: 'SCULPT & SURFACE', nameTr: 'HEYKEL & YÜZEY', color: 'text-fuchsia-400' },
   ];
 
   return (

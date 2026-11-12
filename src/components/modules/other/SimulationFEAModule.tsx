@@ -56,7 +56,7 @@ export default function SimulationFEAModule() {
                             onClick={() => setActiveTab(tab.id as any)}
                             className={`px-3 py-1.5 rounded-lg text-[10px] tracking-widest font-mono font-bold uppercase transition-all flex items-center gap-2
                                 ${activeTab === tab.id
-                                    ? 'bg-[var(--cyan)] text-black '
+                                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)] '
                                     : 'text-cyan-900/60 hover:text-[var(--cyan)] hover:bg-cyan-900/10 hover:border-cyan-900/30 border border-transparent border-dashed'}`}
                         >
                             <tab.icon size={14} />

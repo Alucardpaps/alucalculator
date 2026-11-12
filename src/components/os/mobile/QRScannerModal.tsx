@@ -263,7 +263,7 @@ export function QRScannerModal({ isOpen, onClose, onAddPart, ft: propFt, languag
                                     <div className="absolute bottom-4 left-4 right-4 flex justify-between pointer-events-auto">
                                         <button
                                             onClick={handleToggleTorch}
-                                            className={`p-3 rounded-full border transition-all active:scale-95 ${torchActive ? 'bg-cyan-500 border-cyan-500 text-black ' : 'bg-black/60 border-white/10 text-slate-400'}`}
+                                            className={`p-3 rounded-full border transition-all active:scale-95 ${torchActive ? 'bg-cyan-500 border-cyan-500 text-[var(--accent-ink)] ' : 'bg-black/60 border-white/10 text-slate-400'}`}
                                         >
                                             <Zap size={18} className={torchActive ? 'fill-black' : ''} />
                                         </button>
@@ -328,7 +328,7 @@ export function QRScannerModal({ isOpen, onClose, onAddPart, ft: propFt, languag
                                         <div className="grid grid-cols-2 gap-3">
                                             {scannedItem.type === 'profile' && (
                                                 <div className="space-y-1">
-                                                    <label className="text-[8px] font-mono font-bold text-slate-500 uppercase tracking-wider">{ft.lengthMm}</label>
+                                                    <label className="text-[9px] font-mono font-bold text-slate-500 uppercase tracking-wider">{ft.lengthMm}</label>
                                                     <input 
                                                         type="number"
                                                         value={partLength}
@@ -338,7 +338,7 @@ export function QRScannerModal({ isOpen, onClose, onAddPart, ft: propFt, languag
                                                 </div>
                                             )}
                                             <div className={scannedItem.type === 'profile' ? 'space-y-1' : 'col-span-2 space-y-1'}>
-                                                <label className="text-[8px] font-mono font-bold text-slate-500 uppercase tracking-wider">{ft.quantity}</label>
+                                                <label className="text-[9px] font-mono font-bold text-slate-500 uppercase tracking-wider">{ft.quantity}</label>
                                                 <input 
                                                     type="number"
                                                     value={partQty}
@@ -362,7 +362,7 @@ export function QRScannerModal({ isOpen, onClose, onAddPart, ft: propFt, languag
                                             </button>
                                             <button
                                                 onClick={handleAddToBOM}
-                                                className="flex-1 py-3.5 bg-cyan-500 text-black font-extrabold text-xs uppercase tracking-widest rounded-xl hover:bg-cyan-400 transition-all flex items-center justify-center gap-1.5 active:scale-95"
+                                                className="flex-1 py-3.5 bg-cyan-500 text-[var(--accent-ink)] font-extrabold text-xs uppercase tracking-widest rounded-xl hover:bg-cyan-400 transition-all flex items-center justify-center gap-1.5 active:scale-95"
                                             >
                                                 <Layers size={14} />
                                                 {ft.addToBom}
@@ -390,7 +390,7 @@ export function QRScannerModal({ isOpen, onClose, onAddPart, ft: propFt, languag
                                                 >
                                                     <div className="flex flex-col truncate">
                                                         <span className="text-[10px] font-bold text-white truncate">{item.name}</span>
-                                                        <span className="text-[8px] font-mono text-cyan-400/70">{item.code}</span>
+                                                        <span className="text-[9px] font-mono text-cyan-400/70">{item.code}</span>
                                                     </div>
                                                     <Play size={10} className="text-slate-600 fill-slate-600 group-hover:text-cyan-400 shrink-0 ml-1" />
                                                 </button>

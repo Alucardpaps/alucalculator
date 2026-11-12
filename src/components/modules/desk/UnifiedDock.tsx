@@ -290,7 +290,7 @@ export function UnifiedDock() {
                         role="navigation"
                         aria-label="Application Dock"
                         className="relative flex items-start gap-1 p-3 rounded-xl border border-[var(--line-strong)]/40 shadow-[0_20px_60px_rgba(0,0,0,0.7),0_0_80px_rgba(0,229,255,0.03)] overflow-visible"
-                        style={{ backgroundColor: 'rgba(5, 9, 14, 0.92)', msOverflowStyle: 'none', scrollbarWidth: 'none' }}
+                        style={{ backgroundColor: 'var(--bg-1)', msOverflowStyle: 'none', scrollbarWidth: 'none' }}
                     >
                         <div className="flex items-start gap-2 pr-4 border-r border-white/10 shrink-0">
                             {DOCK_GROUPS.map((group) => {

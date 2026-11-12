@@ -302,7 +302,7 @@ export default function DashboardPage() {
                                                         <div className="absolute top-0 right-0 p-3">
                                                             <div className="flex items-center gap-1.5 px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/20 rounded-full">
                                                                 <div className="w-1 h-1 rounded-full bg-emerald-500"></div>
-                                                                <span className="text-[8px] text-emerald-500 font-bold uppercase">{d.verified}</span>
+                                                                <span className="text-[9px] text-emerald-500 font-bold uppercase">{d.verified}</span>
                                                             </div>
                                                         </div>
                                                         <div className="space-y-6">
@@ -400,7 +400,7 @@ export default function DashboardPage() {
                     )}
 
                     {/* System Status Footer */}
-                    <footer className="pt-12 border-t border-slate-900 flex justify-between items-center text-[8px] font-bold text-slate-600 uppercase tracking-[0.3em]">
+                    <footer className="pt-12 border-t border-slate-900 flex justify-between items-center text-[9px] font-bold text-slate-600 uppercase tracking-[0.3em]">
                         <div className="flex items-center gap-4">
                             <span className="flex items-center gap-1.5"><div className="w-1 h-1 rounded-full bg-emerald-500"></div> {d.systemOnline}</span>
                             <span>{d.versionLabel}</span>

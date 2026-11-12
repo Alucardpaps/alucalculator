@@ -157,14 +157,14 @@ export function DynamicBlockPropertiesSection({
                         target="_blank"
                         rel="noopener noreferrer"
                         title={t12(language, 'Go to the engineering calculation module (opens in a new tab with live parameters)', 'Mühendislik hesaplama modülüne git (yeni sekmede canlı parametrelerle açılır)')}
-                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 hover:text-cyan-100 border border-cyan-500/40 hover:border-cyan-400 transition-all text-[9.5px] font-mono group shadow-sm "
+                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 hover:text-cyan-100 border border-cyan-500/40 hover:border-cyan-400 transition-all text-[10px] font-mono group shadow-sm "
                     >
                         <div className="flex items-center gap-1.5 truncate">
                             <Zap size={12} className="text-cyan-400 group-hover:scale-110 transition-transform shrink-0" />
                             <span className="font-semibold truncate">{calcInfo.label}</span>
                         </div>
                         <div className="flex items-center gap-1 shrink-0 text-cyan-400/90 group-hover:text-cyan-300 ml-1">
-                            <span className="text-[8.5px] uppercase tracking-wider font-bold">{t12(language, 'Go to page', 'Sayfaya Uğra')}</span>
+                            <span className="text-[9px] uppercase tracking-wider font-bold">{t12(language, 'Go to page', 'Sayfaya Uğra')}</span>
                             <ExternalLink size={10} />
                         </div>
                     </a>
@@ -254,7 +254,7 @@ export function DynamicBlockPropertiesSection({
                                         <Icon size={11} className={isFlipped ? 'text-amber-400' : 'text-slate-500'} />
                                         <span className="truncate">{flip.labelTr || flip.label}</span>
                                     </div>
-                                    <span className={`text-[8px] font-bold px-1 rounded ${isFlipped ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'bg-slate-800 text-slate-400'}`}>
+                                    <span className={`text-[9px] font-bold px-1 rounded ${isFlipped ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'bg-slate-800 text-slate-400'}`}>
                                         {isFlipped ? 'TERS' : 'DÜZ'}
                                     </span>
                                 </button>
@@ -288,7 +288,7 @@ export function DynamicBlockPropertiesSection({
                                                 onChange={(e) => handleParamChange(param.id, Number(e.target.value))}
                                                 className="w-14 bg-[var(--bg-1)] border border-cyan-800/40 focus:border-cyan-400 rounded px-1 py-0.5 text-right text-cyan-300 font-mono text-[10px] outline-none"
                                             />
-                                            <span className="text-slate-500 text-[8px]">{param.unit}</span>
+                                            <span className="text-slate-500 text-[9px]">{param.unit}</span>
                                         </div>
                                     </div>
                                     <input
@@ -300,7 +300,7 @@ export function DynamicBlockPropertiesSection({
                                         onChange={(e) => handleParamChange(param.id, Number(e.target.value))}
                                         className="w-full accent-[var(--cyan)] h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer"
                                     />
-                                    <div className="flex justify-between text-[8px] text-slate-600 font-mono">
+                                    <div className="flex justify-between text-[9px] text-slate-600 font-mono">
                                         <span>{param.min} {param.unit}</span>
                                         <span>{param.max} {param.unit}</span>
                                     </div>

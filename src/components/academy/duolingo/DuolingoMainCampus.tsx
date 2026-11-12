@@ -59,7 +59,7 @@ export function DuolingoMainCampus() {
               onClick={() => setActiveTab('missions')}
               className={`px-4 py-2 rounded-xl text-xs font-bold font-mono uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
                 activeTab === 'missions'
-                  ? 'bg-gradient-to-r from-purple-500 to-indigo-600 text-white shadow-lg '
+                  ? 'text-[var(--accent-ink)] shadow-lg bg-[var(--cyan)] '
                   : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -96,7 +96,7 @@ export function DuolingoMainCampus() {
         {/* ─── TAB 2: LIVE IN-APP ENGINEERING MISSIONS BOARD ─── */}
         {activeTab === 'missions' && (
           <div className="space-y-6">
-            <div className="p-6 rounded-3xl bg-gradient-to-r from-purple-950/60 via-slate-900/60 to-cyan-950/60 border border-purple-500/30 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div className="p-6 rounded-3xl border border-purple-500/30 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 bg-[var(--accent-soft)]">
               <div className="space-y-1">
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-purple-400">
                   {t12(language, 'HANDS-ON LEARNING', 'UYGULAMA İÇİ PRATİK ÖĞRENME')}

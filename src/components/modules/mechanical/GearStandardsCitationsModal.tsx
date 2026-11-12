@@ -301,7 +301,7 @@ export function GearStandardsCitationsModal({
                   <button
                     type="button"
                     onClick={() => handleCopy(citation)}
-                    className="px-2 py-1 rounded-md bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-[9.5px] text-[var(--alu)] hover:text-white flex items-center gap-1 transition-all cursor-pointer"
+                    className="px-2 py-1 rounded-md bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-[10px] text-[var(--alu)] hover:text-white flex items-center gap-1 transition-all cursor-pointer"
                     title={t('Copy BibTeX Citation', 'BibTeX Atfını Kopyala')}
                   >
                     {copiedId === citation.id ? (
@@ -322,7 +322,7 @@ export function GearStandardsCitationsModal({
                       href={citation.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-2 py-1 rounded-md bg-[var(--cyan)]/10 hover:bg-[var(--cyan)]/20 border border-[var(--cyan)]/30 text-[9.5px] text-[var(--cyan)] flex items-center gap-1 transition-all cursor-pointer"
+                      className="px-2 py-1 rounded-md bg-[var(--cyan)]/10 hover:bg-[var(--cyan)]/20 border border-[var(--cyan)]/30 text-[10px] text-[var(--cyan)] flex items-center gap-1 transition-all cursor-pointer"
                       title={t('Open Official Documentation', 'Resmi Belgeyi Aç')}
                     >
                       <ExternalLink size={11} />
@@ -332,7 +332,7 @@ export function GearStandardsCitationsModal({
                 </div>
               </div>
 
-              <p className="text-[10.5px] text-[var(--alu-dim)] leading-relaxed">
+              <p className="text-[11px] text-[var(--alu-dim)] leading-relaxed">
                 {t(citation.summaryEn, citation.summaryTr)}
               </p>
 
@@ -345,7 +345,7 @@ export function GearStandardsCitationsModal({
                   {citation.appliedFormulas.map((formula, idx) => (
                     <div
                       key={idx}
-                      className="px-2 py-1 rounded bg-[var(--bg-0)] border border-[var(--line)] text-[9.5px] text-[var(--cyan)] font-mono truncate"
+                      className="px-2 py-1 rounded bg-[var(--bg-0)] border border-[var(--line)] text-[10px] text-[var(--cyan)] font-mono truncate"
                       title={formula}
                     >
                       {formula}

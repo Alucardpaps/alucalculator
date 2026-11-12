@@ -26,7 +26,7 @@ export function OSFrame({ lang, dictionary }: { lang: string, dictionary: any })
         <ReactFlowProvider>
             <div
                 className="fixed inset-0 flex flex-col overflow-hidden"
-                style={{ backgroundColor: 'var(--color-os-canvas, #0a0e14)' }}
+                style={{ backgroundColor: 'var(--bg-0)' }}
             >
                 {/* Ribbon Bar - Fixed Top */}
                 <RibbonBar />

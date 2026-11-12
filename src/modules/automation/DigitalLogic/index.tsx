@@ -581,7 +581,7 @@ export default function DigitalLogicModule() {
                                                     className={`w-6 h-6 rounded-lg flex items-center justify-center text-[10px] font-black transition-all ${
                                                         isLinked
                                                             ? resolvedVal
-                                                                ? 'bg-cyan-500 text-black shadow-lg ring-1 ring-cyan-400/40'
+                                                                ? 'bg-cyan-500 text-[var(--accent-ink)] shadow-lg ring-1 ring-cyan-400/40'
                                                                 : 'bg-cyan-900/40 text-cyan-600 ring-1 ring-cyan-700/30'
                                                             : resolvedVal
                                                                 ? 'bg-emerald-500 text-black shadow-lg'

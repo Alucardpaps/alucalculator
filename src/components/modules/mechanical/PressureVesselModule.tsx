@@ -532,7 +532,7 @@ export default function PressureVesselModule() {
                     style={{
                       width: '160px',
                       height: '160px',
-                      backgroundColor: 'rgba(239, 68, 68, 0.08)',
+                      backgroundColor: 'var(--bad-soft)',
                     }}
                   >
                     <div className="text-center font-mono">

@@ -166,20 +166,20 @@ export default function GearboxDesignModule() {
                             
                             <div className="flex flex-col gap-3.5">
                                 <div className="flex flex-col gap-0.5">
-                                    <span className="text-[9.5px] uppercase tracking-widest font-bold text-[var(--alu-dim)]">
+                                    <span className="text-[10px] uppercase tracking-widest font-bold text-[var(--alu-dim)]">
                                         {g.finalRpm}
                                     </span>
                                     <div className="text-3xl sm:text-4xl font-black font-mono text-[var(--cyan)]">{formatNum(results.finalRPM, 1)}</div>
                                 </div>
                                 <div className="flex flex-col gap-0.5">
-                                    <span className="text-[9.5px] uppercase tracking-widest font-bold text-[var(--alu-dim)]">
+                                    <span className="text-[10px] uppercase tracking-widest font-bold text-[var(--alu-dim)]">
                                         {g.finalTorque}
                                     </span>
                                     <div className="text-3xl sm:text-4xl font-black font-mono text-[var(--ink)]">{formatNum(results.finalTorque, 0)} <span className="text-base text-[var(--alu-dim)] font-sans">Nm</span></div>
                                 </div>
                                 <div className="w-full h-px bg-[var(--line)] my-1" />
                                 <div className="flex items-center justify-between">
-                                    <span className="text-[9.5px] uppercase tracking-widest font-bold text-[var(--alu-dim)]">
+                                    <span className="text-[10px] uppercase tracking-widest font-bold text-[var(--alu-dim)]">
                                         {g.globalEfficiency}
                                     </span>
                                     <span className="font-bold text-[var(--ok)]">{formatEngineeringValue((results.totalEfficiency * 100), precision, false)}%</span>

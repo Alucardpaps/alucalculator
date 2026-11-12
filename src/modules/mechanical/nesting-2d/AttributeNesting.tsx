@@ -18,7 +18,7 @@ export function AttributeNesting() {
 
             <button
                 onClick={runAttributeNesting}
-                className="px-4 py-2 bg-[var(--cyan)] hover:bg-[var(--cyan)] text-[var(--bg-0)] font-bold rounded-[var(--radius-s)] self-start font-mono uppercase text-xs cursor-pointer transition-colors"
+                className="px-4 py-2 bg-[var(--cyan)] hover:bg-[var(--cyan)] text-[var(--accent-ink)] font-bold rounded-[var(--radius-s)] self-start font-mono uppercase text-xs cursor-pointer transition-colors"
             >
                 Execute Remnant-First AI Nesting
             </button>

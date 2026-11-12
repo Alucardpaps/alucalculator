@@ -681,3 +681,22 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* 3D studio: short content fade when the work mode changes (veil fades out; nothing remounts) */
+@keyframes mode-veil { from { opacity: 0.85; } to { opacity: 0; } }
+.mode-fade-veil { background: var(--bg-0); animation: mode-veil 120ms ease-out forwards; }
+@media (prefers-reduced-motion: reduce) { .mode-fade-veil { display: none; } }
+
+/* A hosted workspace panel that used to float over its viewport, now living in a shell region */
+.region-flat > div { position: static !important; width: 100% !important; max-height: none !important; box-shadow: none !important; border-width: 0 !important; border-radius: 0 !important; }
+
+/* Hosted Part Studio tools in the single shell ribbon: icon-only (label stays in the tooltip), one row */
+.ribbon-compact .ps-label { display: none; }
+.ribbon-compact button { flex-direction: row; min-width: 28px; padding: 3px 5px; }
+.ribbon-compact .ps-group { flex-direction: row; align-items: center; padding: 0 2px; }
+.ribbon-compact > div[class*="h-9"] { height: 20px; }
+
+
+/* Freeform pieces hosted in the shell regions: fill the region instead of keeping their own widths/borders */
+.region-fit > aside, .region-fit > div { width: 100% !important; max-width: none !important; border-width: 0 !important; flex: 1 1 auto; min-height: 0; }
+.region-ribbon-flat > div { border-width: 0 !important; background: transparent !important; padding: 0 !important; overflow: visible !important; }

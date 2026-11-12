@@ -277,7 +277,7 @@ export default function PhysicsKinematics() {
                                       <RotateCcw size={14} />
                                   </button>
                                   <div className="flex flex-col min-w-[70px]">
-                                      <span className="text-[8px] font-black text-slate-500 uppercase leading-none">{t.simTime}</span>
+                                      <span className="text-[9px] font-black text-slate-500 uppercase leading-none">{t.simTime}</span>
                                       <span className="text-[10px] font-mono text-white mt-1">{(simTime).toFixed(2)}s</span>
                                   </div>
                                   <input 
@@ -307,7 +307,7 @@ export default function PhysicsKinematics() {
                                       <div className="text-[9px] font-black text-slate-500 uppercase tracking-widest border-b border-white/5 pb-1">{t.energyBalance}</div>
                                       
                                       <div className="space-y-1">
-                                          <div className="flex justify-between text-[8px] font-mono text-cyan-400">
+                                          <div className="flex justify-between text-[9px] font-mono text-cyan-400">
                                               <span>{t.kineticEnergy}</span>
                                               <span>{energyData.ke.toFixed(1)} J</span>
                                           </div>
@@ -317,7 +317,7 @@ export default function PhysicsKinematics() {
                                       </div>
 
                                       <div className="space-y-1">
-                                          <div className="flex justify-between text-[8px] font-mono text-emerald-400">
+                                          <div className="flex justify-between text-[9px] font-mono text-emerald-400">
                                               <span>{t.potentialEnergy}</span>
                                               <span>{energyData.pe.toFixed(1)} J</span>
                                           </div>
@@ -327,7 +327,7 @@ export default function PhysicsKinematics() {
                                       </div>
 
                                       <div className="space-y-1">
-                                          <div className="flex justify-between text-[8px] font-mono text-violet-400">
+                                          <div className="flex justify-between text-[9px] font-mono text-violet-400">
                                               <span>{t.totalMechanical}</span>
                                               <span>{energyData.total.toFixed(1)} J</span>
                                           </div>
@@ -337,7 +337,7 @@ export default function PhysicsKinematics() {
                                       </div>
 
                                       <div className="space-y-1">
-                                          <div className="flex justify-between text-[8px] font-mono text-amber-400">
+                                          <div className="flex justify-between text-[9px] font-mono text-amber-400">
                                               <span>{t.dragWorkLoss}</span>
                                               <span>{energyData.loss.toFixed(1)} J</span>
                                           </div>
@@ -507,19 +507,19 @@ export default function PhysicsKinematics() {
                             
                             <div className="flex gap-8">
                                 <div className="flex flex-col items-start justify-center">
-                                    <div className="text-[20px] font-black text-white group-hover:text-blue-400 transition-colors">
+                                    <div className="text-xl font-black text-white group-hover:text-blue-400 transition-colors">
                                         {(result?.timeOfFlight || 0).toFixed(2)}<span className="text-slate-500 text-sm ml-1">s</span>
                                     </div>
                                     <span className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">{t.timeOfFlight}</span>
                                 </div>
                                 <div className="flex flex-col items-start justify-center">
-                                    <div className="text-[20px] font-black text-white">
+                                    <div className="text-xl font-black text-white">
                                         {(result?.range || 0).toFixed(1)}<span className="text-slate-500 text-sm ml-1">m</span>
                                     </div>
                                     <span className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">{t.displacement}</span>
                                 </div>
                                 <div className="flex flex-col items-start justify-center">
-                                    <div className="text-[20px] font-black text-blue-400">
+                                    <div className="text-xl font-black text-blue-400">
                                         {(result?.maxHeight || 0).toFixed(1)}<span className="text-blue-500/50 text-sm ml-1">m</span>
                                     </div>
                                     <span className="text-[9px] font-bold text-blue-500/50 uppercase tracking-widest">{t.maxAltitude}</span>

@@ -159,7 +159,7 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                                     {/* Trig building visual graph */}
                                     <div className="absolute w-[200px] h-[120px] border border-cyan-500/20 bottom-10 left-10 rounded">
                                         {/* Building */}
-                                        <div className="absolute bottom-0 right-4 w-12 h-20 bg-slate-900 border border-slate-700 rounded-sm flex items-center justify-center text-[8px] font-mono text-slate-500">
+                                        <div className="absolute bottom-0 right-4 w-12 h-20 bg-slate-900 border border-slate-700 rounded-sm flex items-center justify-center text-[9px] font-mono text-slate-500">
                                             OBJ
                                         </div>
                                         {/* Baseline */}
@@ -174,8 +174,8 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                                         />
                                         {/* Eye height offset */}
                                         <div className="absolute bottom-0 left-4 w-1 h-3 bg-red-400" />
-                                        <span className="absolute bottom-1 left-7 text-[7px] font-mono text-cyan-400/60">d={distance}m</span>
-                                        <span className="absolute bottom-6 right-20 text-[7px] font-mono text-cyan-400">θ={activePitch.toFixed(0)}°</span>
+                                        <span className="absolute bottom-1 left-7 text-[9px] font-mono text-cyan-400/60">d={distance}m</span>
+                                        <span className="absolute bottom-6 right-20 text-[9px] font-mono text-cyan-400">θ={activePitch.toFixed(0)}°</span>
                                     </div>
                                 </div>
                             )}
@@ -190,7 +190,7 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                                 
                                 {/* Real-time Angle Box */}
                                 <div className="absolute right-6 top-6 bg-black/60 border border-cyan-400/20 px-3 py-1.5 rounded-lg text-center font-mono">
-                                    <span className="text-[7px] text-slate-500 uppercase tracking-widest block">{ft.pitchAngle || 'Pitch Angle'}</span>
+                                    <span className="text-[9px] text-slate-500 uppercase tracking-widest block">{ft.pitchAngle || 'Pitch Angle'}</span>
                                     <span className="text-sm font-black text-cyan-400">
                                         {activePitch.toFixed(1)}°
                                     </span>
@@ -204,11 +204,11 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                             {/* Height Result card */}
                             <div className="p-4 bg-slate-950/30 border border-cyan-500/20 rounded-2xl text-center space-y-1 relative overflow-hidden group ">
                                 <div className="absolute inset-0 pointer-events-none" />
-                                <span className="text-[8px] font-mono text-slate-500 uppercase tracking-widest block">{ft.calculatedHeight || 'Calculated Height'}</span>
+                                <span className="text-[9px] font-mono text-slate-500 uppercase tracking-widest block">{ft.calculatedHeight || 'Calculated Height'}</span>
                                 <span className="text-3xl font-black font-mono text-cyan-400 tracking-tighter block">
                                     {computedHeight.toFixed(2)} <span className="text-xs font-normal text-slate-400 font-sans">m</span>
                                 </span>
-                                <span className="text-[8px] text-slate-500 block font-mono">
+                                <span className="text-[9px] text-slate-500 block font-mono">
                                     {distance}m × tan({activePitch.toFixed(1)}°) + {eyeHeight}m
                                 </span>
                             </div>
@@ -257,11 +257,11 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                             {(isSimulated || sensorPermission === 'denied' || debugMode) && (
                                 <div className="p-4 bg-slate-950/60 border border-yellow-500/10 rounded-2xl space-y-3">
                                     <div className="flex items-center justify-between pb-1 border-b border-white/5">
-                                        <span className="text-[8px] font-mono font-bold text-yellow-500 uppercase tracking-wider flex items-center gap-1">
+                                        <span className="text-[9px] font-mono font-bold text-yellow-500 uppercase tracking-wider flex items-center gap-1">
                                             <Settings size={10} />
                                             {ft.simulatedTiltSliders || 'Simulated Tilt Sliders'}
                                         </span>
-                                        <span className="text-[8px] font-mono text-slate-500">SANDBOX</span>
+                                        <span className="text-[9px] font-mono text-slate-500">SANDBOX</span>
                                     </div>
                                     <div className="space-y-2">
                                         <div className="flex justify-between font-mono text-[10px]">
@@ -291,7 +291,7 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                             {!isMeasuring ? (
                                 <button
                                     onClick={requestPermissionsAndStart}
-                                    className="flex-1 py-3.5 bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+                                    className="flex-1 py-3.5 bg-cyan-500 hover:bg-cyan-400 text-[var(--accent-ink)] font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
                                 >
                                     <Play size={14} className="fill-black" />
                                     {ft.enableGyroscope || 'Enable Gyroscope'}

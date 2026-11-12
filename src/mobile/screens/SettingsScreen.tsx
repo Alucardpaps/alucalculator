@@ -231,7 +231,7 @@ export function AboutScreen({ m, onClose }: { m: MobileStrings; onClose: () => v
         {m.back}
       </button>
       <div className="flex-1 flex flex-col items-center justify-center text-center space-y-6">
-        <div className="w-24 h-24 bg-cyan-500 rounded-3xl flex items-center justify-center text-black font-black text-3xl ">
+        <div className="w-24 h-24 bg-cyan-500 rounded-3xl flex items-center justify-center text-[var(--accent-ink)] font-black text-3xl ">
           AC
         </div>
         <div>

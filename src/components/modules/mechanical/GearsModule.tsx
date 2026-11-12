@@ -724,7 +724,7 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                                     <span className="px-1.5 py-0.5 rounded bg-[var(--bg-2)] border border-[var(--line)] text-[var(--cyan)] text-[9px] font-mono font-bold">JIS B 1702</span>
                                 </div>
                             </div>
-                            <p className="text-[9.5px] text-gray-400 font-bold uppercase tracking-widest mt-0.5 truncate">{dict.gear?.subtitle || s.subtitle}</p>
+                            <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-0.5 truncate">{dict.gear?.subtitle || s.subtitle}</p>
                         </div>
                     </div>
                     <div className={`grid ${workflowMode === 'train' ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3'} gap-1.5 w-full`}>
@@ -793,7 +793,7 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                         <button 
                             onClick={exportToPDF}
                             disabled={isExporting}
-                            className={`px-2 py-1.5 bg-cyan-500 hover:bg-cyan-600 text-black border border-cyan-500/20 rounded-xl text-[9px] font-black uppercase transition-all flex items-center justify-center gap-1 cursor-pointer w-full text-center ${isExporting ? 'opacity-50 cursor-not-allowed' : ''}`}
+                            className={`px-2 py-1.5 bg-cyan-500 hover:bg-cyan-600 text-[var(--accent-ink)] border border-cyan-500/20 rounded-xl text-[9px] font-black uppercase transition-all flex items-center justify-center gap-1 cursor-pointer w-full text-center ${isExporting ? 'opacity-50 cursor-not-allowed' : ''}`}
                             title={s.exportPDFTooltip}
                         >
                             {isExporting ? <RotateCcw size={13} className="animate-spin shrink-0" /> : <Download size={13} className="shrink-0" />} 
@@ -820,7 +820,7 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                             onClick={() => setWorkflowMode('train')}
                             className={`py-1.5 px-2 rounded-lg font-bold uppercase transition-all flex items-center justify-center gap-1.5 ${
                                 workflowMode === 'train'
-                                    ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white '
+                                    ? 'text-[var(--accent-ink)] bg-[var(--cyan)] '
                                     : 'text-gray-400 hover:text-white hover:bg-white/5'
                             }`}
                         >
@@ -844,7 +844,7 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                                     <span>{t12(currentLang, "Standards & Citations", "Standartlar & Kaynakça")}</span>
                                 </button>
                             </div>
-                            <div className="grid grid-cols-3 gap-1 bg-[var(--bg-0)] p-1 rounded-xl border border-white/10 text-[8.5px] font-mono">
+                            <div className="grid grid-cols-3 gap-1 bg-[var(--bg-0)] p-1 rounded-xl border border-white/10 text-[9px] font-mono">
                                 <button
                                     type="button"
                                     onClick={() => { setKhkFamily('cylindrical'); setMeshType('external'); }}
@@ -1032,8 +1032,8 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
 
                                 {/* Preset Switcher Quick Buttons */}
                                 <div className="space-y-1.5 pt-1">
-                                    <div className="text-[8.5px] font-bold text-white/40 uppercase tracking-wider">{s.presetLabel}:</div>
-                                    <div className="grid grid-cols-3 gap-1 text-[8px] font-mono">
+                                    <div className="text-[9px] font-bold text-white/40 uppercase tracking-wider">{s.presetLabel}:</div>
+                                    <div className="grid grid-cols-3 gap-1 text-[9px] font-mono">
                                         <button
                                             type="button"
                                             onClick={() => resetTrainToDefault('compound')}
@@ -1112,15 +1112,15 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                                                         <div className="flex items-center gap-1.5">
                                                             <span className="font-bold">{gn.name}</span>
                                                             {isPlanetary ? (
-                                                                <span className="px-1.5 py-0.2 rounded bg-emerald-500/30 text-emerald-300 text-[8px] font-bold">
+                                                                <span className="px-1.5 py-0.2 rounded bg-emerald-500/30 text-emerald-300 text-[9px] font-bold">
                                                                     {s.planetaryTag}
                                                                 </span>
                                                             ) : isInternal ? (
-                                                                <span className="px-1.5 py-0.2 rounded bg-purple-500/30 text-purple-300 text-[8px] font-bold">
+                                                                <span className="px-1.5 py-0.2 rounded bg-purple-500/30 text-purple-300 text-[9px] font-bold">
                                                                     {s.internalTag}
                                                                 </span>
                                                             ) : gn.isCoaxial ? (
-                                                                <span className="px-1.5 py-0.2 rounded bg-amber-500/30 text-amber-300 text-[8px] font-bold">
+                                                                <span className="px-1.5 py-0.2 rounded bg-amber-500/30 text-amber-300 text-[9px] font-bold">
                                                                     {t12(currentLang, `COAXIAL (SHAFT ${gn.shaftId})`, `KOAKSİYEL (MİL ${gn.shaftId})`)}
                                                                 </span>
                                                             ) : null}
@@ -1496,7 +1496,7 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                                 {/* Dişli Tipi Tercihi */}
                                 <div className="space-y-1">
                                     <span className="text-[10px] text-white/50 block uppercase font-bold">{t12(currentLang, 'Search Preference:', 'Arama Tercihi:')}</span>
-                                    <div className="grid grid-cols-3 gap-1 bg-black/40 p-1 rounded-xl border border-white/10 text-[9.5px]">
+                                    <div className="grid grid-cols-3 gap-1 bg-black/40 p-1 rounded-xl border border-white/10 text-[10px]">
                                         <button
                                             type="button"
                                             onClick={() => setCenterMatchPreferredType('any')}
@@ -1541,7 +1541,7 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                                             <span className="text-rose-400 text-[9px] font-mono">{t12(currentLang, 'Not possible', 'Geometrik Olarak İmkansız')}</span>
                                         )}
                                     </div>
-                                    <p className="text-[9.5px] text-slate-300 leading-relaxed">{centerMatchResult.helicalSolution.description}</p>
+                                    <p className="text-[10px] text-slate-300 leading-relaxed">{centerMatchResult.helicalSolution.description}</p>
                                     {centerMatchResult.helicalSolution.isPossible && (
                                         <button
                                             type="button"
@@ -1567,7 +1567,7 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                                             k = {formatEngineeringValue(centerMatchResult.profileShiftSolution.k, precision, false)}
                                         </span>
                                     </div>
-                                    <p className="text-[9.5px] text-slate-300 leading-relaxed">{centerMatchResult.profileShiftSolution.description}</p>
+                                    <p className="text-[10px] text-slate-300 leading-relaxed">{centerMatchResult.profileShiftSolution.description}</p>
                                     {centerMatchResult.profileShiftSolution.isFeasible && (
                                         <button
                                             type="button"
@@ -1631,7 +1631,7 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                                                     </span>
                                                 </div>
 
-                                                <div className="grid grid-cols-2 gap-2 text-[9.5px] py-1.5 text-slate-300 border-b border-white/5">
+                                                <div className="grid grid-cols-2 gap-2 text-[10px] py-1.5 text-slate-300 border-b border-white/5">
                                                     <div>
                                                         <span className="text-white/40 block">{t12(currentLang, 'Type / Helix:', 'Tür / Helis Açısı:')}</span>
                                                         <span className="font-bold text-white">
@@ -1684,7 +1684,7 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                         /* ═══ SİSTEM 3: OTONOM DİŞ SAYISI VE MODÜL SENTEZ MOTORU ═══ */
                         <div className="space-y-3 font-sans">
                             {/* Header Card */}
-                            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-purple-950/40 via-indigo-950/20 to-black/60 border border-purple-500/30 space-y-1.5">
+                            <div className="p-3.5 rounded-2xl border border-purple-500/30 space-y-1.5 bg-[var(--accent-soft)]">
                                 <div className="flex items-center gap-2">
                                     <div className="p-1.5 rounded-lg bg-purple-500/20 text-purple-300 border border-purple-500/40">
                                         <Cpu size={14} />
@@ -1782,7 +1782,7 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                             </div>
 
                             {/* Synthesis Output Report Card */}
-                            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-purple-950/30 to-indigo-950/20 border border-purple-500/30 space-y-3 font-mono">
+                            <div className="p-3.5 rounded-2xl border border-purple-500/30 space-y-3 font-mono bg-[var(--accent-soft)]">
                                 <div className="flex justify-between items-center pb-1.5 border-b border-white/10">
                                     <span className="text-[11px] font-black uppercase tracking-wider text-purple-300">
                                         {t12(currentLang, 'AUTONOMOUS SYNTHESIS REPORT', 'OTONOM SENTEZ RAPORU (ISO 6336)')}
@@ -1795,17 +1795,17 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                                 </div>
 
                                 {/* Primary Synthesized Values Grid */}
-                                <div className="grid grid-cols-2 gap-2 text-[10.5px]">
+                                <div className="grid grid-cols-2 gap-2 text-[11px]">
                                     <div className="p-2 rounded-xl bg-black/40 border border-white/5">
                                         <span className="text-white/40 block text-[9px]">{t12(currentLang, 'RECOMMENDED MODULE:', 'ÖNERİLEN MODÜL (mn):')}</span>
                                         <span className="text-cyan-300 font-black text-sm">{formatEngineeringValue(autoSizingResult.recommendedModule, precision, false)} mm</span>
-                                        <span className="text-[8.5px] text-slate-500 block">DIN 780 R20 ISO Serisi</span>
+                                        <span className="text-[9px] text-slate-500 block">DIN 780 R20 ISO Serisi</span>
                                     </div>
 
                                     <div className="p-2 rounded-xl bg-black/40 border border-white/5">
                                         <span className="text-white/40 block text-[9px]">{t12(currentLang, 'TEETH COUNTS:', 'DİŞ SAYILARI (z₁ × z₂):')}</span>
                                         <span className="text-emerald-400 font-black text-sm">{autoSizingResult.z1} × {autoSizingResult.z2}</span>
-                                        <span className="text-[8.5px] text-cyan-400 block">Tahvil i = {formatEngineeringValue(autoSizingResult.actualRatio, precision, false)}</span>
+                                        <span className="text-[9px] text-cyan-400 block">Tahvil i = {formatEngineeringValue(autoSizingResult.actualRatio, precision, false)}</span>
                                     </div>
 
                                     <div className="p-2 rounded-xl bg-black/40 border border-white/5">
@@ -1853,7 +1853,7 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                                 <button
                                     type="button"
                                     onClick={() => handleApplyAutonomous(autoSizingResult)}
-                                    className="w-full py-2 rounded-xl bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-400 hover:to-indigo-500 text-white font-black uppercase text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                                    className="w-full py-2 rounded-xl text-[var(--accent-ink)] font-black uppercase text-xs transition-all flex items-center justify-center gap-2 cursor-pointer bg-[var(--cyan)] hover:bg-[var(--cyan-dim)]"
                                 >
                                     <Check size={14} />
                                     <span>{t12(currentLang, '★ Apply Sizing to Active Model', '★ Sentezlenen Dişliyi Modele Uygula')}</span>
@@ -1949,7 +1949,7 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                                                 <button
                                                     type="button"
                                                     onClick={() => setKFactorMode('workshop')}
-                                                    className={`px-2 py-0.5 rounded transition-all cursor-pointer ${kFactorMode === 'workshop' ? 'bg-[var(--cyan)] text-black font-bold shadow-sm' : 'text-slate-400 hover:text-white'}`}
+                                                    className={`px-2 py-0.5 rounded transition-all cursor-pointer ${kFactorMode === 'workshop' ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold shadow-sm' : 'text-slate-400 hover:text-white'}`}
                                                     title={t12(currentLang, "Workshop / Yavuzlar: da = d + 2m(1 + x + k)", "Atölye & Yavuzlar Dişli Formülü: da = d + 2m(1 + x + k). Eksi (-) k diş başını kısaltır.")}
                                                 >
                                                     {t12(currentLang, 'Workshop (+k)', 'Atölye (+k)')}
@@ -1957,7 +1957,7 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                                                 <button
                                                     type="button"
                                                     onClick={() => setKFactorMode('auto')}
-                                                    className={`px-2 py-0.5 rounded transition-all cursor-pointer ${kFactorMode === 'auto' ? 'bg-[var(--cyan)] text-black font-bold shadow-sm' : 'text-slate-400 hover:text-white'}`}
+                                                    className={`px-2 py-0.5 rounded transition-all cursor-pointer ${kFactorMode === 'auto' ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold shadow-sm' : 'text-slate-400 hover:text-white'}`}
                                                     title={t12(currentLang, "Auto (KHK / DIN 3960)", "KHK Gears & DIN 3960 Teorik Otomatik: ha = (1 + y - x_diğer)·m")}
                                                 >
                                                     {t12(currentLang, 'Auto (KHK / DIN 3960)', 'Oto (KHK/DIN)')}
@@ -1965,7 +1965,7 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                                                 <button
                                                     type="button"
                                                     onClick={() => setKFactorMode('custom')}
-                                                    className={`px-2 py-0.5 rounded transition-all cursor-pointer ${kFactorMode === 'custom' ? 'bg-[var(--cyan)] text-black font-bold shadow-sm' : 'text-slate-400 hover:text-white'}`}
+                                                    className={`px-2 py-0.5 rounded transition-all cursor-pointer ${kFactorMode === 'custom' ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold shadow-sm' : 'text-slate-400 hover:text-white'}`}
                                                     title={t12(currentLang, "DIN Manual: da = d + 2m(1 + x - k)", "DIN 3960 Manuel: da = d + 2m(1 + x - k). Artı (+) k diş başını kısaltır.")}
                                                 >
                                                     {t12(currentLang, 'DIN Manual (-k)', 'DIN Manuel (-k)')}
@@ -1977,7 +1977,7 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                                         {kFactorMode !== 'auto' ? (
                                             <div className="space-y-2">
                                                 <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
-                                                    <span className="text-[9.5px]">
+                                                    <span className="text-[10px]">
                                                         {kFactorMode === 'workshop' 
                                                             ? (t12(currentLang, 'Formula: da = d + 2m(1 + x + k) [Negative shortens]', 'Formül: da = d + 2m(1 + x + k) [Eksi değer başı kısaltır]'))
                                                             : (t12(currentLang, 'Formula: da = d + 2m(1 + x - k) [Positive shortens]', 'Formül: da = d + 2m(1 + x - k) [Artı değer başı kısaltır]'))}
@@ -2454,7 +2454,7 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                                         onClick={() => setTrainViewMode('top_section')}
                                         className={`px-3 py-1 rounded-lg font-bold transition-all ${
                                             trainViewMode === 'top_section'
-                                                ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white '
+                                                ? 'text-[var(--accent-ink)] bg-[var(--cyan)] '
                                                 : 'text-white/40 hover:text-white'
                                         }`}
                                     >
@@ -3262,27 +3262,27 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                                     {/* Quick Stats Telemetry Cluster */}
                                     <div className="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
                                         <div className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-2)] border border-[var(--line)]">
-                                            <span className="text-slate-400 block text-[8.5px] uppercase">{s.ratio || "Ratio"}</span>
+                                            <span className="text-slate-400 block text-[9px] uppercase">{s.ratio || "Ratio"}</span>
                                             <span className="text-[var(--cyan)] font-bold text-[11px]">{formatEngineeringValue(results.ratio, precision, true)}:1</span>
                                         </div>
                                         <div className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-2)] border border-[var(--line)]">
-                                            <span className="text-slate-400 block text-[8.5px] uppercase">{s.centerDist || "Center Dist"} (aw)</span>
+                                            <span className="text-slate-400 block text-[9px] uppercase">{s.centerDist || "Center Dist"} (aw)</span>
                                             <span className="text-[var(--ok)] font-bold text-[11px]">{formatEngineeringValue(results.a, precision, true)} mm</span>
                                         </div>
                                         <div className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-2)] border border-[var(--line)]">
-                                            <span className="text-slate-400 block text-[8.5px] uppercase">{t12(currentLang, "Op. Angle (αwt)", "Kavrama (αwt)")}</span>
-                                            <span className="text-[#c084fc] font-bold text-[11px]">{formatEngineeringValue(results.alpha_wt_deg, precision, true)}°</span>
+                                            <span className="text-slate-400 block text-[9px] uppercase">{t12(currentLang, "Op. Angle (αwt)", "Kavrama (αwt)")}</span>
+                                            <span className="text-[var(--cyan)] font-bold text-[11px]">{formatEngineeringValue(results.alpha_wt_deg, precision, true)}°</span>
                                         </div>
                                         <div className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-2)] border border-[var(--line)]">
-                                            <span className="text-slate-400 block text-[8.5px] uppercase">{s.pitchVelocity || "v"}</span>
+                                            <span className="text-slate-400 block text-[9px] uppercase">{s.pitchVelocity || "v"}</span>
                                             <span className="text-[var(--warn)] font-bold text-[11px]">{formatEngineeringValue(results.pitchVelocity, precision, true)} m/s</span>
                                         </div>
                                         <div className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-2)] border border-[var(--line)]">
-                                            <span className="text-slate-400 block text-[8.5px] uppercase">{s.contactRatio || "εα"}</span>
+                                            <span className="text-slate-400 block text-[9px] uppercase">{s.contactRatio || "εα"}</span>
                                             <span className={`font-bold text-[11px] ${results.epsilonAlpha >= 1.2 ? 'text-[var(--ok)]' : 'text-[var(--bad)]'}`}>{formatEngineeringValue(results.epsilonAlpha, precision, true)}</span>
                                         </div>
                                         <div className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-2)] border border-[var(--line)]">
-                                            <span className="text-slate-400 block text-[8.5px] uppercase">{s.circPitch || "Circ. Pitch"}</span>
+                                            <span className="text-slate-400 block text-[9px] uppercase">{s.circPitch || "Circ. Pitch"}</span>
                                             <span className="text-slate-200 font-bold text-[11px]">{formatEngineeringValue((Math.PI * gearModule), precision, true)} mm</span>
                                         </div>
                                     </div>
@@ -3312,13 +3312,14 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                 )}
             </div>
 
-            {/* HIDDEN PRINT CONTAINER (A4 Landscape PDF Export) */}
-            <div ref={printRef} style={{ display: 'none', width: '297mm', minHeight: '210mm', backgroundColor: 'white', padding: '12mm', color: 'var(--bg-0)', fontFamily: 'Arial, sans-serif' }}>
+            {/* HIDDEN PRINT CONTAINER (A4 Landscape PDF Export) — printed black-on-white, literal colours on purpose */}
+            {/* design-audit:print-start */}
+            <div ref={printRef} className="palette-literal" style={{ display: 'none', width: '297mm', minHeight: '210mm', backgroundColor: 'white', padding: '12mm', color: '#000', fontFamily: 'Arial, sans-serif' }}>
                 <div style={{ border: '2px solid #000', width: '100%', height: '100%', display: 'flex', flexDirection: 'column', padding: '8mm', boxSizing: 'border-box' }}>
                     {/* Header */}
                     <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '2px solid #000', paddingBottom: '8px', marginBottom: '12px' }}>
                         <div>
-                            <h1 style={{ fontSize: '18pt', fontWeight: 900, margin: 0, textTransform: 'uppercase', color: '#0284c7' }}>
+                            <h1 style={{ fontSize: '18pt', fontWeight: 900, margin: 0, textTransform: 'uppercase', color: '#0b6e99' }}>
                                 ALUCAD OS · {workflowMode === 'train' ? (t12(currentLang, 'MULTI-GEAR TRAIN KINEMATIC & STRENGTH REPORT', 'ÇOKLU DİŞLİ TRENİ İMALAT & MUKAVEMET RAPORU')) : (t12(currentLang, 'GEAR PAIR MANUFACTURING PASSPORT', 'DİŞLİ ÇİFTİ İMALAT PASAPORTU'))}
                             </h1>
                             <h2 style={{ fontSize: '11pt', margin: '4px 0 0', color: '#444' }}>
@@ -3328,7 +3329,7 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                                 }
                             </h2>
                         </div>
-                        <div style={{ textAlign: 'right', fontSize: '9pt', color: 'var(--muted)' }}>
+                        <div style={{ textAlign: 'right', fontSize: '9pt', color: '#555' }}>
                             <div><strong>{t12(currentLang, 'Standard:', 'Standart:')}</strong> ISO 6336:2019 / DIN 3960</div>
                             <div><strong>{t12(currentLang, 'Date:', 'Tarih:')}</strong> {new Date().toLocaleDateString(t12(currentLang, 'en-US', 'tr-TR'))}</div>
                         </div>
@@ -3338,17 +3339,17 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                     {workflowMode === 'train' ? (
                         <div>
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '8px', marginBottom: '12px', background: '#f8fafc', padding: '8px', border: '1px solid #e2e8f0', borderRadius: '4px' }}>
-                                <div><span style={{ fontSize: '8pt', color: 'var(--muted)', display: 'block' }}>{t12(currentLang, 'INPUT SPEED / TORQUE', 'GİRİŞ DEVİR / TORK')}</span><strong style={{ fontSize: '11pt' }}>{trainResults.inputRpm} RPM / {trainResults.inputTorqueNm} Nm</strong></div>
-                                <div><span style={{ fontSize: '8pt', color: 'var(--muted)', display: 'block' }}>{t12(currentLang, 'OUTPUT SPEED / TORQUE', 'ÇIKIŞ DEVİR / TORK')}</span><strong style={{ fontSize: '11pt', color: '#0284c7' }}>{trainResults.outputRpm.toFixed(1)} RPM / {trainResults.outputTorqueNm.toFixed(1)} Nm</strong></div>
-                                <div><span style={{ fontSize: '8pt', color: 'var(--muted)', display: 'block' }}>{t12(currentLang, 'TOTAL RATIO (i)', 'TOPLAM ORAN (i)')}</span><strong style={{ fontSize: '11pt' }}>{trainResults.totalRatio.toFixed(2)}:1</strong></div>
-                                <div><span style={{ fontSize: '8pt', color: 'var(--muted)', display: 'block' }}>{t12(currentLang, 'SYSTEM EFFICIENCY', 'SİSTEM VERİMİ')}</span><strong style={{ fontSize: '11pt', color: 'var(--ok)' }}>%{(trainResults.overallEfficiency * 100).toFixed(1)}</strong></div>
-                                <div><span style={{ fontSize: '8pt', color: 'var(--muted)', display: 'block' }}>{t12(currentLang, 'SHAFTS COUNT', 'MİL SAYISI')}</span><strong style={{ fontSize: '11pt' }}>{trainResults.shafts.length} {t12(currentLang, 'Shafts', 'Mil')}</strong></div>
+                                <div><span style={{ fontSize: '8pt', color: '#555', display: 'block' }}>{t12(currentLang, 'INPUT SPEED / TORQUE', 'GİRİŞ DEVİR / TORK')}</span><strong style={{ fontSize: '11pt' }}>{trainResults.inputRpm} RPM / {trainResults.inputTorqueNm} Nm</strong></div>
+                                <div><span style={{ fontSize: '8pt', color: '#555', display: 'block' }}>{t12(currentLang, 'OUTPUT SPEED / TORQUE', 'ÇIKIŞ DEVİR / TORK')}</span><strong style={{ fontSize: '11pt', color: '#0b6e99' }}>{trainResults.outputRpm.toFixed(1)} RPM / {trainResults.outputTorqueNm.toFixed(1)} Nm</strong></div>
+                                <div><span style={{ fontSize: '8pt', color: '#555', display: 'block' }}>{t12(currentLang, 'TOTAL RATIO (i)', 'TOPLAM ORAN (i)')}</span><strong style={{ fontSize: '11pt' }}>{trainResults.totalRatio.toFixed(2)}:1</strong></div>
+                                <div><span style={{ fontSize: '8pt', color: '#555', display: 'block' }}>{t12(currentLang, 'SYSTEM EFFICIENCY', 'SİSTEM VERİMİ')}</span><strong style={{ fontSize: '11pt', color: 'var(--ok)' }}>%{(trainResults.overallEfficiency * 100).toFixed(1)}</strong></div>
+                                <div><span style={{ fontSize: '8pt', color: '#555', display: 'block' }}>{t12(currentLang, 'SHAFTS COUNT', 'MİL SAYISI')}</span><strong style={{ fontSize: '11pt' }}>{trainResults.shafts.length} {t12(currentLang, 'Shafts', 'Mil')}</strong></div>
                             </div>
 
                             {/* Multi-Gear Dimension & Strength Table */}
                             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '7.5pt', marginBottom: '12px' }}>
                                 <thead>
-                                    <tr style={{ background: 'var(--bg-2)', color: 'var(--ink)' }}>
+                                    <tr style={{ background: '#e2e8f0', color: '#000' }}>
                                         <th style={{ padding: '4px 6px', textAlign: 'left', border: '1px solid #334155' }}>{t12(currentLang, 'Gear Name', 'Dişli Adı')}</th>
                                         <th style={{ padding: '4px', textAlign: 'center', border: '1px solid #334155' }}>{t12(currentLang, 'Shaft', 'Mil')}</th>
                                         <th style={{ padding: '4px', textAlign: 'center', border: '1px solid #334155' }}>z</th>
@@ -3395,7 +3396,7 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                         <div>
                             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '9pt', marginBottom: '12px' }}>
                                 <thead>
-                                    <tr style={{ background: 'var(--bg-2)', color: 'var(--ink)' }}>
+                                    <tr style={{ background: '#e2e8f0', color: '#000' }}>
                                         <th style={{ padding: '6px', textAlign: 'left', border: '1px solid #334155' }}>{t12(currentLang, 'Parameter', 'Parametre')}</th>
                                         <th style={{ padding: '6px', textAlign: 'center', border: '1px solid #334155' }}>{t12(currentLang, 'Pinion', 'Pinyon')} (z₁={z1})</th>
                                         <th style={{ padding: '6px', textAlign: 'center', border: '1px solid #334155' }}>{meshType === 'internal' ? (t12(currentLang, 'Internal Ring', 'İç Dişli')) : (t12(currentLang, 'Gear', 'Çark'))} (z₂={z2})</th>
@@ -3419,12 +3420,13 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
                         </div>
                     )}
 
-                    <div style={{ marginTop: 'auto', borderTop: '1px solid #cbd5e1', paddingTop: '6px', display: 'flex', justifyContent: 'space-between', fontSize: '8pt', color: 'var(--muted)' }}>
+                    <div style={{ marginTop: 'auto', borderTop: '1px solid #cbd5e1', paddingTop: '6px', display: 'flex', justifyContent: 'space-between', fontSize: '8pt', color: '#555' }}>
                         <span>AluCAD OS Engineering & Drive Train Studio</span>
                         <span>{t12(currentLang, 'Page 1 / 1', 'Sayfa 1 / 1')}</span>
                     </div>
                 </div>
             </div>
+            {/* design-audit:print-end */}
 
             {/* Gear Engineering Standards & Citations Modal */}
             <GearStandardsCitationsModal
@@ -4593,7 +4595,7 @@ function GearManufacturingDataTable({
             {isExpanded && (
                 <div className="overflow-x-auto max-h-[380px] overflow-y-auto scrollbar-thin">
                     <table className="w-full text-left border-collapse text-[11px] font-mono">
-                        <thead className="bg-[var(--bg-2)] sticky top-0 z-10 border-b border-[var(--line)] text-[9.5px] uppercase tracking-wider text-[var(--alu-dim)]">
+                        <thead className="bg-[var(--bg-2)] sticky top-0 z-10 border-b border-[var(--line)] text-[10px] uppercase tracking-wider text-[var(--alu-dim)]">
                             <tr>
                                 <th className="px-3 py-2 font-bold">{t12(currentLang, 'Parameter', 'Parametre')}</th>
                                 <th className="px-2 py-2 font-bold text-center">{t12(currentLang, 'Sym', 'Sembol')}</th>

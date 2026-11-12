@@ -49,6 +49,7 @@ import { WeldBeadInspector, MemberInspector, InspectorEmptyHint, type WeldInspec
 import { WeldmentMatesSection, WeldmentPostWeldSection, WeldmentCutListSection } from './WeldmentTreeSections';
 import { weldmentScene, weldmentDoc } from './weldmentFeatures';
 import { usePartStore } from '@/cad/part/partStore';
+import { Slot, StudioRegionsContext } from '../v2/studioRegions';
 import type { PartDoc } from '@/cad/part/features';
 import type * as THREE from 'three';
 
@@ -286,33 +287,14 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
   return (
     <div className="flex flex-col w-full h-full bg-[var(--bg-0)] text-[var(--ink)] overflow-hidden select-none font-sans">
       {/* ─── 1. TOP HEADER & WELD STUDIO RIBBON ─── */}
-      <div className="shrink-0 flex flex-col border-b border-[var(--line)] bg-[var(--bg-1)]">
+      <Slot region="ribbon" className="shrink-0 flex flex-col border-b border-[var(--line)] bg-[var(--bg-1)]" hostedClassName="region-ribbon-flat flex shrink-0 flex-nowrap items-center gap-2">
         {/* Row 1: Studio Title & Master Action Controls */}
         <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--line)]">
+          {/* title, back and close live in the studio shell (mode bar / breadcrumb); only the standards note stays */}
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleFinish}
-              className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-slate-300 hover:text-white text-[10px] font-bold flex items-center gap-1 transition cursor-pointer"
-              title={t12(language, 'Return to Assembly', 'Montaj Çalışma Alanına Dön')}
-            >
-              <span>←</span>
-              <span>{t12(language, 'To Assembly', 'Montaja Dön')}</span>
-            </button>
-
-            <div className="flex items-center gap-1.5">
-              <div className="p-1 rounded bg-amber-500/20 text-amber-400">
-                <Flame size={14} />
-              </div>
-              <div>
-                <span className="font-extrabold text-[12px] text-white tracking-wide">
-                  {t12(language, 'WELD STUDIO · FABRICATION & MACHINING', 'WELD STUDIO · KAYNAKLI İMALAT & İŞLEME')}
-                </span>
-                <span className="ml-2 text-[9px] font-mono text-amber-400 font-bold">
-                  [ISO 2553 · EN 1993-1-8]
-                </span>
-              </div>
-            </div>
+            <span className="text-[10px] font-mono font-bold text-[var(--warn)]">
+              [ISO 2553 · EN 1993-1-8]
+            </span>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -337,14 +319,6 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
               <span>{t12(language, 'Send to Assembly', 'Montaja Gönder')}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1 text-slate-400 hover:text-white rounded hover:bg-white/10 transition cursor-pointer"
-              title={t12(language, 'Close', 'Kapat')}
-            >
-              <X size={15} />
-            </button>
           </div>
         </div>
 
@@ -499,21 +473,24 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
             ))}
           </div>
         </div>
-      </div>
+      </Slot>
 
       {/* ─── 2. MAIN 3-COLUMN STUDIO LAYOUT (or the Part Studio while machining) ─── */}
       {machining ? (
         <div className="flex-1 min-h-0 overflow-hidden" data-testid="weld-machining-studio">
+          {/* the nested Part Studio keeps its own chrome here (it is a sub-mode of this workspace) */}
+          <StudioRegionsContext.Provider value={null}>
           <PartStudio
             onClose={closeMachining}
             sendLabel={t12(language, 'Apply to weldment', 'Kaynaklı montaja uygula')}
             onSendBodies={applyMachining}
           />
+          </StudioRegionsContext.Provider>
         </div>
       ) : (
       <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* Left: Weldment Feature Tree — select here or in the 3D view, edit on the right */}
-        <aside className="w-64 border-r border-[var(--line)] bg-[var(--bg-1)] flex flex-col shrink-0 overflow-y-auto p-2 space-y-3 font-mono text-[9.5px]" data-testid="weld-tree">
+        <Slot region="left" testId="weld-tree" className="w-[250px] xl:w-[270px] border-r border-[var(--line)] bg-[var(--bg-1)] flex flex-col shrink-0 overflow-y-auto p-2 space-y-3 font-mono text-[9.5px]" hostedClassName="flex h-full min-h-0 flex-col overflow-y-auto p-2 space-y-3 font-mono text-[9.5px]">
           {/* Weldment = sub-assembly: pick / create it, then move the parts to be welded into it */}
           <div className="rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-0)] p-2 space-y-1.5" data-testid="weldment-panel">
             <div className="flex items-center justify-between pb-1 border-b border-[var(--line)] font-bold uppercase tracking-wider text-[var(--warn)]">
@@ -753,7 +730,7 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
               </div>
             )}
           </div>
-        </aside>
+        </Slot>
 
         {/* Center: Central 3D Viewport */}
         <main className="flex-1 relative min-w-0 min-h-0 h-full overflow-hidden bg-[var(--bg-0)]">
@@ -795,7 +772,7 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
         </main>
 
         {/* Right: WELD EDITOR — same interaction model as the Part editor */}
-        <aside data-testid="weld-editor-panel" className="w-[300px] xl:w-[320px] border-l border-[var(--line)] bg-[var(--bg-1)] flex flex-col shrink-0 overflow-hidden font-mono text-[11px]">
+        <Slot region="right" testId="weld-editor-panel" className="w-[290px] xl:w-[320px] border-l border-[var(--line)] bg-[var(--bg-1)] flex flex-col shrink-0 overflow-hidden font-mono text-[11px]" hostedClassName="flex h-full min-h-0 flex-col overflow-hidden font-mono text-[11px]">
           <div className="flex h-9 items-center justify-between px-3 border-b border-[var(--line)] bg-[var(--bg-0)] shrink-0">
             <div className="flex items-center gap-1.5 text-[var(--ink)] font-bold text-xs">
               <Sliders size={13} className="text-[var(--cyan)]" />
@@ -871,7 +848,7 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
               </div>
             </div>
           </div>
-        </aside>
+        </Slot>
       </div>
       )}
 

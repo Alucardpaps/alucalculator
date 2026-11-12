@@ -409,7 +409,7 @@ export function PartUploader({ parts, onPartsChange, className = '' }: PartUploa
                     <button
                         onClick={() => setMergeElements(true)}
                         className={`px-3 py-1.5 text-xs rounded-[var(--radius-s)] font-mono transition-all cursor-pointer ${mergeElements
-                            ? 'bg-[var(--cyan)] text-[var(--bg-0)] font-bold shadow-sm'
+                            ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold shadow-sm'
                             : 'bg-[var(--bg-2)] text-[var(--alu)] border border-[var(--line)] hover:border-[var(--line-strong)]'
                             }`}
                     >
@@ -418,7 +418,7 @@ export function PartUploader({ parts, onPartsChange, className = '' }: PartUploa
                     <button
                         onClick={() => setMergeElements(false)}
                         className={`px-3 py-1.5 text-xs rounded-[var(--radius-s)] font-mono transition-all cursor-pointer ${!mergeElements
-                            ? 'bg-[var(--cyan)] text-[var(--bg-0)] font-bold shadow-sm'
+                            ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold shadow-sm'
                             : 'bg-[var(--bg-2)] text-[var(--alu)] border border-[var(--line)] hover:border-[var(--line-strong)]'
                             }`}
                     >

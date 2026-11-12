@@ -28,9 +28,9 @@ export default function SplitViewport() {
                 </div>
                 <div className="flex items-center gap-4 text-[10px] font-mono text-slate-500">
                     <span>GRID: 10.0mm</span>
-                    <span className="text-[#1e2833]">|</span>
+                    <span className="text-[var(--line-strong)]">|</span>
                     <span>SNAP: ON</span>
-                    <span className="text-[#1e2833]">|</span>
+                    <span className="text-[var(--line-strong)]">|</span>
                     <span>ORTHO: OFF</span>
                 </div>
             </div>

@@ -161,7 +161,7 @@ export const CadMethodDropdown: React.FC<CadMethodDropdownProps> = ({
           width: panelWidth,
           transformOrigin: 'top left',
           zIndex: 99999,
-          boxShadow: '0 16px 48px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(58, 208, 230, 0.25)',
+          boxShadow: 'var(--shadow-2)',
         }}
         className="rounded-xl border border-[var(--line)] bg-[var(--bg-1)]/98 p-1.5 select-none text-left"
         onClick={(e) => e.stopPropagation()}
@@ -191,7 +191,7 @@ export const CadMethodDropdown: React.FC<CadMethodDropdownProps> = ({
             return (
               <div key={catName} className="space-y-0.5">
                 {/* Category Subheader */}
-                <div className="px-2 pt-0.5 pb-0 text-[8.5px] font-mono font-semibold uppercase tracking-widest text-[var(--alu-dim)]/70 flex items-center gap-1.5">
+                <div className="px-2 pt-0.5 pb-0 text-[9px] font-mono font-semibold uppercase tracking-widest text-[var(--alu-dim)]/70 flex items-center gap-1.5">
                   <span>{catName}</span>
                   <div className="flex-1 h-[1px] bg-[var(--line-strong)]/60" />
                 </div>
@@ -246,7 +246,7 @@ export const CadMethodDropdown: React.FC<CadMethodDropdownProps> = ({
                             {m.getTitle(language)}
                           </span>
                           <div className="flex items-center gap-1 shrink-0">
-                            <span className="px-1 py-0.2 rounded text-[8.5px] font-mono bg-[var(--bg-0)] border border-[var(--line)] text-[var(--alu-dim)] group-hover:text-[var(--alu)]">
+                            <span className="px-1 py-0.2 rounded text-[9px] font-mono bg-[var(--bg-0)] border border-[var(--line)] text-[var(--alu-dim)] group-hover:text-[var(--alu)]">
                               {m.shortcut}
                             </span>
                             {isSelected && <Check size={11} className="text-[var(--cyan)]" />}
@@ -254,7 +254,7 @@ export const CadMethodDropdown: React.FC<CadMethodDropdownProps> = ({
                         </div>
 
                         {/* Alt Başlık */}
-                        <p className="text-[9.5px] text-[var(--alu-dim)] leading-tight truncate group-hover:text-[var(--alu)] mt-0.5">
+                        <p className="text-[10px] text-[var(--alu-dim)] leading-tight truncate group-hover:text-[var(--alu)] mt-0.5">
                           {m.getDescription(language)}
                         </p>
                       </div>

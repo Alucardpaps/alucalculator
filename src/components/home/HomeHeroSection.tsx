@@ -70,7 +70,7 @@ export function HomeHeroSection() {
 
           <div className="relative z-10 space-y-4">
             {/* Calm Overline Badge */}
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] text-[10.5px] font-mono font-bold uppercase tracking-[0.16em] text-[var(--cyan)]">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] text-[11px] font-mono font-bold uppercase tracking-[0.16em] text-[var(--cyan)]">
               <Sparkles size={12} className="text-[var(--warn)]" />
               <span>
                 {t12(
@@ -82,7 +82,7 @@ export function HomeHeroSection() {
             </div>
 
             {/* Artistic High-Contrast Headline */}
-            <h1 className="text-2xl sm:text-3xl xl:text-[38px] 2xl:text-[42px] font-bold font-tech tracking-tight text-[var(--ink)] leading-[1.14]">
+            <h1 className="text-2xl sm:text-3xl xl:text-4xl font-bold font-tech tracking-tight text-[var(--ink)] leading-[1.14]">
               {t12(
                 language,
                 'The Art of Deterministic ',
@@ -110,7 +110,7 @@ export function HomeHeroSection() {
             <div data-tour="home-cta-bar" className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 href="/design-studio"
-                className="inline-flex items-center justify-center gap-2.5 h-11 px-5 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--bg-0)] font-mono text-xs sm:text-sm font-bold uppercase tracking-wider hover:brightness-110 transition-all shadow-lg"
+                className="inline-flex items-center justify-center gap-2.5 h-11 px-5 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-mono text-xs sm:text-sm font-bold uppercase tracking-wider hover:brightness-110 transition-all shadow-lg"
               >
                 <Box size={15} />
                 <span>{t12(language, 'Open 3D CAD Studio', '3B Tasarım Stüdyosunu Aç')}</span>

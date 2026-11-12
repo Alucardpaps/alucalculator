@@ -183,14 +183,11 @@ export function DraggableWindow({ window, children }: DraggableWindowProps) {
         >
             {/* Window Container */}
             <div
-                className={`w-full h-full flex flex-col overflow-hidden shadow-[0_8px_32px_rgba(0,0,0,0.6)] ${isExpanded ? 'rounded-none border-none' : 'rounded-xl'}`}
+                className={`w-full h-full flex flex-col overflow-hidden ${isExpanded ? 'rounded-none border-none' : 'rounded-[var(--radius-l)]'}`}
                 style={{
-                    backgroundColor: 'rgba(5, 9, 14, 0.85)',
-                    border: isExpanded ? 'none' : `1px solid ${isActive ? 'rgba(0, 229, 255, 0.4)' : 'rgba(0, 229, 255, 0.1)'}`,
-                    backdropFilter: 'blur(24px)',
-                    boxShadow: isActive && !isExpanded
-                        ? '0 10px 40px rgba(0, 0, 0, 0.8), 0 0 30px rgba(0, 229, 255, 0.1)'
-                        : '0 10px 40px rgba(0, 0, 0, 0.4)',
+                    backgroundColor: 'var(--bg-1)',
+                    border: isExpanded ? 'none' : `1px solid ${isActive ? 'var(--accent-line)' : 'var(--line)'}`,
+                    boxShadow: isExpanded ? 'none' : isActive ? 'var(--shadow-2)' : 'var(--shadow-1)',
                 }}
             >
                 {/* Header (Auto-Hides if Maximized) */}

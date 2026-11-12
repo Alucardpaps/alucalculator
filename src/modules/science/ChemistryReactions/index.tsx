@@ -215,7 +215,7 @@ export default function ChemistryReactions() {
                                                         style={{ width: `${rg.stability * 100}%`, backgroundColor: rg.color }} 
                                                     />
                                                 </div>
-                                                <span className="text-[8px] font-mono text-slate-600">{(rg.stability * 100).toFixed(0)}%</span>
+                                                <span className="text-[9px] font-mono text-slate-600">{(rg.stability * 100).toFixed(0)}%</span>
                                             </div>
                                             <div className="flex items-center gap-1 text-slate-500">
                                                 <Thermometer size={10} />
@@ -377,7 +377,7 @@ export default function ChemistryReactions() {
                                 </div>
 
                                 {/* Corner Decos */}
-                                <div className="absolute top-8 left-8 text-[8px] font-mono text-emerald-500/30 uppercase tracking-[0.3em]">Module: Synthesis_01</div>
+                                <div className="absolute top-8 left-8 text-[9px] font-mono text-emerald-500/30 uppercase tracking-[0.3em]">Module: Synthesis_01</div>
                                 <div className="absolute bottom-8 right-8 flex gap-3 text-emerald-500/20">
                                     {result && !result.isSafe ? <AlertTriangle size={24} className="text-rose-500/20" /> : <Beaker size={24} />}
                                     <Droplets size={24} />

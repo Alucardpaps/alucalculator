@@ -321,7 +321,7 @@ function ParameterInput({ label, value, unit, icon, color, onChange, min, max, s
                     <div className="text-slate-500 group-hover:text-amber-500 transition-colors">{icon}</div>
                     <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">{label}</span>
                 </div>
-                <div className="text-[11px] font-mono font-black text-white">{value} <span className="text-[8px] opacity-40">{unit}</span></div>
+                <div className="text-[11px] font-mono font-black text-white">{value} <span className="text-[9px] opacity-40">{unit}</span></div>
             </div>
             <input 
                 type="range" 
@@ -359,7 +359,7 @@ function ResultItem({ label, value, unit }: any) {
              <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest">{label}</span>
              <div className="flex items-baseline gap-1">
                  <span className="text-sm font-black">{value}</span>
-                 <span className="text-[8px] font-bold text-slate-700">{unit}</span>
+                 <span className="text-[9px] font-bold text-slate-700">{unit}</span>
              </div>
         </div>
     );
