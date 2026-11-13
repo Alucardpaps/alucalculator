@@ -384,3 +384,111 @@ describe('A: a through-all hole passes through every sheet it meets', () => {
     expect(shallow.features.filter((f) => f.kind === 'cut')).toHaveLength(1);
   });
 });
+
+import { readFileSync } from 'node:fs';
+
+describe('workspace layout regressions (source level; the layout itself is checked in the browser)', () => {
+  const src = readFileSync('src/design-studio/sheetmetal/SheetMetalWorkspace.tsx', 'utf8');
+  it('the viewport column grows in the shell (flex-1) — it was 0 px wide inside the hosted flex row, so the canvas never showed', () => {
+    expect(src).toMatch(/className="relative min-w-0 min-h-0 flex-1[^"]*">\s*<SheetMetalViewport \/>/);
+  });
+  it('the feature tree falls back to an inline column when the shell\'s left region is closed', () => {
+    expect(src).toContain('regions && !regions.left');
+    expect(src).toContain('data-testid="sm-tree"');
+  });
+  it('the hint line spans the viewport instead of wrapping word by word', () => {
+    expect(src).toMatch(/absolute left-2 bottom-2 right-2/);
+  });
+});
+
+import { analyzeMesh } from '@/design-studio/sheetmetal/meshCheck';
+import { buildFoldedMesh as buildMesh, mergedOpenings, BEND_STEP_DEG, foldedEdgeSegments } from '@/design-studio/sheetmetal/foldMesh';
+
+describe('B: the folded mesh is a closed, well-shaped solid (bend tessellation, cuts through the sheet)', () => {
+  const settings = { thickness: 3, radius: 3, kOverride: 0.5, cornerGap: 2 };
+  const flatVolume = (m: SmModel) => {
+    const r = regenerate(m);
+    const outline = r.outline.reduce((s, p) => s + Math.abs(area2(p)), 0);
+    const holes = mergedOpenings(r).reduce((s, p) => s + Math.abs(area2(p)), 0);
+    return (outline - holes) * m.settings.thickness;
+  };
+  const check = (m: SmModel, label: string) => {
+    const r = regenerate(m);
+    const mesh = buildMesh(m, r);
+    const rep = analyzeMesh(mesh.positions, 1e-4);
+    expect(rep.boundaryEdges, `${label}: open edges`).toBe(0);
+    expect(rep.nonManifoldEdges, `${label}: non-manifold`).toBe(0);
+    expect(rep.inconsistentEdges, `${label}: flipped neighbours`).toBe(0);
+    expect(rep.degenerateTriangles / rep.triangles, `${label}: degenerate`).toBeLessThan(0.02);
+    // the fans that close T-junctions next to cut-outs are thin; they are rare and bounded
+    expect(rep.slivers / rep.triangles, `${label}: slivers`).toBeLessThan(0.06);
+    expect(rep.maxAspect, `${label}: worst sliver`).toBeLessThan(10000);
+    // K = 0.5: neutral fibre = mid-plane, so the folded volume matches flat area × t closely
+    expect(rep.volume / flatVolume(m), `${label}: volume`).toBeGreaterThan(0.985);
+    expect(rep.volume / flatVolume(m), `${label}: volume`).toBeLessThan(1.015);
+    return { r, mesh, rep };
+  };
+
+  it('L bracket: closed manifold, volume = flat area × t', () => {
+    let m = newModel(rectContour(60, 120), settings);
+    m = addFlange(m, { kind: 'base', edge: 1 }, { length: 40 }).model;
+    check(m, 'L');
+  });
+
+  it('U channel with a hole and a slot: closed, and every opening wall is exactly the sheet thickness', () => {
+    let m = newModel(rectContour(90, 180), settings);
+    const a = addFlange(m, { kind: 'base', edge: 1 }, { length: 45 }); m = a.model;
+    m = addFlange(m, { kind: 'base', edge: 3 }, { length: 45 }).model;
+    m = addCut(m, { face: { kind: 'base' }, shape: 'circle', x: 45, y: 60, d: 12 }).model;
+    m = addCut(m, { face: { kind: 'base' }, shape: 'slot', x: 45, y: 130, w: 30, h: 8 }).model;
+    m = addCut(m, { face: { kind: 'flange', id: a.id }, shape: 'circle', x: 8, y: 80, d: 6 }).model; // across the bend zone
+    const { r } = check(m, 'U');
+    for (const loop of mergedOpenings(r)) {
+      for (const p of loop) {
+        const top = foldPoint(m, r, p, 0), bot = foldPoint(m, r, p, 1);
+        expect(Math.hypot(top.x - bot.x, top.y - bot.y, top.z - bot.z)).toBeCloseTo(3, 6); // normal cut: wall = thickness
+      }
+    }
+  });
+
+  it('tray: a rectangle and two circles overlapping on a flange unite into ONE opening, no leftovers', () => {
+    const tray = solidToSheetModel({ kind: 'box', w: 200, d: 100, h: 50 }, { thickness: 2, radius: 2, materialName: 'S235 steel', kOverride: 0.5, side: 'inside' }).model;
+    const flange = tray.features.find((f): f is SmFlange => f.kind === 'flange')!;
+    let m = tray;
+    m = addCut(m, { face: { kind: 'flange', id: flange.id }, shape: 'rect', x: 25, y: 40, w: 14, h: 22 }).model;
+    m = addCut(m, { face: { kind: 'flange', id: flange.id }, shape: 'circle', x: 25, y: 52, d: 16 }).model;
+    m = addCut(m, { face: { kind: 'flange', id: flange.id }, shape: 'circle', x: 22, y: 32, d: 8 }).model;
+    const { r, mesh } = check(m, 'tray');
+    expect(r.cutLoops).toHaveLength(3);
+    expect(mergedOpenings(r)).toHaveLength(1);
+    // the same sheet, one opening: an edge overlay exists for the outline and the opening only (no triangulation lines)
+    const edges = foldedEdgeSegments(m, r);
+    expect(edges.length / 6).toBeLessThan(mesh.triangleCount); // far fewer than triangle edges
+  });
+
+  it('bend zone: evenly spaced strips from the angle, shared with the adjacent flat faces', () => {
+    let m = newModel(rectContour(60, 120), settings);
+    const f = addFlange(m, { kind: 'base', edge: 1 }, { length: 40, angle: 90 }); m = f.model;
+    const r = regenerate(m); const el = r.elements[0];
+    const mesh = buildMesh(m, r);
+    const xs = new Set<number>();
+    for (let i = 0; i < mesh.flat.length; i += 2) {
+      const x = mesh.flat[i]; // base edge 1 runs along +y: flat x is the unrolled coordinate
+      if (x >= 60 + el.sx - 1e-6 && x <= 60 + el.ex + 1e-6) xs.add(Math.round((x - 60 - el.sx) * 1e4) / 1e4);
+    }
+    const strips = Math.ceil(90 / BEND_STEP_DEG);
+    const levels = [...xs].sort((a, b) => a - b);
+    expect(levels.length).toBe(strips + 1);
+    const step = (el.ex - el.sx) / strips;
+    levels.forEach((x, i) => expect(x).toBeCloseTo(i * step, 3));
+    // the tangent lines coincide with the flat faces: the mesh stays closed there
+    expect(analyzeMesh(mesh.positions, 1e-4).boundaryEdges).toBe(0);
+  });
+
+  it('thin sheets, 135° and down bends, partial flanges with reliefs stay closed', () => {
+    let m = newModel(rectContour(80, 100), { thickness: 1, radius: 1, kOverride: 0.5, cornerGap: 1 });
+    m = addFlange(m, { kind: 'base', edge: 1 }, { length: 20, angle: 135 }).model;
+    m = addFlange(m, { kind: 'base', edge: 3 }, { length: 15, angle: -90, start: 20, end: 70, relief: 'obround' }).model;
+    check(m, 'mixed');
+  });
+});

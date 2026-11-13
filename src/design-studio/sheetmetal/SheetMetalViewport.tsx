@@ -10,8 +10,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Line, OrbitControls } from '@react-three/drei';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { buildFoldedMesh } from './foldMesh';
+import { mergeVertices, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { buildFoldedMesh, foldedEdgeSegments } from './foldMesh';
 import { addFlange, flangeOf, foldPoint, regenerate, updateFeature, type SmFlange, type SmModel, type SmResult } from './model';
 import { useSmStore } from './smStore';
 import { clickFlatPoint } from './smActions';
@@ -42,19 +42,20 @@ function useModelResult(model: SmModel | null): SmResult | null {
 function FoldedPart({ model, res, onFacePick, accent, ink }: { model: SmModel; res: SmResult; onFacePick: (flat: V2, e: ThreeEvent<MouseEvent>) => void; accent: string; ink: string }) {
   const geom = useMemo(() => {
     const m = buildFoldedMesh(model, res);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
-    g.setAttribute('flat', new THREE.BufferAttribute(m.flat, 2));
-    g.computeVertexNormals();
+    // welded, then smooth normals across the bend arcs and hard edges only at creases (tangent lines, sheet sides)
+    const raw = new THREE.BufferGeometry();
+    raw.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+    raw.setAttribute('flat', new THREE.BufferAttribute(m.flat, 2));
+    const g = toCreasedNormals(mergeVertices(raw, 1e-4), Math.PI / 4);
     g.computeBoundingBox();
     return g;
   }, [model, res]);
-  // edges from a welded copy so that the triangulation does not show up as edges
+  // outline and cut-out edges of the folded part (not the triangulation)
   const edgeGeom = useMemo(() => {
-    const p = new THREE.BufferGeometry();
-    p.setAttribute('position', geom.attributes.position);
-    return new THREE.EdgesGeometry(mergeVertices(p, 1e-3), 30);
-  }, [geom]);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(foldedEdgeSegments(model, res), 3));
+    return g;
+  }, [model, res]);
   useEffect(() => () => { geom.dispose(); edgeGeom.dispose(); }, [geom, edgeGeom]);
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     if (!e.face) return;
@@ -69,7 +70,7 @@ function FoldedPart({ model, res, onFacePick, accent, ink }: { model: SmModel; r
   };
   return (
     <mesh geometry={geom} onClick={onClick}>
-      <meshStandardMaterial color={accent} metalness={0.35} roughness={0.55} side={THREE.DoubleSide} />
+      <meshStandardMaterial color={accent} metalness={0.05} roughness={0.7} side={THREE.DoubleSide} />
       <lineSegments geometry={edgeGeom}>
         <lineBasicMaterial color={ink} />
       </lineSegments>
@@ -202,10 +203,12 @@ function edgeLength(m: SmModel, i: number): number {
 function Scene({ model, res }: { model: SmModel; res: SmResult }) {
   const tool = useSmStore((s) => s.tool);
   const hover = useSmStore((s) => s.hoverEdge);
-  const accent = useCssColor('--alu', '#c3c9d0');
+  // sheet colour: a fixed steel grey so the part stays lit and readable in every theme (--alu is near black in the light themes)
+  const accent = '#aab4bf';
   const ink = useCssColor('--ink', '#222222');
   const cyan = useCssColor('--cyan', '#22d3ee');
   const warn = useCssColor('--warn', '#f59e0b');
+  const lineC = useCssColor('--line', '#444444');
   const t = model.settings.thickness;
 
   const edges = useMemo(() => res.edges.map((e) => {
@@ -261,9 +264,9 @@ function Scene({ model, res }: { model: SmModel; res: SmResult }) {
 
   return (
     <>
-      <ambientLight intensity={0.7} />
-      <directionalLight position={[200, 300, 150]} intensity={1.1} />
-      <directionalLight position={[-150, -50, -200]} intensity={0.35} />
+      <hemisphereLight args={['#ffffff', '#8a97a6', 1.4]} />
+      <directionalLight position={[200, 300, 150]} intensity={1.6} />
+      <directionalLight position={[-150, 120, -200]} intensity={0.9} />
       <FoldedPart model={model} res={res} onFacePick={onFace} accent={accent} ink={ink} />
       {tool === 'flange' && edges.map(({ ref, pts }) => (
         <Line
@@ -275,7 +278,7 @@ function Scene({ model, res }: { model: SmModel; res: SmResult }) {
         />
       ))}
       <Handles model={model} res={res} accent={cyan} warn={warn} />
-      <gridHelper args={[600, 30, ink, ink]} position={[res.bounds.x0 + 150, -0.5, -(res.bounds.y0 + 150)]} visible={false} />
+      <gridHelper args={[Math.max(400, 3 * Math.max(res.bounds.x1 - res.bounds.x0, res.bounds.y1 - res.bounds.y0)), 24, lineC, lineC]} position={[(res.bounds.x0 + res.bounds.x1) / 2, -0.6, -(res.bounds.y0 + res.bounds.y1) / 2]} />
     </>
   );
 }
@@ -283,6 +286,9 @@ function Scene({ model, res }: { model: SmModel; res: SmResult }) {
 function Fit({ res }: { res: SmResult }) {
   const { camera, controls } = useThree();
   const done = useRef(false);
+  useEffect(() => {
+    if (process.env.NODE_ENV !== 'production') (window as unknown as Record<string, unknown>).__smView = { camera, controls };
+  });
   useEffect(() => {
     if (done.current || !controls) return;
     done.current = true;
@@ -297,13 +303,31 @@ function Fit({ res }: { res: SmResult }) {
   return null;
 }
 
+/**
+ * The shell lays this viewport out after the canvas has mounted, and the canvas measures its box once;
+ * a size change is therefore forwarded as a window resize so the renderer re-fits (black viewport otherwise).
+ */
+function useRefitOnResize(ref: React.RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fire = () => window.dispatchEvent(new Event('resize'));
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fire) : null;
+    ro?.observe(el);
+    const timers = [60, 300, 900].map((ms) => window.setTimeout(fire, ms));
+    return () => { ro?.disconnect(); timers.forEach((t) => window.clearTimeout(t)); };
+  }, [ref]);
+}
+
 export function SheetMetalViewport() {
+  const box = useRef<HTMLDivElement>(null);
+  useRefitOnResize(box);
   const model = useSmStore((s) => s.model);
   const res = useModelResult(model);
   const tool = useSmStore((s) => s.tool);
   if (!model || !res) return null;
   return (
-    <div className="absolute inset-0" data-testid="sm-viewport" data-tool={tool} style={{ cursor: tool === 'select' ? 'default' : 'crosshair' }}>
+    <div ref={box} className="absolute inset-0" data-testid="sm-viewport" data-tool={tool} style={{ cursor: tool === 'select' ? 'default' : 'crosshair' }}>
       <Canvas camera={{ position: [200, 200, 200], fov: 40, near: 1, far: 8000 }} raycaster={{ params: { Line2: { threshold: 8 } } as never }} gl={{ antialias: true }}>
         <Scene model={model} res={res} />
         <Fit res={res} />

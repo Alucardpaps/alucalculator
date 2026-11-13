@@ -25,6 +25,8 @@ interface Props {
   /** labels of the auto dimensions on this sheet, for the selection editor */
   labels: Record<string, string>;
   sectionHalf: number;
+  /** sheet-metal part: flat pattern view and bend table toggles */
+  sheetMetal?: boolean;
   aiBusy: boolean;
   onAiPlan: () => void;
   onClose: () => void;
@@ -154,6 +156,19 @@ export function DrawingEditPanel(p: Props) {
               </button>
             ))}
           </div>
+        </div>
+      )}
+
+      {p.sheetMetal && (
+        <div className={section}>
+          <span className={label}>{tr('Sheet metal (DIN 6935)', 'Sac levha (DIN 6935)')}</span>
+          {([['flat-view', tr('Flat pattern view', 'Açınım görünüşü')], ['bend-table', tr('Bend table', 'Büküm tablosu')]] as const).map(([id, text]) => (
+            <label key={id} className="flex items-center gap-2 text-[11px] text-[var(--alu)]">
+              <input type="checkbox" className="accent-[var(--cyan)]" checked={!o.dims[id]?.hidden}
+                onChange={(e) => p.update((s) => ({ ...s, dims: { ...s.dims, [id]: { ...s.dims[id], hidden: !e.target.checked } } }))} />
+              {text}
+            </label>
+          ))}
         </div>
       )}
 

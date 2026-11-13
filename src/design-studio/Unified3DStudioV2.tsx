@@ -818,6 +818,8 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
   /** Back to the scene (the fixed control, the first crumbs and Esc all use this). */
   const goBackToAssembly = () => {
     setPartStudioOpen(false);
+    // leaving the scene context also closes the sheet-metal workspace (it would otherwise stay on top of the assembly)
+    setSheetMetalModalOpen(false); setSheetMetalEditingPartId(null); setSheetMetalInitialSpec(null); closeSheetMetalModal();
     enterWorkMode('assembly');
   };
 

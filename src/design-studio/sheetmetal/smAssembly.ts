@@ -9,30 +9,34 @@ import { saveCADGeometry } from '../cadGeometryStorage';
 import { openPartInPartStudio } from '@/cad/part/partDocBridge';
 import { usePartStore } from '@/cad/part/partStore';
 import { selectRegions, type PartDoc, type SketchFeature } from '@/cad/part/features';
+import { mergeVertices, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildFoldedMesh } from './foldMesh';
 import { regenerate, type SmModel } from './model';
 import { studioAnchor, syncDocCuts, withoutDocCuts } from './partDocCuts';
 import type { SolidSource } from './convert';
 
-function meshGeometry(model: SmModel, scale: number, anchor: THREE.Vector3): THREE.BufferGeometry {
+function meshGeometry(model: SmModel, scale: number, anchor: THREE.Vector3, smooth: boolean): THREE.BufferGeometry {
   const res = regenerate(model);
   const m = buildFoldedMesh(model, res);
   const pos = new Float32Array(m.positions.length);
   for (let i = 0; i < pos.length; i += 3) {
     pos[i] = (m.positions[i] - anchor.x) * scale; pos[i + 1] = (m.positions[i + 1] - anchor.y) * scale; pos[i + 2] = (m.positions[i + 2] - anchor.z) * scale;
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.computeVertexNormals();
+  const raw = new THREE.BufferGeometry();
+  raw.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  // watertight indexed solid (the Part Studio's CSG needs a closed manifold base); display copy gets creased normals
+  const welded = mergeVertices(raw, 1e-4 * scale);
+  const g = smooth ? toCreasedNormals(welded, Math.PI / 4) : welded;
+  if (!smooth) g.computeVertexNormals();
   g.computeBoundingBox();
   g.computeBoundingSphere();
   return g;
 }
 
 /** Folded part in assembly units (cm), centred on the studio anchor so a Part Studio round trip does not shift it. */
-export const sceneGeometry = (model: SmModel): THREE.BufferGeometry => meshGeometry(model, 0.1, studioAnchor(model));
+export const sceneGeometry = (model: SmModel): THREE.BufferGeometry => meshGeometry(model, 0.1, studioAnchor(model), true);
 /** The same part in Part Studio units (mm) without the Part Studio cuts, as the base solid there. */
-export const studioBaseGeometry = (model: SmModel): THREE.BufferGeometry => meshGeometry(withoutDocCuts(model), 1, studioAnchor(model));
+export const studioBaseGeometry = (model: SmModel): THREE.BufferGeometry => meshGeometry(withoutDocCuts(model), 1, studioAnchor(model), false);
 
 export const sheetModelOf = (p: DesignPart | undefined | null): SmModel | null => (p?.params as { sheetMetalModel?: SmModel } | undefined)?.sheetMetalModel ?? null;
 

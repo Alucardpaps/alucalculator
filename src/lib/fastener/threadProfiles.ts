@@ -1,3 +1,4 @@
+import { taperAngleLabels } from './taperAngle';
 /**
  * Universal screw-thread engineering engine.
  * Covers all 45 thread types from inpart24.com and international standards (ISO, ASME, BS, DIN, IEC).
@@ -652,7 +653,7 @@ export function computeThreadProfile(
     angleLabel = '55°';
     isTapered = code === 'BSPT' || code === 'R' || code === 'Rc';
     taper = isTapered ? 1 / 16 : 0;
-    taperLabel = isTapered ? '1:16 (1°47\')' : undefined;
+    taperLabel = isTapered ? taperAngleLabels(1 / 16, 'en').chip : undefined;
     formulaLatex = 'h = 0.640327 P,\\; d_2 = d - h,\\; d_1 = d - 2h';
     notes.push('BS 84 / ISO 228 Whitworth 55° with rounded crest and root r = 0.137329 P.');
     if (code === 'G' || code === 'BSPP') {
@@ -677,7 +678,7 @@ export function computeThreadProfile(
     angleDeg = 60;
     isTapered = true;
     taper = NPT.taper;
-    taperLabel = '1:16 (1°47\')';
+    taperLabel = taperAngleLabels(1 / 16, 'en').chip;
     angleLabel = '60° + 1:16';
     formulaLatex = 'h = 0.8 P,\\; E = d - h \\; (1{:}16\\;\\mathrm{taper})';
     notes.push('ASME B1.20.1 truncated 60° pipe thread. Diameters at the gauge plane.');

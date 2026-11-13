@@ -14,6 +14,7 @@ import { DYN_BED } from './definitions/bed';
 import { DYN_STEEL_BEAM } from './definitions/steelBeam';
 import { DYN_ROOF_TRUSS } from './definitions/roofTruss';
 import { DYN_FASTENER } from './definitions/fastener';
+import { DYN_TAPER_THREAD } from './definitions/taperThread';
 import { DYN_INVOLUTE_GEAR } from './definitions/involuteGear';
 import { DYN_ROLLER_CHAIN_SPROCKET } from './definitions/rollerSprocket';
 import { DYN_TIMING_BELT_PULLEY } from './definitions/timingPulley';
@@ -75,6 +76,7 @@ export const DYNAMIC_BLOCKS: DynamicBlockDef[] = [
     DYN_HELICAL_SPRING,
     DYN_HEAVY_CASTER,
     DYN_FASTENER,
+    DYN_TAPER_THREAD,
     DYN_SKF_BEARING,
     DYN_INVOLUTE_GEAR,
     DYN_ROLLER_CHAIN_SPROCKET,

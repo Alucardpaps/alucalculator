@@ -20,6 +20,10 @@ import {
   type NpsmSpec,
   type ThreadStation,
 } from '@/lib/fastener/pipeThreadStations';
+import { taperAngleLabels } from '@/lib/fastener/taperAngle';
+import { NptSizeSelector } from './NptSizeSelector';
+import { findBspt, BSPT_WRENCH_TURNS_HEURISTIC } from '@/lib/fastener/bsptStandard';
+import { makeUpTaper, NPT_BY_KEY, NPT_HALF_ANGLE_DEG, NPT_INCLUDED_ANGLE_DEG, formatDms, type NptStandardSpec } from '@/lib/fastener/nptStandard';
 import { iso965Limits, type ThreadLimits } from '@/lib/fastener/iso965';
 import { iso68Profile } from '@/lib/fastener/iso68';
 import { axialMalePolygon } from '@/lib/fastener/handbookProfile';
@@ -40,23 +44,8 @@ interface Props {
   highlightedField?: string | null;
 }
 
-const NPT_SPECS: Record<string, {
-  tpi: number; pitch: number; od: number; e0: number; e1: number; e2: number;
-  L1: number; L2: number; L4: number; tapDrill: number; handTurns: number; wrenchTurns: number;
-}> = {
-  '1/16 NPT': { tpi: 27, pitch: 0.941, od: 7.95, e0: 6.884, e1: 7.142, e2: 7.305, L1: 4.06, L2: 6.63, L4: 9.88, tapDrill: 6.15, handTurns: 4.3, wrenchTurns: 2.7 },
-  '1/8 NPT': { tpi: 27, pitch: 0.941, od: 10.29, e0: 9.233, e1: 9.489, e2: 9.652, L1: 4.10, L2: 6.70, L4: 9.96, tapDrill: 8.43, handTurns: 4.3, wrenchTurns: 2.8 },
-  '1/4 NPT': { tpi: 18, pitch: 1.411, od: 13.72, e0: 12.126, e1: 12.487, e2: 12.763, L1: 5.79, L2: 10.21, L4: 15.11, tapDrill: 11.13, handTurns: 4.1, wrenchTurns: 3.1 },
-  '3/8 NPT': { tpi: 18, pitch: 1.411, od: 17.15, e0: 15.545, e1: 15.926, e2: 16.195, L1: 6.10, L2: 10.36, L4: 15.27, tapDrill: 14.27, handTurns: 4.3, wrenchTurns: 3.0 },
-  '1/2 NPT': { tpi: 14, pitch: 1.814, od: 21.34, e0: 19.263, e1: 19.772, e2: 20.117, L1: 8.13, L2: 13.56, L4: 19.86, tapDrill: 17.86, handTurns: 4.5, wrenchTurns: 3.0 },
-  '3/4 NPT': { tpi: 14, pitch: 1.814, od: 26.67, e0: 24.577, e1: 25.117, e2: 25.451, L1: 8.61, L2: 13.97, L4: 20.17, tapDrill: 23.01, handTurns: 4.7, wrenchTurns: 3.0 },
-  '1 NPT': { tpi: 11.5, pitch: 2.209, od: 33.40, e0: 30.825, e1: 31.461, e2: 31.902, L1: 10.16, L2: 17.32, L4: 25.04, tapDrill: 28.98, handTurns: 4.6, wrenchTurns: 3.2 },
-  '1-1/4 NPT': { tpi: 11.5, pitch: 2.209, od: 42.16, e0: 39.550, e1: 40.218, e2: 40.671, L1: 10.67, L2: 17.96, L4: 25.68, tapDrill: 37.69, handTurns: 4.8, wrenchTurns: 3.3 },
-  '1-1/2 NPT': { tpi: 11.5, pitch: 2.209, od: 48.26, e0: 45.621, e1: 46.287, e2: 46.744, L1: 10.67, L2: 18.36, L4: 26.04, tapDrill: 43.66, handTurns: 4.8, wrenchTurns: 3.5 },
-  '2 NPT': { tpi: 11.5, pitch: 2.209, od: 60.33, e0: 57.633, e1: 58.325, e2: 58.839, L1: 11.07, L2: 19.25, L4: 26.92, tapDrill: 55.58, handTurns: 5.0, wrenchTurns: 3.7 },
-  '2-1/2 NPT': { tpi: 8, pitch: 3.175, od: 73.03, e0: 69.075, e1: 70.155, e2: 70.866, L1: 17.27, L2: 28.96, L4: 40.08, tapDrill: 66.68, handTurns: 5.4, wrenchTurns: 3.7 },
-  '3 NPT': { tpi: 8, pitch: 3.175, od: 88.90, e0: 84.851, e1: 86.068, e2: 86.741, L1: 19.48, L2: 30.48, L4: 41.61, tapDrill: 82.55, handTurns: 6.1, wrenchTurns: 3.5 },
-};
+// ASME B1.20.1 Table 2 (Normative) - derived in one place, see lib/fastener/nptStandard.ts
+const NPT_SPECS: Record<string, NptStandardSpec> = NPT_BY_KEY;
 
 const BSPP_SPECS: Record<string, {
   tpi: number; pitch: number; majorDia: number; pitchDia: number; minorDia: number;
@@ -74,7 +63,7 @@ const BSPP_SPECS: Record<string, {
   'G 2': { tpi: 11, pitch: 2.309, majorDia: 59.614, pitchDia: 58.135, minorDia: 56.656, threadLength: 24.0, undercutDia: 55.0, undercutWidth: 4.0, spotfaceDia: 69.0, tapDrill: 57.0 },
 };
 
-function lookupNpt(size: string): NptSpec {
+function lookupNpt(size: string): NptStandardSpec {
   const n = size.replace(/\s+/g, ' ').trim();
   if (NPT_SPECS[n]) return NPT_SPECS[n];
   const bare = n.replace(/NPT/gi, '').trim();
@@ -733,7 +722,7 @@ export function FastenerTechnicalDrawing({ results, size, length, lang = 'en', h
 function FemaleAxialSection({
   uid, shop, lang, isNPT, npt, isPipe, bspp,
 }: {
-  uid: string; shop: Shop; lang: string; isNPT: boolean; npt: NptSpec; isPipe: boolean; bspp: BsppSpec;
+  uid: string; shop: Shop; lang: string; isNPT: boolean; npt: NptStandardSpec; isPipe: boolean; bspp: BsppSpec;
 }) {
   const precision = useGlobalPrecision();
   const pr = iso68Profile(shop.d, shop.p);
@@ -876,7 +865,7 @@ function FemaleAxialSection({
 function ThreadProfileSheet({
   uid, shop, isNPT, isPipe, npt, bspp, lang, turns = 0, motion,
 }: {
-  uid: string; shop: Shop; isNPT: boolean; isPipe: boolean; npt: NptSpec; bspp: BsppSpec; lang: string;
+  uid: string; shop: Shop; isNPT: boolean; isPipe: boolean; npt: NptStandardSpec; bspp: BsppSpec; lang: string;
   turns?: number; motion?: React.ComponentProps<typeof BoltFemaleSvg1to1>['motion'];
 }) {
   const precision = useGlobalPrecision();
@@ -1023,6 +1012,11 @@ function PipeTurning({
   const [showPort, setShowPort] = useState(true);
   const [extraTurns, setExtraTurns] = useState(0);
   const totalTurns = (turns ?? 0) + extraTurns;
+  const bsptStd = isBSPT ? findBspt(size) : null;
+  // user-adjustable hand-tight position (standard tolerance ±1 turn about L1)
+  const [handOffset, setHandOffset] = useState(0);
+  const makeUpSpec = isNPT ? npt : bsptStd ? { pitch: bsptStd.pitch, L1: bsptStd.a, L2: bsptStd.l1, wrenchTurns: BSPT_WRENCH_TURNS_HEURISTIC } : null;
+  const mk = makeUpSpec ? makeUpTaper(makeUpSpec, { turnsPastHandTight: totalTurns, handTightOffsetTurns: handOffset }) : null;
 
   const geom: PipeGeom = useMemo(() => {
     if (isNPSM && npsm) {
@@ -1040,6 +1034,14 @@ function PipeTurning({
       };
     }
     const h = 0.640327 * bspp.pitch;
+    if (isBSPT && bsptStd) {
+      const Lt = bsptStd.l1;
+      return {
+        kind: 'bspt', size, P: bsptStd.pitch, tpi: bsptStd.tpi, Lt, L1: bsptStd.a, h: bsptStd.h,
+        E0: bsptStd.e0, E1: bsptStd.pitchGauge, dTip: bsptStd.majorSmall, od: bsptStd.majorGauge + (Lt - bsptStd.a) / 16 + 0.2, s,
+        tapDrill: bspp.tapDrill, taper: 1 / 16,
+      };
+    }
     if (isBSPT) {
       const a = iso7GaugeLength(size, bspp.threadLength);
       const Lt = Math.max(a + 2.5 * bspp.pitch, Math.min(bspp.threadLength, a * 1.7));
@@ -1053,7 +1055,7 @@ function PipeTurning({
       kind: 'bspp', size, P: bspp.pitch, tpi: bspp.tpi, Lt: bspp.threadLength, h, dTip: bspp.majorDia, od: bspp.majorDia,
       s, tapDrill: bspp.tapDrill, undercut: { d: bspp.undercutDia, w: bspp.undercutWidth }, spotface: bspp.spotfaceDia, taper: 0,
     };
-  }, [isNPSM, npsm, isNPT, nptfMode, npt, isBSPT, bspp, size, s]);
+  }, [isNPSM, npsm, isNPT, nptfMode, npt, isBSPT, bsptStd, bspp, size, s]);
 
   const isTaper = geom.taper > 0;
   const stdLabel = isNPSM
@@ -1139,7 +1141,7 @@ function PipeTurning({
             </div>
           )}
           <span className="hidden sm:inline font-mono text-[11px] text-[var(--muted)]">
-            {isTaper ? t12(lang, `taper 1:16 on Ø · ${isNPT ? 60 : 55}°`, `Ø üzerinde 1:16 koniklik · ${isNPT ? 60 : 55}°`) : t12(lang, `parallel · ${isNPSM ? 60 : 55}°`, `paralel · ${isNPSM ? 60 : 55}°`)}
+            {isTaper ? `${taperAngleLabels(1 / 16, lang).chip} · ${isNPT ? 60 : 55}°` : t12(lang, `parallel · ${isNPSM ? 60 : 55}°`, `paralel · ${isNPSM ? 60 : 55}°`)}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-1">
@@ -1168,8 +1170,9 @@ function PipeTurning({
           callout={callout}
           standard={stdLabel}
           showPort={showPort}
-          turns={isTaper ? totalTurns : 0}
+          turns={isTaper ? totalTurns + handOffset : 0}
           labels={labels}
+          lang={lang}
           svgRef={svgRef}
         />
       </div>
@@ -1179,11 +1182,55 @@ function PipeTurning({
           <span style={{ color: state.color }}>{state.text}</span>
           {isNPT && (
             <span className="text-[var(--muted)]">
-              · {t12(lang, 'hand', 'el')} {npt.handTurns} + {t12(lang, 'wrench', 'anahtar')} {npt.wrenchTurns} {t12(lang, 'turns', 'tur')}
+              · {t12(lang, 'hand', 'el')} {npt.handTurns.toFixed(1)} + {t12(lang, 'wrench', 'anahtar')} {npt.wrenchTurns} {t12(lang, 'turns', 'tur')}
             </span>
           )}
         </div>
       )}
+      {mk && showPort && (
+        <div className="border-t border-[var(--line)] px-3 py-2 font-mono text-[11px]" data-testid="npt-makeup">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-0.5 text-[var(--muted)]">
+              {t12(lang, 'Turns past hand-tight (TFFT)', 'El sıkılığından sonra tur (TFFT)')}
+              <input type="number" step={0.25} value={Number(totalTurns.toFixed(2))} onChange={(e) => setExtraTurns(Number(e.target.value) - (turns ?? 0))}
+                className="w-24 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] px-2 py-1 text-[var(--ink)]" />
+            </label>
+            <label className="flex flex-col gap-0.5 text-[var(--muted)]">
+              {t12(lang, 'Hand-tight position vs L₁ (turns, ±1)', 'El sıkı konumu L₁\'e göre (tur, ±1)')}
+              <input type="number" step={0.25} value={handOffset} onChange={(e) => setHandOffset(Number(e.target.value))}
+                className="w-24 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] px-2 py-1 text-[var(--ink)]" />
+            </label>
+            <button type="button" className={PIPE_BTN} onClick={() => { setExtraTurns(-(turns ?? 0) + mk.standardWrenchTurns); setHandOffset(0); }}
+              title={t12(lang, 'Standard wrench make-up L₃', 'Standart anahtar sıkma L₃')}>{isNPT ? 'L₃' : t12(lang, 'wrench', 'anahtar')} = {mk.standardWrenchTurns}</button>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-0.5 sm:grid-cols-4 text-[var(--alu-dim)]">
+            <span>{t12(lang, 'axial advance', 'eksenel ilerleme')}: <b className="text-[var(--ink)]">{mk.advance.toFixed(2)} mm</b></span>
+            <span>{t12(lang, 'engagement', 'geçme boyu')}: <b className="text-[var(--ink)]">{mk.engagement.toFixed(2)} mm</b></span>
+            <span>{t12(lang, 'diametral interference', 'çapsal girişim')}: <b className="text-[var(--ink)]">{mk.interference.toFixed(3)} mm</b></span>
+            <span>{t12(lang, 'effective thread left outside', 'dışarıda kalan etkin diş')}: <b className="text-[var(--ink)]">{mk.remainingEffective.toFixed(2)} mm</b></span>
+            <span>{t12(lang, 'pipe end depth in port', 'boru ucunun porttaki derinliği')}: <b className="text-[var(--ink)]">{mk.pipeEndDepth.toFixed(2)} mm</b></span>
+            <span>{t12(lang, 'standard wrench make-up', 'standart anahtar sıkma')}: <b className="text-[var(--ink)]">{mk.standardWrenchTurns} {t12(lang, 'turns', 'tur')}</b></span>
+          </div>
+          {mk.warnings.length > 0 && (
+            <ul className="mt-1.5 space-y-0.5 text-[var(--warn)]">
+              {mk.warnings.map((w) => (
+                <li key={w}>⚠ {{
+                  loose: t12(lang, 'Below hand-tight: the joint is not engaged on the cone', 'El sıkılığının altında: bağlantı konide kavramıyor'),
+                  handTightOutOfTolerance: t12(lang, 'Hand-tight position outside the standard ±1 turn about L₁', 'El sıkı konumu standart L₁ ±1 tur aralığının dışında'),
+                  beyondWrenchMakeUp: t12(lang, 'More than L₃ + 1 turn past hand-tight: risk of splitting the port (Heuristic limit)', 'L₃ + 1 turdan fazla sıkma: port çatlama riski (Sezgisel sınır)'),
+                  beyondEffectiveThread: t12(lang, 'Engagement exceeds the effective thread L₂ (thread runs into the vanish zone)', 'Geçme boyu etkin diş L₂\'yi aşıyor (diş kaybolma bölgesine giriyor)'),
+                }[w]}</li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-1 text-[10px] text-[var(--muted)]">
+            {isNPT
+              ? <>ASME B1.20.1 §3 (Normative: L₁ ± 1 turn, L₃); {t12(lang, 'warning limits beyond L₃ + 1 turn: Heuristic', 'L₃ + 1 tur ötesi uyarı sınırı: Sezgisel')}</>
+              : t12(lang, 'ISO 7-1: gauge plane at a (± 1 pitch) is Normative; the 2.5 wrench turns and the warning limits are Heuristic (the standard gives no make-up turns).', 'ISO 7-1: a mastar düzlemi (± 1 hatve) Normatif; 2,5 anahtar turu ve uyarı sınırları Sezgisel (standart sıkma turu vermez).')}
+          </p>
+        </div>
+      )}
+      {isNPT && <NptSizeSelector lang={lang} />}
       <details className="border-t border-[var(--line)]">
         <summary className="cursor-pointer select-none px-3 py-2 font-mono text-[11px] text-[var(--alu-dim)] hover:text-[var(--ink)]">
           {t12(lang, 'Detail Z — thread form, external + internal', 'Detay Z — diş formu, erkek + dişi')}
@@ -1271,7 +1318,7 @@ function PipeCoordinateSection({
   isNPT, isBSPP, isNPSM = false, npt, bspp, npsm, size, lang,
 }: {
   isNPT: boolean; isBSPP: boolean; isNPSM?: boolean;
-  npt: NptSpec; bspp: BsppSpec; npsm?: NpsmSpec;
+  npt: NptStandardSpec; bspp: BsppSpec; npsm?: NpsmSpec;
   size: string; lang: string;
 }) {
   const precision = useGlobalPrecision();
@@ -1279,6 +1326,7 @@ function PipeCoordinateSection({
   const male = (isNPSM && npsm ? npsmMaleStations(npsm) : isNPT ? nptMaleStations(npt) : bsppMaleStations(bspp)).filter((r) => r.plane !== 'turn');
   const female = (isNPSM && npsm ? npsmFemaleStations(npsm) : isNPT ? nptFemaleStations(npt) : bsppFemaleStations(bspp)).filter((r) => r.plane !== 'turn');
   const prof = (isNPT || isNPSM) ? nptProfile(isNPSM && npsm ? npsm.pitch : npt.pitch) : whitworthProfile(bspp.pitch);
+  const svgH = isNPT ? nptViewLayout(npt).H : 460;
   const P = isNPSM && npsm ? npsm.pitch : isNPT ? npt.pitch : bspp.pitch;
   const tpi = isNPSM && npsm ? npsm.tpi : isNPT ? npt.tpi : bspp.tpi;
 
@@ -1291,15 +1339,15 @@ function PipeCoordinateSection({
         {isNPSM
           ? t12(lang, 'ANSI/ASME B1.20.1 NPSM 2A/2B straight mechanical pipe thread. Cylindrical profile with internal 30° cone swivel seat.', 'ANSI/ASME B1.20.1 NPSM 2A/2B düz mekanik boru dişi. 60° silindirik profil ve 30° konik sızdırmazlık yuvası.')
           : isNPT
-          ? t12(lang, 'ASME B1.20.1 · taper 1:16 on diameter. Male x=0 at small end. Female x=0 at the mouth; mouth pitch = male L₁ (E₁). Each turn Ø = E(x) ± 0.8P.', 'ASME B1.20.1 · koniklik 1:16 çapta (1°47′ eksene). x=0 erkek uçta. Dişi x=0 ağızda; ağızda ØD₂ = erkek L₁ (E₁). Her turda Ød / Ød₂ / Ød₃ = E(x) ± 0.8P.')
+          ? t12(lang, 'ASME B1.20.1 · taper 1:16 on diameter (included taper angle 3.58° · half angle 1°47′24″ per side). Male x=0 at small end. Female x=0 at the mouth; mouth pitch = male L₁ (E₁). Each turn Ø = E(x) ± 0.8P.', 'ASME B1.20.1 · koniklik 1:16 çapta (toplam koniklik açısı 3,58° · yarım açı 1°47′24″). x=0 erkek uçta. Dişi x=0 ağızda; ağızda ØD₂ = erkek L₁ (E₁). Her turda Ød / Ød₂ / Ød₃ = E(x) ± 0.8P.')
           : t12(lang, 'ISO 228-1 parallel G. Diameters constant with x. Female: spotface + parallel thread. Male: DIN 3852-2 undercut + thread length.', 'ISO 228-1 paralel G. Çaplar her x’te sabit. Dişi: spotface + silindirik diş. Erkek: DIN 3852-2 kanal + diş boyu.')}
       </p>
 
       <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--bg-1)]">
-        <svg viewBox="0 0 1000 460" className="w-full h-auto" role="img">
+        <svg viewBox={`0 0 1000 ${svgH}`} className="w-full h-auto" role="img">
           <DrawingDefs uid={uid} />
-          <rect width="1000" height="460" fill="var(--bg-2)" stroke="var(--line)" />
-          <rect x="12" y="12" width="976" height="436" fill="none" stroke="var(--line, #475569)" strokeWidth="2" />
+          <rect width="1000" height={svgH} fill="var(--bg-2)" stroke="var(--line)" />
+          <rect x="12" y="12" width="976" height={svgH - 24} fill="none" stroke="var(--line, #475569)" strokeWidth="2" />
           {isNPT ? (
             <NptMaleFemaleView uid={uid} npt={npt} lang={lang} />
           ) : (
@@ -1389,70 +1437,96 @@ function femaleTaperHole(x0: number, x1: number, cy: number, rMin0: number, rMin
   return { top: top.join(' '), bot: bot.join(' ') };
 }
 
-function NptMaleFemaleView({ uid, npt, lang }: { uid: string; npt: NptSpec; lang: string }) {
+/**
+ * Uniform-scale layout of the NPT male + female cones: ONE scale for axial and radial
+ * dimensions so the 1:32 per-side slope is true on screen (the old view scaled radii by 0.38).
+ */
+export function nptViewLayout(npt: NptStandardSpec) {
+  const rMaxMajor = (npt.e4 + npt.h) / 2;
+  const sc = Math.min(420 / npt.L4, 140 / rMaxMajor);
+  const x0 = 90;
+  const rM = rMaxMajor * sc;
+  const cyM = 70 + rM;
+  const wall = 26;
+  const faceMaj = ((npt.e1 + npt.h) / 2) * sc;
+  const cyF = cyM + rM + 70 + faceMaj + wall;
+  const H = Math.ceil(cyF + faceMaj + wall + 56);
+  return { sc, x0, cyM, cyF, H, rM, faceMaj, wall };
+}
+
+export function NptMaleFemaleView({ uid, npt, lang }: { uid: string; npt: NptStandardSpec; lang: string }) {
   const precision = useGlobalPrecision();
-  const sc = 400 / npt.L4;
-  const x0 = 70;
-  const cyM = 118;
-  const cyF = 318;
-  const half0 = nptProfile(npt.pitch).halfH;
-  const r0 = (npt.e0 + 2 * half0) / 2 * (sc * 0.38);
-  const rL4 = (npt.e0 + npt.L4 / 16 + 2 * half0) / 2 * (sc * 0.38);
+  const { sc, x0, cyM, cyF, wall, faceMaj } = nptViewLayout(npt);
+  /** radius in px for a cone whose pitch diameter is E, shifted by d (+h major, -h minor, 0 pitch) */
+  const R = (E: number, d: number) => ((E + d) / 2) * sc;
   const xL1 = x0 + npt.L1 * sc;
   const xL2 = x0 + npt.L2 * sc;
   const xL4 = x0 + npt.L4 * sc;
-  const pPx = Math.max(10, npt.pitch * sc);
-  const depth = Math.max(4, half0 * sc * 0.7);
-  const rFaceMin = (npt.e1 - 2 * half0) / 2 * (sc * 0.38);
-  const rFaceMaj = (npt.e1 + 2 * half0) / 2 * (sc * 0.38);
-  const rBotMin = (npt.e1 - npt.L2 / 16 - 2 * half0) / 2 * (sc * 0.38);
-  const rBotMaj = (npt.e1 - npt.L2 / 16 + 2 * half0) / 2 * (sc * 0.38);
-  const xBot = x0 + npt.L2 * sc;
-  const hole = femaleTaperHole(x0, xBot, cyF, rFaceMin, rBotMin, rFaceMaj, rBotMaj, pPx);
-  const rTap0 = (npt.tapDrill / 2) * (sc * 0.38);
-  const rTap1 = rTap0 - (npt.L2 / 16) * (sc * 0.38);
-
+  const e4 = npt.e0 + npt.L4 / 16;
+  const pPx = Math.max(6, npt.pitch * sc);
+  // female port: pitch diameter = E1 at the face, closing inward by 1/16 per unit depth (same cone as the male)
+  const xBot = xL2;
+  const eBot = npt.e1 - npt.L2 / 16;
+  const hole = femaleTaperHole(x0, xBot, cyF, R(npt.e1, -npt.h), R(eBot, -npt.h), R(npt.e1, npt.h), R(eBot, npt.h), pPx);
+  const rTap = (npt.tapDrill / 2) * sc;
   return (
     <g>
       <text x="24" y="32" fill="var(--ink)" fontSize="14" fontWeight="800">
-        {t12(lang, 'Male NPT + female port + taper tap (1:16)', 'Erkek NPT + dişi port + konik kılavuz (1:16)')}
+        {t12(lang, 'Male NPT + female port + taper tap (1:16, one scale)', 'Erkek NPT + dişi port + konik kılavuz (1:16, tek ölçek)')}
+      </text>
+      <text x="24" y="52" fill="var(--warn)" fontSize="12" fontWeight="700" fontFamily="ui-monospace, monospace">
+        {taperAngleLabels(1 / 16, lang).full}
       </text>
 
       <line x1={x0 - 16} y1={cyM} x2={xL4 + 36} y2={cyM} stroke="var(--cyan)" strokeWidth="1.1" strokeDasharray="12 4 3 4" opacity="0.6" />
       <polygon
-        points={axialMalePolygon('npt', npt.pitch, x0, xL4, cyM, r0 * 0.92, rL4 * 0.92)}
+        data-role="male-profile"
+        points={axialMalePolygon('npt', npt.pitch * sc, x0, xL4, cyM, (npt.e0 / 2) * sc, (e4 / 2) * sc)}
         fill={`url(#${uid}-steel)`} stroke="var(--ink)" strokeWidth="1.4"
       />
+      {[-1, 1].map((sg) => (
+        <g key={sg}>
+          <line data-role={`male-major-${sg < 0 ? 'top' : 'bottom'}`} x1={x0} y1={cyM + sg * R(npt.e0, npt.h)} x2={xL4} y2={cyM + sg * R(e4, npt.h)} stroke="var(--cyan)" strokeWidth="0.9" />
+          <line data-role={`male-pitch-${sg < 0 ? 'top' : 'bottom'}`} x1={x0} y1={cyM + sg * R(npt.e0, 0)} x2={xL4} y2={cyM + sg * R(e4, 0)} stroke="var(--muted)" strokeWidth="0.8" strokeDasharray="5 3" />
+          <line data-role={`male-minor-${sg < 0 ? 'top' : 'bottom'}`} x1={x0} y1={cyM + sg * R(npt.e0, -npt.h)} x2={xL4} y2={cyM + sg * R(e4, -npt.h)} stroke="var(--cyan)" strokeWidth="0.9" />
+        </g>
+      ))}
       {[0, npt.L1, npt.L2, npt.L4].map((L, i) => {
         const x = x0 + L * sc;
         const E = npt.e0 + L / 16;
         return (
           <g key={i}>
-            <line x1={x} y1={cyM - 72} x2={x} y2={cyM + 72} stroke={i === 1 ? 'var(--std)' : 'var(--line-strong)'} strokeWidth={i === 1 ? 1.4 : 0.9} strokeDasharray="4 3" />
-            <text x={x} y={cyM - 78} textAnchor="middle" fill={i === 1 ? 'var(--std)' : 'var(--cyan)'} fontSize="11" fontWeight="700" fontFamily="ui-monospace, monospace">
-              {['E₀', 'L₁', 'L₂', 'L₄'][i]}
+            <line x1={x} y1={cyM - faceMaj - 24} x2={x} y2={cyM + faceMaj + 24} stroke={i === 1 ? 'var(--std)' : 'var(--line-strong)'} strokeWidth={i === 1 ? 1.4 : 0.9} strokeDasharray="4 3" />
+            <text x={x} y={cyM - faceMaj - 30} textAnchor="middle" fill={i === 1 ? 'var(--std)' : 'var(--cyan)'} fontSize="11" fontWeight="700" fontFamily="ui-monospace, monospace">
+              {['E₀', 'E₁ (L₁)', 'E₂ (L₂)', 'L₄'][i]}
             </text>
-            <text x={x} y={cyM + 88} textAnchor="middle" fill="var(--alu-dim)" fontSize="11" fontFamily="ui-monospace, monospace">
+            <text x={x} y={cyM + faceMaj + 40} textAnchor="middle" fill="var(--alu-dim)" fontSize="11" fontFamily="ui-monospace, monospace">
               Ød₂ {formatEngineeringValue(E, precision, false)}
             </text>
           </g>
         );
       })}
 
-      <text x="24" y="214" fill="var(--ink)" fontSize="13" fontWeight="800">{t12(lang, 'Female NPT port + tap', 'Dişi NPT port + kılavuz')}</text>
-      <rect x={x0} y={cyF - 92} width={xL4 - x0 + 70} height={184} fill="var(--bg-1)" stroke="var(--line)" strokeWidth="1.2" />
-      <path d={hole.top} fill={`url(#${uid}-hatch)`} stroke="var(--cyan)" strokeWidth="1.5" />
-      <path d={hole.bot} fill={`url(#${uid}-hatch)`} stroke="var(--cyan)" strokeWidth="1.5" />
-      <line x1={x0} y1={cyF - rTap0} x2={xBot} y2={cyF - rTap1} stroke="var(--warn)" strokeWidth="1.4" strokeDasharray="6 4" />
-      <line x1={x0} y1={cyF + rTap0} x2={xBot} y2={cyF + rTap1} stroke="var(--warn)" strokeWidth="1.4" strokeDasharray="6 4" />
+      <text x="24" y={cyF - faceMaj - wall - 8} fill="var(--ink)" fontSize="13" fontWeight="800">{t12(lang, 'Female NPT port + tap', 'Dişi NPT port + kılavuz')}</text>
+      <rect x={x0} y={cyF - faceMaj - wall} width={xL4 - x0 + 70} height={2 * (faceMaj + wall)} fill="var(--bg-1)" stroke="var(--line)" strokeWidth="1.2" />
+      <path data-role="female-hole-top" d={hole.top} fill={`url(#${uid}-hatch)`} stroke="var(--cyan)" strokeWidth="1.5" />
+      <path data-role="female-hole-bottom" d={hole.bot} fill={`url(#${uid}-hatch)`} stroke="var(--cyan)" strokeWidth="1.5" />
+      {[-1, 1].map((sg) => (
+        <g key={sg}>
+          <line data-role={`female-major-${sg < 0 ? 'top' : 'bottom'}`} x1={x0} y1={cyF + sg * R(npt.e1, npt.h)} x2={xBot} y2={cyF + sg * R(eBot, npt.h)} stroke="var(--cyan)" strokeWidth="0.9" />
+          <line data-role={`female-minor-${sg < 0 ? 'top' : 'bottom'}`} x1={x0} y1={cyF + sg * R(npt.e1, -npt.h)} x2={xBot} y2={cyF + sg * R(eBot, -npt.h)} stroke="var(--cyan)" strokeWidth="0.9" />
+          <line data-role={`tap-drill-${sg < 0 ? 'top' : 'bottom'}`} x1={x0} y1={cyF + sg * rTap} x2={xBot} y2={cyF + sg * rTap} stroke="var(--warn)" strokeWidth="1.2" strokeDasharray="6 4" />
+        </g>
+      ))}
       <text x={x0 + 10} y={cyF - 4} fill="var(--warn)" fontSize="12" fontWeight="700" fontFamily="ui-monospace, monospace">
-        Øtap {formatEngineeringValue(npt.tapDrill, precision, false)}
+        Øtap {formatEngineeringValue(npt.tapDrill, precision, false)} ({t12(lang, 'straight drill, then taper reamer', 'düz matkap, sonra konik rayba')})
       </text>
-      <line x1={x0} y1={cyF - 100} x2={x0} y2={cyF + 100} stroke="var(--ok)" strokeWidth="1.5" />
-      <text x={x0} y={cyF - 108} textAnchor="middle" fill="var(--ok)" fontSize="11" fontWeight="700" fontFamily="ui-monospace, monospace">
-        {t12(lang, 'FACE', 'AĞIZ')} Ød₂={formatEngineeringValue(npt.e1, precision, false)}
+      <line x1={x0} y1={cyF - faceMaj - wall - 4} x2={x0} y2={cyF + faceMaj + wall + 4} stroke="var(--ok)" strokeWidth="1.5" />
+      <text x={x0} y={cyF + faceMaj + wall + 20} textAnchor="middle" fill="var(--ok)" fontSize="11" fontWeight="700" fontFamily="ui-monospace, monospace">
+        {t12(lang, 'FACE', 'AĞIZ')} Ød₂ = E₁ = {formatEngineeringValue(npt.e1, precision, false)}
       </text>
-      <line x1={xL1} y1={cyF - 70} x2={xL1} y2={cyF + 70} stroke="var(--std)" strokeWidth="1.3" strokeDasharray="4 3" />
+      <line x1={xL1} y1={cyF - faceMaj} x2={xL1} y2={cyF + faceMaj} stroke="var(--std)" strokeWidth="1.3" strokeDasharray="4 3" />
+      <line x1={xL2} y1={cyF - faceMaj} x2={xL2} y2={cyF + faceMaj} stroke="var(--line-strong)" strokeWidth="0.9" strokeDasharray="4 3" />
     </g>
   );
 }

@@ -10,6 +10,9 @@ import { resolvePartMaterial, defaultProcessSpec } from './partMaterial';
 import { ISO_METRIC_HOLES, type HoleItem, type SurfaceCutItem, type SurfaceFace } from './holeStandards';
 import { Language } from '../store/i18nStore';
 import { getReportBranding, peekDocumentNumber } from '@/lib/report/reportBranding';
+import { flatPatternOfPart, sheetMetalTitleInfo, flatBlankNote } from './drawingFlatPattern';
+import { renderFlatView, renderBendTable, bendTableHeight, flatViewScale, BEND_TABLE_W } from './drawingFlatView';
+import { smoothSeamKeys, mergeCollinearSegments, type OpenEdge, type Seg2 } from './drawingEdgeCleanup';
 import { extractPartManufacturingSpec, fmtMm, type PartManufacturingSpec, type V3, type LocalBox } from './drawingManufacturingDims';
 import {
   chooseSectionPlane, threadOfCallout, threadEndViewArc, applyDimOverride, labelWithFit, weldSymbolText,
@@ -774,13 +777,15 @@ export function generateTechnicalDrawingSVG(
     : partsToDraw[0]?.name || i18n.titleBlock.partDetail;
 
   const brand = getReportBranding();
+  const smTitle = isAssembly ? null : sheetMetalTitleInfo(partsToDraw[0]);
   const cfg: DrawingSheetConfig = {
     sheetSize: config.sheetSize || 'A3',
     scale: config.scale || 1,
     projection: config.projection || 'first-angle',
     projectName: config.projectName || 'ALU-CAD PROJECT',
     partName: config.partName || defaultPartName,
-    materialName: config.materialName || (isAssembly ? t12(i18n.lang, 'See BOM', 'Bkz. Malzeme Listesi') : resolvePartMaterial(partsToDraw[0]).designation),
+    // sheet-metal parts: material and thickness from the sheet data, no heat-treatment / coating defaults
+    materialName: config.materialName || (isAssembly ? t12(i18n.lang, 'See BOM', 'Bkz. Malzeme Listesi') : smTitle ? `${smTitle.material}, t = ${smTitle.thickness} mm` : resolvePartMaterial(partsToDraw[0]).designation),
     massKg: massProps.massKg,
     // Settings → Reports & branding fills whatever the caller leaves empty.
     author: config.author || brand.designedBy,
@@ -795,8 +800,8 @@ export function generateTechnicalDrawingSVG(
     revision: config.revision || '01',
     tolerance: config.tolerance || 'ISO 2768-m',
     surfaceFinish: config.surfaceFinish || 'Ra 1.6 μm',
-    heatTreatment: config.heatTreatment || (isAssembly ? '-' : defaultProcessSpec(resolvePartMaterial(partsToDraw[0]), lang).heatTreatment),
-    surfaceTreatment: config.surfaceTreatment || (isAssembly ? '-' : defaultProcessSpec(resolvePartMaterial(partsToDraw[0]), lang).surfaceTreatment),
+    heatTreatment: config.heatTreatment || (isAssembly || smTitle ? '-' : defaultProcessSpec(resolvePartMaterial(partsToDraw[0]), lang).heatTreatment),
+    surfaceTreatment: config.surfaceTreatment || (isAssembly || smTitle ? '-' : defaultProcessSpec(resolvePartMaterial(partsToDraw[0]), lang).surfaceTreatment),
     geometricTolerance: config.geometricTolerance || 'ISO 1101',
     aiDetailed: config.aiDetailed || false,
     notes: config.notes && config.notes.length > 0 ? config.notes : i18n.notes.default,
@@ -870,6 +875,11 @@ export function generateTechnicalDrawingSVG(
   /** Overridden values are underlined so they are never mistaken for model values. */
   const ovMark = (overridden: boolean) => (overridden ? ' text-decoration="underline" data-overridden="1"' : '');
 
+  // Sheet-metal part: flat pattern view + bend table from the engine result (ISO 128-3, DIN 6935).
+  const flatFp = mfgPart ? flatPatternOfPart(mfgPart) : null;
+  const flatShown = !!flatFp && !isHidden('flat-view');
+  const bendShown = !!flatFp && flatFp.bends.length > 0 && !isHidden('bend-table');
+
   // ── Sheet layout: orthographic group on the left, iso / tables in the right column ──
   const featureSchedule = extractFeatureSchedule(partsToDraw, lang);
   const uniqueFormulaCount = (() => {
@@ -884,8 +894,10 @@ export function generateTechnicalDrawingSVG(
   const holeRowsMax = isAssembly ? 5 : 10;
   const holeTblBlockH = featureSchedule.length > 0 ? 20 + Math.min(featureSchedule.length, holeRowsMax) * 15 + 16 : 0;
   const formulaTblBlockH = uniqueFormulaCount > 0 ? 20 + uniqueFormulaCount * 15 + 16 : 0;
-  const dataTblRows = mfgSpec?.table ? Math.min(mfgSpec.table.rows.length, 14) : 0;
+  // the bend table replaces the legacy bend-data table on sheet-metal sheets
+  const dataTblRows = mfgSpec?.table && !flatFp ? Math.min(mfgSpec.table.rows.length, 14) : 0;
   const dataTblBlockH = dataTblRows > 0 ? 18 + dataTblRows * 13 + 16 : 0;
+  const bendTblBlockH = bendShown && flatFp ? bendTableHeight(flatFp) + 16 : 0;
   const bomMaxRows = isA2 ? 24 : isA3 ? 16 : 10;
   const bomRowCount = Math.min(extractAssemblyBom(partsToDraw, cfg.materialName).length, bomMaxRows);
   const bomBlockH = showBomTable && bomRowCount > 0 ? 14 + 22 + bomRowCount * 17 : 0;
@@ -957,7 +969,7 @@ export function generateTechnicalDrawingSVG(
   const colBox = {
     x0: colX0, x1: sheetW - margin - 10,
     y0: (bomBlockH > 0 ? margin + 26 + bomBlockH + 26 : margin + 30),
-    y1: sheetH - margin - titleBlockH - holeTblBlockH - formulaTblBlockH - dataTblBlockH - 22,
+    y1: sheetH - margin - titleBlockH - holeTblBlockH - formulaTblBlockH - dataTblBlockH - bendTblBlockH - 22,
   };
   // Free quadrant of the orthographic group (no section view): below the side view (1st angle) / above it (3rd).
   const quadBox = {
@@ -967,6 +979,16 @@ export function generateTechnicalDrawingSVG(
   };
   const boxArea = (b: { x0: number; x1: number; y0: number; y1: number }) => Math.max(0, b.x1 - b.x0) * Math.max(0, b.y1 - b.y0 - 30);
   const isoBox = !showSectionView && boxArea(quadBox) > boxArea(colBox) * 1.2 ? quadBox : colBox;
+  // Flat pattern takes the right column (or its lower part when the iso view lives there too).
+  let flatBox: { x0: number; x1: number; y0: number; y1: number } | null = null;
+  if (flatShown) {
+    if (isoBox !== colBox) flatBox = { ...colBox };
+    else {
+      const split = colBox.y0 + (colBox.y1 - colBox.y0) * 0.42;
+      flatBox = { x0: colBox.x0, x1: colBox.x1, y0: split + 6, y1: colBox.y1 };
+      colBox.y1 = split - 6;
+    }
+  }
   const isoBoxW = Math.max(80, isoBox.x1 - isoBox.x0);
   const isoBoxH = Math.max(80, isoBox.y1 - isoBox.y0 - 30);
   const isoViewScale = Math.min(viewScale * (isA2 ? 0.72 : 0.85), (isoBoxW * 0.82) / isoW1, (isoBoxH * 0.82) / isoH1);
@@ -1040,7 +1062,7 @@ export function generateTechnicalDrawingSVG(
     sunLightDir: THREE.Vector3,
     trisSource: Triangle3D[] = (viewType === 'exploded' ? explodedTriangles : triangles)
   ): string {
-    const polys: Array<{ pts: string; fill: string; depth: number }> = [];
+    const polys: Array<{ pts: string; fill: string; depth: number; area: number }> = [];
     const edgeMap = new Map<number, {
       x0: number; y0: number; z0: number;
       x1: number; y1: number; z1: number;
@@ -1091,7 +1113,8 @@ export function generateTechnicalDrawingSVG(
     };
 
     const cutSegments: Array<[number, number, number, number]> = [];
-    const polyBudget = 3200;
+    // single parts can afford every fill triangle (no background holes); assemblies keep the budget
+    const polyBudget = isAssembly ? 3200 : 12000;
     const polyStride = trisSource.length > polyBudget ? Math.ceil(trisSource.length / polyBudget) : 1;
     let triIndex = 0;
     // Front-facing triangles: kept for coplanar-chord rejection and the depth buffer.
@@ -1151,8 +1174,10 @@ export function generateTechnicalDrawingSVG(
       const area2D = 0.5 * Math.abs((v1[0] - v0[0]) * (v2[1] - v0[1]) - (v2[0] - v0[0]) * (v1[1] - v0[1]));
       const isSubpixel = area2D < 0.4 && !isCutFace;
 
-      if (!isSubpixel && polys.length < polyBudget) {
-        if (isCutFace || (triIndex % polyStride === 0) || area2D > 20) {
+      // every visible triangle is a fill candidate; over budget the smallest ones are dropped after the
+      // loop (dropping every n-th triangle left background spikes on dense sheet-metal meshes)
+      if (!isSubpixel) {
+        if (isCutFace || polyStride >= 1) {
           const lightDot = Math.max(0.15, norm.dot(sunLightDir));
           let fillColor = '#f1f5f9';
 
@@ -1177,6 +1202,7 @@ export function generateTechnicalDrawingSVG(
             pts: `${v0[0].toFixed(1)},${v0[1].toFixed(1)} ${v1[0].toFixed(1)},${v1[1].toFixed(1)} ${v2[0].toFixed(1)},${v2[1].toFixed(1)}`,
             fill: fillColor,
             depth: (v0[2] + v1[2] + v2[2]) / 3,
+            area: isCutFace ? Infinity : area2D,
           });
         }
       }
@@ -1208,6 +1234,10 @@ export function generateTechnicalDrawingSVG(
       addEdge(triEdgeIds[eBase + 2], tri.p2, tri.p0, v2, v0);
     }
 
+    if (polys.length > polyBudget) {
+      polys.sort((a, b) => b.area - a.area);
+      polys.length = polyBudget;
+    }
     polys.sort((a, b) => a.depth - b.depth);
 
     // Clean shaded polygons (stroke matches fill to eliminate internal triangle seams)
@@ -1509,6 +1539,8 @@ export function generateTechnicalDrawingSVG(
 
     const visibleW = isPictorial ? 0.8 : 1.05;
     const emitted = new Set<string>();
+    const visSegs: Seg2[] = [];
+    const hidSegs: Seg2[] = [];
     const pushWithHlr = (e: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }, out: string[]) => {
       const dx = e.x1 - e.x0, dy = e.y1 - e.y0;
       const len = Math.hypot(dx, dy);
@@ -1524,11 +1556,10 @@ export function generateTechnicalDrawingSVG(
         const key = `${vis ? 'v' : 'h'}|${a < b ? `${a}|${b}` : `${b}|${a}`}`;
         if (emitted.has(key)) return;
         emitted.add(key);
-        if (vis) {
-          out.push(`<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${primaryStroke}" stroke-width="${visibleW}" stroke-linecap="round" />`);
-        } else if (drawHidden) {
-          hiddenLines.push(`<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${primaryStroke}" stroke-width="0.55" stroke-dasharray="3.5,2" stroke-opacity="0.75" />`);
-        }
+        // collected as segments; collinear pieces are merged before drawing (no tessellation shows)
+        if (vis) visSegs.push([+ax, +ay, +bx, +by]);
+        else if (drawHidden) hidSegs.push([+ax, +ay, +bx, +by]);
+        void out;
       };
       for (let k = 1; k < n; k++) {
         const t = (k + 0.5) / n;
@@ -1542,7 +1573,14 @@ export function generateTechnicalDrawingSVG(
       flush(runStart / n, 1, runVis);
     };
 
-    for (const [, edge] of edgeMap) {
+    // Unpaired mesh edges that continue smoothly into a collinear neighbour are tessellation
+    // seams (CSG, folded sheet metal), not outlines: crease-angle rule (drawingEdgeCleanup.ts).
+    const openEdges: OpenEdge[] = [];
+    for (const [ekey, e] of edgeMap) if (e.count === 1 && !e.isCutEdge) openEdges.push({ key: ekey, a: e.a3, b: e.b3, n: [e.norm1.x, e.norm1.y, e.norm1.z] });
+    const seamKeys = showWire ? new Set<number>() : smoothSeamKeys(openEdges, 0.85, Math.max(0.05, modelSize * 2e-4));
+
+    for (const [ekey, edge] of edgeMap) {
+      if (edge.count === 1 && seamKeys.has(ekey)) continue;
       if (edge.isCutEdge) {
         cutEdgeLines.push(`<line x1="${edge.x0.toFixed(1)}" y1="${edge.y0.toFixed(1)}" x2="${edge.x1.toFixed(1)}" y2="${edge.y1.toFixed(1)}" stroke="${primaryStroke}" stroke-width="1.6" stroke-linecap="round" />`);
         continue;
@@ -1562,6 +1600,13 @@ export function generateTechnicalDrawingSVG(
           wireLines.push(`<line x1="${edge.x0.toFixed(1)}" y1="${edge.y0.toFixed(1)}" x2="${edge.x1.toFixed(1)}" y2="${edge.y1.toFixed(1)}" stroke="${secondaryStroke}" stroke-width="0.35" stroke-opacity="0.35" />`);
         }
       }
+    }
+
+    for (const [x0, y0, x1, y1] of mergeCollinearSegments(visSegs)) {
+      silhouetteLines.push(`<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${primaryStroke}" stroke-width="${visibleW}" stroke-linecap="round" />`);
+    }
+    for (const [x0, y0, x1, y1] of mergeCollinearSegments(hidSegs)) {
+      hiddenLines.push(`<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${primaryStroke}" stroke-width="0.55" stroke-dasharray="3.5,2" stroke-opacity="0.75" />`);
     }
 
     const MAX_EDGE_LINES = 4000;
@@ -2115,9 +2160,10 @@ export function generateTechnicalDrawingSVG(
       { x0: topX - sw / 2, y0: topY - sd / 2, x1: topX + sw / 2, y1: topY + sd / 2 + 36 },
       { x0: rightX - sd / 2, y0: rightY - sh / 2, x1: rightX + sd / 2, y1: rightY + sh / 2 + 44 },
       { x0: sheetW - margin - 380, y0: sheetH - margin - titleBlockH, x1: sheetW - margin, y1: sheetH - margin },
-      { x0: sheetW - margin - 460, y0: sheetH - margin - titleBlockH - holeTblBlockH - formulaTblBlockH - dataTblBlockH - 10, x1: sheetW - margin, y1: sheetH - margin - titleBlockH },
+      { x0: sheetW - margin - 460, y0: sheetH - margin - titleBlockH - holeTblBlockH - formulaTblBlockH - dataTblBlockH - bendTblBlockH - 10, x1: sheetW - margin, y1: sheetH - margin - titleBlockH },
       { x0: isoBox.x0, y0: isoBox.y0, x1: isoBox.x1, y1: isoBox.y1 },
       { x0: margin + 10, y0: sheetH - margin - 85, x1: orthoX1, y1: sheetH - margin },
+      ...(flatBox ? [flatBox] : []),
     ];
     if (showSectionView) occupied.push({ x0: secX - sd / 2, y0: secY - sh / 2, x1: secX + sd / 2, y1: secY + sh / 2 + 44 });
     if (bomBlockH > 0) occupied.push({ x0: sheetW - margin - rightColW, y0: margin + 14, x1: sheetW - margin, y1: margin + 26 + bomBlockH });
@@ -2774,12 +2820,28 @@ export function generateTechnicalDrawingSVG(
   const formulasTableSvg = renderManufacturingFormulasTableSvg();
   const bomTableSvg = renderBomTableSvg();
 
+  // Flat pattern view and bend table (movable / hideable like every annotation)
+  const flatStyle = {
+    primary: primaryStroke, secondary: secondaryStroke, text: textPrimary, text2: textSecondary, centre: centerlineColor, bg: antetBg,
+    headerBg: isThemeBlueprint ? '#0284c7' : isThemeDark ? '#1e293b' : '#0f172a',
+    rowEven: isThemeBlueprint ? 'rgba(11, 33, 68, 0.95)' : isThemeDark ? 'rgba(15, 23, 42, 0.95)' : '#ffffff',
+    rowOdd: isThemeBlueprint ? 'rgba(14, 43, 85, 0.85)' : isThemeDark ? 'rgba(30, 41, 59, 0.7)' : '#f8fafc',
+  };
+  const flatViewSvg = flatShown && flatFp && flatBox ? (() => {
+    const fs = flatViewScale(flatFp, flatBox.x1 - flatBox.x0, flatBox.y1 - flatBox.y0, unitsPerMm, drawingScale, STANDARD_SCALES);
+    return renderFlatView(flatFp, flatBox, fs, unitsPerMm, formatDrawingScale(fs), flatStyle, L12, dragAttr('flat-view')).svg;
+  })() : '';
+  const bendTableSvg = bendShown && flatFp
+    ? renderBendTable(flatFp, sheetW - margin - BEND_TABLE_W, sheetH - margin - titleBlockH - holeTblBlockH - formulaTblBlockH - dataTblBlockH - bendTableHeight(flatFp) - 12, flatStyle, L12, dragAttr('bend-table'))
+    : '';
+
   const mfgNotes = (mfgSpec?.notes || []).slice(0, 2);
   // ISO 15787 heat treatment + operations before it, ISO 2768 general tolerance (user-editable)
   const annNotes = [
+    ...(flatFp ? [flatBlankNote(flatFp, L12)] : []),
     ...heatTreatmentLines(ov?.annotations?.heatTreatment, L12),
     generalToleranceNote(ov?.annotations?.generalTolerance, L12),
-  ].filter(Boolean).slice(0, 3);
+  ].filter(Boolean).slice(0, 4);
   const sheetNotes = [...(cfg.notes || []).slice(0, 7 - mfgNotes.length - annNotes.length), ...annNotes, ...mfgNotes];
   const notesW = orthoX1 - margin - 20 - (ov?.annotations?.surfaces?.some((s) => s.general) ? 120 : 0);
   const notesSvg = sheetNotes.length > 0 ? `
@@ -2828,6 +2890,8 @@ export function generateTechnicalDrawingSVG(
   ${renderMfgDataTableSvg()}
   ${notesSvg}
   ${annotationsSvg}
+  ${flatViewSvg}
+  ${bendTableSvg}
   ${detailSvg}
 
   <!-- 1. FRONT VIEW -->

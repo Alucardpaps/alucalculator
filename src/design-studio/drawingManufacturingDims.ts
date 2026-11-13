@@ -634,7 +634,11 @@ function extractFeatureDimensions(part: DesignPart, lang: string, box?: LocalBox
   }
 
   // 3. Imported / custom meshes without history: detect cylinders (bores and bosses) on the mesh.
-  if (res.source === 'none' && geometry && (part.kind === 'imported-model' || part.customGeometry)) {
+  // Sheet-metal parts: bends are cylinders too, and holes are dimensioned from the engine data in
+  // the flat pattern view (drawingFlatView.ts) — no mesh measurement.
+  const sp = (part.params || {}) as { sheetMetalModel?: unknown; sheetMetalSpec?: unknown };
+  const isSheet = !!(sp.sheetMetalModel || sp.sheetMetalSpec);
+  if (res.source === 'none' && !isSheet && geometry && (part.kind === 'imported-model' || part.customGeometry)) {
     const found = scanMeshCylinders(geometry, part.id);
     let bosses = 0, bores = 0;
     for (const cyl of found) {

@@ -56,6 +56,7 @@ import { calculateAssemblyMassProperties } from '@/design-studio/materialsEngine
 import { resolvePartMaterial, defaultProcessSpec } from '@/design-studio/partMaterial';
 import { downloadFile } from '@/design-studio/exporter';
 import { extractPartManufacturingSpec } from '@/design-studio/drawingManufacturingDims';
+import { sheetMetalTitleInfo, isSheetMetalPart } from '@/design-studio/drawingFlatPattern';
 import { useDrawingDetailsStore, drawingSheetKey, sheetTitleBlockConfig, detailsFromAi, sheetOverrides } from './drawingDetailsStore';
 import { DrawingEditPanel, type DrawingEditMode } from './DrawingEditPanel';
 import { weldsFromBeads, buildDimensionPlanPrompt, validateDimensionPlan, rulesPlan, type SheetOverrides } from '@/design-studio/drawingAnnotations';
@@ -412,6 +413,15 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
     () => (resolvedMaterial ? defaultProcessSpec(resolvedMaterial, language) : { heatTreatment: '-', surfaceTreatment: '-' }),
     [resolvedMaterial, language],
   );
+  /** Title-block defaults: sheet-metal parts use the sheet material + thickness and no HT / coating defaults. */
+  const titleDefaultsFor = useCallback((part: DesignPart | null): { material: string; heatTreatment: string; surfaceTreatment: string } => {
+    if (!part) return { material: t12(language, 'See BOM', 'Bkz. Malzeme Listesi'), heatTreatment: '-', surfaceTreatment: '-' };
+    const sm = sheetMetalTitleInfo(part);
+    if (sm) return { material: `${sm.material}, t = ${sm.thickness} mm`, heatTreatment: '-', surfaceTreatment: '-' };
+    const mat = resolvePartMaterial(part);
+    const proc = defaultProcessSpec(mat, language);
+    return { material: mat.designation, heatTreatment: proc.heatTreatment, surfaceTreatment: proc.surfaceTreatment };
+  }, [language]);
 
   // ISO 128-3: show a section A-A when the part has internal features (bores, holes, pockets).
   const hasInternalFeatures = useMemo(
@@ -432,15 +442,9 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
   /** Title-block config of any sheet from its own stored details. */
   const sheetConfigFor = useCallback((targetId: string, sheetParts: DesignPart[]): Partial<DrawingSheetConfig> => {
     const single = targetId !== 'all' || sheetParts.length === 1;
-    const mat = single ? resolvePartMaterial(sheetParts[0]) : null;
-    const proc = mat ? defaultProcessSpec(mat, language) : { heatTreatment: '-', surfaceTreatment: '-' };
     const key = drawingSheetKey(projectName, targetId);
     return {
-      ...sheetTitleBlockConfig(allSheetDetails[key], {
-        material: mat ? mat.designation : t12(language, 'See BOM', 'Bkz. Malzeme Listesi'),
-        heatTreatment: proc.heatTreatment,
-        surfaceTreatment: proc.surfaceTreatment,
-      }),
+      ...sheetTitleBlockConfig(allSheetDetails[key], titleDefaultsFor(single ? sheetParts[0] : null)),
       drawingNumber: brand.assigned[key] || undefined,
       overrides: sheetOverrides(allSheetDetails[key]),
     };
@@ -469,11 +473,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
       scale: drawingScale,
       projectName: projectName || 'ALUCALC_PROJECT',
       partName: targetPartId === 'all' ? (parts.length > 1 ? 'ASSEMBLY' : parts[0]?.name || 'PART') : activeParts[0]?.name || 'PART',
-      ...sheetTitleBlockConfig(sheetDetails, {
-        material: resolvedMaterial ? resolvedMaterial.designation : t12(language, 'See BOM', 'Bkz. Malzeme Listesi'),
-        heatTreatment: defaultProcess.heatTreatment,
-        surfaceTreatment: defaultProcess.surfaceTreatment,
-      }),
+      ...sheetTitleBlockConfig(sheetDetails, titleDefaultsFor(isSinglePartSheet ? activeParts[0] : null)),
       drawingNumber,
       showSectionView: hasInternalFeatures || undefined,
       overrides: effectiveOverrides,
@@ -712,6 +712,8 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
     out['overall-x'] = t12(language, 'Overall width', 'Toplam genişlik');
     out['overall-y'] = t12(language, 'Overall height', 'Toplam yükseklik');
     out['overall-z'] = t12(language, 'Overall depth', 'Toplam derinlik');
+    out['flat-view'] = t12(language, 'Flat pattern view', 'Açınım görünüşü');
+    out['bend-table'] = t12(language, 'Bend table', 'Büküm tablosu');
     for (const w of effectiveOverrides.annotations.welds) out[`weld:${w.id}`] = `${t12(language, 'Weld', 'Kaynak')} ${w.process}`;
     for (const s of effectiveOverrides.annotations.surfaces) out[`surf:${s.id}`] = s.value;
     return out;
@@ -1117,6 +1119,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
               setSelectedId={setSelectedItem}
               labels={itemLabels}
               sectionHalf={Number(drawingSvgString.match(/data-section-half="([\d.]+)"/)?.[1] || 0)}
+              sheetMetal={isSinglePartSheet && isSheetMetalPart(activeParts[0])}
               aiBusy={planBusy}
               onAiPlan={handleAiPlan}
               onClose={() => { setShowEditor(false); setEditMode('off'); setSelectedItem(null); }}

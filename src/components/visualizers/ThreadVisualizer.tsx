@@ -1,4 +1,5 @@
 'use client';
+import { taperAngleLabels } from '@/lib/fastener/taperAngle';
 
 import React, { useId, useRef, useState, useMemo } from 'react';
 import {
@@ -509,7 +510,7 @@ export const ThreadVisualizer: React.FC<ThreadVisualizerProps> = ({
                         <g>
                             <line x1={L1 * 0.5} y1={-(e1 / 2 + 3)} x2={L2 * 0.9} y2={-(e2 / 2 + 3)} stroke="var(--cyan, #38bdf8)" strokeWidth={gaugeFs * 0.08} />
                             <text x={(L1 + L2) / 2} y={-(e2 / 2 + 5)} fill="var(--cyan, #38bdf8)" fontSize={gaugeFs * 0.9} textAnchor="middle" fontWeight="800">
-                                {t12(language, 'Taper Slope 1:16 (1°47\')', 'Konik Eğim 1:16 (1°47\')')}
+                                {taperAngleLabels(1 / 16, language).chip}
                             </text>
                         </g>
 

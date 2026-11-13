@@ -25,7 +25,6 @@ import {
   Maximize2,
   ChevronDown,
   Sparkles,
-  Monitor,
   MousePointer,
   Move,
   RotateCw,
@@ -55,7 +54,7 @@ export type V2WorkbenchId =
 interface WorkbenchHeaderProps {
   currentWorkbench: V2WorkbenchId;
   onSelectWorkbench: (wb: V2WorkbenchId) => void;
-  onToggleV1Classic: () => void;
+  onToggleV1Classic?: () => void; // kept for callers; the V1 desktop switch was removed from the header
   onExportSTL: () => void;
   onExportSTEP: () => void;
   onOpenBom?: () => void;
@@ -67,7 +66,6 @@ interface WorkbenchHeaderProps {
 export function WorkbenchHeader({
   currentWorkbench,
   onSelectWorkbench,
-  onToggleV1Classic,
   onExportSTL,
   onExportSTEP,
   onOpenBom,
@@ -304,17 +302,6 @@ export function WorkbenchHeader({
             title="Download STL 3D Mesh"
           >
             <span>STL</span>
-          </button>
-
-          {/* V1 Classic Desktop Toggle */}
-          <button
-            type="button"
-            onClick={onToggleV1Classic}
-            className="px-2.5 py-1 rounded-[var(--radius-s)] bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/40 text-purple-300 font-bold text-[10px] flex items-center gap-1.5 transition-colors cursor-pointer"
-            title={t12(language, 'Switch to V1 Classic Multi-Window Desktop', 'V1 Klasik Çoklu Pencere Masaüstüne Dön')}
-          >
-            <Monitor size={12} className="text-purple-400" />
-            <span className="hidden xl:inline">{t12(language, 'V1 Desktop', 'V1 Masaüstü')}</span>
           </button>
         </div>
       </div>

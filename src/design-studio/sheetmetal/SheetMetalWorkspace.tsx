@@ -319,6 +319,8 @@ export function SheetMetalWorkspace({ editingPartId = null, onClose, onSwitchToF
       const merged = modelWithPartDocCuts(m, part);
       useSmStore.setState({ editingPartId: part.id });
       useSmStore.getState().setModel(merged);
+      // the Part Studio hands back its CSG result; replace it by the clean watertight folded part of the model
+      if (merged !== m) void insertOrUpdateSheetPart(merged, part.id);
     } else if (!useSmStore.getState().model) {
       useSmStore.setState({ editingPartId: null });
     }
@@ -406,6 +408,33 @@ export function SheetMetalWorkspace({ editingPartId = null, onClose, onSwitchToF
   const warnCount = res.warnings.length;
   const featureTitle = (f: SmFeature) => f.name;
 
+  const treeContent = (
+    <>
+          <div className={lbl}>{T('Feature tree', 'Özellik ağacı')}</div>
+          <div className={`px-2 py-1 rounded border text-[11px] ${selectedId === null ? 'border-[var(--alu)]' : 'border-[var(--line)]'} bg-[var(--bg-2)]`} onClick={() => useSmStore.getState().select(null)}>{T('Base flange', 'Taban flanşı')} · {model.base.contour.length} {T('edges', 'kenar')}</div>
+          {model.features.map((f) => {
+            const w = warningsFor(res, f.id);
+            const isSel = selectedId === f.id;
+            return (
+              <div key={f.id} className={`px-2 py-1 rounded border text-[11px] ${isSel ? 'border-[var(--alu)] bg-[var(--bg-3)]' : 'border-[var(--line)] bg-[var(--bg-2)]'} ${f.suppressed ? 'opacity-50' : ''}`} onClick={() => useSmStore.getState().select(f.id)} data-testid={`feat-${f.kind}`}>
+                <div className="flex items-center gap-1">
+                  <span className="flex-1 truncate">{f.kind === 'flange' ? '⌐ ' : '○ '}{featureTitle(f)}{f.kind === 'cut' && f.source ? ` · ${T('Part editor', 'Part editörü')}` : ''}</span>
+                  {w.length > 0 && <span title={w.map((x) => T(x.messageEn, x.messageTr)).join('\n')} className={w.some((x) => x.severity === 'error') ? 'text-[var(--bad)]' : 'text-[var(--warn)]'}><AlertTriangle size={12} /></span>}
+                </div>
+                {isSel && (
+                  <div className="flex gap-1 mt-1">
+                    <button type="button" className={btnCls} title={T('Suppress', 'Bastır')} onClick={(e) => { e.stopPropagation(); commit(toggleSuppress(model, f.id)); }}>{f.suppressed ? <EyeOff size={12} /> : <Eye size={12} />}</button>
+                    <button type="button" className={btnCls} title={T('Move up', 'Yukarı')} onClick={(e) => { e.stopPropagation(); commit(moveFeature(model, f.id, -1)); }}><ArrowUp size={12} /></button>
+                    <button type="button" className={btnCls} title={T('Move down', 'Aşağı')} onClick={(e) => { e.stopPropagation(); commit(moveFeature(model, f.id, 1)); }}><ArrowDown size={12} /></button>
+                    <button type="button" className={btnCls} title={T('Delete', 'Sil')} data-testid="feat-delete" onClick={(e) => { e.stopPropagation(); commit(deleteFeature(model, f.id)); useSmStore.getState().select(null); }}><Trash2 size={12} /></button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+    </>
+  );
+
   return (
     <div className="relative w-full h-full flex flex-col bg-[var(--bg-0)] text-[var(--ink)]" data-testid="sm-workspace">
       {/* top bar */}
@@ -444,35 +473,17 @@ export function SheetMetalWorkspace({ editingPartId = null, onClose, onSwitchToF
 
       <div className={regions ? "flex-1 min-h-0 flex" : "flex-1 min-h-0 grid grid-cols-[230px_minmax(0,1fr)_330px]"}>
         {/* feature tree */}
-        <Slot region="left" testId="sm-tree" className="border-r border-[var(--line)] overflow-auto p-2 space-y-1 bg-[var(--bg-1)]" hostedClassName="min-h-0 flex-1 overflow-auto p-2 space-y-1">
-          <div className={lbl}>{T('Feature tree', 'Özellik ağacı')}</div>
-          <div className={`px-2 py-1 rounded border text-[11px] ${selectedId === null ? 'border-[var(--alu)]' : 'border-[var(--line)]'} bg-[var(--bg-2)]`} onClick={() => useSmStore.getState().select(null)}>{T('Base flange', 'Taban flanşı')} · {model.base.contour.length} {T('edges', 'kenar')}</div>
-          {model.features.map((f) => {
-            const w = warningsFor(res, f.id);
-            const isSel = selectedId === f.id;
-            return (
-              <div key={f.id} className={`px-2 py-1 rounded border text-[11px] ${isSel ? 'border-[var(--alu)] bg-[var(--bg-3)]' : 'border-[var(--line)] bg-[var(--bg-2)]'} ${f.suppressed ? 'opacity-50' : ''}`} onClick={() => useSmStore.getState().select(f.id)} data-testid={`feat-${f.kind}`}>
-                <div className="flex items-center gap-1">
-                  <span className="flex-1 truncate">{f.kind === 'flange' ? '⌐ ' : '○ '}{featureTitle(f)}{f.kind === 'cut' && f.source ? ` · ${T('Part editor', 'Part editörü')}` : ''}</span>
-                  {w.length > 0 && <span title={w.map((x) => T(x.messageEn, x.messageTr)).join('\n')} className={w.some((x) => x.severity === 'error') ? 'text-[var(--bad)]' : 'text-[var(--warn)]'}><AlertTriangle size={12} /></span>}
-                </div>
-                {isSel && (
-                  <div className="flex gap-1 mt-1">
-                    <button type="button" className={btnCls} title={T('Suppress', 'Bastır')} onClick={(e) => { e.stopPropagation(); commit(toggleSuppress(model, f.id)); }}>{f.suppressed ? <EyeOff size={12} /> : <Eye size={12} />}</button>
-                    <button type="button" className={btnCls} title={T('Move up', 'Yukarı')} onClick={(e) => { e.stopPropagation(); commit(moveFeature(model, f.id, -1)); }}><ArrowUp size={12} /></button>
-                    <button type="button" className={btnCls} title={T('Move down', 'Aşağı')} onClick={(e) => { e.stopPropagation(); commit(moveFeature(model, f.id, 1)); }}><ArrowDown size={12} /></button>
-                    <button type="button" className={btnCls} title={T('Delete', 'Sil')} data-testid="feat-delete" onClick={(e) => { e.stopPropagation(); commit(deleteFeature(model, f.id)); useSmStore.getState().select(null); }}><Trash2 size={12} /></button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </Slot>
+        {/* feature tree: in the shell's left region; inline when that region is closed */}
+        {regions && !regions.left ? (
+          <div data-testid="sm-tree" className="w-[230px] shrink-0 border-r border-[var(--line)] overflow-auto p-2 space-y-1 bg-[var(--bg-1)]">{treeContent}</div>
+        ) : (
+          <Slot region="left" testId="sm-tree" className="border-r border-[var(--line)] overflow-auto p-2 space-y-1 bg-[var(--bg-1)]" hostedClassName="min-h-0 flex-1 overflow-auto p-2 space-y-1">{treeContent}</Slot>
+        )}
 
         {/* viewport */}
-        <div className="relative min-w-0 bg-[var(--bg-0)]">
+        <div className="relative min-w-0 min-h-0 flex-1 bg-[var(--bg-0)]">
           <SheetMetalViewport />
-          <div className="absolute left-2 bottom-2 text-[10px] text-[var(--muted)] pointer-events-none">
+          <div className="absolute left-2 bottom-2 right-2 text-[10px] text-[var(--muted)] pointer-events-none">
             {tool === 'flange' ? T('Click a highlighted edge to add a flange.', 'Flanş eklemek için vurgulanan bir kenara tıklayın.') : tool === 'hole' || tool === 'slot' ? T('Click a face to place the cut (or click in the flat pattern).', 'Kesimi yerleştirmek için bir yüzeye tıklayın (ya da düz açınımda).') : T('Click a flange to select it; drag its handles. Ctrl+Z undo.', 'Seçmek için flanşa tıklayın; tutamaçları sürükleyin. Ctrl+Z geri al.')}
           </div>
         </div>

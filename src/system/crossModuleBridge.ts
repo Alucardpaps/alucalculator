@@ -1,3 +1,4 @@
+import { taperAngleLabels } from '@/lib/fastener/taperAngle';
 /**
  * AluCAD OS — Comprehensive Cross-Module Intelligence Bridge
  * 
@@ -3858,7 +3859,7 @@ export class CrossModuleBridge {
     ];
     if (g.isTapered) {
       boltFormulas.push(
-        { label: 'Konik Eğim (Taper Ratio)', formula: '1:16 (1°47\'24")', result: g.taperLabel || '1:16', unit: 'ratio', standard: g.standardCode },
+        { label: 'Konik Eğim (Taper Ratio)', formula: taperAngleLabels(1 / 16, 'tr').full, result: g.taperLabel || '1:16', unit: 'ratio', standard: g.standardCode },
         { label: 'Uç Bölüm Çapı (E0)', formula: 'E_0 = d_2 - L_1/16', result: `${(g.d2 - (d * 0.38 / 16)).toFixed(3)} mm`, unit: 'mm', standard: g.standardCode }
       );
     }
