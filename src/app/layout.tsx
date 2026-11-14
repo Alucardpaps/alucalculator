@@ -20,6 +20,12 @@ import { KeyboardShortcutsModal } from "@/components/ui/KeyboardShortcutsModal";
 import { EngineeringNavigatorModal } from "@/components/navigation/EngineeringNavigatorModal";
 import { AiAgentGate } from "@/components/AiAgentGate";
 import { THEME_INIT_SCRIPT, DEFAULT_THEME } from "@/lib/theme/themes";
+import { CookieConsent, ConsentBootstrap } from "@/components/os/CookieConsent";
+import { consentModeInitScript } from "@/lib/ads/consent";
+import { ADSENSE_CLIENT } from "@/config/ads";
+
+const GA_ENV = process.env.NEXT_PUBLIC_GA_ID || '';
+const HAS_CONSENT_TECH = Boolean(ADSENSE_CLIENT) || (Boolean(GA_ENV) && !GA_ENV.startsWith('G-ALUCALC'));
 
 export const viewport: Viewport = {
     themeColor: '#0c0e11',
@@ -104,6 +110,8 @@ export default function RootLayout({
             <head>
                 {/* Applies the saved theme before first paint (no flash). */}
                 <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+                {/* Consent Mode v2 defaults (all denied). Only emitted when ads or analytics are configured. */}
+                {HAS_CONSENT_TECH && <script dangerouslySetInnerHTML={{ __html: consentModeInitScript() }} />}
                 {/* AI Agent & MCP Resource Discovery Links (RFC 8288 / SEP-1649) */}
                 <link rel="alternate" type="text/plain" href="https://www.alucalculator.com/llms.txt" />
                 <link rel="alternate" type="text/plain" href="https://www.alucalculator.com/llms-full.txt" />
@@ -116,6 +124,7 @@ export default function RootLayout({
             >
                 <ThemeSettingsProvider />
                 <AmbientBackground />
+                <ConsentBootstrap />
                 <GoogleAnalytics gaId={process.env.NEXT_PUBLIC_GA_ID || ''} />
                 <ServiceWorkerRegistration />
 
@@ -150,6 +159,9 @@ export default function RootLayout({
 
                 {/* Global License Upgrade Guard Modal */}
                 <UpgradeModal />
+
+                {/* Cookie / ads consent (appears only when ads or analytics are configured) */}
+                <CookieConsent />
 
             </body>
         </html>

@@ -3,7 +3,7 @@
   "version": "6.0.0",
   "private": true,
   "scripts": {
-    "prebuild": "node scripts/generate_release_manifest.js && node scripts/generate_vdi_sample_pdf.js && node scripts/copy_calculators.js && node scripts/build_t12_chunks.mjs",
+    "prebuild": "node scripts/generate_ads_txt.js && node scripts/generate_release_manifest.js && node scripts/generate_vdi_sample_pdf.js && node scripts/copy_calculators.js && node scripts/build_t12_chunks.mjs",
     "predev": "node scripts/build_t12_chunks.mjs",
     "dev": "next dev",
     "build": "node --max-old-space-size=8192 node_modules/next/dist/bin/next build --webpack && next-sitemap && node scripts/build_app.js",

@@ -16,8 +16,11 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import Link from 'next/link';
+import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
 
 export default function PrivacyPage() {
+  const language = useI18nStore((s) => s.language);
   const [email, setEmail] = useState('');
   const [requestType, setRequestType] = useState<'delete' | 'info' | 'rectify'>('delete');
   const [details, setDetails] = useState('');
@@ -215,6 +218,38 @@ export default function PrivacyPage() {
               KVKK m. 11 uyarınca; verilerinizin işlenip işlenmediğini öğrenme, işlenmişse bilgi talep etme,
               işlenme amacını ve amacına uygun kullanılıp kullanılmadığını öğrenme, verilerinizin silinmesini
               veya yok edilmesini isteme ve düzeltilmesini talep etme haklarına sahipsiniz.
+            </p>
+          </section>
+
+          {/* Section 5 — advertising & cookie choice (12 languages) */}
+          <section id="ads" className="space-y-2 p-6 bg-slate-900/40 border border-slate-800 rounded-2xl">
+            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-cyan-400" />
+              <span>5. {t12(language, 'Advertising and cookie choice', 'Reklam ve çerez tercihi')}</span>
+            </h2>
+            <p>
+              {t12(
+                language,
+                "AluCAD OS may show Google AdSense ads on reading pages (guides, academy, handbook, materials and the information area below calculators). Ads are never shown in the engineering workspaces, CAD studios, or between a calculator's inputs and results.",
+                'AluCAD OS, okuma sayfalarında (rehberler, akademi, el kitabı, malzemeler ve hesaplayıcıların altındaki bilgi alanı) Google AdSense reklamları gösterebilir. Reklamlar mühendislik çalışma alanlarında, CAD stüdyolarında veya bir hesaplayıcının girdileri ile sonuçları arasında asla gösterilmez.',
+              )}
+            </p>
+            <p>
+              {t12(
+                language,
+                'Google and its partners may set advertising cookies and use identifiers to serve and measure ads. They are loaded only after you choose Accept; if you choose Reject, no ad or analytics script is loaded at all.',
+                'Google ve iş ortakları, reklamları sunmak ve ölçmek için reklam çerezleri yerleştirebilir ve tanımlayıcılar kullanabilir. Bunlar yalnızca Kabul et\'i seçtikten sonra yüklenir; Reddet\'i seçerseniz hiçbir reklam veya analitik betiği yüklenmez.',
+              )}
+            </p>
+            <p>
+              {t12(
+                language,
+                'You can change your choice at any time under Settings → Privacy & ads.',
+                'Seçiminizi istediğiniz zaman Ayarlar → Gizlilik ve reklamlar bölümünden değiştirebilirsiniz.',
+              )}{' '}
+              <Link href="/settings#privacy" className="text-cyan-400 hover:underline">
+                {t12(language, 'Privacy & ads', 'Gizlilik ve reklamlar')}
+              </Link>
             </p>
           </section>
         </div>
