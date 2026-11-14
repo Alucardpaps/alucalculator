@@ -7,7 +7,7 @@ import { Command } from 'cmdk';
 import { useOSStore } from '@/store/osStore';
 import { useFavoritesStore } from '@/store/useFavoritesStore';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { solverCount } from '@/lib/registry/calculatorRegistry';
 import { MODULE_REGISTRY } from '@/config/modules';
 import { ALL_NAV_GROUPS } from '@/components/layout/DesktopSidebar';
@@ -513,7 +513,7 @@ export function GlobalCommandPalette() {
                   >
                     <Calculator className="w-4 h-4 mr-3 text-cyan-400" />
                     <span className="font-medium text-sm text-cyan-100 flex-1">
-                      {t12(language, `Engineering Solvers Directory (${solverCount})`, `Mühendislik Çözücüler Kataloğu (${solverCount})`)}
+                      {t12f(language, "Engineering Solvers Directory ({n})", "Mühendislik Çözücüler Kataloğu ({n})", { n: solverCount })}
                     </span>
                     <span className="text-[10px] font-mono text-cyan-400/70 uppercase">/calculators</span>
                   </Command.Item>

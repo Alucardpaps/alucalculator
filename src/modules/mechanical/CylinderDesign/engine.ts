@@ -739,8 +739,10 @@ export class CylinderDesignEngine {
         const rodI = (Math.PI * Math.pow(d, 4)) / 64;
         const rodArea = (Math.PI * Math.pow(d, 2)) / 4;
 
-        // Transition slenderness ratio lambda_g = pi * sqrt(E / Re)
-        const transitionSlendernessLambdaG = Math.PI * Math.sqrt(rodE / rodYieldRe);
+        // Transition slenderness = Johnson/Euler tangent point Cc = pi * sqrt(2E / Re)
+        // (Shigley 9th ed. eq. 4-45). Was pi * sqrt(E / Re), which applied Euler where it exceeds
+        // the Johnson parabola and overstated capacity by up to 33 % — audit fix.
+        const transitionSlendernessLambdaG = Math.PI * Math.sqrt((2 * rodE) / rodYieldRe);
 
         // Theoretical Euler critical stress & force
         const eulerCriticalStressMPa = (Math.PI * Math.PI * rodE) / Math.pow(Math.max(1, rodSlendernessRatio), 2);

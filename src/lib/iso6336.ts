@@ -138,6 +138,11 @@ export interface Iso6336MeshResult {
 const STEEL_E_GPA = 206;
 const STEEL_NU = 0.3;
 
+/**
+ * HEURISTIC estimate of the dynamic factor Kv — NOT ISO 6336-1 Method B (which needs the
+ * resonance ratio N, mesh stiffness cγ and reduced mass). Simple speed polynomial per accuracy
+ * grade; coefficients are not taken from the standard (solver audit, AUDIT_SOLVERS.md).
+ */
 export function iso6336DynamicFactor(vMps: number, qualityGrade = 6): number {
     const Q = Math.max(5, Math.min(12, qualityGrade));
     let Cv1: number;
@@ -172,7 +177,8 @@ export function virtualTeeth(z: number, betaRad: number, alphaNRad: number): num
 
 /**
  * Tooth form factor YF for 20° standard rack (haP*=1, hfP*=1.25, ρfP*=0.38).
- * Curve-fit to ISO 6336-3 Table A.1, with linear profile-shift correction.
+ * HEURISTIC curve fit (not checked against ISO 6336-3 Method B; YF there is computed from the
+ * rack geometry at the HPSTC), with a linear profile-shift correction. Simplified estimate.
  */
 export function toothFormFactorYF(zn: number, x = 0): number {
     const zEff = Math.max(10, zn);
@@ -181,7 +187,7 @@ export function toothFormFactorYF(zn: number, x = 0): number {
     return Math.max(1.55, Math.min(4.6, YF0 + dYF));
 }
 
-/** Stress correction YS (notch) — ISO 6336-3 screening. */
+/** Stress correction YS (notch) — HEURISTIC estimate, not the ISO 6336-3 eq. YS = (1.2 + 0.13L)·qs^(1/(1.21 + 2.3/L)). */
 export function stressCorrectionYS(zn: number): number {
     const zEff = Math.max(10, zn);
     return Math.max(1.55, Math.min(2.25, 1.55 + 4.5 / zEff));
@@ -201,6 +207,7 @@ export function contactRatioFactorZeps(epsilonAlpha: number, epsilonBeta: number
     return Math.sqrt(((4 - ea) / 3) * (1 - eb) + eb / ea);
 }
 
+/** HEURISTIC face load factors — not ISO 6336-1 Method C (Fβy, cγβ). Simplified estimate. */
 function faceLoadFactors(b: number, d1: number, mn: number, epsilonBeta: number): { KHbeta: number; KFbeta: number } {
     const bd = d1 > 0 ? b / d1 : 0.5;
     const bm = mn > 0 ? b / (10 * mn) : 1;
@@ -253,7 +260,7 @@ export function calculateIso6336Mesh(input: Iso6336MeshInput): Iso6336MeshResult
             valid: false,
             validationErrors,
             verificationLevel: 'screening',
-            methodScope: 'ISO 6336-2:2019 Simplified Method B (Screening)',
+            methodScope: 'ISO 6336-2:2019 ZH/ZE/Zε/Zβ/Yβ with simplified Kv, KHβ, KHα, YF, YS estimates (Screening, Heuristic tier)',
             detailedVerificationRequired: true,
             targetMet: false,
             targetSH,
@@ -365,11 +372,14 @@ export function calculateIso6336Mesh(input: Iso6336MeshInput): Iso6336MeshResult
 
     const sinBetaB = Math.sin(betaRad) * Math.cos(alphaN);
     const betaB = Math.asin(Math.max(-1, Math.min(1, sinBetaB)));
+    // ISO 6336-2:2019 §6.1: ZH = sqrt(2·cosβb·cosαwt / (cos²αt·sinαwt)) (cosαwt was missing — audit fix).
     const ZH = Math.sqrt(
-        (2 * Math.cos(betaB)) / Math.max(0.05, Math.cos(alphaT) ** 2 * Math.sin(Math.max(0.05, alphaWt))),
+        (2 * Math.cos(betaB) * Math.cos(alphaWt)) /
+            Math.max(0.05, Math.cos(alphaT) ** 2 * Math.sin(Math.max(0.05, alphaWt))),
     );
     const Zeps = contactRatioFactorZeps(epsilonAlpha, epsilonBeta);
-    const Zbeta = Math.sqrt(Math.max(0.5, Math.cos(betaB)));
+    // ISO 6336-2:2006/2019 §9: Zβ = 1/sqrt(cos β) (previously DIN 3990 form sqrt(cos βb) — audit fix).
+    const Zbeta = 1 / Math.sqrt(Math.max(0.5, Math.cos(betaRad)));
 
     const u = z2 / z1;
     const curvature = internal ? Math.max(0.05, (u - 1) / u) : (u + 1) / u;
@@ -414,7 +424,7 @@ export function calculateIso6336Mesh(input: Iso6336MeshInput): Iso6336MeshResult
     return {
         valid: true,
         verificationLevel: 'screening',
-        methodScope: 'ISO 6336-2:2019 Simplified Method B (Screening)',
+        methodScope: 'ISO 6336-2:2019 ZH/ZE/Zε/Zβ/Yβ with simplified Kv, KHβ, KHα, YF, YS estimates (Screening, Heuristic tier)',
         detailedVerificationRequired: true,
         targetMet,
         targetSH,

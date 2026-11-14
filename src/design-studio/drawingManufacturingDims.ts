@@ -562,7 +562,12 @@ function extractFeatureDimensions(part: DesignPart, lang: string, box?: LocalBox
   // 2. Part Studio feature history (part-local mm = Part Studio mm, see PartStudioHost).
   const doc = part.partDoc as { features?: PsFeature[] } | undefined;
   const features = Array.isArray(doc?.features) ? doc!.features.filter((f) => !f.suppressed) : [];
-  if (features.length) {
+  // Sheet-metal parts: Part Studio cuts are merged into the flat pattern (syncDocCuts) and dimensioned
+  // there (drawingFlatView.ts); dimensioning them again on the folded views would state each feature
+  // twice (ISO 129-1) and crowd the views.
+  const sp = (part.params || {}) as { sheetMetalModel?: unknown; sheetMetalSpec?: unknown };
+  const isSheet = !!(sp.sheetMetalModel || sp.sheetMetalSpec);
+  if (features.length && !isSheet) {
     const sketches = new Map(features.filter((f) => f.type === 'sketch').map((f) => [f.id, f]));
     const basis = (pl: PlaneLike) => {
       const n = new THREE.Vector3(...pl.normal).normalize();
@@ -636,8 +641,6 @@ function extractFeatureDimensions(part: DesignPart, lang: string, box?: LocalBox
   // 3. Imported / custom meshes without history: detect cylinders (bores and bosses) on the mesh.
   // Sheet-metal parts: bends are cylinders too, and holes are dimensioned from the engine data in
   // the flat pattern view (drawingFlatView.ts) — no mesh measurement.
-  const sp = (part.params || {}) as { sheetMetalModel?: unknown; sheetMetalSpec?: unknown };
-  const isSheet = !!(sp.sheetMetalModel || sp.sheetMetalSpec);
   if (res.source === 'none' && !isSheet && geometry && (part.kind === 'imported-model' || part.customGeometry)) {
     const found = scanMeshCylinders(geometry, part.id);
     let bosses = 0, bores = 0;

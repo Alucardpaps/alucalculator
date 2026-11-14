@@ -172,6 +172,7 @@ import { useOSStore } from '@/store/osStore';
 import { ModuleRegistry } from '@/engine/module/ModuleRegistry';
 import calculatorsDB from '@/data/seo-calculators/calculators.json';
 import { HeadlessCalculatorWindow } from './HeadlessCalculatorWindow';
+import { ToolSections } from '@/components/modules/mechanical/paketA/ToolSections';
 const FastenersModuleComponent = dynamic(() => import('@/components/modules/mechanical/FastenersModule').then(mod => mod.FastenersModule as any), { loading: () => <ModuleLoading /> });
 
 export function WindowContent({ type }: WindowContentProps) {
@@ -194,32 +195,32 @@ export function WindowContent({ type }: WindowContentProps) {
 
     switch (type) {
         // Mechanical
-        case 'profile-weight': return <ProfileWeightModule {...({ lang: currentLanguage, dict: dictionary } as any)} />;
-        case 'gears-bearings': return <GearsModule {...({ lang: currentLanguage, dict: dictionary } as any)} />;
+        case 'profile-weight': return <ToolSections tool="profile-weight"><ProfileWeightModule {...({ lang: currentLanguage, dict: dictionary } as any)} /></ToolSections>;
+        case 'gears-bearings': return <ToolSections tool="gears"><GearsModule {...({ lang: currentLanguage, dict: dictionary } as any)} /></ToolSections>;
         case 'nesting-2d': return <Nesting2DModule {...({ lang: currentLanguage, dict: dictionary } as any)} />;
         case 'materials-db':
         case 'materials-explorer':
         case 'material-selector-ai': return <HandbookModule defaultTab="materials" {...({ lang: currentLanguage, dict: dictionary } as any)} />;
-        case 'welding': return <WeldingModule {...({ lang: currentLanguage, dict: dictionary } as any)} />;
+        case 'welding': return <ToolSections tool="welding"><WeldingModule {...({ lang: currentLanguage, dict: dictionary } as any)} /></ToolSections>;
         case 'manufacturing': return <ManufacturingModule />;
         case 'manufacturing-sandbox': return <ManufacturingSandbox />;
         case 'fasteners':
         case 'bolt-torque': return (
             <Suspense fallback={<ModuleLoading />}>
-                <BoltTorqueModule {...({ lang: currentLanguage, dict: dictionary } as any)} />
+                <ToolSections tool="bolt-torque"><BoltTorqueModule {...({ lang: currentLanguage, dict: dictionary } as any)} /></ToolSections>
             </Suspense>
         );
-        case 'bearings': return <BearingsModuleComponent {...({ lang: currentLanguage, dict: dictionary } as any)} />;
-        case 'fits-tolerances': return <FitsTolerancesModule {...({ lang: currentLanguage, dict: dictionary } as any)} />;
+        case 'bearings': return <ToolSections tool="bearings"><BearingsModuleComponent {...({ lang: currentLanguage, dict: dictionary } as any)} /></ToolSections>;
+        case 'fits-tolerances': return <ToolSections tool="fits"><FitsTolerancesModule {...({ lang: currentLanguage, dict: dictionary } as any)} /></ToolSections>;
         case 'strength-analysis': return <MohrStressModule {...({ lang: currentLanguage, dict: dictionary } as any)} />;
         case 'cutting-optimizer': return <CuttingOptimizerModule {...({ lang: currentLanguage, dict: dictionary } as any)} />;
         case 'pumps': return <PumpsModule {...({ lang: currentLanguage, dict: dictionary } as any)} />;
-        case 'sheet-metal': return <SheetMetalModule {...({ lang: currentLanguage, dict: dictionary } as any)} />;
+        case 'sheet-metal': return <ToolSections tool="sheet-metal"><SheetMetalModule {...({ lang: currentLanguage, dict: dictionary } as any)} /></ToolSections>;
         case 'thermal-expansion': return <ThermalExpansionModule />;
-        case 'handbook': return <HandbookModule {...({ lang: currentLanguage, dict: dictionary } as any)} />;
+        case 'handbook': return <ToolSections tool="handbook"><HandbookModule {...({ lang: currentLanguage, dict: dictionary } as any)} /></ToolSections>;
         case 'engineering-selection': return <EngineeringSelectionSystem />;
         case 'fluid-dynamics': return <FluidDynamicsModule />;
-        case 'machining-details': return <MachiningDetailsModule />;
+        case 'machining-details': return <ToolSections tool="machining-details"><MachiningDetailsModule /></ToolSections>;
         case 'fatigue-analysis': return <FatigueAnalysisModule initialTab="sn-curve" />;
         case 'failure-prediction': return <FatigueAnalysisModule initialTab="weibull" />;
         case 'sound-meter': return <SoundMeterModule />;
@@ -231,7 +232,7 @@ export function WindowContent({ type }: WindowContentProps) {
         case 'belt-drive': return <UniversalCalcRenderer schema={beltDriveSchema} />;
         case 'welding-fillet': return <UniversalCalcRenderer schema={weldingFilletSchema} />;
         case 'thread-geometry': return <UniversalCalcRenderer schema={threadGeometrySchema} />;
-        case 'motor-selection-std': return <MotorSelectionModule />;
+        case 'motor-selection-std': return <ToolSections tool="motor-selection"><MotorSelectionModule /></ToolSections>;
         case 'gearbox-design': return <GearboxDesignModule />;
         case 'physics-kinematics': return <PhysicsSolver initialTab="kinematics" />;
         case 'physics-solver': return <PhysicsSolver initialTab="kinematics" />;
@@ -240,7 +241,7 @@ export function WindowContent({ type }: WindowContentProps) {
         case 'cs-algorithms': return <CalculatorModule />;
         case 'aerospace-dynamics': return <AerospaceDynamicsModule />;
         case 'wind-tunnel': return <WindTunnelModule />;
-        case 'heat-sink': return <HeatSinkModule />;
+        case 'heat-sink': return <ToolSections tool="heat-sink"><HeatSinkModule /></ToolSections>;
         case 'pressure-vessel': return <PressureVesselModule />;
         case 'pipe-friction': return <PipeFrictionModule />;
         case 'column-buckling': return <ColumnBucklingModule />;
@@ -252,7 +253,7 @@ export function WindowContent({ type }: WindowContentProps) {
         case 'press-fit': return <PressFitModule />;
         case 'o-ring': return <ORingModule />;
         case 'shaft-design': return <ShaftDesignModule />;
-        case 'cylinder-design': return <CylinderDesignModule />;
+        case 'cylinder-design': return <ToolSections tool="cylinders"><CylinderDesignModule /></ToolSections>;
         case 'ohms-law': return <ElectricalEngineeringSuite initialTab="ohms-law" />;
         case 'voltage-drop': return <ElectricalEngineeringSuite initialTab="voltage-drop" />;
         case 'three-phase-power': return <ElectricalEngineeringSuite initialTab="three-phase" />;

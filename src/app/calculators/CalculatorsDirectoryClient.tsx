@@ -19,9 +19,9 @@ import {
   X,
 } from 'lucide-react';
 import { CANONICAL_TOOLS, CANONICAL_PILLARS, type PillarKey, type CanonicalToolEntry } from '@/data/canonicalInventory';
-import { solverCount } from '@/lib/registry/calculatorRegistry';
+import { solverCount, standardReferencedCount, verifiedSolverCount } from '@/lib/registry/calculatorRegistry';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { openNotebookLMStudio } from '@/components/notebooklm/NotebookLMStudioModal';
 import { SolverGlyph } from '@/components/directory/SolverGlyph';
 
@@ -50,6 +50,19 @@ const ENGINE_LABEL: Record<CanonicalToolEntry['engineType'], { en: string; tr: s
   academy_curriculum: { en: 'Course', tr: 'Eğitim' },
   pwa_workstation: { en: 'App', tr: 'Uygulama' },
 };
+
+/** Descriptive (non-proper-noun) reference labels in the inventory data — shown in Turkish when tr is active. */
+const REF_LABEL_TR: Record<string, string> = {
+  'Gear train kinematics (z2/z1 ratio, speed, torque, stage efficiency)': 'Dişli kutusu kinematiği (z2/z1 oranı, hız, tork, kademe verimi)',
+  'Standard Cycle Time Formulations': 'Standart çevrim süresi formülleri',
+  'Activity Based Costing (ABC)': 'Faaliyet tabanlı maliyetleme (ABC)',
+  'Production Routing Best Practices': 'Üretim rotası iyi uygulamaları',
+  'Simplified steady-state cooling estimate (not ASHRAE RTS/CLTD)': 'Basitleştirilmiş daimi rejim soğutma tahmini (ASHRAE RTS/CLTD değil)',
+  'First-order passive RC filter (fc = 1/2πRC)': 'Birinci derece pasif RC filtre (fc = 1/2πRC)',
+  'Closed-form textbook relations (no design standard)': 'Kapalı form ders kitabı bağıntıları (tasarım standardı yok)',
+  'K-Factor bend allowance (empirical K table)': 'K-faktörü bükme payı (ampirik K tablosu)',
+};
+const refLabel = (lang: string, s: string) => t12(lang, s, REF_LABEL_TR[s]);
 
 const POPULAR_STANDARDS = ['ISO', 'DIN', 'VDI', 'ASME', 'IEC', 'AISC', 'IEEE'];
 
@@ -92,7 +105,7 @@ export function CalculatorsDirectoryClient() {
     });
   };
 
-  const title = (t: CanonicalToolEntry) => (isTr ? t.titleTr : t.titleEn);
+  const title = (t: CanonicalToolEntry) => t12(language, t.titleEn, t.titleTr);
 
   const filteredTools = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
@@ -155,15 +168,12 @@ export function CalculatorsDirectoryClient() {
                 {t12(language, 'Engineering solvers', 'Mühendislik çözücüleri')}
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-[var(--alu)]">
-                {t12(
-                  language,
-                  `${solverCount} deterministic tools built on ISO, DIN, VDI, ASME and IEC — every result traceable to its formula and standard. Pick a field below or search by name, standard or symbol.`,
-                  `ISO, DIN, VDI, ASME ve IEC tabanlı ${solverCount} deterministik araç — her sonuç formülüne ve standardına izlenebilir. Aşağıdan bir alan seçin ya da ad, standart veya sembolle arayın.`,
-                )}
+                {t12f(language, "{n} deterministic tools — every result traceable to its formula and, where one applies, its ISO, DIN, VDI, ASME or IEC standard. Pick a field below or search by name, standard or symbol.", "{n} deterministik araç — her sonuç formülüne ve varsa ISO, DIN, VDI, ASME veya IEC standardına izlenebilir. Aşağıdan bir alan seçin ya da ad, standart veya sembolle arayın.", { n: solverCount })}
               </p>
             </div>
             <div className="flex items-center gap-3 font-mono text-xs text-[var(--alu-dim)]">
-              <span className="inline-flex items-center gap-1.5"><ShieldCheck size={14} className="text-[var(--ok)]" />{solverCount} {t12(language, 'standard-referenced', 'standart referanslı')}</span>
+              <span className="inline-flex items-center gap-1.5"><ShieldCheck size={14} className="text-[var(--ok)]" />{standardReferencedCount} / {solverCount} {t12(language, 'standard-referenced', 'standart referanslı')}</span>
+              <span className="inline-flex items-center gap-1.5"><ShieldCheck size={14} className="text-[var(--cyan)]" />{verifiedSolverCount} / {solverCount} {t12(language, 'verified', 'doğrulanmış')}</span>
               <div className="flex items-center gap-1 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-0)] p-1" role="tablist" aria-label={t12(language, 'View', 'Görünüm')}>
                 {(['grid', 'table'] as const).map((v) => (
                   <button key={v} type="button" role="tab" aria-selected={viewMode === v} onClick={() => setView(v)}
@@ -231,7 +241,7 @@ export function CalculatorsDirectoryClient() {
               onClick={() => setSelected(selected === k ? 'all' : k)}
               glyphId={PILLAR_GLYPH[k]}
               pillar={k}
-              label={isTr ? CANONICAL_PILLARS[k].titleTr : CANONICAL_PILLARS[k].titleEn}
+              label={t12(language, CANONICAL_PILLARS[k].titleEn, CANONICAL_PILLARS[k].titleTr)}
               count={pillarCounts[k] || 0}
             />
           ))}
@@ -279,7 +289,7 @@ export function CalculatorsDirectoryClient() {
               {sec.key !== 'flat' && (
                 <div className="mb-3 flex items-baseline gap-3">
                   <h2 id={`sec-${sec.key}`} className="font-tech text-lg font-bold tracking-tight">
-                    {isTr ? CANONICAL_PILLARS[sec.key as PillarKey].titleTr : CANONICAL_PILLARS[sec.key as PillarKey].titleEn}
+                    {t12(language, CANONICAL_PILLARS[sec.key as PillarKey].titleEn, CANONICAL_PILLARS[sec.key as PillarKey].titleTr)}
                   </h2>
                   <span className="font-mono text-xs text-[var(--muted)]">{sec.tools.length}</span>
                   <span className="h-px flex-1 bg-[var(--line)]" />
@@ -322,9 +332,9 @@ export function CalculatorsDirectoryClient() {
                             {title(tool)}
                           </Link>
                         </td>
-                        <td className="px-3 py-2 text-[12px] text-[var(--alu)]">{isTr ? CANONICAL_PILLARS[tool.pillar].titleTr : CANONICAL_PILLARS[tool.pillar].titleEn}</td>
-                        <td className="px-3 py-2 font-mono text-[11px] text-[var(--std)]">{(tool.standards ?? []).slice(0, 2).join(' · ') || '—'}</td>
-                        <td className="px-3 py-2 font-mono text-[11px] text-[var(--alu-dim)]">{isTr ? ENGINE_LABEL[tool.engineType].tr : ENGINE_LABEL[tool.engineType].en}</td>
+                        <td className="px-3 py-2 text-[12px] text-[var(--alu)]">{t12(language, CANONICAL_PILLARS[tool.pillar].titleEn, CANONICAL_PILLARS[tool.pillar].titleTr)}</td>
+                        <td className="px-3 py-2 font-mono text-[11px] text-[var(--std)]">{(tool.standards ?? []).slice(0, 2).map((x) => refLabel(language, x)).join(' · ') || '—'}</td>
+                        <td className="px-3 py-2 font-mono text-[11px] text-[var(--alu-dim)]">{t12(language, ENGINE_LABEL[tool.engineType].en, ENGINE_LABEL[tool.engineType].tr)}</td>
                         <td className="px-3 py-2 text-right">
                           <Link href={tool.route} className="inline-flex items-center gap-1 rounded-[var(--radius-s)] bg-[var(--cyan)] px-2.5 py-1 font-mono text-[11px] font-bold text-[var(--accent-ink)] hover:opacity-90">
                             {t12(language, 'Open', 'Aç')} <ArrowRight size={11} />
@@ -371,7 +381,7 @@ function PillarTile({
 }
 
 function ToolCard({ tool, lang, isTr, pinned, onPin }: { tool: CanonicalToolEntry; lang: string; isTr: boolean; pinned: boolean; onPin: () => void }) {
-  const name = isTr ? tool.titleTr : tool.titleEn;
+  const name = t12(lang, tool.titleEn, tool.titleTr);
   const std = tool.standards ?? [];
   return (
     <article className="group relative flex flex-col overflow-hidden rounded-[var(--radius-l)] border border-[var(--line)] bg-[var(--bg-1)] transition-colors hover:border-[var(--cyan)] focus-within:border-[var(--cyan)]">
@@ -386,7 +396,7 @@ function ToolCard({ tool, lang, isTr, pinned, onPin }: { tool: CanonicalToolEntr
       >
         <SolverGlyph id={tool.id} pillar={tool.pillar} className="h-[84px] w-[140px]" title={name} />
         <span className="absolute left-2 top-2 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-1)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--alu-dim)]">
-          {isTr ? ENGINE_LABEL[tool.engineType].tr : ENGINE_LABEL[tool.engineType].en}
+          {t12(lang, ENGINE_LABEL[tool.engineType].en, ENGINE_LABEL[tool.engineType].tr)}
           {tool.badge && <span className="ml-1 text-[var(--ok)]">· {tool.badge}</span>}
         </span>
         <button
@@ -409,7 +419,7 @@ function ToolCard({ tool, lang, isTr, pinned, onPin }: { tool: CanonicalToolEntr
         {std.length > 0 && (
           <div className="flex flex-wrap gap-1 font-mono">
             {std.slice(0, 3).map((s) => (
-              <span key={s} className="rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] px-1.5 py-0.5 text-[11px] text-[var(--std)]">{s}</span>
+              <span key={s} className="rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] px-1.5 py-0.5 text-[11px] text-[var(--std)]">{refLabel(lang, s)}</span>
             ))}
             {std.length > 3 && <span className="px-1 py-0.5 text-[11px] text-[var(--muted)]">+{std.length - 3}</span>}
           </div>

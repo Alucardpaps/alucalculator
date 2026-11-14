@@ -1,11 +1,14 @@
 'use client';
 
 import React from 'react';
+import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
 import { useManufacturingStore } from '@/store/useManufacturingStore';
 import { Bot, GitBranch, GitMerge, Network, Cpu, HardDrive, CheckCircle2 } from 'lucide-react';
 
 export function AiAssemblyEngine() {
-    const { fasteners, triggerAiAssembly, branches, activeBranchId, createBranch } = useManufacturingStore();
+    const { fasteners, fastenersUnavailable, triggerAiAssembly, branches, activeBranchId, createBranch } = useManufacturingStore();
+    const { language } = useI18nStore();
 
     return (
         <div className="flex flex-col gap-6 p-6 border border-slate-700/50 bg-slate-900/40 rounded-xl shadow-2xl">
@@ -42,10 +45,14 @@ export function AiAssemblyEngine() {
                         <Bot className="w-4 h-4" /> Initialize Inference Sequence
                     </button>
 
+                    {fastenersUnavailable && (
+                        <div role="alert" className="mt-4 p-3 border border-[var(--bad)] text-[var(--bad)] rounded text-sm">{t12(language, 'AI inference not available — it needs assembly geometry and a connected AI provider. No count is shown.', 'YZ çıkarımı yok — montaj geometrisi ve bağlı bir yapay zekâ sağlayıcısı gerekir. Sayı gösterilmiyor.')}</div>
+                    )}
+
                     {fasteners && (
                         <div className="mt-4 p-3 bg-emerald-950/20 border border-emerald-900/30 rounded-md flex flex-col gap-2 animate-in fade-in slide-in-from-bottom-2">
                             <div className="flex items-center justify-between text-[11px] font-mono text-emerald-400/80 uppercase tracking-widest border-b border-emerald-900/30 pb-2">
-                                <span>Confidence Interval</span>
+                                <span>{t12(language, 'AI estimate — verify', 'YZ tahmini — doğrulayın')}</span>
                                 <span className="text-emerald-300 bg-emerald-950 px-2 py-0.5 rounded">{fasteners.confidence}%</span>
                             </div>
                             <div className="flex items-center gap-3 text-sm text-emerald-300 font-medium pt-1">

@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import type { FieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { getFieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
 import { playClickSound, playWarningSound, playSuccessSound } from '@/mobile/services/audioSynth';
 
 interface SoundMeterModalProps {
@@ -61,6 +62,8 @@ export function SoundMeterModal({ isOpen, onClose, ft: propFt, debugMode = false
     const [currentDb, setCurrentDb] = useState(30);
     const [peakDb, setPeakDb] = useState(30);
     const [isSimulated, setIsSimulated] = useState(false);
+    const [micError, setMicError] = useState(false);
+    const [hasReading, setHasReading] = useState(false);
     const [simSource, setSimSource] = useState<'office' | 'traffic' | 'factory' | 'pneumatic' | 'jet'>('office');
     const [micPermission, setMicPermission] = useState<'default' | 'granted' | 'denied'>('default');
 
@@ -86,18 +89,20 @@ export function SoundMeterModal({ isOpen, onClose, ft: propFt, debugMode = false
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
             streamRef.current = stream;
             setMicPermission('granted');
+            setMicError(false);
             setIsSimulated(false);
             startAudioAnalysis(stream);
         } catch (err) {
-            console.warn('[SoundMeter] Mic permission denied, switching to simulator:', err);
+            console.warn('[SoundMeter] Microphone unavailable or permission denied:', err);
             setMicPermission('denied');
-            setIsSimulated(true);
-            startSimulatedAnalysis();
+            setMicError(true);
+            setIsMeasuring(false);
         }
     };
 
     const startAudioAnalysis = (stream: MediaStream) => {
         setIsMeasuring(true);
+        setHasReading(true);
         dbHistoryRef.current = [];
         
         try {
@@ -159,13 +164,14 @@ export function SoundMeterModal({ isOpen, onClose, ft: propFt, debugMode = false
 
         } catch (e) {
             console.error('[SoundMeter] Failed to build Web Audio nodes:', e);
-            setIsSimulated(true);
-            startSimulatedAnalysis();
+            setMicError(true);
+            setIsMeasuring(false);
         }
     };
 
     const startSimulatedAnalysis = () => {
         setIsMeasuring(true);
+        setHasReading(true);
         dbHistoryRef.current = [];
 
         const simLoop = () => {
@@ -302,7 +308,11 @@ export function SoundMeterModal({ isOpen, onClose, ft: propFt, debugMode = false
         setPeakDb(currentDb);
     };
 
-    const severity = evaluateNoiseSeverity(currentDb, ft);
+    // No microphone reading: show no dB value and a neutral severity card (never the 30 dB floor as a result).
+    const noReading = !hasReading || (micError && !isSimulated);
+    const severity = noReading
+        ? { zone: 'NONE', label: '—', desc: '', color: 'text-[var(--muted)] border-[var(--line)] bg-[var(--bg-2)]' }
+        : evaluateNoiseSeverity(currentDb, ft);
 
     return (
         <AnimatePresence>
@@ -366,7 +376,7 @@ export function SoundMeterModal({ isOpen, onClose, ft: propFt, debugMode = false
                                     <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity" />
                                     <span className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block">{ft.soundIntensityDb || 'Sound Intensity'}</span>
                                     <span className={`text-3xl font-black font-mono tracking-tighter ${currentDb > 85 ? 'text-red-400 animate-pulse' : 'text-cyan-400'}`}>
-                                        {currentDb.toFixed(1)} <span className="text-xs font-normal text-slate-400 font-sans">dB</span>
+                                        {noReading ? '—' : currentDb.toFixed(1)} <span className="text-xs font-normal text-slate-400 font-sans">dB</span>
                                     </span>
                                 </div>
 
@@ -374,7 +384,7 @@ export function SoundMeterModal({ isOpen, onClose, ft: propFt, debugMode = false
                                     <span className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block">{ft.peakDb || 'Peak level'}</span>
                                     <div className="flex items-baseline justify-center gap-1.5">
                                         <span className="text-3xl font-black font-mono text-slate-300 tracking-tighter">
-                                            {peakDb.toFixed(1)} <span className="text-xs font-normal text-slate-400 font-sans">dB</span>
+                                            {noReading ? '—' : peakDb.toFixed(1)} <span className="text-xs font-normal text-slate-400 font-sans">dB</span>
                                         </span>
                                         <button 
                                             onClick={handleResetPeak}
@@ -403,15 +413,35 @@ export function SoundMeterModal({ isOpen, onClose, ft: propFt, debugMode = false
                                 </div>
                             </div>
 
-                            {/* Simulator Sandbox */}
-                            {(isSimulated || micPermission === 'denied' || debugMode) && (
+                            {micError && !isSimulated && (
+                                <div role="alert" className="p-3 border border-[var(--bad)] text-[var(--bad)] rounded-xl text-[11px]">
+                                    {t12(language, 'Microphone unavailable or permission denied. No measurement is shown.', 'Mikrofon kullanılamıyor veya izin reddedildi. Ölçüm gösterilmiyor.')}
+                                </div>
+                            )}
+                            {isSimulated && (
+                                <div role="status" className="p-3 border border-[var(--warn)] text-[var(--warn)] rounded-xl text-[11px] font-bold">
+                                    {t12(language, 'Simulation — not a measurement. Values below are generated, not measured by a microphone.', 'Simülasyon — ölçüm değildir. Aşağıdaki değerler mikrofonla ölçülmedi, üretilmiştir.')}
+                                </div>
+                            )}
+
+                            {/* Simulator Sandbox (explicit user action only) */}
+                            {(isSimulated || debugMode) && (
                                 <div className="p-4 bg-slate-950/60 border border-yellow-500/10 rounded-2xl space-y-3">
                                     <div className="flex items-center justify-between pb-1 border-b border-white/5">
                                         <span className="text-[9px] font-mono font-bold text-yellow-500 uppercase tracking-wider flex items-center gap-1">
                                             <Settings size={10} />
                                             {ft.noiseSimulator || 'Noise Simulator (Sandbox)'}
                                         </span>
-                                        <span className="text-[9px] font-mono text-slate-500">SIMULATING</span>
+                                        {isSimulated ? (
+                                            <span className="text-[9px] font-mono text-[var(--warn)]">{t12(language, 'Simulation — not a measurement', 'Simülasyon — ölçüm değildir')}</span>
+                                        ) : (
+                                            <button
+                                                onClick={() => { stopMeasurement(); setMicError(false); setIsSimulated(true); startSimulatedAnalysis(); }}
+                                                className="px-2 py-1 border border-[var(--line)] rounded text-[10px] cursor-pointer"
+                                            >
+                                                {t12(language, 'Start simulator (not a measurement)', 'Simülatörü başlat (ölçüm değil)')}
+                                            </button>
+                                        )}
                                     </div>
                                     <div className="space-y-1 text-[10px] font-mono">
                                         <label className="text-slate-500 block text-[9px] uppercase tracking-wider">{ft.noiseSource || 'Select Noise Source'}</label>

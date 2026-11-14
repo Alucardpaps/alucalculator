@@ -8,10 +8,17 @@ import {
   CANONICAL_MODULES_LABEL,
 } from '@/lib/registry/calculatorRegistry';
 
+import { CANONICAL_TOOLS } from '@/data/canonicalInventory';
+import { HIDDEN_LITE_TYPES } from '@/config/retiredModules';
+
 describe('Calculator Canonical Registry (Single Source of Truth)', () => {
   it('enforces exact equality between solverCount and solvers.length (no invented precision)', () => {
     expect(solverCount).toBe(solvers.length);
-    expect(solverCount).toBe(86);
+    // Derived, never typed: nothing retired / hidden / folded may be counted.
+    expect(solverCount).toBe(CANONICAL_TOOLS.length);
+    for (const tool of CANONICAL_TOOLS) {
+      expect(HIDDEN_LITE_TYPES.has(tool.id), `${tool.id} is retired/hidden but still in the inventory`).toBe(false);
+    }
   });
 
   it('maintains separate counters for field tools and academy units', () => {
@@ -32,7 +39,7 @@ describe('Calculator Canonical Registry (Single Source of Truth)', () => {
   });
 
   it('generates consistent canonical string labels', () => {
-    expect(CANONICAL_SOLVERS_LABEL).toBe('86 solvers');
-    expect(CANONICAL_MODULES_LABEL).toBe('86 modules');
+    expect(CANONICAL_SOLVERS_LABEL).toBe(`${solvers.length} solvers`);
+    expect(CANONICAL_MODULES_LABEL).toBe(`${solvers.length} modules`);
   });
 });

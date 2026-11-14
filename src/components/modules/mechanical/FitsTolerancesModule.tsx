@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
+import ToleranceStackupModule from '@/components/modules/mechanical/ToleranceStackupModule';
 import {
     Crosshair,
     Settings2,
@@ -83,7 +84,7 @@ function getPressFitMaterialLabel(id: string, fallback: string, lang: string): s
 interface FitsTolerancesModuleProps {
     lang?: string;
     dict?: any;
-    initialTab?: 'fits' | 'press-fit';
+    initialTab?: 'fits' | 'press-fit' | 'stack-up';
     initialPreset?: string;
 }
 
@@ -92,7 +93,7 @@ export default function FitsTolerancesModule({ initialTab = 'fits', initialPrese
     const { language } = useI18nStore();
     const ftStrings = getFitsModuleStrings(language) as any;
 
-    const [mainTab, setMainTab] = useState<'fits' | 'press-fit'>(initialTab);
+    const [mainTab, setMainTab] = useState<'fits' | 'press-fit' | 'stack-up'>(initialTab);
 
     useEffect(() => {
         if (initialTab) {
@@ -232,7 +233,7 @@ Gereken Isıtma: +${pressFitResults.requiredTempDiffHub} °C -> Fırın: ${press
 
     const isPressFitSafe = pressFitResults.isHubSafe && pressFitResults.torqueSafetyFactor >= 1.0;
 
-    const renderFitsHeader = (tab: 'fits' | 'press-fit') => (
+    const renderFitsHeader = (tab: 'fits' | 'press-fit' | 'stack-up') => (
         <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-3">
             <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-[var(--cyan-glow)] border border-[var(--cyan)]/40 flex items-center justify-center text-[var(--cyan)] shrink-0">
@@ -240,22 +241,22 @@ Gereken Isıtma: +${pressFitResults.requiredTempDiffHub} °C -> Fırın: ${press
                 </div>
                 <div className="min-w-0 flex-1">
                     <h1 className="text-sm font-bold text-white tracking-wide flex items-center gap-2 flex-wrap">
-                        <span>{tab === 'fits' ? t12(language, 'ISO 286 Fits & Limits', 'ISO 286 Toleranslar & Geçmeler') : t12(language, 'DIN 7190 Press Fit', 'DIN 7190 Pres & Sıkı Geçme')}</span>
+                        <span>{tab === 'stack-up' ? t12(language, 'Tolerance stack-up', 'Tolerans zinciri') : tab === 'fits' ? t12(language, 'ISO 286 Fits & Limits', 'ISO 286 Toleranslar & Geçmeler') : t12(language, 'DIN 7190 Press Fit', 'DIN 7190 Pres & Sıkı Geçme')}</span>
                         <span className="text-[10px] px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 font-mono font-semibold">
-                            {tab === 'fits' ? 'ISO 286' : 'DIN 7190-1'}
+                            {tab === 'stack-up' ? 'WC · RSS' : tab === 'fits' ? 'ISO 286' : 'DIN 7190-1'}
                         </span>
                         <span className="text-[10px] px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 font-mono font-semibold">
                             DIN 7154
                         </span>
                     </h1>
                     <p className="text-[11px] text-slate-400 mt-0.5 truncate">
-                        {tab === 'fits' ? t12(language, 'Hole-Shaft Tolerance Calculation', 'Delik-Mil Tolerans & Boşluk/Sıkılık Kokpiti') : t12(language, 'Interference Fit & Contact Pressure', 'Pres & Sıcak Geçme Mukavemet Kokpiti')}
+                        {tab === 'stack-up' ? t12(language, 'Worst case and RSS, one-dimensional chain (mm)', 'En kötü durum ve RSS, tek boyutlu zincir (mm)') : tab === 'fits' ? t12(language, 'Hole-Shaft Tolerance Calculation', 'Delik-Mil Tolerans & Boşluk/Sıkılık Kokpiti') : t12(language, 'Interference Fit & Contact Pressure', 'Pres & Sıcak Geçme Mukavemet Kokpiti')}
                     </p>
                 </div>
             </div>
 
             {/* Navigation Tabs */}
-            <div className="grid grid-cols-2 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800/80 text-xs font-semibold">
+            <div className="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800/80 text-xs font-semibold">
                 <button
                     type="button"
                     onClick={() => setMainTab('fits')}
@@ -278,6 +279,17 @@ Gereken Isıtma: +${pressFitResults.requiredTempDiffHub} °C -> Fırın: ${press
                 >
                     {t12(language, 'DIN 7190 Press Fit', 'DIN 7190 Sıkı Geçme')}
                 </button>
+                <button
+                    type="button"
+                    onClick={() => setMainTab('stack-up')}
+                    className={`py-2 px-2 rounded-lg text-center transition-all cursor-pointer truncate ${
+                        mainTab === 'stack-up'
+                            ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold shadow-md '
+                            : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                    }`}
+                >
+                    {t12(language, 'Stack-up', 'Tolerans zinciri')}
+                </button>
             </div>
         </div>
     );
@@ -286,7 +298,13 @@ Gereken Isıtma: +${pressFitResults.requiredTempDiffHub} °C -> Fırın: ${press
         <div className="w-full h-screen bg-[var(--bg-0)] text-slate-100 flex flex-col font-sans overflow-hidden">
             {/* Main Content Area */}
             <div className="flex-1 w-full min-h-0 flex flex-col overflow-hidden">
-                {mainTab === 'fits' ? (
+                {mainTab === 'stack-up' ? (
+                    /* TAB 3: 1D TOLERANCE STACK-UP (worst case + RSS) — same tool family as fits */
+                    <div className="flex-1 w-full flex flex-col min-h-0 overflow-y-auto">
+                        <div className="w-full max-w-[520px] p-4 pb-0">{renderFitsHeader('stack-up')}</div>
+                        <ToleranceStackupModule />
+                    </div>
+                ) : mainTab === 'fits' ? (
                     /* ========================================================================= */
                     /* TAB 1: ISO 286 TOLERANCES & FITS                                          */
                     /* ========================================================================= */

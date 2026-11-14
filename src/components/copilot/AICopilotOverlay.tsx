@@ -14,6 +14,7 @@ import { getCopilotStrings, getCopilotEngineLocale, getCopilotResponseLanguage }
 import { getCopilotGameStrings, getTriviaQuestions } from '@/locales/copilotGameTranslations';
 import { AegisMascot, playMascotChirp } from './AegisMascot';
 import { useAegisStore, type AegisMessage } from '@/store/aegisStore';
+import { t12 } from '@/locales/t12';
 
 interface GameOption {
   label: string;
@@ -572,19 +573,19 @@ export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = f
               onClick={() => handlePreset("Explain this standard")}
               className="text-[9px] font-mono bg-cyan-950/40 hover:bg-cyan-900/60 text-[var(--cyan)] px-2.5 py-1 rounded-full whitespace-nowrap border border-[var(--cyan)]/20 transition-colors shrink-0"
             >
-              📐 Explain this standard
+              📐 {t12(language, 'Explain this standard', 'Standardı açıkla')}
             </button>
             <button
               onClick={() => handlePreset("Check limits")}
               className="text-[9px] font-mono bg-amber-950/40 hover:bg-amber-900/60 text-amber-300 px-2.5 py-1 rounded-full whitespace-nowrap border border-amber-500/20 transition-colors shrink-0"
             >
-              ⚠️ Check limits
+              ⚠️ {t12(language, 'Check limits', 'Sınırları kontrol et')}
             </button>
             <button
               onClick={() => handlePreset("PASS/FAIL rationale")}
               className="text-[9px] font-mono bg-emerald-950/40 hover:bg-emerald-900/60 text-emerald-300 px-2.5 py-1 rounded-full whitespace-nowrap border border-emerald-500/20 transition-colors shrink-0"
             >
-              ✅ PASS/FAIL rationale
+              ✅ {t12(language, 'PASS/FAIL rationale', 'GEÇTİ/KALDI gerekçesi')}
             </button>
           </>
         ) : (
@@ -593,19 +594,19 @@ export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = f
               onClick={() => handlePreset("Explain standard")}
               className="text-[9px] font-mono bg-cyan-950/40 hover:bg-cyan-900/60 text-[var(--cyan)] px-2.5 py-1 rounded-full whitespace-nowrap border border-[var(--cyan)]/20 transition-colors shrink-0"
             >
-              📐 Explain standard
+              📐 {t12(language, 'Explain standard', 'Standardı açıkla')}
             </button>
             <button
               onClick={() => handlePreset("Audit calculation")}
               className="text-[9px] font-mono bg-purple-950/40 hover:bg-purple-900/60 text-purple-300 px-2.5 py-1 rounded-full whitespace-nowrap border border-purple-500/20 transition-colors shrink-0"
             >
-              🔍 Audit calculation
+              🔍 {t12(language, 'Audit calculation', 'Hesabı denetle')}
             </button>
             <button
               onClick={() => handlePreset("Check limits")}
               className="text-[9px] font-mono bg-amber-950/40 hover:bg-amber-900/60 text-amber-300 px-2.5 py-1 rounded-full whitespace-nowrap border border-amber-500/20 transition-colors shrink-0"
             >
-              ⚠️ Check limits
+              ⚠️ {t12(language, 'Check limits', 'Sınırları kontrol et')}
             </button>
           </>
         )}

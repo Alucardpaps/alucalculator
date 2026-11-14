@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import type { FieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { getFieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
 import { playClickSound, playWarningSound, playSuccessSound } from '@/mobile/services/audioSynth';
 
 interface ClinometerModalProps {
@@ -24,6 +25,8 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
     const [eyeHeight, setEyeHeight] = useState(1.6); // Meters
     const [sensorPermission, setSensorPermission] = useState<'default' | 'granted' | 'denied'>('default');
     const [isSimulated, setIsSimulated] = useState(false);
+    const [sensorError, setSensorError] = useState(false);
+    const [gotReading, setGotReading] = useState(false);
     const [simPitch, setSimPitch] = useState(25); // Simulated slider angle
 
     const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -48,12 +51,12 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                     setSensorPermission('granted');
                 } else {
                     setSensorPermission('denied');
-                    setIsSimulated(true);
+                    setSensorError(true);
                 }
             } catch (e) {
-                console.warn('[Clinometer] Gyro permission error, fallback to sim:', e);
+                console.warn('[Clinometer] Gyro permission error:', e);
                 setSensorPermission('denied');
-                setIsSimulated(true);
+                setSensorError(true);
             }
         } else {
             setSensorPermission('granted');
@@ -69,8 +72,7 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                 videoRef.current.srcObject = stream;
             }
         } catch (e) {
-            console.warn('[Clinometer] Camera stream blocked, drawing mock blueprint sight:', e);
-            setIsSimulated(true);
+            console.warn('[Clinometer] Camera stream blocked (angle sensing continues without preview):', e);
         }
 
         startMeasurement();
@@ -85,6 +87,8 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
 
     const handleOrientation = (e: DeviceOrientationEvent) => {
         if (isSimulated) return;
+        if (e.beta == null) return;
+        setGotReading(true);
         // Pitch represents rotation around X-axis (tilt back and forth)
         // Usually beta represents pitch (-180 to 180). We normalize to horizontal level
         let rawPitch = e.beta || 0;
@@ -253,15 +257,33 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                                 />
                             </div>
 
-                            {/* Desktop Sandbox Sliders (simulation) */}
-                            {(isSimulated || sensorPermission === 'denied' || debugMode) && (
+                            {(sensorError || (isMeasuring && !gotReading)) && !isSimulated && (
+                                <div role="alert" className="p-3 border border-[var(--bad)] text-[var(--bad)] rounded-xl text-[11px]">
+                                    {t12(language, 'No orientation sensor reading (missing sensor or permission denied). The angle shown is not a measurement.', 'Yönelim sensörü okuması yok (sensör yok veya izin reddedildi). Gösterilen açı ölçüm değildir.')}
+                                </div>
+                            )}
+                            {isSimulated && (
+                                <div role="status" className="p-3 border border-[var(--warn)] text-[var(--warn)] rounded-xl text-[11px] font-bold">
+                                    {t12(language, 'Simulation — not a measurement. The angle is set by the slider below.', 'Simülasyon — ölçüm değildir. Açı aşağıdaki kaydırıcıyla ayarlanır.')}
+                                </div>
+                            )}
+
+                            {/* Sandbox sliders (explicit user action only) */}
+                            {(isSimulated || debugMode) && (
                                 <div className="p-4 bg-slate-950/60 border border-yellow-500/10 rounded-2xl space-y-3">
                                     <div className="flex items-center justify-between pb-1 border-b border-white/5">
                                         <span className="text-[9px] font-mono font-bold text-yellow-500 uppercase tracking-wider flex items-center gap-1">
                                             <Settings size={10} />
                                             {ft.simulatedTiltSliders || 'Simulated Tilt Sliders'}
                                         </span>
-                                        <span className="text-[9px] font-mono text-slate-500">SANDBOX</span>
+                                        <button
+                                            onClick={() => setIsSimulated(v => !v)}
+                                            className="px-2 py-1 border border-[var(--line)] rounded text-[10px] cursor-pointer"
+                                        >
+                                            {isSimulated
+                                                ? t12(language, 'Stop simulation', 'Simülasyonu durdur')
+                                                : t12(language, 'Start simulation (not a measurement)', 'Simülasyonu başlat (ölçüm değil)')}
+                                        </button>
                                     </div>
                                     <div className="space-y-2">
                                         <div className="flex justify-between font-mono text-[10px]">

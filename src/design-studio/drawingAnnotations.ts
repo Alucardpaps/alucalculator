@@ -1,3 +1,4 @@
+import type { FastenerSheetInput } from '@/lib/fastener/fastenerSheetNotes';
 /**
  * Drawing annotations engine — pure data + rules, no DOM / React.
  *
@@ -190,6 +191,10 @@ export interface SheetOverrides {
   annotations: ManufacturingAnnotations;
   section?: SectionPlane;
   plan?: DimensionPlan;
+  /** sheet-metal parts: where the flat pattern view + bend table go (auto = second sheet only when sheet 1 is full) */
+  sheetMetal?: { flatOn?: 'auto' | 'first' | 'second' };
+  /** fastener / taper-thread part sent to the sheet: callout, thread representation, taper notes and the stored calculation snapshot */
+  fastener?: FastenerSheetInput;
 }
 
 export const emptyOverrides = (): SheetOverrides => ({ dims: {}, added: [], notes: [], annotations: { surfaces: [], welds: [] } });

@@ -13,6 +13,7 @@ import {
     SlidersHorizontal,
     Box,
     Zap,
+    FileOutput,
 } from 'lucide-react';
 import { ThreadVisualizer } from '@/components/visualizers/ThreadVisualizer';
 import { ThreadStandardsGuide } from '@/components/visualizers/ThreadStandardsGuide';
@@ -36,6 +37,8 @@ import { FastenerTechnicalDrawing } from './FastenerTechnicalDrawing';
 import { BoltTorqueOmniSuite } from './BoltTorqueOmniSuite';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
+import { sendBoltToDrawing } from '@/lib/fastener/sendBoltToDrawing';
+import { buildEngineMetadata } from '@/lib/calculations/engineTrace';
 import { getFastenerAssemblyStrings } from '@/locales/fastenerAssemblyUiTranslations';
 import {
     CalculatorWorkbench,
@@ -63,6 +66,7 @@ export default function FastenerAssemblyModule() {
     const lang = language;
     const t = getFastenerAssemblyStrings(language);
     const [copied, setCopied] = useState(false);
+    const [sentToDrawing, setSentToDrawing] = useState(false);
     type FastenerViewTab = 'assembly' | 'threads' | 'standards_guide' | 'k_factor_chart' | 'pcd_rivet';
     const [activeTab, setActiveTab] = useState<FastenerViewTab>('assembly');
 
@@ -457,6 +461,36 @@ ${cadBlock}`;
         navigator.clipboard.writeText(text);
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
+    };
+
+    /** Stores a frozen snapshot of the calculation shown now in the drawing sheet; the drawing never recomputes it. */
+    const sendToDrawing = async () => {
+        const now = new Date(); // timestamp taken here, in the UI handler
+        const [{ useDrawingDetailsStore, drawingSheetKey }, { useDesignStore }] = await Promise.all([
+            import('@/design-studio/v2/drawingDetailsStore'),
+            import('@/design-studio/designStore'),
+        ]);
+        const pitchVal = Number(results.pitchVal ?? pitch);
+        const inputs = { threadStandard, size, pitch: pitchVal, grade, length, threadLengthB: Number(results.threadLengthB), muThread, muHead, yieldUtilization, alphaA, boltType, clampedMaterialId };
+        const metadata = buildEngineMetadata({
+            moduleName: 'bolt-torque',
+            engineVersion: 'vdi2230-assembly-1',
+            tier: 'Normative',
+            standardReference: 'VDI 2230 Blatt 1:2015 / ISO 898-1',
+            methodologyCitation: 'VDI 2230 Blatt 1:2015 §5.4 tightening torque, Table A8 alphaA; ISO 898-1 property classes',
+            assumptions: [`alphaA = ${alphaA}`, `muG = ${muThread}, muK = ${muHead}`],
+            input: inputs,
+            result: results,
+        });
+        const designation = `${size}×${pitchVal} × ${length} ${stdSpec.boltCurrent}-${grade}`;
+        sendBoltToDrawing(
+            useDrawingDetailsStore.getState(),
+            drawingSheetKey(useDesignStore.getState().projectName, 'all'),
+            { kind: 'bolt', designation, threadMajor: Number(results.d_nom), pitch: pitchVal, threadLength: Number(results.threadLengthB) },
+            { results, inputs, designation, muThread, muHead, alphaA, grade, metadata, now },
+        );
+        setSentToDrawing(true);
+        setTimeout(() => setSentToDrawing(false), 2500);
     };
 
     const reset = () => {
@@ -1349,6 +1383,15 @@ ${cadBlock}`;
                                         >
                                             {copied ? <Check size={12} className="text-[var(--ok)]" /> : <Copy size={12} />}
                                             {copied ? t12(lang, 'Copied', 'Kopyalandı') : t12(lang, 'Copy CAD data', 'CAD verisini kopyala')}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => void sendToDrawing()}
+                                            title={t12(lang, 'Stores this calculation (inputs, results, method, time) in the drawing sheet; the drawing does not recompute it', 'Bu hesabı (girdi, sonuç, yöntem, zaman) teknik resim paftasına kaydeder; resim yeniden hesaplamaz')}
+                                            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg-2)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--alu-dim)] hover:border-[var(--cyan)] hover:text-[var(--ink)] cursor-pointer"
+                                        >
+                                            {sentToDrawing ? <Check size={12} className="text-[var(--ok)]" /> : <FileOutput size={12} />}
+                                            {sentToDrawing ? t12(lang, 'Sent to drawing', 'Resme gönderildi') : t12(lang, 'Send to drawing', 'Resme gönder')}
                                         </button>
                                     </div>
                                     <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">

@@ -16,7 +16,10 @@
         "d2413-burst-pressure",
         "seals-integration-kastas-iso3601",
         "cad-cutaway-drawing",
-        "bom-generation"
+        "bom-generation",
+        "hydraulic-power-unit-sizing",
+        "pneumatic-air-consumption",
+        "valve-sizing-iso6358"
     ],
     "permissions": [
         "project.read",

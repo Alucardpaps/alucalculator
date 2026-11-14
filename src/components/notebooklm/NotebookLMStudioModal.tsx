@@ -487,7 +487,7 @@ export function NotebookLMStudioModal() {
       ? Object.entries(context.inputs)
           .map(([k, v]) => `- **${k}**: \`${JSON.stringify(v)}\``)
           .join('\n')
-      : '- Global Platform Context (All 86 Solvers Active)';
+      : `- Global Platform Context (All ${solverCount} Solvers Active)`;
 
     const outputLines = context.outputs
       ? Object.entries(context.outputs)

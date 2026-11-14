@@ -41,6 +41,10 @@ import { createValidatedValue, type ValidatedEngineeringValue } from '@/types/en
 import { METRIC_BOLTS } from '@/data/mechanical/fasteners';
 import { useProjectStore } from '@/store/projectStore';
 import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
+
+// CSS `uppercase` under lang="tr" turns Latin i into dotted İ ("CHAİN"). Untranslated English labels are tagged lang="en".
+const langAttr = (language: string, src: string) => (language !== 'en' && t12(language, src) === src ? 'en' : undefined);
 import { getUnitCategory, convertUnit, UNIT_CATEGORIES } from '@/engine/unit-conversion';
 import { useGlobalPrecision, formatEngineeringValue } from '@/components/calculator-kit/precisionUtils';
 import { openNotebookLMStudio } from '@/components/notebooklm/NotebookLMStudioModal';
@@ -187,7 +191,7 @@ const CalcInput: React.FC<CalcInputProps> = ({
   error,
 }) => {
   const { getVariableValue } = useProjectStore();
-  const { t } = useI18nStore();
+  const { t, language } = useI18nStore();
   const [isFormula, setIsFormula] = useState(!!formula);
   const [localValue, setLocalValue] = useState(formula || value);
 
@@ -239,14 +243,17 @@ const CalcInput: React.FC<CalcInputProps> = ({
     }
   };
 
-  const resolvedLabel = (t.calcCommon as any)?.[field.key]?.label || (field as any).label || field.name;
-  const resolvedDesc = (t.calcCommon as any)?.[field.key]?.desc || (field as any).description || '';
+  const rawLabel = (t.calcCommon as any)?.[field.key]?.label || (field as any).label || field.name;
+  const rawDesc = (t.calcCommon as any)?.[field.key]?.desc || (field as any).description || '';
+  const resolvedLabel = t12(language, rawLabel);
+  const resolvedDesc = rawDesc ? t12(language, rawDesc) : '';
+  const labelLang = langAttr(language, rawLabel);
 
   if (isOptionsField && field.options) {
     return (
       <div className={styles.inputGroup}>
         <label className={styles.inputLabel}>
-          <span>{resolvedLabel}</span>
+          <span lang={labelLang}>{resolvedLabel}</span>
           {resolvedDesc && <Info size={12} className="cursor-help text-[var(--muted)]" />}
         </label>
         <div className="relative">
@@ -282,7 +289,7 @@ const CalcInput: React.FC<CalcInputProps> = ({
   return (
     <div className={styles.inputGroup}>
       <label className={styles.inputLabel}>
-        <span>{resolvedLabel}</span>
+        <span lang={labelLang}>{resolvedLabel}</span>
         {resolvedDesc && <Info size={12} className="cursor-help text-[var(--muted)]" />}
       </label>
       <div className={styles.inputWrapper}>
@@ -338,6 +345,7 @@ const KPIResult: React.FC<CalcOutputProps> = ({
   warning,
   precision: propPrecision,
 }) => {
+  const { language } = useI18nStore();
   const globalPrecision = useGlobalPrecision();
   const effectivePrecision =
     (field as any).precision !== undefined ? (field as any).precision : (propPrecision ?? globalPrecision);
@@ -347,7 +355,8 @@ const KPIResult: React.FC<CalcOutputProps> = ({
       : '—';
 
   const color = warning ? 'var(--warn)' : 'var(--cyan)';
-  const label = (field as any).label || field.name;
+  const rawKpiLabel = (field as any).label || field.name;
+  const label = t12(language, rawKpiLabel);
 
   // Compute baseline delta % if frozen baseline is active
   const deltaPct = useMemo(() => {
@@ -373,7 +382,7 @@ const KPIResult: React.FC<CalcOutputProps> = ({
   return (
     <div className={styles.kpiCard}>
       <div className="flex items-center justify-between gap-1">
-        <span className={styles.kpiLabel}>{label}</span>
+        <span className={styles.kpiLabel} lang={langAttr(language, rawKpiLabel)}>{label}</span>
         {deltaPct !== null && Math.abs(deltaPct) > 0.01 && (
           <span
             className={`px-1.5 py-0.5 rounded-[2px] font-mono text-[9px] font-bold ${

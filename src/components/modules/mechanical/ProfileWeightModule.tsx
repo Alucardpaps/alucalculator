@@ -51,7 +51,8 @@ const QUICK_MATERIALS = [
     { labelEn: 'Steel S235', labelTr: 'Çelik S235', category: 'Steel', name: 'S235JR (St37)', density: 7.85 },
     { labelEn: 'Steel 4140', labelTr: 'Çelik 4140', category: 'Steel', name: 'AISI 4140 (Cr-Mo)', density: 7.85 },
     { labelEn: 'Stainless 304', labelTr: 'Paslanmaz 304', category: 'Stainless', name: 'SS 304 (Std)', density: 8.00 },
-    { labelEn: 'Brass CuZn39', labelTr: 'Pirinç CuZn39', category: 'Copper', name: 'Cu-ETP (Electrolytic)', density: 8.94 },
+    // Audit fix: the brass preset pointed at pure copper Cu-ETP (8.94 g/cm³); brass C360 is 8.50 g/cm³.
+    { labelEn: 'Brass C360', labelTr: 'Pirinç C360', category: 'Non-Ferrous', name: 'Brass (C360)', density: 8.50 },
     { labelEn: 'Titanium Gr5', labelTr: 'Titanyum Gr5', category: 'Titanium', name: 'Titanium Gr.5 (Ti6Al4V)', density: 4.43 },
 ];
 

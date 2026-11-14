@@ -1,10 +1,10 @@
 {
   "appName": "AluCalc OS",
   "appVersion": "6.0.0",
-  "buildId": "b7c602a",
-  "commitSha": "b7c602a5a84cd9f4761ede5189ef7462935b45ee",
-  "builtAt": "2026-11-13T04:09:36.905Z",
-  "toolCount": 86,
+  "buildId": "96a94bf",
+  "commitSha": "96a94bf2578f2d3a5ce17aa395957d7fa388972d",
+  "builtAt": "2026-11-14T18:42:33.116Z",
+  "toolCount": 62,
   "distribution": {
     "web": {
       "status": "production_ready",

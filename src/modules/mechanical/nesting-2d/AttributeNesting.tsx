@@ -1,11 +1,14 @@
 'use client';
 
 import React from 'react';
+import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
 import { useMechanicalStore } from '@/store/useMechanicalStore';
 import { Scissors, CornerLeftDown } from 'lucide-react';
 
 export function AttributeNesting() {
-    const { remnantSheets, runAttributeNesting } = useMechanicalStore();
+    const { remnantSheets, nestingUnavailable, runAttributeNesting } = useMechanicalStore();
+    const { language } = useI18nStore();
 
     return (
         <div className="flex flex-col gap-4 p-4 border border-[var(--line)] bg-[var(--bg-1)] rounded-[var(--radius-m)]">
@@ -22,6 +25,10 @@ export function AttributeNesting() {
             >
                 Execute Remnant-First AI Nesting
             </button>
+
+            {nestingUnavailable && (
+                <div role="alert" className="p-3 border border-[var(--bad)] text-[var(--bad)] rounded text-sm">{t12(language, 'Nesting result not available — add parts to nest first. No value is shown.', 'Yerleşim sonucu yok — önce yerleştirilecek parça ekleyin. Değer gösterilmiyor.')}</div>
+            )}
 
             {remnantSheets.length > 0 && (
                 <div className="mt-3 p-3 bg-[var(--bg-2)] border border-[var(--ok)]/30 rounded-[var(--radius-s)] text-sm text-[var(--ok)] font-mono">

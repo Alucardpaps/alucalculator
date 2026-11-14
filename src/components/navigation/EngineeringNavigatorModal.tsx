@@ -666,7 +666,7 @@ export function EngineeringNavigatorModal() {
                 onClick={() => setOpen(false)}
                 className="text-[var(--cyan)] hover:underline flex items-center gap-1 font-bold"
               >
-                <span>{t12(language, 'View Full 86 Solvers Directory →', '86 Modüllü Tam Çözücüler Dizinini Gör →')}</span>
+                <span>{t12(language, 'View Full 86 Solvers Directory →', '86 Modüllü Tam Çözücüler Dizinini Gör →').replace('86', String(solverCount))}</span>
               </Link>
             </div>
             <div className="flex items-center gap-2 text-[10px]">

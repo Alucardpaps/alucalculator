@@ -2,6 +2,7 @@ import React from 'react';
 import { Metadata } from 'next';
 import CylinderDesignModule from '@/modules/mechanical/CylinderDesign';
 import { ModulePageSeoShell } from '@/components/seo/ModulePageSeoShell';
+import { ToolSections } from '@/components/modules/mechanical/paketA/ToolSections';
 import { getModuleSeo } from '@/config/seo';
 
 export const metadata: Metadata = {
@@ -19,7 +20,9 @@ export default function CylindersPage() {
   return (
     <div className="w-full h-full min-h-0 flex-1 flex flex-col bg-[var(--bg-0)] text-[var(--ink)] overflow-hidden">
       <ModulePageSeoShell slug="cylinders" seo={seo} />
-      <CylinderDesignModule />
+      <ToolSections tool="cylinders">
+        <CylinderDesignModule />
+      </ToolSections>
     </div>
   );
 }

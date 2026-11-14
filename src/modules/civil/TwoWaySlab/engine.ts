@@ -56,6 +56,8 @@ export interface MomentAndReinforcement {
     governingAsMm2_m: number;
     suggestedSpacingMm: number;
     suggestedRebarText: string;
+    /** false when Md > 0.85·fcd·b·d²/2 — compression zone cannot carry the moment; increase depth */
+    sectionAdequate: boolean;
 }
 
 export interface CalculationStep {
@@ -89,6 +91,8 @@ export interface TwoWaySlabResult {
     designLoadPdKPa: number;
     totalDeadLoadG_kPa: number;
     /** Açıklık ve Mesnet Momentleri ile Donatı Hesapları */
+    /** true when any design moment exceeds the rectangular-block capacity of the section */
+    sectionInadequate: boolean;
     shortSpanField: MomentAndReinforcement;
     shortSpanSupport: MomentAndReinforcement;
     longSpanField: MomentAndReinforcement;
@@ -319,7 +323,8 @@ export class TwoWaySlabEngine {
                     minAsMm2_m: rhoMin * 1000 * d_mm,
                     governingAsMm2_m: Math.round(rhoMin * 1000 * d_mm),
                     suggestedSpacingMm: 200,
-                    suggestedRebarText: `φ${phiBar}/200`
+                    suggestedRebarText: `φ${phiBar}/200`,
+                    sectionAdequate: true
                 };
             }
 
@@ -329,19 +334,22 @@ export class TwoWaySlabEngine {
             const b = 1000.0;
             const discr = d_mm * d_mm - (2.0 * Md_Nmm) / (0.85 * fcd * b);
             let reqAs = 0;
-            if (discr >= 0) {
+            // discr < 0 → Md > 0.85·fcd·b·d²/2: the concrete block cannot carry the moment. Flag it
+            // instead of the old silent fallback As = M/(0.87·fyd·0.9d) (steel factor twice) — audit fix.
+            const sectionAdequate = discr >= 0;
+            if (sectionAdequate) {
                 const a = d_mm - Math.sqrt(discr);
                 reqAs = Md_Nmm / (fyd * (d_mm - a / 2.0));
             } else {
-                reqAs = Md_Nmm / (0.87 * fyd * 0.9 * d_mm);
+                reqAs = Number.NaN;
             }
 
             const minAs = rhoMin * b * d_mm;
-            const govAs = Math.max(reqAs, minAs);
+            const govAs = sectionAdequate ? Math.max(reqAs, minAs) : Number.NaN;
 
             // Spacing for single rebar: s = 1000 * (pi * phi² / 4) / govAs
             const barArea = (Math.PI * phiBar * phiBar) / 4.0;
-            const rawSpacing = (1000.0 * barArea) / govAs;
+            const rawSpacing = sectionAdequate ? (1000.0 * barArea) / govAs : 0;
             const maxSpacing = Math.min(1.5 * designThicknessMm, 200.0);
             const finalSpacing = Math.max(50, Math.min(maxSpacing, Math.floor(rawSpacing / 10.0) * 10.0));
 
@@ -350,11 +358,12 @@ export class TwoWaySlabEngine {
                 coefficient: Math.round(coef * 1000) / 1000,
                 designMomentKNm_m: Math.round(M_kNm * 100) / 100,
                 effectiveDepthMm: d_mm,
-                requiredAsMm2_m: Math.round(reqAs),
+                requiredAsMm2_m: sectionAdequate ? Math.round(reqAs) : Number.NaN,
                 minAsMm2_m: Math.round(minAs),
-                governingAsMm2_m: Math.round(govAs),
-                suggestedSpacingMm: finalSpacing,
-                suggestedRebarText: `φ${phiBar}/${finalSpacing}`
+                governingAsMm2_m: sectionAdequate ? Math.round(govAs) : Number.NaN,
+                suggestedSpacingMm: sectionAdequate ? finalSpacing : 0,
+                suggestedRebarText: sectionAdequate ? `φ${phiBar}/${finalSpacing}` : '—',
+                sectionAdequate
             };
         }
 
@@ -362,6 +371,10 @@ export class TwoWaySlabEngine {
         const shortSpanSupport = designReinforcement(Mnx, dx, 'Kısa Mesnet (Mnx)', coeffs.anx);
         const longSpanField = designReinforcement(Msy, dy, 'Uzun Açıklık (Msy)', coeffs.asy);
         const longSpanSupport = designReinforcement(Mny, dy, 'Uzun Mesnet (Mny)', coeffs.any);
+        const sectionInadequate = [shortSpanField, shortSpanSupport, longSpanField, longSpanSupport].some((r) => !r.sectionAdequate);
+        if (sectionInadequate) {
+            warnings.push('Section inadequate: design moment exceeds the concrete compression capacity (Md > 0.85·fcd·b·d²/2) — increase slab thickness / Kesit yetersiz: döşeme kalınlığını artırın.');
+        }
 
         const calculationSteps: CalculationStep[] = [
             {
@@ -431,6 +444,7 @@ export class TwoWaySlabEngine {
             isThicknessAdequate,
             designLoadPdKPa: Math.round(Pd_kPa * 100) / 100,
             totalDeadLoadG_kPa: Math.round(totalG_kPa * 100) / 100,
+            sectionInadequate,
             shortSpanField,
             shortSpanSupport,
             longSpanField,

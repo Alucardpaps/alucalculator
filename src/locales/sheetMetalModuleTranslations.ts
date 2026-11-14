@@ -1,6 +1,9 @@
 import type { Language } from '@/store/i18nStore';
 
 export type SheetMetalModuleStrings = {
+  kSourceSubtitle: string;
+  flatPatternMethod: string;
+  resetDefaultEmpirical: string;
   standardsSubtitle: string;
   bendingProfile: string;
   kTable: string;
@@ -30,6 +33,9 @@ export type SheetMetalModuleStrings = {
 };
 
 const EN: SheetMetalModuleStrings = {
+  "kSourceSubtitle": "Empirical K-factor table · ASME Y14.5",
+  "flatPatternMethod": "K-factor bend allowance (empirical K table)",
+  "resetDefaultEmpirical": "Reset to default (empirical K table)",
   "standardsSubtitle": "DIN 6935 / ASME Y14.5 Standards",
   "bendingProfile": "Bending Profile",
   "kTable": "K Table",
@@ -59,6 +65,9 @@ const EN: SheetMetalModuleStrings = {
 } as SheetMetalModuleStrings;
 
 const TR: SheetMetalModuleStrings = {
+  "kSourceSubtitle": "Ampirik K-faktör tablosu · ASME Y14.5",
+  "flatPatternMethod": "K-faktörlü büküm payı (ampirik K tablosu)",
+  "resetDefaultEmpirical": "Varsayılana dön (ampirik K tablosu)",
   "standardsSubtitle": "DIN 6935 / ASME Y14.5 Standartları",
   "bendingProfile": "Büküm Profili",
   "kTable": "K Tablosu",
@@ -88,6 +97,9 @@ const TR: SheetMetalModuleStrings = {
 } as SheetMetalModuleStrings;
 
 const DE: SheetMetalModuleStrings = {
+  "kSourceSubtitle": "Empirische K-Faktor-Tabelle · ASME Y14.5",
+  "flatPatternMethod": "Biegezugabe mit K-Faktor (empirische K-Tabelle)",
+  "resetDefaultEmpirical": "Auf Standard zurücksetzen (empirische K-Tabelle)",
   "standardsSubtitle": "DIN 6935 / ASME Y14.5 Normen",
   "bendingProfile": "Biegeprofil",
   "kTable": "K-Tabelle",
@@ -117,6 +129,9 @@ const DE: SheetMetalModuleStrings = {
 } as SheetMetalModuleStrings;
 
 const ES: SheetMetalModuleStrings = {
+  "kSourceSubtitle": "Tabla empírica de factor K · ASME Y14.5",
+  "flatPatternMethod": "Tolerancia de doblado con factor K (tabla K empírica)",
+  "resetDefaultEmpirical": "Restablecer predeterminado (tabla K empírica)",
   "standardsSubtitle": "DIN 6935 / ASME Y14.5 Standards",
   "bendingProfile": "Perfil de Doblado",
   "kTable": "Tabla K",
@@ -146,6 +161,9 @@ const ES: SheetMetalModuleStrings = {
 } as SheetMetalModuleStrings;
 
 const FR: SheetMetalModuleStrings = {
+  "kSourceSubtitle": "Table empirique du facteur K · ASME Y14.5",
+  "flatPatternMethod": "Allongement de pliage par facteur K (table K empirique)",
+  "resetDefaultEmpirical": "Réinitialiser (table K empirique)",
   "standardsSubtitle": "DIN 6935 / ASME Y14.5 Standards",
   "bendingProfile": "Profil de Pliage",
   "kTable": "Table K",
@@ -175,6 +193,9 @@ const FR: SheetMetalModuleStrings = {
 } as SheetMetalModuleStrings;
 
 const IT: SheetMetalModuleStrings = {
+  "kSourceSubtitle": "Tabella empirica del fattore K · ASME Y14.5",
+  "flatPatternMethod": "Sviluppo di piega con fattore K (tabella K empirica)",
+  "resetDefaultEmpirical": "Ripristina predefinito (tabella K empirica)",
   "standardsSubtitle": "DIN 6935 / ASME Y14.5 Standards",
   "bendingProfile": "Profilo Piegatura",
   "kTable": "Tabella K",
@@ -204,6 +225,9 @@ const IT: SheetMetalModuleStrings = {
 } as SheetMetalModuleStrings;
 
 const PT: SheetMetalModuleStrings = {
+  "kSourceSubtitle": "Tabela empírica do fator K · ASME Y14.5",
+  "flatPatternMethod": "Compensação de dobra por fator K (tabela K empírica)",
+  "resetDefaultEmpirical": "Restaurar padrão (tabela K empírica)",
   "standardsSubtitle": "DIN 6935 / ASME Y14.5 Standards",
   "bendingProfile": "Perfil de Dobra",
   "kTable": "Tabela K",
@@ -233,6 +257,9 @@ const PT: SheetMetalModuleStrings = {
 } as SheetMetalModuleStrings;
 
 const RU: SheetMetalModuleStrings = {
+  "kSourceSubtitle": "Эмпирическая таблица K-фактора · ASME Y14.5",
+  "flatPatternMethod": "Припуск на гиб по K-фактору (эмпирическая таблица K)",
+  "resetDefaultEmpirical": "Сбросить по умолчанию (эмпирическая таблица K)",
   "standardsSubtitle": "DIN 6935 / ASME Y14.5 Standards",
   "bendingProfile": "Профиль гибки",
   "kTable": "Таблица K",
@@ -262,6 +289,9 @@ const RU: SheetMetalModuleStrings = {
 } as SheetMetalModuleStrings;
 
 const JA: SheetMetalModuleStrings = {
+  "kSourceSubtitle": "経験的Kファクター表 · ASME Y14.5",
+  "flatPatternMethod": "Kファクターによる曲げ代 (経験的K表)",
+  "resetDefaultEmpirical": "デフォルトに戻す (経験的K表)",
   "standardsSubtitle": "DIN 6935 / ASME Y14.5 Standards",
   "bendingProfile": "曲げプロファイル",
   "kTable": "Kテーブル",
@@ -291,6 +321,9 @@ const JA: SheetMetalModuleStrings = {
 } as SheetMetalModuleStrings;
 
 const ZH: SheetMetalModuleStrings = {
+  "kSourceSubtitle": "经验K因子表 · ASME Y14.5",
+  "flatPatternMethod": "K因子折弯补偿 (经验K表)",
+  "resetDefaultEmpirical": "恢复默认 (经验K表)",
   "standardsSubtitle": "DIN 6935 / ASME Y14.5 Standards",
   "bendingProfile": "折弯轮廓",
   "kTable": "K 表",
@@ -320,6 +353,9 @@ const ZH: SheetMetalModuleStrings = {
 } as SheetMetalModuleStrings;
 
 const KO: SheetMetalModuleStrings = {
+  "kSourceSubtitle": "경험적 K-팩터 표 · ASME Y14.5",
+  "flatPatternMethod": "K-팩터 굽힘 여유 (경험적 K 표)",
+  "resetDefaultEmpirical": "기본값 복원 (경험적 K 표)",
   "standardsSubtitle": "DIN 6935 / ASME Y14.5 Standards",
   "bendingProfile": "절곡 프로파일",
   "kTable": "K 테이블",
@@ -349,6 +385,9 @@ const KO: SheetMetalModuleStrings = {
 } as SheetMetalModuleStrings;
 
 const AR: SheetMetalModuleStrings = {
+  "kSourceSubtitle": "جدول معامل K تجريبي · ASME Y14.5",
+  "flatPatternMethod": "سماح الثني بمعامل K (جدول K تجريبي)",
+  "resetDefaultEmpirical": "إعادة التعيين (جدول K تجريبي)",
   "standardsSubtitle": "DIN 6935 / ASME Y14.5 Standards",
   "bendingProfile": "ملف الثني",
   "kTable": "جدول K",

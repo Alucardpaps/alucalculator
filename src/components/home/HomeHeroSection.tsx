@@ -11,7 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { AegisHeroCard } from '@/components/home/AegisHeroCard';
 import { solverCount } from '@/lib/registry/calculatorRegistry';
 
@@ -99,11 +99,7 @@ export function HomeHeroSection() {
 
             {/* Calm, Concise Description */}
             <p className="text-xs sm:text-sm text-[var(--alu)] leading-relaxed max-w-2xl">
-              {t12(
-                language,
-                `Model parametric 3D assemblies, draft 2D technical drawings, and run ${solverCount} normative ISO, DIN, and VDI engineering calculations in a single, distraction-free workspace.`,
-                `Karmaşadan uzak, sade bir çalışma alanında 3B parametrik montajlar tasarlayın, 2B teknik çizim yapın ve ${solverCount} adet standart ISO, DIN ve VDI mühendislik hesabını anında doğrulayın.`
-              )}
+              {t12f(language, "Model parametric 3D assemblies, draft 2D technical drawings, and run {n} normative ISO, DIN, and VDI engineering calculations in a single, distraction-free workspace.", "Karmaşadan uzak, sade bir çalışma alanında 3B parametrik montajlar tasarlayın, 2B teknik çizim yapın ve {n} adet standart ISO, DIN ve VDI mühendislik hesabını anında doğrulayın.", { n: solverCount })}
             </p>
 
             {/* 3 Unmistakable Primary Action Buttons */}
@@ -122,7 +118,7 @@ export function HomeHeroSection() {
                 className="inline-flex items-center justify-center gap-2 h-11 px-4.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line-strong)] hover:border-[var(--cyan)] text-[var(--ink)] font-mono text-xs sm:text-sm font-bold uppercase transition-colors"
               >
                 <Calculator size={15} className="text-[var(--cyan)]" />
-                <span>{t12(language, `${solverCount} Engineering Solvers`, `${solverCount} Mühendislik Çözücüsü`)}</span>
+                <span>{t12f(language, "{n} Engineering Solvers", "{n} Mühendislik Çözücüsü", { n: solverCount })}</span>
               </Link>
 
               <Link

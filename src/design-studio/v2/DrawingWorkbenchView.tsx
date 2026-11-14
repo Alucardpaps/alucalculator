@@ -130,7 +130,9 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
   const [planBusy, setPlanBusy] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
   const itemDragRef = useRef<{ id: string; el: SVGGElement; sx: number; sy: number; dx0: number; dy0: number; k: number; moved: boolean } | null>(null);
-  useEffect(() => { setSelectedItem(null); setPickA(null); }, [sheetKey]);
+  // sheet-metal parts can have a second sheet "2/2 — flat pattern" (ISO 128-3 developed view)
+  const [sheetPage, setSheetPage] = useState<1 | 2>(1);
+  useEffect(() => { setSelectedItem(null); setPickA(null); setSheetPage(1); }, [sheetKey]);
 
   // Drawing number from Settings → Reports & branding. A number is reserved only when assigned,
   // then it stays with this project + part.
@@ -477,6 +479,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
       drawingNumber,
       showSectionView: hasInternalFeatures || undefined,
       overrides: effectiveOverrides,
+      sheetRole: sheetPage === 2 ? 'flat' : undefined,
       date: new Date().toISOString().split('T')[0],
       templateStyle,
       colorTheme,
@@ -506,6 +509,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
     sheetDetails,
     hasInternalFeatures,
     effectiveOverrides,
+    sheetPage,
     showBalloons,
     resolvedMaterial,
     defaultProcess,
@@ -769,13 +773,18 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
       });
     }
     for (const p of parts) {
-      sheets.push({
-        target: [p], massProps: calculateAssemblyMassProperties([p]),
-        config: {
-          ...common, ...sheetConfigFor(p.id, [p]), partName: p.name || 'PART',
-          showSectionView: (p.holes?.length ?? 0) > 0 || (p.cuts?.length ?? 0) > 0 || ['gear-blank', 'tube', 'pulley', 'bearing-race'].includes(p.kind) || undefined,
-        },
-      });
+      const config: Partial<DrawingSheetConfig> = {
+        ...common, ...sheetConfigFor(p.id, [p]), partName: p.name || 'PART',
+        showSectionView: (p.holes?.length ?? 0) > 0 || (p.cuts?.length ?? 0) > 0 || ['gear-blank', 'tube', 'pulley', 'bearing-race'].includes(p.kind) || undefined,
+      };
+      const massProps = calculateAssemblyMassProperties([p]);
+      sheets.push({ target: [p], massProps, config });
+      // sheet-metal part whose flat pattern went to sheet 2/2: print that sheet right after it
+      if (isSheetMetalPart(p)) {
+        const flatOn = config.overrides?.sheetMetal?.flatOn ?? 'auto';
+        const second = flatOn === 'second' || (flatOn === 'auto' && /data-flat-sheet="2"/.test(generateTechnicalDrawingSVG([p], massProps, config)));
+        if (second) sheets.push({ target: [p], massProps, config: { ...config, sheetRole: 'flat' } });
+      }
     }
     const html = generateBatchDrawingsHTML(sheets, `${projectName || 'ALUCALC'} — ${t12(language, 'Drawing set', 'Resim seti')}`);
     const w = window.open('', '_blank');
@@ -1051,6 +1060,22 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
                 <Edit3 size={11} />
                 <span>{t12(language, 'Edit drawing', 'Resmi düzenle')}</span>
               </button>
+
+              {(sheetPage === 2 || /data-flat-sheet="2"/.test(drawingSvgString)) && (
+                <div className="flex items-center rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] p-0.5" role="group" aria-label={t12(language, 'Sheet', 'Pafta')}>
+                  {([1, 2] as const).map((pg) => (
+                    <button
+                      key={pg}
+                      type="button"
+                      onClick={() => { setSheetPage(pg); setSelectedItem(null); }}
+                      className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold cursor-pointer focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)] ${sheetPage === pg ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'text-[var(--alu)] hover:text-[var(--ink)]'}`}
+                      title={pg === 2 ? t12(language, 'Flat pattern and bend table', 'Açınım ve büküm tablosu') : undefined}
+                    >
+                      {pg === 1 ? '1/2' : `2/2 · ${t12(language, 'Flat pattern', 'Açınım')}`}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* ✨ AI Auto-Detailing & Smart Dimensions Button */}
               <button

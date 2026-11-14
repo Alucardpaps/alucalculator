@@ -1,0 +1,25 @@
+{
+    "id": "alucalc.mechanical.linear-motion",
+    "version": "1.0.0",
+    "type": "linear-motion",
+    "category": "mechanical",
+    "title": "Linear Motion: Power Screw, Ball Screw & Linear Guide",
+    "description": "Power screw torque, efficiency, self-locking and thread stresses (Shigley 10th ed. §8-2); ball screw drive torque, ISO 3408-5 rating life, critical speed and buckling; linear guide rating life per ISO 14728-1.",
+    "icon": "Settings",
+    "defaultSize": {
+        "width": 1100,
+        "height": 780
+    },
+    "capabilities": [
+        "power-screw-torque",
+        "ball-screw-life-iso3408-5",
+        "screw-critical-speed",
+        "screw-buckling",
+        "linear-guide-life-iso14728-1"
+    ],
+    "permissions": [
+        "project.read"
+    ],
+    "engineVersionRequired": ">=1.0.0",
+    "author": "AluCalc Engineering OS"
+}

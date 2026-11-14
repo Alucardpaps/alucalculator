@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Box, ChevronDown, ChevronUp, Download, Info, Settings2, Zap } from 'lucide-react';
+import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
 import { CrossModuleBridge } from '@/system/crossModuleBridge';
 import { downloadOpenDriveLayoutSvg } from '@/engines/math/drive-loop-engine';
 import { beltDriveDxf, chainDriveDxf } from '@/export/dxf/schematics';
@@ -27,11 +29,13 @@ function CalcField({ field, value, accent, onChange, optionGroups }: {
     onChange: (k: string, v: number | string) => void;
     optionGroups?: { label: string; options: { label: string; value: string }[] }[];
 }) {
+    const { language } = useI18nStore();
+    const labelLang = language !== 'en' && t12(language, field.label) === field.label ? 'en' : undefined;
     const hasOptionGroups = optionGroups && optionGroups.length > 0;
     const hasOptions = hasOptionGroups || (field.options && field.options.length > 0);
     return (
         <div className="flex flex-col gap-1 group">
-            <label className="text-[10px] font-bold text-[var(--alu-dim)] uppercase tracking-wider group-focus-within:text-[var(--ink)] transition-colors">{field.label}</label>
+            <label className="text-[10px] font-bold text-[var(--alu-dim)] uppercase tracking-wider group-focus-within:text-[var(--ink)] transition-colors" lang={labelLang}>{t12(language, field.label)}</label>
             <div className="relative flex items-center bg-[var(--bg-1)] border border-[var(--line)] rounded-lg overflow-hidden focus-within:border-[var(--line)]" style={{ ['--tw-ring-color' as any]: accent }}>
                 {hasOptions ? (
                     <select
@@ -68,7 +72,7 @@ function CalcField({ field, value, accent, onChange, optionGroups }: {
                     </>
                 )}
             </div>
-            {field.description && <p className="text-[9px] leading-snug text-[var(--alu-dim)]">{field.description}</p>}
+            {field.description && <p className="text-[9px] leading-snug text-[var(--alu-dim)]">{t12(language, field.description)}</p>}
         </div>
     );
 }
@@ -81,6 +85,7 @@ const GROUP_LABELS: Record<string, string> = {
 };
 
 export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
+    const { language } = useI18nStore();
     const precision = useGlobalPrecision();
     const defaults = useMemo(() => {
         const d: Record<string, number | string> = {};
@@ -382,7 +387,7 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                     </button>
                     {headerOutputs.map((o) => (
                         <div key={o.key} className="px-3 py-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg-1)] min-w-[96px]">
-                            <div className="text-[9px] font-bold text-[var(--alu-dim)] uppercase tracking-wider truncate">{o.label}</div>
+                            <div className="text-[9px] font-bold text-[var(--alu-dim)] uppercase tracking-wider truncate" lang={language !== 'en' && t12(language, o.label) === o.label ? 'en' : undefined}>{t12(language, o.label)}</div>
                             <div className="text-base font-black font-mono tabular-nums" style={{ color: accent }}>
                                 {outputs[o.key] != null ? formatEngineeringValue(Number(outputs[o.key]), (o as any).precision !== undefined ? (o as any).precision : precision, true) : '-'}
                                 <span className="text-[9px] text-[var(--alu-dim)] ml-1">{o.unit !== '-' ? o.unit : ''}</span>
@@ -554,7 +559,7 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                         <div className="grid grid-cols-2 md:grid-cols-1 gap-2">
                             {visibleOutputs.map((o) => (
                                 <div key={o.key} className="flex items-baseline justify-between gap-2 rounded-lg bg-[var(--bg-1)] border border-[var(--line)] px-3 py-2">
-                                    <span className="text-[9px] font-bold text-[var(--alu-dim)] uppercase tracking-wider">{o.label}</span>
+                                    <span className="text-[9px] font-bold text-[var(--alu-dim)] uppercase tracking-wider" lang={language !== 'en' && t12(language, o.label) === o.label ? 'en' : undefined}>{t12(language, o.label)}</span>
                                     <span className="font-mono text-sm font-black tabular-nums whitespace-nowrap" style={{ color: accent }}>
                                         {outputs[o.key] != null ? formatEngineeringValue(Number(outputs[o.key]), (o as any).precision !== undefined ? (o as any).precision : precision, true) : '-'}
                                         <span className="text-[9px] text-[var(--alu-dim)] ml-1">{o.unit !== '-' ? o.unit : ''}</span>

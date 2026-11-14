@@ -191,6 +191,8 @@ export default function MotorSelectionModule() {
         const loadFactor = (requiredMotorPowerKw / matchedMotor.powerKw) * 100;
 
         // 8. Electrical Full-load Current (Amps at 3-Phase Grid Voltage)
+        // ie3_eff = IEC 60034-30-1 IE3 4-pole 50 Hz minimum efficiencies. IE1/IE2/IE4 (and 2/6/8-pole)
+        // values are ESTIMATED with fixed multipliers, not taken from the IEC 60034-30-1 tables — audit relabel.
         const motorEfficiencyDecimal = (matchedMotor.ie3_eff / 100) * (effClass === 'IE4' ? 1.015 : effClass === 'IE2' ? 0.97 : effClass === 'IE1' ? 0.93 : 1.0);
         const nominalCurrent = (matchedMotor.powerKw * 1000) / (Math.sqrt(3) * gridVoltage * motorEfficiencyDecimal * matchedMotor.cosPhi);
         const startingCurrent = nominalCurrent * matchedMotor.is_in;
@@ -231,6 +233,7 @@ export default function MotorSelectionModule() {
         const isCritical = requiredMotorPowerKw > IEC_CATALOG[IEC_CATALOG.length - 1].powerKw;
 
         return {
+            motorEfficiencyPct: motorEfficiencyDecimal * 100,
             loadPowerKw,
             requiredMotorPowerKw,
             motorTargetSpeedRpm,
@@ -677,7 +680,7 @@ Standard Dimensions: Shaft Ø${results.matchedMotor.shaftD}x${results.matchedMot
                                 <span className="text-[10px] font-black text-emerald-400 uppercase tracking-widest flex items-center gap-1.5">
                                     <Sparkles size={13} /> {t12(language, 'Annual Energy & Efficiency', 'Yıllık Enerji & Verimlilik')}
                                 </span>
-                                <span className="text-[9px] font-mono text-emerald-400/80">{effClass} (%{results.matchedMotor.ie3_eff})</span>
+                                <span className="text-[9px] font-mono text-emerald-400/80" title={t12(language, 'IE3 4-pole values per IEC 60034-30-1; other classes and pole counts are estimated with fixed factors', 'IE3 4 kutup değerleri IEC 60034-30-1; diğer sınıf ve kutup sayıları sabit katsayılarla tahmin edilir')}>{effClass} η ≈ %{(results.motorEfficiencyPct).toFixed(1)}{effClass === 'IE3' && poles === 4 ? '' : ` (${t12(language, 'estimate', 'tahmin')})`}</span>
                             </div>
 
                             <div className="space-y-2 text-xs font-mono">

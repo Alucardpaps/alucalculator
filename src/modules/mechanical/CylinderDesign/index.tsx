@@ -1603,7 +1603,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                 {result.needsStopTube ? (
                                                     <span className="text-[var(--warn)] font-bold">Stop: {formatEngineeringValue(cylinderUnitConverters.linear.fromBase(result.stopTubeRecommendedLengthMm, linearUnit), precision, true)}{linearUnit}</span>
                                                 ) : (
-                                                    <span className="text-[var(--alu-dim)]">{result.bucklingRegime}</span>
+                                                    <span className="text-[var(--alu-dim)]">{result.bucklingRegime === 'tetmajer_inelastic' ? t12(language, 'Tetmajer (inelastic)', 'Tetmajer (elastik ötesi)') : result.bucklingRegime === 'euler_elastic' ? t12(language, 'Euler (elastic)', 'Euler (elastik)') : result.bucklingRegime}</span>
                                                 )}
                                             </div>
                                         </div>

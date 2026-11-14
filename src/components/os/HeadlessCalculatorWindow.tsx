@@ -362,9 +362,9 @@ export const DETERMINISTIC_HEADLESS_SOLVERS: Record<string, DeterministicHeadles
   },
   'thread-stripping-area': {
     slug: 'thread-stripping-area',
-    standard: 'ISO 898-1 / VDI 2230 Section 5.5',
+    standard: 'FED-STD-H28/2 Table 2A / ISO 68-1 basic profile (VDI 2230 §5.5.5)',
     tier: 'NORMATIVE',
-    formulaDisplay: 'A_s,bolt = π · n_t · L_e · (p / 2 + (d_2 - D_1) / √3)',
+    formulaDisplay: 'A_s,bolt = π · (L_e / P) · D_1 · (P / 2 + (d_2 - D_1) / √3)',
     inputs: [
       { key: 'd_mm', symbol: 'd', label: 'Nominal Thread Diameter (M)', unit: 'mm', defaultValue: 12, min: 4, max: 64, step: 1 },
       { key: 'p_mm', symbol: 'P', label: 'Thread Pitch', unit: 'mm', defaultValue: 1.75, min: 0.5, max: 6.0, step: 0.25 },
@@ -372,10 +372,14 @@ export const DETERMINISTIC_HEADLESS_SOLVERS: Record<string, DeterministicHeadles
       { key: 'tau_MPa', symbol: 'τ_B', label: 'Internal Thread Shear Strength', unit: 'MPa', defaultValue: 210, min: 80, max: 800, step: 10 },
     ],
     solve: ({ d_mm, p_mm, Le_mm, tau_MPa }) => {
-      // ISO metric shear area approximation per VDI 2230 / Alexander
-      const d2 = d_mm - 0.6495 * p_mm;
-      const As_nut = Math.PI * d_mm * Le_mm * 0.72;
-      const As_bolt = Math.PI * d2 * Le_mm * 0.58;
+      // Thread stripping shear areas, FED-STD-H28/2 Table 2A (Machinery's Handbook), with ISO 68-1
+      // basic dimensions (no tolerance reduction). Replaces ad-hoc factors 0.72·π·d·Le / 0.58·π·d2·Le
+      // that did not match the displayed formula — audit fix.
+      const d2 = d_mm - 0.649519 * p_mm;            // basic pitch diameter d2 = D2
+      const D1 = d_mm - 1.082532 * p_mm;            // basic minor diameter of internal thread
+      const nTpi = 1 / Math.max(p_mm, 1e-6);
+      const As_bolt = Math.PI * nTpi * Le_mm * D1 * (p_mm / 2 + (d2 - D1) / Math.sqrt(3));
+      const As_nut = Math.PI * nTpi * Le_mm * d_mm * (p_mm / 2 + (d_mm - d2) / Math.sqrt(3));
       const F_strip_kN = (Math.min(As_nut, As_bolt) * tau_MPa) / 1000;
       const minRatio = Le_mm / Math.max(d_mm, 1);
       return {
@@ -384,7 +388,7 @@ export const DETERMINISTIC_HEADLESS_SOLVERS: Record<string, DeterministicHeadles
           { key: 'F_strip', symbol: 'F_strip', label: 'Thread Stripping Failure Load', value: F_strip_kN, unit: 'kN', precision: 1 },
           { key: 'ratio', symbol: 'L_e/d', label: 'Engagement-to-Diameter Ratio', value: minRatio, unit: '—', precision: 2 },
         ],
-        substitutionTrace: `A_SB ≈ π × ${d2.toFixed(2)} mm × ${Le_mm} mm × 0.58 = ${As_bolt.toFixed(1)} mm² | F_strip = ${F_strip_kN.toFixed(1)} kN`,
+        substitutionTrace: `A_SB = π × (${Le_mm}/${p_mm}) × ${D1.toFixed(3)} × (${(p_mm / 2).toFixed(3)} + ${((d2 - D1) / Math.sqrt(3)).toFixed(3)}) = ${As_bolt.toFixed(1)} mm² | A_SN = ${As_nut.toFixed(1)} mm² | F_strip = ${F_strip_kN.toFixed(1)} kN (basic dimensions; tolerances reduce areas)`,
         status: minRatio < 0.8 ? 'CRITICAL' : minRatio < 1.2 ? 'WARNING' : 'PASS',
         verdictMessage:
           minRatio >= 1.2
@@ -914,7 +918,7 @@ export const HeadlessCalculatorWindow: React.FC<HeadlessWindowProps> = ({ calcul
               </span>
             </div>
             <h1 className="text-lg sm:text-xl font-bold text-[var(--ink)] tracking-tight">
-              {calculatorConfig.title.replace(/ - AluCalc$/i, '')}
+              {t12(language, calculatorConfig.title.replace(/ - AluCalc$/i, ''))}
             </h1>
           </div>
         </div>
@@ -980,7 +984,7 @@ export const HeadlessCalculatorWindow: React.FC<HeadlessWindowProps> = ({ calcul
                       <span className="px-1.5 py-0.5 bg-[var(--bg-2)] border border-[var(--line)] rounded-[2px] font-mono text-[10px] font-bold text-[var(--cyan)]">
                         {param.symbol}
                       </span>
-                      <span>{param.label}</span>
+                      <span lang={language !== 'en' && t12(language, param.label) === param.label ? 'en' : undefined}>{t12(language, param.label)}</span>
                     </label>
                     <span className="font-mono text-[10px] text-[var(--muted)]">{param.unit}</span>
                   </div>
@@ -1052,7 +1056,7 @@ export const HeadlessCalculatorWindow: React.FC<HeadlessWindowProps> = ({ calcul
 
             <div className="flex flex-wrap items-baseline justify-between gap-4 p-4 bg-[var(--bg-0)] border border-[var(--line)] rounded-[var(--radius-s)]">
               <div>
-                <div className="font-mono text-xs text-[var(--muted)]">{solveResult.primary.label}</div>
+                <div className="font-mono text-xs text-[var(--muted)]">{t12(language, solveResult.primary.label)}</div>
                 <div className="font-mono text-[11px] text-[var(--cyan)] mt-0.5">
                   Symbol: {solveResult.primary.symbol}
                 </div>
@@ -1075,7 +1079,7 @@ export const HeadlessCalculatorWindow: React.FC<HeadlessWindowProps> = ({ calcul
                   className="p-3 bg-[var(--bg-0)] border border-[var(--line)] rounded-[var(--radius-s)] flex items-center justify-between"
                 >
                   <div>
-                    <div className="text-[11px] font-semibold text-[var(--alu)]">{sec.label}</div>
+                    <div className="text-[11px] font-semibold text-[var(--alu)]">{t12(language, sec.label)}</div>
                     <div className="font-mono text-[10px] text-[var(--muted)]">{sec.symbol}</div>
                   </div>
                   <div className="text-right font-mono">

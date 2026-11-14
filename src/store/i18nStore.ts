@@ -101,8 +101,8 @@ if (typeof window !== 'undefined') {
 
 let languageRequest = 0;
 
-/** Turkish renders at once: nearly every string carries its Turkish text inline. */
-const canApplyNow = (lang: Language) => lang === 'tr' || isT12Ready(lang);
+/** A language applies once its string table is loaded. Turkish used to skip this (inline text), but table-only Turkish strings (t12(lang, en) without an inline tr) would then render in English until a re-render. */
+const canApplyNow = (lang: Language) => isT12Ready(lang);
 
 export const useI18nStore = create<I18nState>()(
     persist(

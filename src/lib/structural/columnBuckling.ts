@@ -177,7 +177,10 @@ export function computeColumnBuckling(inp: ColumnInput): ColumnResult {
   // characteristic (theoretical) capacity
   let regime: ColumnResult['regime'];
   let Nk: number;
-  const lambdaP = tet ? tet.lambdaP : Math.PI * Math.sqrt(E / (0.8 * fy));
+  // Without a Tetmajer line the inelastic branch is the Johnson parabola, which meets the
+  // Euler hyperbola tangentially at Cc (σ = fy/2). Switching earlier would use Euler where
+  // Johnson governs and overstate the capacity (up to ~16 % near λ = π√(E/0.8fy)).
+  const lambdaP = tet ? tet.lambdaP : joh.Cc;
   if (lambda <= 20) {
     regime = 'squash';
     Nk = Npl;

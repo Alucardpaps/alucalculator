@@ -17,7 +17,7 @@ import {
   Cpu
 } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { solverCount } from '@/lib/registry/calculatorRegistry';
 
 interface DirectoryCard {
@@ -297,11 +297,7 @@ export function EngineerWorkflowDirectory() {
             {t12(language, 'Standard-Referenced ISO / DIN / VDI Engineering Solvers', 'Standart Referanslı ISO / DIN / VDI Mühendislik Çözücüleri')}
           </h2>
           <p className="text-xs sm:text-sm text-[var(--alu-dim)] font-sans leading-relaxed">
-            {t12(
-              language,
-              `Explore ${solverCount} standard-referenced deterministic solvers across mechanical elements, piping, pressure vessels, and manufacturing tolerances. Find your exact calculation in 1 click without getting lost.`,
-              `Makine elemanları, borulama, basınçlı kaplar ve imalat toleranslarında standart referanslı deterministik çözücüleri keşfedin. Sitede kaybolmadan aradığınız hesabı tek tıkla bulun.`
-            )}
+            {t12f(language, "Explore {n} deterministic solvers across mechanical elements, piping, pressure vessels, and manufacturing tolerances. Find your exact calculation in 1 click without getting lost.", "Makine elemanları, borulama, basınçlı kaplar ve imalat toleranslarında standart referanslı deterministik çözücüleri keşfedin. Sitede kaybolmadan aradığınız hesabı tek tıkla bulun.", { n: solverCount })}
           </p>
         </div>
 
@@ -453,23 +449,19 @@ export function EngineerWorkflowDirectory() {
         ))}
       </div>
 
-      {/* Footer Banner linking to the full 86 solvers catalog */}
+      {/* Footer Banner linking to the full solvers catalog */}
       <div className="p-4 rounded-[var(--radius-s)] bg-[var(--bg-1)] border border-[var(--line)] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-mono">
         <div className="flex items-center gap-2 text-[var(--alu-dim)]">
           <CheckCircle2 size={15} className="text-[var(--ok)] shrink-0" />
           <span>
-            {t12(
-              language,
-              `Showing core engineering solvers. Explore all ${solverCount} verified ISO/DIN solvers in the catalog.`,
-              `Temel çözücüler listelendi. Katalogdaki doğrulanmış ${solverCount} çözücünün tamamını inceleyin.`
-            )}
+            {t12f(language, "Showing core engineering solvers. Explore all {n} tools in the catalog.", "Temel çözücüler listelendi. Katalogdaki {n} aracın tamamını inceleyin.", { n: solverCount })}
           </span>
         </div>
         <Link
           href="/calculators"
           className="inline-flex items-center gap-1.5 text-[var(--cyan)] hover:text-[var(--cyan)] font-bold shrink-0 hover:underline"
         >
-          <span>{t12(language, 'Full Solvers Directory (86 Modül) →', 'Tüm Çözücüler Dizinine Git (86 Modül) →')}</span>
+          <span>{t12(language, 'Full Solvers Directory (86 Modül) →', 'Tüm Çözücüler Dizinine Git (86 Modül) →').replace('86', String(solverCount))}</span>
         </Link>
       </div>
     </section>

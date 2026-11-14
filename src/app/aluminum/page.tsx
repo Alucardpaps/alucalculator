@@ -37,7 +37,7 @@ export default function AluminumPage() {
           <summary className="cursor-pointer list-none text-[10px] font-semibold uppercase tracking-wider text-[var(--alu-dim)]/50 hover:text-[var(--alu-dim)] [&::-webkit-details-marker]:hidden font-mono">
             <span className="inline-flex items-center gap-2">
               <span className="text-[var(--alu-dim)]/40">▸</span>
-              Formula · assumptions · worked example
+              <span lang="en">Formula · assumptions · worked example</span>
               <span className="font-mono font-normal normal-case tracking-normal text-[var(--alu-dim)]/50">
                 ({method.standards.slice(0, 3).join(' · ')})
               </span>
@@ -52,7 +52,7 @@ export default function AluminumPage() {
               <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--alu-dim)] font-sans">{method.formulaNote}</p>
             </div>
             <div className="work-panel rounded-[var(--radius-s)] p-3 bg-[var(--bg-2)] border border-[var(--line)]">
-              <h2 className="work-label !mb-1.5 text-xs font-bold uppercase text-[var(--ok)]">Assumptions</h2>
+              <h2 lang="en" className="work-label !mb-1.5 text-xs font-bold uppercase text-[var(--ok)]">Assumptions</h2>
               <ul className="space-y-1">
                 {method.assumptions.map((a) => (
                   <li key={a} className="text-[11px] leading-snug text-[var(--alu-dim)] font-sans">· {a}</li>

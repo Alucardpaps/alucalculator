@@ -6,19 +6,24 @@
   "intent": "unified_guide",
   "meta": {
     "title": "Bending Moment Calculator & Guide - AluCalc | Professional Engineering Tool",
-    "description": "Unique bending moment calculator and engineering guide. Includes General Engineering Practice formulas, worked examples, and step-by-step logic."
+    "description": "Peak bending moment, extreme-fibre bending stress and yield safety factor for a simply supported beam with a concentrated mid-span load."
   },
   "seo": {
     "h1": "Bending Moment Calculator & Guide - AluCalc",
-    "intro": "Advanced calculation for bending moment within the Alucalc OS suite.",
-    "formula": "Result = f(Inputs, K)",
+    "intro": "Computes the peak bending moment of a simply supported beam carrying one concentrated load at mid-span, the bending stress at the extreme fibre from the elastic section modulus, and the safety factor against yield.",
+    "formula": "M_max = (F · L) / 4   |   σ_b = M_max / W_x   |   S_F = f_y / σ_b",
     "variables": {
-      "Input_1": "Primary parameter",
-      "Input_2": "Secondary parameter"
+      "F": "Concentrated mid-span load (kN)",
+      "L": "Support span (m)",
+      "W_x": "Elastic section modulus (cm³)",
+      "f_y": "Material yield strength (MPa)",
+      "M_max": "Peak bending moment (kN·m)",
+      "σ_b": "Extreme-fibre bending stress (MPa)",
+      "S_F": "Yield safety factor (–)"
     },
-    "step_by_step": "1. Identify the input constants for bending moment.\n2. Apply the specific General Engineering Practice formula.\n3. Validate results against mechanical safety factors.",
-    "practical": "In beams applications, bending moment is essential for ensuring structural integrity and operational efficiency.",
-    "example": "A typical example involves substituting standard material properties into the Result = f(Inputs, K) equation to determine optimal sizing."
+    "step_by_step": "1. Enter the mid-span load F, the span L, the section modulus W_x and the yield strength f_y.\n2. The tool evaluates M_max = F·L/4.\n3. It divides M_max by W_x to get the bending stress σ_b.\n4. It reports S_F = f_y/σ_b: below 1.1 is flagged critical, below 1.5 a warning.",
+    "practical": "Only the mid-span point-load case is modelled: no distributed load, no shear, deflection or lateral-torsional buckling check. Section modulus and yield strength are your inputs.",
+    "example": "F = 18 kN, L = 3.2 m, W_x = 145 cm³, f_y = 250 MPa gives M_max = 14.40 kN·m, σ_b = 99.3 MPa and S_F = 2.52."
   },
   "related": [
     "bending-moment-formula",

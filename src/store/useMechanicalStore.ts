@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { generateStructuredJSON } from '@/lib/gemini';
+import { generateStructuredJSON, hasAnalysisInput, describeInput } from '@/lib/gemini';
 
 // State models for Attribute-Based AI 2D Nesting & Gearbox Analysis
 export interface NestingPart {
@@ -23,6 +23,8 @@ interface MechanicalState {
     nestedParts: NestingPart[];
     remnantSheets: RemnantSheet[];
     gearboxNVHData: NVHResult | null;
+    nvhUnavailable: boolean;
+    nestingUnavailable: boolean;
 }
 
 interface MechanicalActions {
@@ -36,6 +38,8 @@ export const useMechanicalStore = create<MechanicalState & MechanicalActions>()(
         nestedParts: [],
         remnantSheets: [],
         gearboxNVHData: null,
+        nvhUnavailable: false,
+        nestingUnavailable: false,
 
         addNestingPart: (part) => set((state) => ({ nestedParts: [...state.nestedParts, part] })),
         runAttributeNesting: async () => {
@@ -91,31 +95,24 @@ export const useMechanicalStore = create<MechanicalState & MechanicalActions>()(
                 return;
             }
 
-            const prompt = `Act as an advanced CAM AI. Analyze 2D sheet metal profiles and group them by downstream process (bending, welding, none) to optimize laser cutting remnants. Return the remnant sheet utilization score.`;
-            const schema = `{ "remnantSheets": [ { "id": "string", "utilizationScore": number } ] }`;
-
-            const aiResult = await generateStructuredJSON<{ remnantSheets: RemnantSheet[] }>(prompt, schema);
-            if (aiResult && aiResult.remnantSheets) {
-                set({ remnantSheets: aiResult.remnantSheets });
-            } else {
-                set({ remnantSheets: [{ id: 'TaskSheet45-1', utilizationScore: 91.1 }] });
-            }
+            // No nested parts: nothing to analyse. Never ask an AI to invent a utilization score.
+            set({ nestingUnavailable: true, remnantSheets: [] });
         },
         runNVHAnalysis: async (kinematicModel) => {
-            const prompt = `Act as a KISSsoft transmission analyst. Calculate the natural frequencies and critical torsional modes for this EV gearbox kinematic model.`;
+            if (!hasAnalysisInput(kinematicModel)) {
+                set({ gearboxNVHData: null, nvhUnavailable: true });
+                return;
+            }
+            const prompt = `Act as a KISSsoft transmission analyst. Calculate the natural frequencies and critical torsional modes for this EV gearbox kinematic model: ${describeInput(kinematicModel)}`;
             const schema = `{ "gearboxNVHData": { "frequencyHz": number, "amplitude": number, "criticalModes": ["string"] } }`;
 
+            set({ nvhUnavailable: false });
             const aiResult = await generateStructuredJSON<{ gearboxNVHData: NVHResult }>(prompt, schema);
             if (aiResult && aiResult.gearboxNVHData) {
                 set({ gearboxNVHData: aiResult.gearboxNVHData });
             } else {
-                set({
-                    gearboxNVHData: {
-                        frequencyHz: 1240.5,
-                        amplitude: 0.08,
-                        criticalModes: ['Torsional 1st Order', 'Axial 2nd Order']
-                    }
-                });
+                // No fabricated fallback numbers.
+                set({ gearboxNVHData: null, nvhUnavailable: true });
             }
         }
     })

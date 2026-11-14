@@ -21,6 +21,8 @@ interface FinanceState {
     activeCostModel: ShouldCostModel | null;
     activeCarbonModel: CarbonFootprintModel | null;
     isSimulatingFactory: boolean;
+    /** true when no real estimate could be obtained; the UI must then show "not available" */
+    analysisUnavailable: boolean;
 }
 
 interface FinanceActions {
@@ -32,9 +34,10 @@ export const useFinanceStore = create<FinanceState & FinanceActions>()(
         activeCostModel: null,
         activeCarbonModel: null,
         isSimulatingFactory: false,
+        analysisUnavailable: false,
 
         analyze3DGeometry: async (geometryNodeId, materialDensity) => {
-            set({ isSimulatingFactory: true });
+            set({ isSimulatingFactory: true, analysisUnavailable: false });
 
             const prompt = `Act as an aPriori Cost & Carbon Factory Engine. Analyze the 3D geometry node (${geometryNodeId}) with density ${materialDensity}. Calculate 'Should-Cost' and 'Carbon Footprint' dynamically.`;
             const schema = `{ "activeCostModel": { "id": "cost-123", "materialCost": number, "manufacturingCost": number, "overheadCost": number, "totalCost": number, "currency": "USD" }, "activeCarbonModel": { "primaryCO2": number, "energyCO2": number, "totalCO2": number } }`;
@@ -48,27 +51,8 @@ export const useFinanceStore = create<FinanceState & FinanceActions>()(
                     activeCarbonModel: aiResult.activeCarbonModel
                 });
             } else {
-                setTimeout(() => {
-                    const simulatedMass = 12.5; // kg
-                    const carbon = simulatedMass * 6.6;
-
-                    set({
-                        isSimulatingFactory: false,
-                        activeCostModel: {
-                            id: `cost-${Date.now()}`,
-                            materialCost: 45.20,
-                            manufacturingCost: 120.50,
-                            overheadCost: 15.00,
-                            totalCost: 180.70,
-                            currency: 'USD'
-                        },
-                        activeCarbonModel: {
-                            primaryCO2: carbon,
-                            energyCO2: carbon * 0.2, // Rough energy equivalent
-                            totalCO2: carbon * 1.2
-                        }
-                    });
-                }, 2000);
+                // No fabricated fallback numbers: report that no estimate is available.
+                set({ isSimulatingFactory: false, activeCostModel: null, activeCarbonModel: null, analysisUnavailable: true });
             }
         }
     })

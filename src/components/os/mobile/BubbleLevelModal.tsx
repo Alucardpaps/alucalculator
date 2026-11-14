@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import type { FieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { getFieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
 
 interface BubbleLevelModalProps {
     isOpen: boolean;
@@ -24,6 +25,7 @@ export function BubbleLevelModal({ isOpen, onClose, ft: propFt, debugMode = fals
     
     // Fallback manual slider state for desktop/testing
     const [isSimulated, setIsSimulated] = useState(false);
+    const [sensorError, setSensorError] = useState(false);
 
     // Audio beep context for level indicator
     const lastVibeRef = useRef<number>(0);
@@ -65,12 +67,12 @@ export function BubbleLevelModal({ isOpen, onClose, ft: propFt, debugMode = fals
                     startListening();
                 } else {
                     setPermissionState('denied');
-                    setIsSimulated(true);
+                    setSensorError(true);
                 }
             } catch (e) {
                 console.error('iOS Sensor permission request failed:', e);
                 setPermissionState('denied');
-                setIsSimulated(true);
+                setSensorError(true);
             }
         } else {
             // Android or Desktop (no permission needed, or unsupported)
@@ -79,7 +81,7 @@ export function BubbleLevelModal({ isOpen, onClose, ft: propFt, debugMode = fals
                 startListening();
             } else {
                 setPermissionState('unsupported');
-                setIsSimulated(true);
+                setSensorError(true);
             }
         }
     };
@@ -91,10 +93,12 @@ export function BubbleLevelModal({ isOpen, onClose, ft: propFt, debugMode = fals
     const handleOrientation = (e: DeviceOrientationEvent) => {
         // gamma is left-to-right tilt (-90 to 90)
         // beta is front-to-back tilt (-180 to 180)
+        if (e.gamma == null && e.beta == null) return;
         const roll = e.gamma || 0;
         const pitch = e.beta || 0;
         
         setTilt({ x: roll, y: pitch });
+        setSensorError(false);
         setIsSimulated(false);
     };
 
@@ -113,7 +117,7 @@ export function BubbleLevelModal({ isOpen, onClose, ft: propFt, debugMode = fals
                 }
             } else {
                 setPermissionState('unsupported');
-                setIsSimulated(true);
+                setSensorError(true);
             }
         }
 
@@ -261,12 +265,30 @@ export function BubbleLevelModal({ isOpen, onClose, ft: propFt, debugMode = fals
                                 </button>
                             </div>
 
-                            {/* Testing fallback slider simulator */}
-                            {debugMode && isSimulated && (
+                            {sensorError && !isSimulated && (
+                                <div role="alert" className="p-3 border border-[var(--bad)] text-[var(--bad)] rounded-xl text-[11px]">
+                                    {t12(language, 'No orientation sensor (missing sensor or permission denied). The tilt shown is not a measurement.', 'Yönelim sensörü yok (sensör yok veya izin reddedildi). Gösterilen eğim ölçüm değildir.')}
+                                </div>
+                            )}
+                            {isSimulated && (
+                                <div role="status" className="p-3 border border-[var(--warn)] text-[var(--warn)] rounded-xl text-[11px] font-bold">
+                                    {t12(language, 'Simulation — not a measurement. The tilt is set by the sliders below.', 'Simülasyon — ölçüm değildir. Eğim aşağıdaki kaydırıcılarla ayarlanır.')}
+                                </div>
+                            )}
+
+                            {/* Slider simulator: explicit user action only */}
+                            {(debugMode || isSimulated) && (
                                 <div className="p-4 bg-slate-950/60 border border-yellow-500/10 rounded-2xl space-y-3">
                                     <div className="flex items-center justify-between">
                                         <span className="text-[9px] font-mono font-bold text-yellow-500 uppercase tracking-wider">{ft.simulatedTiltSliders}</span>
-                                        <HelpCircle size={10} className="text-yellow-500/60" />
+                                        <button
+                                            onClick={() => { setSensorError(false); setIsSimulated(v => !v); }}
+                                            className="px-2 py-1 border border-[var(--line)] rounded text-[10px] cursor-pointer"
+                                        >
+                                            {isSimulated
+                                                ? t12(language, 'Stop simulation', 'Simülasyonu durdur')
+                                                : t12(language, 'Start simulation (not a measurement)', 'Simülasyonu başlat (ölçüm değil)')}
+                                        </button>
                                     </div>
                                     <div className="space-y-2 text-[10px] font-mono">
                                         <div className="space-y-1">

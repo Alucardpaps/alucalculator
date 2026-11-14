@@ -5,6 +5,7 @@ import { smoothSeamKeys, mergeCollinearSegments } from '@/design-studio/drawingE
 import { emptyOverrides } from '@/design-studio/drawingAnnotations';
 import { addCut, addFlange, newModel, rectContour, regenerate, type SmModel } from '@/design-studio/sheetmetal/model';
 import { sceneGeometry } from '@/design-studio/sheetmetal/smAssembly';
+import { solidToSheetModel } from '@/design-studio/sheetmetal/convert';
 import { calculateAssemblyMassProperties } from '@/design-studio/materialsEngine';
 import type { DesignPart } from '@/design-studio/designStore';
 
@@ -129,5 +130,63 @@ describe('Projection edge clean-up (crease angle, collinear merge)', () => {
     const onAxis = merged.filter((s) => Math.abs(s[1]) < 1e-6).map((s) => [Math.round(Math.min(s[0], s[2])), Math.round(Math.max(s[0], s[2]))]).sort((a, b) => a[0] - b[0]);
     expect(onAxis).toEqual([[0, 12], [20, 25]]);
     expect(merged).toHaveLength(3);
+  });
+});
+
+describe('Sheet 2/2 — flat pattern (ISO 128-3 developed view on its own sheet)', () => {
+  const sheetWith = (p: DesignPart, o = emptyOverrides(), extra: Record<string, unknown> = {}) =>
+    generateTechnicalDrawingSVG([p], calculateAssemblyMassProperties([p]), { lang: 'en', sheetSize: 'A3', colorTheme: 'blueprint', overrides: o, ...extra });
+
+  it('moves flat view and bend table to sheet 2/2 on request', () => {
+    const p = sheetPart('u', uModel());
+    const o = emptyOverrides();
+    o.sheetMetal = { flatOn: 'second' };
+    const main = sheetWith(p, o);
+    expect(main).toContain('data-flat-sheet="2"');
+    expect(main).not.toContain('data-dim="flat-view"');
+    expect(main).not.toContain('data-dim="bend-table"');
+    expect(main).toContain('Flat pattern and bend table: sheet 2/2');
+    expect(main).toMatch(/class="sheet-number"[^>]*>SHEET 1\/2</);
+    expect(main).toContain('FRONT VIEW');
+
+    const second = sheetWith(p, o, { sheetRole: 'flat' });
+    expect(second).toContain('data-sheet-role="flat"');
+    expect(second).toContain('data-dim="flat-view"');
+    expect(second).toContain('data-dim="bend-table"');
+    expect(second).toMatch(/SHEET 2\/2 — FLAT PATTERN/);
+    expect(second).not.toContain('FRONT VIEW');
+    expect(second).not.toContain('data-dim="overall-x"');
+    // the developed view may be enlarged up to 1:1 on its own sheet
+    expect(second).toMatch(/FLAT PATTERN \(1:1\)/);
+  });
+
+  it('keeps it on sheet 1 when asked, and auto never draws it on sheet 1 while pointing to sheet 2', () => {
+    const p = sheetPart('tray', solidToSheetModel({ kind: 'box', w: 300, d: 220, h: 60 }, { thickness: 1.5, radius: 1.5, materialName: 'DC01', side: 'inside', baseFace: 'bottom' }).model);
+    const first = emptyOverrides();
+    first.sheetMetal = { flatOn: 'first' };
+    expect(sheetWith(p, first, { sheetSize: 'A4' })).toContain('data-dim="flat-view"');
+    for (const size of ['A4', 'A3'] as const) {
+      const auto = sheetWith(p, emptyOverrides(), { sheetSize: size });
+      const onSecond = auto.includes('data-flat-sheet="2"');
+      expect(auto.includes('data-dim="flat-view"')).toBe(!onSecond);
+    }
+  });
+});
+
+describe('Sheet-metal views carry no duplicate feature dimensions (ISO 129-1)', () => {
+  it('does not dimension Part Studio cuts on the folded views of a sheet part', () => {
+    const plane = { origin: [0, 0, 0], normal: [0, 1, 0], xDir: [1, 0, 0] };
+    const p = sheetPart('u', uModel());
+    (p as DesignPart & { partDoc?: unknown }).partDoc = {
+      name: 'u',
+      features: [
+        { id: 'sk', type: 'sketch', name: 'Sketch', plane, sketch: { id: 's', name: 's', points: { O: { id: 'O', x: 0, y: 0 }, c: { id: 'c', x: 10, y: 5 } }, entities: [{ id: 'ci', type: 'circle', c: 'c', r: 4 }], constraints: [] } },
+        { id: 'cut', type: 'extrude', name: 'Cut', sketchId: 'sk', regionKeys: [], distance: 2, direction: 'reverse', operation: 'cut' },
+      ],
+    };
+    const svg = sheet(p);
+    expect(svg).not.toContain('class="mfg-callout"');
+    expect(svg).not.toContain('class="mfg-ordinate"');
+    expect(svg).toContain('data-dim="flat-view"');
   });
 });

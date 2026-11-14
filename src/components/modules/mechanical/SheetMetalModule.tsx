@@ -40,7 +40,10 @@ interface KTableRow { rtMin: number; rtMax: number; k: number; }
 
 const t12 = (lang: string, en: string, tr: string) => lang === 'tr' ? tr : en;
 
-/* ─── K-Factor Table (DIN 6935) ─────────────────────────────────────────── */
+/* ─── K-Factor Table (Heuristic rule-of-thumb steps, user-editable) ──────────
+ * NOT the DIN 6935 formula: DIN 6935 uses the correction factor k = 0.65 + 0.5·lg(r/s)
+ * (r/s < 5; k = 1 above), i.e. K = k/2 = 0.325 + 0.25·lg(r/s). These steps deviate from it by
+ * up to ~0.075 (e.g. r/s = 1: 0.40 vs 0.325). Relabelled in the solver audit (AUDIT_SOLVERS.md). */
 const DEFAULT_K_TABLE: KTableRow[] = [
   { rtMin: 0,  rtMax: 1,        k: 0.33 },
   { rtMin: 1,  rtMax: 3,        k: 0.40 },
@@ -949,7 +952,7 @@ function BendTable({
           <span className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" />
           <span className="text-[12px] font-black uppercase tracking-wider text-slate-300">{t12(language, 'AEGIS — DETAILED BEND TABLE', 'AEGIS — DETAYLI BÜKÜM TABLOSU')}</span>
         </div>
-        <span className="text-[10px] font-mono text-slate-500">{t12(language, 'DIN 6935 Standard', 'DIN 6935 Standardı')}</span>
+        <span className="text-[10px] font-mono text-slate-500">{t12(language, 'Empirical K-factor table', 'Ampirik K-faktör tablosu')}</span>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] text-left border-collapse font-mono text-[11px]">
@@ -1184,7 +1187,7 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
           <div className="flex items-center justify-between mb-3">
             <div>
               <p className="text-[12px] font-black uppercase tracking-[0.25em] text-violet-400">{dict.sheetMetal?.title || 'Sheet Metal'}</p>
-              <p className="text-[10px] font-mono text-slate-600 mt-0.5">{s.standardsSubtitle}</p>
+              <p className="text-[10px] font-mono text-slate-600 mt-0.5">{s.kSourceSubtitle}</p>
             </div>
             <div className="flex bg-[var(--bg-1)] p-0.5 rounded-lg border border-white/5">
               {(['metric','imperial'] as const).map(u => (
@@ -1324,7 +1327,7 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
                 className="text-3xl font-black font-mono text-white">
                 {formatEngineeringValue(multiBends.total, precision, false)} <span className="text-sm text-slate-500">mm</span>
               </motion.p>
-              <p className="text-[10px] font-mono text-slate-700 mt-1">F₀ + Σ(BAᵢ + Fᵢ) — {s.dinStandard}</p>
+              <p className="text-[10px] font-mono text-slate-700 mt-1">F₀ + Σ(BAᵢ + Fᵢ) — {s.flatPatternMethod}</p>
             </div>
           </>)}
 
@@ -1578,7 +1581,7 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
 
             <button onClick={() => setKTable(DEFAULT_K_TABLE)}
               className="flex items-center gap-1.5 px-3 py-1.5 w-full justify-center rounded-lg border border-white/8 text-slate-600 text-[10px] font-black uppercase hover:text-slate-300 transition-all">
-              <RotateCcw size={9} /> {s.resetDefault}
+              <RotateCcw size={9} /> {s.resetDefaultEmpirical}
             </button>
 
             <Section title={s.rtKPreview}>

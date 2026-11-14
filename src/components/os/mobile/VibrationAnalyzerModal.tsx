@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import type { FieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { getFieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
 
 interface VibrationAnalyzerModalProps {
     isOpen: boolean;
@@ -62,6 +63,8 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
 
     // Simulator states (for testing / desktop)
     const [isSimulated, setIsSimulated] = useState(false);
+    const [sensorError, setSensorError] = useState(false);
+    const [gotReading, setGotReading] = useState(false);
     const [simRPM, setSimRPM] = useState<number>(3000);
     const [simVibeState, setSimVibeState] = useState<'healthy' | 'misaligned' | 'bearing_fault' | 'critical_unbalance'>('healthy');
 
@@ -84,7 +87,7 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                 }
             } else {
                 setPermissionState('unsupported');
-                setIsSimulated(true);
+                setSensorError(true);
             }
         }
 
@@ -104,14 +107,12 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                     startMeasurement();
                 } else {
                     setPermissionState('denied');
-                    setIsSimulated(true);
-                    startMeasurement();
+                    setSensorError(true);
                 }
             } catch (e) {
                 console.error('iOS Motion permission request failed:', e);
                 setPermissionState('denied');
-                setIsSimulated(true);
-                startMeasurement();
+                setSensorError(true);
             }
         } else {
             setPermissionState('granted');
@@ -129,7 +130,8 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
         if (isSimulated) return;
 
         const acc = e.acceleration || e.accelerationIncludingGravity;
-        if (!acc) return;
+        if (!acc || (acc.x == null && acc.y == null && acc.z == null)) return;
+        setGotReading(true);
 
         let rawX = acc.x || 0;
         let rawY = acc.y || 0;
@@ -306,9 +308,27 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                 animationFrameRef.current = requestAnimationFrame(drawLoop);
             };
             animationFrameRef.current = requestAnimationFrame(drawLoop);
+        } else if (isSimulated) {
+            // Simulation only after an explicit user action (see the simulator panel)
+            setTimeout(() => {
+                animationFrameRef.current = requestAnimationFrame(runSimulationLoop);
+            }, 100);
         } else {
-            // Run simulation mode
+            setIsMeasuring(false);
+            setSensorError(true);
+        }
+    };
+
+    const toggleSimulation = () => {
+        stopMeasurement();
+        setGotReading(false);
+        if (isSimulated) {
+            setIsSimulated(false);
+        } else {
+            setSensorError(false);
             setIsSimulated(true);
+            setIsMeasuring(true);
+            historyRef.current = [];
             setTimeout(() => {
                 animationFrameRef.current = requestAnimationFrame(runSimulationLoop);
             }, 100);
@@ -447,14 +467,32 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                             </div>
 
                             {/* Sensor permissions and developer simulation block */}
-                            {debugMode && isSimulated && (
+                            {(sensorError || (isMeasuring && !isSimulated && !gotReading)) && !isSimulated && (
+                                <div role="alert" className="p-3 border border-[var(--bad)] text-[var(--bad)] rounded-xl text-[11px]">
+                                    {t12(language, 'No motion sensor reading (missing sensor or permission denied). No vibration value is shown.', 'Hareket sensörü okuması yok (sensör yok veya izin reddedildi). Titreşim değeri gösterilmiyor.')}
+                                </div>
+                            )}
+                            {isSimulated && (
+                                <div role="status" className="p-3 border border-[var(--warn)] text-[var(--warn)] rounded-xl text-[11px] font-bold">
+                                    {t12(language, 'Simulation — not a measurement. Values are generated from the motor profile below.', 'Simülasyon — ölçüm değildir. Değerler aşağıdaki motor profilinden üretilir.')}
+                                </div>
+                            )}
+
+                            {(debugMode || isSimulated) && (
                                 <div className="p-4 bg-slate-950/60 border border-yellow-500/10 rounded-2xl space-y-4">
                                     <div className="flex items-center justify-between pb-1 border-b border-white/5">
                                         <span className="text-[9px] font-mono font-bold text-yellow-500 uppercase tracking-wider flex items-center gap-1">
                                             <Settings size={10} />
                                             {ft.motorSimulatorPanel}
                                         </span>
-                                        <span className="text-[9px] font-mono text-slate-500">{ft.noGyroDetected}</span>
+                                        <button
+                                            onClick={toggleSimulation}
+                                            className="px-2 py-1 border border-[var(--line)] rounded text-[10px] cursor-pointer"
+                                        >
+                                            {isSimulated
+                                                ? t12(language, 'Stop simulation', 'Simülasyonu durdur')
+                                                : t12(language, 'Start simulation (not a measurement)', 'Simülasyonu başlat (ölçüm değil)')}
+                                        </button>
                                     </div>
                                     
                                     <div className="grid grid-cols-2 gap-3">

@@ -169,6 +169,15 @@ export function DrawingEditPanel(p: Props) {
               {text}
             </label>
           ))}
+          <label className="block space-y-1">
+            <span className={label}>{tr('Flat pattern placement', 'Açınımın yeri')}</span>
+            <select className={input} value={o.sheetMetal?.flatOn ?? 'auto'}
+              onChange={(e) => p.update((s) => ({ ...s, sheetMetal: { ...s.sheetMetal, flatOn: e.target.value as 'auto' | 'first' | 'second' } }))}>
+              <option value="auto">{tr('automatic (sheet 2/2 when sheet 1 is full)', 'otomatik (1. pafta doluysa 2/2)')}</option>
+              <option value="first">{tr('on sheet 1', '1. paftada')}</option>
+              <option value="second">{tr('separate sheet 2/2', 'ayrı pafta 2/2')}</option>
+            </select>
+          </label>
         </div>
       )}
 

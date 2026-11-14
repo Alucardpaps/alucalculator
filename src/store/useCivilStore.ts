@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { generateStructuredJSON } from '@/lib/gemini';
+import { generateStructuredJSON, hasAnalysisInput, describeInput } from '@/lib/gemini';
 
 // State models for Automated Design Code Verification
 export interface CodeViolation {
@@ -13,6 +13,8 @@ interface CivilState {
     violations: CodeViolation[];
     isCheckingCode: boolean;
     lastCheckedCode: 'AISC' | 'Eurocode' | null;
+    /** AI check not available — must not be shown as "all requirements satisfied" */
+    checkUnavailable: boolean;
 }
 
 interface CivilActions {
@@ -25,26 +27,24 @@ export const useCivilStore = create<CivilState & CivilActions>()(
         violations: [],
         isCheckingCode: false,
         lastCheckedCode: null,
+        checkUnavailable: false,
 
         runComplianceCheck: async (modelData, standard) => {
-            set({ isCheckingCode: true, lastCheckedCode: standard });
+            set({ isCheckingCode: true, lastCheckedCode: null, violations: [], checkUnavailable: false });
+            if (!hasAnalysisInput(modelData)) {
+                set({ isCheckingCode: false, checkUnavailable: true });
+                return;
+            }
 
-            const prompt = `Act as a Senior Structural Engineer. Verify the provided 3D steel beam model against ${standard} design codes. Find 2 violations.`;
+            const prompt = `Act as a Senior Structural Engineer. Verify the provided 3D steel beam model against ${standard} design codes. List only violations the data supports.
+Model: ${describeInput(modelData)}`;
             const schema = `{ "violations": [ { "id": "string", "description": "string", "severity": "critical" | "warning" | "info", "standard": "${standard}" } ] }`;
 
             const aiResult = await generateStructuredJSON<{ violations: CodeViolation[] }>(prompt, schema);
             if (aiResult && aiResult.violations) {
-                set({ isCheckingCode: false, violations: aiResult.violations });
+                set({ isCheckingCode: false, violations: aiResult.violations, lastCheckedCode: standard });
             } else {
-                setTimeout(() => {
-                    set({
-                        isCheckingCode: false,
-                        violations: [
-                            { id: 'v1', description: 'Deflection exceeds L/360 under live load.', severity: 'critical', standard },
-                            { id: 'v2', description: 'Flange slenderness ratio near limit.', severity: 'warning', standard }
-                        ]
-                    });
-                }, 1500);
+                set({ isCheckingCode: false, checkUnavailable: true });
             }
         },
         clearViolations: () => set({ violations: [] })

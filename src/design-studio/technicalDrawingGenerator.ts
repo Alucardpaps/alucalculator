@@ -1,4 +1,5 @@
 'use client';
+import { fastenerSheetNotes } from '@/lib/fastener/fastenerSheetNotes';
 import { t12, t12f } from '@/locales/t12';
 
 import * as THREE from 'three';
@@ -62,6 +63,8 @@ export interface DrawingSheetConfig {
   showManufacturingDims?: boolean;
   /** Per-sheet manual edits, manufacturing annotations, section plane and dimension plan. */
   overrides?: SheetOverrides;
+  /** 'flat': sheet 2/2 of a sheet-metal part — flat pattern view + bend table only (ISO 128-3 developed view) */
+  sheetRole?: 'main' | 'flat';
   explodeFactor?: number;
 }
 
@@ -877,8 +880,12 @@ export function generateTechnicalDrawingSVG(
 
   // Sheet-metal part: flat pattern view + bend table from the engine result (ISO 128-3, DIN 6935).
   const flatFp = mfgPart ? flatPatternOfPart(mfgPart) : null;
-  const flatShown = !!flatFp && !isHidden('flat-view');
-  const bendShown = !!flatFp && flatFp.bends.length > 0 && !isHidden('bend-table');
+  // Sheet 2/2 carries only the developed view; sheet 1 sends it there when asked or when it does not fit.
+  const sheetRole: 'main' | 'flat' = config.sheetRole === 'flat' && flatFp ? 'flat' : 'main';
+  const flatOn = ov?.sheetMetal?.flatOn ?? 'auto';
+  let flatOnSecond = sheetRole === 'main' && !!flatFp && flatOn === 'second';
+  let flatShown = !!flatFp && (sheetRole === 'flat' || (!isHidden('flat-view') && !flatOnSecond));
+  let bendShown = !!flatFp && flatFp.bends.length > 0 && (sheetRole === 'flat' || (!isHidden('bend-table') && !flatOnSecond));
 
   // ── Sheet layout: orthographic group on the left, iso / tables in the right column ──
   const featureSchedule = extractFeatureSchedule(partsToDraw, lang);
@@ -897,7 +904,7 @@ export function generateTechnicalDrawingSVG(
   // the bend table replaces the legacy bend-data table on sheet-metal sheets
   const dataTblRows = mfgSpec?.table && !flatFp ? Math.min(mfgSpec.table.rows.length, 14) : 0;
   const dataTblBlockH = dataTblRows > 0 ? 18 + dataTblRows * 13 + 16 : 0;
-  const bendTblBlockH = bendShown && flatFp ? bendTableHeight(flatFp) + 16 : 0;
+  let bendTblBlockH = bendShown && flatFp ? bendTableHeight(flatFp) + 16 : 0;
   const bomMaxRows = isA2 ? 24 : isA3 ? 16 : 10;
   const bomRowCount = Math.min(extractAssemblyBom(partsToDraw, cfg.materialName).length, bomMaxRows);
   const bomBlockH = showBomTable && bomRowCount > 0 ? 14 + 22 + bomRowCount * 17 : 0;
@@ -981,12 +988,22 @@ export function generateTechnicalDrawingSVG(
   const isoBox = !showSectionView && boxArea(quadBox) > boxArea(colBox) * 1.2 ? quadBox : colBox;
   // Flat pattern takes the right column (or its lower part when the iso view lives there too).
   let flatBox: { x0: number; x1: number; y0: number; y1: number } | null = null;
-  if (flatShown) {
-    if (isoBox !== colBox) flatBox = { ...colBox };
-    else {
-      const split = colBox.y0 + (colBox.y1 - colBox.y0) * 0.42;
-      flatBox = { x0: colBox.x0, x1: colBox.x1, y0: split + 6, y1: colBox.y1 };
-      colBox.y1 = split - 6;
+  if (flatShown && flatFp && sheetRole === 'flat') {
+    // sheet 2/2: the whole drawing area above the table stack
+    flatBox = { x0: margin + 40, x1: sheetW - margin - 40, y0: margin + 36, y1: sheetH - margin - titleBlockH - holeTblBlockH - formulaTblBlockH - dataTblBlockH - bendTblBlockH - 24 };
+  } else if (flatShown && flatFp) {
+    const split = colBox.y0 + (colBox.y1 - colBox.y0) * 0.42;
+    const cand = isoBox !== colBox ? { ...colBox } : { x0: colBox.x0, x1: colBox.x1, y0: split + 6, y1: colBox.y1 };
+    // auto: keep it on sheet 1 only when it reads at no less than 1/2.5 of the sheet scale
+    const fits = flatOn === 'first' || (cand.y1 - cand.y0 >= 130
+      && flatViewScale(flatFp, cand.x1 - cand.x0, cand.y1 - cand.y0, unitsPerMm, drawingScale, STANDARD_SCALES) >= drawingScale / 2.5 - 1e-9);
+    if (fits) {
+      flatBox = cand;
+      if (isoBox === colBox) colBox.y1 = split - 6;
+    } else {
+      flatOnSecond = true;
+      flatShown = false;
+      if (bendShown) { colBox.y1 += bendTblBlockH; bendShown = false; bendTblBlockH = 0; }
     }
   }
   const isoBoxW = Math.max(80, isoBox.x1 - isoBox.x0);
@@ -2378,8 +2395,10 @@ export function generateTechnicalDrawingSVG(
         <text x="${f1(mx)}" y="${f1(my)}" text-anchor="middle" transform="rotate(${ang.toFixed(1)} ${f1(mx)} ${f1(my)})" font-size="8" font-weight="800" fill="${textPrimary}"${ovMark(!!m.text?.trim())}>${escapeXml(label)}${m.tol ? ` <tspan font-size="6.4" fill="${textSecondary}">${escapeXml(m.tol)}</tspan>` : ''}</text>
       </g>`);
     }
+    // fastener / taper-thread notes: built from the stored snapshot, never recomputed (lib/fastener/fastenerSheetNotes)
+    const fastenerNotes = ov?.fastener ? fastenerSheetNotes(ov.fastener, config.lang || 'en', { x: margin + 14, y: margin + 26 }) : [];
     // free notes
-    for (const n of ov?.notes || []) {
+    for (const n of [...fastenerNotes, ...(ov?.notes || [])]) {
       if (dimOv(`note:${n.id}`)?.hidden) continue;
       const lines = n.text.split('\n').slice(0, 6);
       out.push(`<g class="free-note" data-dim="note:${n.id}"${dragAttr(`note:${n.id}`)}>${lines.map((l, i) =>
@@ -2828,7 +2847,9 @@ export function generateTechnicalDrawingSVG(
     rowOdd: isThemeBlueprint ? 'rgba(14, 43, 85, 0.85)' : isThemeDark ? 'rgba(30, 41, 59, 0.7)' : '#f8fafc',
   };
   const flatViewSvg = flatShown && flatFp && flatBox ? (() => {
-    const fs = flatViewScale(flatFp, flatBox.x1 - flatBox.x0, flatBox.y1 - flatBox.y0, unitsPerMm, drawingScale, STANDARD_SCALES);
+    // sheet 2/2 may enlarge the developed view up to 1:1 (ISO 5455); sheet 1 never exceeds the sheet scale
+    const maxFlat = sheetRole === 'flat' ? Math.max(drawingScale, 1) : drawingScale;
+    const fs = flatViewScale(flatFp, flatBox.x1 - flatBox.x0, flatBox.y1 - flatBox.y0, unitsPerMm, maxFlat, STANDARD_SCALES);
     return renderFlatView(flatFp, flatBox, fs, unitsPerMm, formatDrawingScale(fs), flatStyle, L12, dragAttr('flat-view')).svg;
   })() : '';
   const bendTableSvg = bendShown && flatFp
@@ -2839,6 +2860,7 @@ export function generateTechnicalDrawingSVG(
   // ISO 15787 heat treatment + operations before it, ISO 2768 general tolerance (user-editable)
   const annNotes = [
     ...(flatFp ? [flatBlankNote(flatFp, L12)] : []),
+    ...(flatOnSecond ? [L12('Flat pattern and bend table: sheet 2/2', 'Açınım ve büküm tablosu: pafta 2/2')] : []),
     ...heatTreatmentLines(ov?.annotations?.heatTreatment, L12),
     generalToleranceNote(ov?.annotations?.generalTolerance, L12),
   ].filter(Boolean).slice(0, 4);
@@ -2866,7 +2888,7 @@ export function generateTechnicalDrawingSVG(
     </g>`;
 
   return `
-<svg data-view-scale="${viewScale}" data-section-half="${mfgBox ? ((mfgBox.max[0] - mfgBox.min[0]) / 2).toFixed(1) : 0}" data-sheet="drawing" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${sheetW} ${sheetH}" width="100%" height="100%" style="background:${bgColor}; font-family:'Segoe UI', -apple-system, monospace;">
+<svg data-view-scale="${viewScale}" data-sheet-role="${sheetRole}" data-flat-sheet="${flatFp ? (flatOnSecond || sheetRole === 'flat' ? 2 : 1) : 0}" data-section-half="${mfgBox ? ((mfgBox.max[0] - mfgBox.min[0]) / 2).toFixed(1) : 0}" data-sheet="drawing" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${sheetW} ${sheetH}" width="100%" height="100%" style="background:${bgColor}; font-family:'Segoe UI', -apple-system, monospace;">
   <rect x="0" y="0" width="${sheetW}" height="${sheetH}" fill="${bgColor}" />
 
   <defs>
@@ -2889,11 +2911,13 @@ export function generateTechnicalDrawingSVG(
   ${holeScheduleTableSvg}
   ${renderMfgDataTableSvg()}
   ${notesSvg}
-  ${annotationsSvg}
+  ${sheetRole === 'flat' ? '' : annotationsSvg}
   ${flatViewSvg}
   ${bendTableSvg}
-  ${detailSvg}
+  ${sheetRole === 'flat' ? '' : detailSvg}
+  ${flatFp && (flatOnSecond || sheetRole === 'flat') ? `<text class="sheet-number" x="${sheetW - margin - 10}" y="${margin + 16}" text-anchor="end" font-size="10" font-weight="800" fill="${textPrimary}">${escapeXml(L12('SHEET', 'PAFTA'))} ${sheetRole === 'flat' ? `2/2 — ${escapeXml(L12('FLAT PATTERN', 'AÇINIM'))}` : '1/2'}</text>` : ''}
 
+  ${sheetRole === 'flat' ? '' : `
   <!-- 1. FRONT VIEW -->
   <g transform="translate(${frontX}, ${frontY})">
     <text x="0" y="${sh / 2 + 38}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${textPrimary}">${i18n.views.front}</text>
@@ -2993,7 +3017,7 @@ export function generateTechnicalDrawingSVG(
     </text>
     ${isoSvg}
     ${renderBalloonsSvg()}
-  </g>
+  </g>`}
 </svg>
   `.trim();
 }

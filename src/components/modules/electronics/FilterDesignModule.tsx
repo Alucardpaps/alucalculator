@@ -93,14 +93,6 @@ export default function FilterDesignModule() {
                     </section>
                 </div>
 
-                <div className="p-4 bg-black/20 border-t border-white/5">
-                    <div className="p-4 bg-emerald-500/5 border border-emerald-500/20 rounded-2xl">
-                         <div className="flex items-center gap-2 mb-1">
-                             <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                             <span className="text-[10px] font-black text-emerald-400 uppercase tracking-widest">{t12(language, 'Simulation Stable', 'Simülasyon Kararlı')}</span>
-                         </div>
-                    </div>
-                </div>
             </div>
 
             {/* MAIN WORKSPACE: Analytics */}

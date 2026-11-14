@@ -14,7 +14,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Box, Calculator, CornerDownLeft, GraduationCap, PenTool, Search, Workflow } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { AegisHeroCard } from '@/components/home/AegisHeroCard';
 import { DisplayPedestal } from '@/components/home/DisplayPedestal';
 import { AegisMascot, type AegisPose } from '@/components/copilot/AegisMascot';
@@ -120,11 +120,7 @@ export function HomePageContent() {
         {t12(language, 'What do you want to calculate?', 'Ne hesaplamak istersin?')}
       </h1>
       <p className={`max-w-[34rem] text-base leading-relaxed text-[var(--alu-dim)] sm:text-base ${styles.lede}`}>
-        {t12(
-          language,
-          `${solverCount} ISO, DIN and VDI calculations, 3D CAD and 2D drawing in one place.`,
-          `${solverCount} ISO, DIN ve VDI hesabı, 3D CAD ve 2D çizim tek yerde.`
-        )}
+        {t12f(language, "{n} ISO, DIN and VDI calculations, 3D CAD and 2D drawing in one place.", "{n} ISO, DIN ve VDI hesabı, 3D CAD ve 2D çizim tek yerde.", { n: solverCount })}
       </p>
 
       {/* ask box */}

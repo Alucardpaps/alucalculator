@@ -10,10 +10,13 @@
 import React, { useState } from 'react';
 import { useTwoWaySlabStore } from './store';
 import { SlabEdgeCondition } from './engine';
+import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
 import { SquareDashedBottomCode, RotateCcw, CheckCircle2, ShieldCheck, AlertTriangle } from 'lucide-react';
 
 export default function TwoWaySlabModule() {
     const { input, result, metadata, error, setInput, reset } = useTwoWaySlabStore();
+    const language = useI18nStore((st) => st.language);
     const [activeTab, setActiveTab] = useState<'MOMENTS' | 'REBAR' | 'STEPS'>('MOMENTS');
 
     return (
@@ -297,6 +300,12 @@ export default function TwoWaySlabModule() {
                     </div>
                 )}
 
+                {result?.sectionInadequate && (
+                    <div role="alert" className="bg-[var(--bg-2)] border border-[var(--bad)] rounded-lg p-3 text-xs text-[var(--bad)] flex items-center gap-2">
+                        <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                        <span>{t12(language, "Section inadequate: the design moment exceeds the concrete compression capacity (Md > 0.85·fcd·b·d²/2). Increase the slab thickness — more reinforcement cannot fix this.", "Kesit yetersiz: tasarım momenti beton basınç kapasitesini aşıyor (Md > 0.85·fcd·b·d²/2). Döşeme kalınlığını artırın — donatı artırmak bunu çözmez.")}</span>
+                    </div>
+                )}
                 {activeTab === 'REBAR' && (
                     <div className="bg-[var(--bg-2)] border border-[var(--line)] rounded-lg p-4 font-mono text-xs space-y-3">
                         <h3 className="text-xs font-semibold text-[var(--alu-dim)] uppercase tracking-wider mb-2">
@@ -317,10 +326,10 @@ export default function TwoWaySlabModule() {
                                 {[result.shortSpanField, result.shortSpanSupport, result.longSpanField, result.longSpanSupport].map((item, idx) => (
                                     <tr key={idx} className="hover:bg-[var(--bg-3)]">
                                         <td className="py-2 px-2 font-semibold text-[var(--ink)]">{item.location}</td>
-                                        <td className="py-2 px-2 text-right">{item.requiredAsMm2_m}</td>
+                                        <td className="py-2 px-2 text-right">{item.sectionAdequate ? item.requiredAsMm2_m : '—'}</td>
                                         <td className="py-2 px-2 text-right text-[var(--alu-dim)]">{item.minAsMm2_m}</td>
-                                        <td className="py-2 px-2 text-right font-bold text-[var(--ok)]">{item.governingAsMm2_m}</td>
-                                        <td className="py-2 px-2 text-right">{item.suggestedSpacingMm}</td>
+                                        <td className="py-2 px-2 text-right font-bold text-[var(--ok)]">{item.sectionAdequate ? item.governingAsMm2_m : '—'}</td>
+                                        <td className="py-2 px-2 text-right">{item.sectionAdequate ? item.suggestedSpacingMm : '—'}</td>
                                         <td className="py-2 px-2 text-right font-bold text-[var(--cyan)]">{item.suggestedRebarText}</td>
                                     </tr>
                                 ))}

@@ -17,6 +17,7 @@ import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 import { RELATED_BY_CATEGORY, getModuleMethod } from '@/data/moduleMethodology';
 import type { ModuleSeoRecord } from '@/types/seo';
+import { CANONICAL_TOOLS } from '@/data/canonicalInventory';
 
 const ENGINEERING_WORKSTATION_SLUGS = new Set([
   'cylinders',
@@ -73,6 +74,11 @@ export function ModulePageSeoShell({ slug, seo }: { slug: string; seo: ModuleSeo
     .replace(/\s*—\s*AluCalc(\s*OS)?\s*$/i, '')
     .trim();
 
+  // Visible name follows the selected language (inventory TitleEn/TitleTr + t12 table); the English SEO record stays in static metadata.
+  const norm = (r: string) => r.replace(/[/]+$/, '');
+  const inv = CANONICAL_TOOLS.find((t) => norm(t.route) === norm(`/${slug}`) || (seo.canonicalSlug ? norm(t.route) === norm(seo.canonicalSlug) : false));
+  const displayTitle = inv ? t12(language, inv.titleEn, inv.titleTr) : title;
+
   const method = getModuleMethod(slug);
   const primaryStandards = method.standards && method.standards.length > 0
     ? method.standards.slice(0, 2)
@@ -119,7 +125,7 @@ export function ModulePageSeoShell({ slug, seo }: { slug: string; seo: ModuleSeo
 
           {/* Active Tool Name */}
           <h1 className="text-[12px] sm:text-[13px] font-bold text-[var(--ink)] tracking-tight inline-flex items-center gap-1.5 font-tech">
-            <span>{title}</span>
+            <span>{displayTitle}</span>
           </h1>
 
           {/* Taxonomy Badge: Workstation vs Formula Solver */}

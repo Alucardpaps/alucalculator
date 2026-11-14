@@ -191,7 +191,8 @@ export function WeldingModule() {
         const a_throat = filletThroatMm(legSize);
         const numWelds = jointType === 'doubleFillet' ? 2 : 1;
         const Aw_en = a_throat * length * numWelds;
-        const beta_w = betaWFromFy(selectedElectrode.yieldStrength);
+        // EN 1993-1-8 Table 4.1: βw follows the parent steel grade (was keyed on electrode yield — audit fix).
+        const beta_w = betaWFromFy(activeBaseMetal.fyMPa);
         const gamma_M2 = 1.25;
         // Effective ultimate strength accounting for Aluminum HAZ softening (EN 1999-1-1 §8.6)
         const effectiveFu = Math.min(
@@ -738,9 +739,17 @@ export function WeldingModule() {
                                     <span className="text-[var(--alu-dim)]">τ∥ (Long. Shear):</span>
                                     <span className="font-bold text-[var(--ink)]">{results.throatStresses.tau_par.toFixed(1)} MPa</span>
                                 </div>
-                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between">
-                                    <span className="text-[var(--alu-dim)]">fw,Rd Limit:</span>
+                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between" title="EN 1993-1-8 eq. 4.1: σw ≤ fu/(βw·γM2)">
+                                    <span className="text-[var(--alu-dim)]">{t12(language, 'σw limit = fu/(βw·γM2):', 'σw sınırı = fu/(βw·γM2):')}</span>
                                     <span className="font-bold text-[var(--cyan)]">{results.enCheck.fw.toFixed(1)} MPa</span>
+                                </div>
+                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between" title="EN 1993-1-8 eq. 4.4: fvw,d = fu/(√3·βw·γM2)">
+                                    <span className="text-[var(--alu-dim)]">fvw,d:</span>
+                                    <span className="font-bold text-[var(--cyan)]">{(results.enCheck.fw / Math.sqrt(3)).toFixed(1)} MPa</span>
+                                </div>
+                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between">
+                                    <span className="text-[var(--alu-dim)]">fu:</span>
+                                    <span className="font-bold text-[var(--ink)]">{results.effectiveFu.toFixed(0)} MPa</span>
                                 </div>
                             </div>
                         </div>

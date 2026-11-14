@@ -1,6 +1,6 @@
 # AluCalc OS
 
-> AluCalc OS (alucalculator.com) is an industrial-grade engineering operating system hosting 86 deterministic ISO, DIN, VDI, and ASME solvers, 3D parametric CAD workspace, and certified materials databases.
+> AluCalc OS (alucalculator.com) is an industrial-grade engineering operating system hosting 62 deterministic ISO, DIN, VDI, and ASME solvers, 3D parametric CAD workspace, and certified materials databases.
 
 ## Core Engineering Solvers
 

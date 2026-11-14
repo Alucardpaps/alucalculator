@@ -3,11 +3,10 @@
 import React, { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
-    Calculator, Receipt, TrendingUp, Download, PieChart,
-    ArrowRightLeft, Plus, DollarSign, Percent, AlertTriangle
+    Calculator, Receipt, PieChart,
+    ArrowRightLeft, Plus, DollarSign, Percent
 } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
-import { useOSStore } from '@/store/osStore';
 import { useGlobalPrecision, formatEngineeringValue } from '@/components/calculator-kit/precisionUtils';
 
 export default function VatCalculatorModule() {
@@ -19,30 +18,9 @@ export default function VatCalculatorModule() {
         rate: 20,
         mode: 'exclude' as 'include' | 'exclude'
     });
-    const { isChaosMode } = useOSStore();
-    const [volatileRate, setVolatileRate] = useState(20);
-    const [volatileAmount, setVolatileAmount] = useState(1000);
-
-    // Chaos Mode: Market Volatility Injector
-    React.useEffect(() => {
-        if (!isChaosMode) {
-            setVolatileRate(inputs.rate);
-            setVolatileAmount(inputs.amount);
-            return;
-        }
-
-        const interval = setInterval(() => {
-            // Random fluctuations: Rate +/- 2.5%, Amount +/- 0.5%
-            setVolatileRate(inputs.rate + (Math.random() * 5 - 2.5));
-            setVolatileAmount(inputs.amount * (1 + (Math.random() * 0.01 - 0.005)));
-        }, 150); // Aggressive refresh rate
-
-        return () => clearInterval(interval);
-    }, [isChaosMode, inputs.rate, inputs.amount]);
-
     const results = useMemo(() => {
-        const amt = isChaosMode ? volatileAmount : inputs.amount;
-        const rate = (isChaosMode ? volatileRate : inputs.rate) / 100;
+        const amt = inputs.amount;
+        const rate = inputs.rate / 100;
 
         let net = 0;
         let vat = 0;
@@ -59,7 +37,7 @@ export default function VatCalculatorModule() {
         }
 
         return { net, vat, total };
-    }, [inputs, isChaosMode, volatileAmount, volatileRate]);
+    }, [inputs]);
 
     return (
         <div className="flex flex-col h-full bg-[var(--bg-0)] text-gray-200 p-8 overflow-y-auto custom-scrollbar">
@@ -104,8 +82,7 @@ export default function VatCalculatorModule() {
                                     type="number"
                                     value={inputs.amount}
                                     onChange={(e) => setInputs({ ...inputs, amount: Number(e.target.value) })}
-                                    className={`w-full bg-black/40 border rounded-2xl px-6 py-4 text-2xl font-black font-mono focus:outline-none transition-colors ${isChaosMode ? 'text-rose-500 border-rose-500/50 shadow-[inset_0_0_20px_rgba(225,29,72,0.2)]' : 'text-white border-white/10 focus:border-emerald-500/50'
-                                        }`}
+                                    className={`w-full bg-black/40 border rounded-2xl px-6 py-4 text-2xl font-black font-mono focus:outline-none transition-colors text-white border-white/10 focus:border-emerald-500/50`}
                                 />
                                 <div className="absolute right-6 top-1/2 -translate-y-1/2 text-gray-600 font-black">CUR</div>
                             </div>
@@ -134,63 +111,47 @@ export default function VatCalculatorModule() {
                             />
                         </div>
                     </div>
-
-                    <div className={`p-8 bg-black/20 border rounded-xl flex items-center gap-6 transition-all ${isChaosMode ? 'border-rose-500/50 bg-rose-500/5' : 'border-white/5'}`}>
-                        {isChaosMode ? <AlertTriangle size={32} className="text-rose-500 animate-pulse" /> : <TrendingUp size={32} className="text-gray-700" />}
-                        <div>
-                            <p className={`text-[10px] font-black uppercase tracking-widest ${isChaosMode ? 'text-rose-500' : 'text-gray-500'}`}>
-                                {isChaosMode ? 'VOLATILITY INJECTOR ACTIVE' : 'Live Inflation Adjustment'}
-                            </p>
-                            <p className={`text-xs mt-1 ${isChaosMode ? 'text-rose-400 font-mono tracking-tighter' : 'text-gray-600'}`}>
-                                {isChaosMode ? 'WARNING: Non-deterministic financial projections. Extreme risk.' : 'Experimental feature enabled'}
-                            </p>
-                        </div>
-                    </div>
                 </div>
 
                 {/* Main Results Display */}
                 <div className="lg:col-span-8 flex flex-col gap-8">
                     <div className="border border-emerald-500/20 p-10 rounded-xl relative overflow-hidden flex flex-col justify-between h-full min-h-[400px]">
                         <div className="absolute top-0 right-0 p-10 opacity-10">
-                            <PieChart size={240} strokeWidth={1} className={isChaosMode ? 'text-rose-500 animate-[spin_3s_linear_infinite]' : ''} />
+                            <PieChart size={240} strokeWidth={1}  />
                         </div>
 
                         <div className="relative z-10">
-                            <div className={`text-[10px] font-black uppercase tracking-[0.4em] mb-8 flex items-center gap-2 ${isChaosMode ? 'text-rose-500' : 'text-emerald-500'}`}>
-                                <div className={`w-2 h-2 rounded-full animate-pulse ${isChaosMode ? 'bg-rose-500' : 'bg-emerald-500'}`} />
-                                {isChaosMode ? 'ERRATIC YIELD ANALYSIS' : 'Comprehensive Breakdown'}
+                            <div className={`text-[10px] font-black uppercase tracking-[0.4em] mb-8 flex items-center gap-2 text-emerald-500`}>
+                                <div className="w-2 h-2 rounded-full bg-emerald-500" />
+                                Comprehensive Breakdown
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                 <div>
                                     <h4 className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2">Net Amount</h4>
-                                    <div className={`text-5xl font-black tracking-tighter ${isChaosMode ? 'text-rose-100 font-mono' : 'text-white'}`}>
+                                    <div className={`text-5xl font-black tracking-tighter text-white`}>
                                         {results.net.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </div>
                                 </div>
                                 <div>
                                     <h4 className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2">
-                                        VAT Amount ({isChaosMode ?formatEngineeringValue(volatileRate, precision, false) : inputs.rate}%)
+                                        VAT Amount ({inputs.rate}%)
                                     </h4>
-                                    <div className={`text-5xl font-black tracking-tighter ${isChaosMode ? 'text-rose-500 font-mono' : 'text-emerald-400'}`}>
+                                    <div className={`text-5xl font-black tracking-tighter text-emerald-400`}>
                                         {results.vat.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                        <div className={`relative z-10 mt-12 pt-12 border-t flex items-end justify-between ${isChaosMode ? 'border-rose-500/20' : 'border-white/5'}`}>
+                        <div className={`relative z-10 mt-12 pt-12 border-t flex items-end justify-between border-white/5`}>
                             <div>
                                 <h4 className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2">Total Gross</h4>
-                                <div className={`text-5xl font-black tracking-tighter ${isChaosMode ? 'text-white font-mono blur-[0.5px]' : 'text-white'}`}>
+                                <div className={`text-5xl font-black tracking-tighter text-white`}>
                                     {results.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </div>
                             </div>
 
-                            <button className={`flex items-center gap-3 px-8 py-5 rounded-3xl font-black text-[10px] uppercase tracking-widest hover:scale-105 transition-transform active:scale-95 shadow-xl ${isChaosMode ? 'bg-[var(--cyan)] text-[var(--accent-ink)] ' : 'bg-white text-black shadow-white/5'
-                                }`}>
-                                {isChaosMode ? 'EXECUTE HIGH-RISK TRADE' : 'Download Invoice'} <Download size={14} />
-                            </button>
                         </div>
                     </div>
                 </div>

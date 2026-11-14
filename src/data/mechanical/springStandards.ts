@@ -409,10 +409,11 @@ export function calculateHelicalSpring(inputs: SpringInputs): SpringOutputs {
     if (springKind === 'extension') {
         if (inputs.initialTensionForce !== undefined && inputs.initialTensionForce >= 0) {
             F0 = inputs.initialTensionForce;
-            tau0 = (8 * F0 * Dm) / (Math.PI * Math.pow(d, 3) * kw);
+            // EN 13906-2 §9: initial tension stress is uncorrected (no kw) — audit fix.
+            tau0 = (8 * F0 * Dm) / (Math.PI * Math.pow(d, 3));
         } else {
             tau0 = tau0_base;
-            F0 = (Math.PI * Math.pow(d, 3) * tau0) / (8 * Dm * kw);
+            F0 = (Math.PI * Math.pow(d, 3) * tau0) / (8 * Dm);
         }
     }
 
@@ -445,11 +446,14 @@ export function calculateHelicalSpring(inputs: SpringInputs): SpringOutputs {
         L1 = L0 + s1;
         L2 = L0 + s2;
 
-        sigma_b2 = kb * (32 * F2 * Dm) / (Math.PI * Math.pow(d, 3));
+        // Hook bending at A: moment F·D/2 plus direct tension — Shigley 9th ed. eq. (10-34)
+        // (was 32·F·D/(πd³), i.e. 2× too high — audit fix).
+        const hookStressPerN = (kb * 16 * Dm) / (Math.PI * Math.pow(d, 3)) + 4 / (Math.PI * d * d);
+        sigma_b2 = F2 * hookStressPerN;
         tau_t2 = kw * (8 * F2 * Dm) / (Math.PI * Math.pow(d, 3));
 
         const Fzul_body = (tauZul * Math.PI * Math.pow(d, 3)) / (8 * Dm * kw);
-        const Fzul_hook = (sigma_b_zul * Math.PI * Math.pow(d, 3)) / (32 * Dm * kb);
+        const Fzul_hook = sigma_b_zul / hookStressPerN;
         F_zul = Math.min(Fzul_body, Fzul_hook);
         s_zul = Math.max(0, R > 0 ? (F_zul - F0) / R : 0);
 

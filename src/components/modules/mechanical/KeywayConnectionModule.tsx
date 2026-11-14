@@ -196,7 +196,8 @@ ${t12(language, 'Overall Status', 'Genel Durum')}: ${keywayResults.isSafe ? t12(
     const circlipData = useMemo(() => getCirclipData(circlipD, isShaft), [circlipD, isShaft]);
     const circlipQuickDiameters = [10, 15, 20, 25, 30, 40, 50, 65, 80, 100, 150, 200];
 
-    // Estimated axial capacity F_N (kN) based on groove bearing limit: F_N = pi * d * t * sigma_perm
+    // HEURISTIC rough groove-load estimate (kN): pi * d * t * 240 MPa / 1.5. Unsourced; NOT the DIN 471/472
+    // load rating F_N (which uses groove-material yield, a correction factor q and a safety factor) — audit relabel.
     const circlipAxialCapacityKn = useMemo(() => {
         if (!circlipData) return 0;
         const depth = circlipData.depth;
@@ -969,13 +970,13 @@ ${t12(language, 'Overall Status', 'Genel Durum')}: ${keywayResults.isSafe ? t12(
                             {/* Standard Circlip Engineering Notes */}
                             <div className="p-4 rounded-xl bg-[var(--bg-1)] border border-[var(--line)] space-y-2.5 font-mono text-xs">
                                 <div className="flex items-center justify-between text-[var(--cyan)] font-bold border-b border-[var(--line)] pb-2">
-                                    <span className="flex items-center gap-1.5"><ShieldCheck size={14} /> {t12(language, 'DIN 471 / DIN 472 Retaining Ring Standard Criteria', 'DIN 471 / DIN 472 Emniyet Segmanı İmalat Kriterleri')}</span>
+                                    <span className="flex items-center gap-1.5"><ShieldCheck size={14} /> {t12(language, 'Retaining ring groove (DIN 471 / DIN 472 dimensions)', 'Segman yuvası (DIN 471 / DIN 472 ölçüleri)')}</span>
                                     <span className="text-[10px] text-[var(--alu-dim)]">ISO 3075</span>
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[var(--ink)] text-[11px]">
                                     <div>
-                                        <strong className="text-[var(--ink)] block mb-0.5">{t12(language, 'Axial Load Capacity (F_N):', 'Eksenel Taşıma Kapasitesi (F_N):')}</strong>
-                                        <p className="text-[var(--alu-dim)]">F_N = (π · d · t · σ_y) / S ≈ <strong>{circlipAxialCapacityKn} kN</strong> ({t12(language, 'Assuming shaft steel Re = 240 MPa', 'Mil çeliği Akma = 240 MPa kabulüyle')})</p>
+                                        <strong className="text-[var(--ink)] block mb-0.5">{t12(language, 'Groove load, rough estimate (Heuristic):', 'Yuva yükü, kaba tahmin (Heuristic):')}</strong>
+                                        <p className="text-[var(--alu-dim)]">F_est = (π · d · t · 240 MPa) / 1.5 ≈ <strong>{circlipAxialCapacityKn} kN</strong> ({t12(language, 'Rough estimate, not the DIN 471/472 load rating F_N — use the ring maker’s table for design', 'Kaba tahmin, DIN 471/472 F_N yük değeri değildir — tasarımda segman üreticisinin tablosunu kullanın')})</p>
                                     </div>
                                     <div>
                                         <strong className="text-[var(--ink)] block mb-0.5">{t12(language, 'Minimum Edge Margin (m_n):', 'Asgari Kenar Mesafesi (m_n):')}</strong>
@@ -1307,7 +1308,7 @@ ${t12(language, 'Overall Status', 'Genel Durum')}: ${keywayResults.isSafe ? t12(
                                     {t12(language, 'Load Capacity & Edge Safety', 'Yük Kapasitesi & Kenar Güvenliği')}
                                 </span>
                                 <div className="flex justify-between text-[var(--alu)]">
-                                    <span>{t12(language, 'Axial Load Capacity (F_N):', 'Eksenel Yük Sınırı (F_N):')}</span>
+                                    <span>{t12(language, 'Groove load, rough estimate (Heuristic):', 'Yuva yükü, kaba tahmin (Heuristic):')}</span>
                                     <strong className="text-[var(--ok)] font-bold">{circlipAxialCapacityKn} kN</strong>
                                 </div>
                                 <div className="flex justify-between text-[var(--alu)]">
