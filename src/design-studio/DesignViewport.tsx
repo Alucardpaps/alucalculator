@@ -238,6 +238,8 @@ import { WeldmentsLayer } from './weldments/WeldmentsLayer';
 import { machinedMemberGeometry } from './weldments/weldmentFeatures';
 import { outOfScope } from './subAssemblyScope';
 import { useViewportLook } from './rendering/viewportTheme';
+import { appearanceFor } from './rendering/materialAppearance';
+import { ViewportEnvironment } from './rendering/ViewportEnvironment';
 
 /**
  * Headless camera dispatcher inside R3F Canvas to manipulate OrbitControls and perspective camera
@@ -933,6 +935,8 @@ function SolidMesh({
   const scale: [number, number, number] = [part.scale.x, part.scale.y, part.scale.z];
 
   const color = isGhost ? '#94a3b8' : part.color;
+  // material-driven metalness / roughness for the default solid look (cached lookup, not a hook)
+  const look3d = appearanceFor(part);
   // the part the cursor is on while mating glows, so it is clear which part a click will pick
   const emissive = tool === 'mate' && mateHover ? '#0b5563' : isSelected ? '#1e3a8a' : '#000000';
 
@@ -1433,8 +1437,8 @@ function SolidMesh({
             color={isFeaActive ? '#ffffff' : color}
             transparent={part.opacity !== undefined && part.opacity < 1}
             opacity={part.opacity ?? 1}
-            roughness={0.3}
-            metalness={0.2}
+            roughness={isFeaActive ? 0.3 : look3d.roughness}
+            metalness={isFeaActive ? 0.2 : look3d.metalness}
             side={THREE.DoubleSide}
             emissive={emissive}
             clippingPlanes={clippingPlanes}
@@ -4171,6 +4175,8 @@ export function DesignViewport() {
         <directionalLight position={[30, 45, 25]} intensity={lightIntensity} castShadow={parts.length < 250} shadow-camera-left={-150} shadow-camera-right={150} shadow-camera-top={150} shadow-camera-bottom={-150} shadow-camera-far={3000} />
         <directionalLight position={[-30, -15, -25]} intensity={lightIntensity * 0.4} />
         <hemisphereLight args={['#9bbdff', look.hemiGround, 0.45]} />
+        {/* Local image-based lighting (procedural room, no downloaded HDR) so metals read as metals */}
+        <ViewportEnvironment />
 
         {/* Dynamic Camera Dispatcher for Context Menu Presets */}
         <CameraDispatcher dispatcherRef={cameraDispatcherRef} parts={parts} />

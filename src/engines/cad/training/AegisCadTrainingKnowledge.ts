@@ -315,12 +315,18 @@ The kernel builds it with real features (revolve/extrude, standard holes, bores,
     { "type": "holes", "id", "size": "M8", "holeType": "clearance" | "tapped" | "counterbore" | "countersink",
       "positions": [{"x","z"}…] | "pcd": {"diameter","count","startAngle"}, "depth"?: blind mm (omit = through) },
     { "type": "bore", "id", "x", "z", "diameter" | "bearing": "6205", "depth"? },
-    { "type": "pocket", "id", "x", "z", "width" (X), "length" (Z), "depth" } ],
+    { "type": "pocket", "id", "x", "z", "width" (X), "length" (Z), "depth" },
+    { "type": "keyway", "id", "from", "to", "angle"? } (revolve only; Y range along the shaft, size from DIN 6885-1),
+    { "type": "edgeFillet", "id", "edge": "top" | "bottom", "kind": "fillet" | "chamfer", "size" } (extrude only, whole perimeter),
+    { "type": "shell", "id", "thickness", "open": "top" | "bottom" } (extrude only) ],
   "standards": [], "explanation": {"en","tr"} }
 Rules for FORMAT D:
 - The base stands on the floor (y = 0). Revolve: the half-section is drawn in X (radius) / Y (height) and spun about the Y axis;
   a bore is simply an inner radius > 0. Fillets/chamfers are written on profile vertices ("r"/"c"), not as separate features.
-- Every feature works from the TOP face downwards; x/z are top-view coordinates in mm (PCDs are centred on the origin).
+- Holes/bores/pockets work from the TOP face downwards; x/z are top-view coordinates in mm (PCDs are centred on the origin).
+- Side holes: "face": "front" | "back" (positions {"x","y"}) or "left" | "right" ({"z","y"}) on a "rect" extrude, or "side"
+  ({"angle","y"}, radial) on a revolve. Without "depth" a hole goes through the whole part (both walls of a shelled housing);
+  give "depth" = wall thickness to drill one wall.
 - Give only the M-size and hole type: the kernel looks up the clearance (ISO 273), counterbore (DIN 974-1), countersink
   (DIN 7991) and tap-drill diameters and bearing seat diameters itself. Do not write drill diameters for standard holes.
 - Keep centre-to-edge distance ≥ 1 × hole Ø and walls between holes ≥ 0.5 × Ø; tapped holes need ≥ 1 × d of material.
@@ -344,6 +350,8 @@ FORMAT C — edit the CURRENT SCENE (only when the user message lists one and th
                "addCuts"?: [...], "removeCuts"?: [ids] | "all" } ],
   "add"?: [ parts as in FORMAT A ], "remove"?: [ids], "explanation": {"en","tr"} }
 When a size change moves a face, also update position so the part stays on its support (e.g. thicker floor plate → new y = height/2).
+A scene part with "kind": "feature-part" is edited by returning { "target": id, "part": <its complete FORMAT D document with the change applied> }
+(copy its "featurePart" from the scene, change only what was asked, keep the ids of unchanged features). Its base already stands on the floor.
 
 Every number is a plain JSON number in mm (no "mm" strings). Use only the kinds, parameters and features listed above.
 If the request needs something the kernel cannot build, approximate it with these primitives and say what was simplified in "explanation".

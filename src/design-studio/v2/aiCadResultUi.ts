@@ -5,54 +5,86 @@
  * user-facing text (headers via t12; per-field details stay technical English).
  */
 
-import type { GeneratedCadSolid } from '@/engines/cad/AegisGenerativeEngine';
+import type { GeneratedCadSolid, FeatureRebuild } from '@/engines/cad/AegisGenerativeEngine';
 import { AiCadGenerationError } from '@/engines/cad/ai/aiCadPipeline';
 import { AiCadUnsupportedInputError } from '@/engines/cad/ai/aiCadVision';
 import { formatIssue, type AiCadIssue } from '@/engines/cad/ai/aiCadSchema';
-import { useDesignStore, type DesignPart } from '@/design-studio/designStore';
+import { useDesignStore, customCADGeometries, type DesignPart } from '@/design-studio/designStore';
+import { saveCADGeometry } from '@/design-studio/cadGeometryStorage';
 import { t12, t12f } from '@/locales/t12';
 
+type FeatureData = NonNullable<GeneratedCadSolid['featurePart']>;
+
+/** Part fields written for an AI feature part (new or rebuilt): feature tree, source, record, notes. */
+function featurePartFields(fp: FeatureData, info: { params: Record<string, number>; materialId?: string; materialName?: string; standards?: string[] }) {
+  const rec = fp.record;
+  return {
+    partDoc: fp.partDoc,
+    materialId: info.materialId || undefined,
+    params: { ...info.params, aiGeneration: rec, aiFeatureSource: fp.source },
+    designStandard: info.standards?.join(' / '),
+    manufacturingNotes: [
+      `AI feature part · ${rec.provider} · ${rec.createdAt}`,
+      `Material: ${info.materialName ?? 'not assigned'}${rec.massKg !== undefined ? ` · mass ${rec.massKg} kg (kernel volume ${rec.volumeMm3} mm³)` : ''}`,
+      ...rec.standards.map((s) => `${s.quantity}: ${s.value} mm — ${s.source} [${s.tier}]`),
+      ...rec.warnings.map((w) => `Warning: ${w}`),
+      'Heuristic Tier: verify before production.',
+    ],
+  };
+}
+
+/** Number of holes described by a FORMAT D source (bolt circles count every hole). */
+export function featureHoleCount(source: Record<string, unknown>): number {
+  const feats = Array.isArray(source.features) ? (source.features as Record<string, any>[]) : [];
+  return feats.reduce((n, f) => (f.type !== 'holes' ? n : n + (f.pcd?.count ?? (Array.isArray(f.positions) ? f.positions.length : 0))), 0);
+}
+
+/** Kernel solid in scene units (mm → mm/10, as PartStudioHost does). */
+function sceneGeometry(fp: FeatureData) {
+  const g = fp.geometryMm.clone().scale(0.1, 0.1, 0.1);
+  g.computeVertexNormals();
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return g;
+}
+
 /**
- * Adds a FORMAT D feature part: the kernel solid (mm → scene units mm/10, as PartStudioHost does),
- * its editable Part Studio feature tree, material and the generation record. One undo step.
+ * Adds a FORMAT D feature part: the kernel solid, its editable Part Studio feature tree, its
+ * FORMAT D source (for follow-up edits), material and the generation record. One undo step.
  * Returns the new part id, or null when the solid has no feature build.
  */
 export function applyAiFeaturePart(solid: GeneratedCadSolid): string | null {
   const fp = solid.featurePart;
   if (!fp) return null;
-  const scene = fp.geometryMm.clone().scale(0.1, 0.1, 0.1);
-  scene.computeVertexNormals();
-  scene.computeBoundingBox();
-  scene.computeBoundingSphere();
   const ds = useDesignStore.getState();
-  const id = ds.importCADModel(solid.name, scene, { x: 0, y: 0, z: 0 }, solid.color, solid.params as Record<string, number>, { grounded: true });
-  const rec = fp.record;
-  ds.updatePart(id, {
-    partDoc: fp.partDoc,
-    materialId: solid.materialId || undefined,
-    params: { ...solid.params, aiGeneration: rec },
-    designStandard: solid.standards?.join(' / '),
-    manufacturingNotes: [
-      `AI feature part · ${rec.provider} · ${rec.createdAt}`,
-      `Material: ${solid.materialName ?? 'not assigned'}${rec.massKg !== undefined ? ` · mass ${rec.massKg} kg (kernel volume ${rec.volumeMm3} mm³)` : ''}`,
-      ...rec.standards.map((s) => `${s.quantity}: ${s.value} mm — ${s.source} [${s.tier}]`),
-      ...rec.warnings.map((w) => `Warning: ${w}`),
-      'Heuristic Tier: verify before production.',
-    ],
-  } as never);
+  const id = ds.importCADModel(solid.name, sceneGeometry(fp), { x: 0, y: 0, z: 0 }, solid.color, solid.params as Record<string, number>, { grounded: true });
+  ds.updatePart(id, featurePartFields(fp, { params: solid.params, materialId: solid.materialId, materialName: solid.materialName, standards: solid.standards }) as never);
   if (solid.materialId) ds.setSelectedMaterialId(solid.materialId);
   useDesignStore.setState({ selectedId: id });
   return id;
 }
 
-/** Parts sent to the model as scene context (hidden and imported meshes are left out). */
+/** Replaces the solid and feature tree of an existing AI feature part after an AI edit (position kept). */
+function applyFeatureRebuild(id: string, fr: FeatureRebuild) {
+  const geom = sceneGeometry(fr);
+  customCADGeometries.set(id, geom);
+  saveCADGeometry(id, geom).catch(() => {});
+  useDesignStore.setState((s) => ({
+    customGeometries: { ...s.customGeometries, [id]: geom },
+    parts: s.parts.map((p) =>
+      p.id === id ? ({ ...p, name: fr.name, color: fr.color, customGeometry: geom, ...featurePartFields(fr, fr) } as DesignPart) : p,
+    ),
+  }) as never);
+}
+
+/** Parts sent to the model as scene context: visible primitives plus AI feature parts (imported meshes are left out). */
 export function sceneForAi(): DesignPart[] {
-  return useDesignStore.getState().parts.filter((p) => p.visible !== false && p.kind !== 'imported-model');
+  return useDesignStore.getState().parts.filter((p) => p.visible !== false && (p.kind !== 'imported-model' || !!p.params?.aiFeatureSource));
 }
 
 /**
  * Applies a FORMAT C answer to the live store (one undo step). Parts that were not sent to
- * the model (hidden, imported) are kept untouched.
+ * the model (hidden, imported) are kept untouched; edited feature parts are rebuilt.
  */
 export function applyAiSceneEdit(solid: GeneratedCadSolid): { changed: number; added: number; removed: number } | null {
   const edit = solid.sceneEdit;
@@ -72,6 +104,7 @@ export function applyAiSceneEdit(solid: GeneratedCadSolid): { changed: number; a
     selectedId,
     ...(selected ? { holes: selected.holes ?? [], cuts: selected.cuts ?? [] } : {}),
   });
+  for (const [id, fr] of Object.entries(edit.featureRebuilds ?? {})) applyFeatureRebuild(id, fr);
   return { changed: edit.changedIds.length, added: added.length, removed: removed.size };
 }
 

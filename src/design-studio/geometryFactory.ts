@@ -18,6 +18,15 @@ import {
 import { generateSprocketContour, calculateSprocketSpecs } from '@/engines/math/sprocket-geometry-factory';
 import { generateTimingPulleyContour, calculatePulleySpecs, type PulleyProfileType } from '@/engines/math/pulley-geometry-factory';
 import { createDriveLoop } from '@/engines/math/drive-loop-engine';
+import { SOCKET_CAP_DATA } from '@/data/boltHeadStandards';
+import { DIN_7991 } from '@/data/machiningStandards';
+
+/** Screw seat sizes from the repo tables: DIN 974-1 counterbore (ISO 4762) and DIN 7991 countersink. */
+export function holeSeatDims(size: string): { cboreDiameter?: number; cboreDepth?: number; csinkDiameter?: number } {
+  const sc = SOCKET_CAP_DATA[size];
+  const cs = DIN_7991.find((r) => r.size === size);
+  return { cboreDiameter: sc?.cbDia, cboreDepth: sc?.cbDepth, csinkDiameter: cs?.d2 };
+}
 
 
 // Revolve Solid Generator (Lathe / Axis-Symmetric Revolve)
@@ -325,11 +334,16 @@ export function applyCSGHolesAndCuts(
         countersinkDiameter: 12.4,
       };
 
-      const dia = (h.type === 'tap' ? std.tapDrillDiameter : h.type === 'clearance' ? std.clearanceMedium : std.nominalDiameter) / 10;
+      // Counterbored / countersunk holes take a screw, so the through hole is the clearance hole
+      // (it used to be drilled at the nominal diameter, e.g. Ø8 for M8). Counterbore Ø/depth from
+      // DIN 974-1 (SOCKET_CAP_DATA) and countersink Ø from DIN 7991 when the size is in those tables;
+      // the older holeStandards values (screw head Ø, not the seat Ø) remain only as a fallback.
+      const seat = holeSeatDims(h.size);
+      const dia = (h.type === 'tap' ? std.tapDrillDiameter : std.clearanceMedium) / 10;
       const r = dia / 2;
-      const cbDia = (std.counterboreDiameter || 10) / 10;
+      const cbDia = (seat.cboreDiameter ?? std.counterboreDiameter ?? 10) / 10;
       const cbR = cbDia / 2;
-      const cbDepth = (std.counterboreDepth || 6) / 10;
+      const cbDepth = (seat.cboreDepth ?? std.counterboreDepth ?? 6) / 10;
       const face: SurfaceFace = h.face || 'top';
 
       const hx = h.x / 10;
@@ -390,7 +404,7 @@ export function applyCSGHolesAndCuts(
         cbBrush.updateMatrixWorld();
         currentBrush = evaluator.evaluate(currentBrush, cbBrush, SUBTRACTION);
       } else if (h.type === 'countersink') {
-        const csDia = (std.countersinkDiameter || 12.4) / 10;
+        const csDia = (seat.csinkDiameter ?? std.countersinkDiameter ?? 12.4) / 10;
         const csR = csDia / 2;
         const csDepth = Math.max(0.05, csR - r); // Standard 90° ISO Countersink
         const ext = 0.5;

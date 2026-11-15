@@ -7,7 +7,9 @@
 
 import type * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { regenerate, volumeOf, type PartDoc } from '@/cad/part/features';
+import { Vector3 } from 'three';
+import { regenerate, volumeOf, featureEdges, type PartDoc } from '@/cad/part/features';
+import { chainFromPick } from '@/cad/part/dressFeatures';
 import type { AiCadIssue } from './aiCadSchema';
 import { featurePartToPartDoc, type AiFeaturePart } from './aiFeaturePart';
 
@@ -28,11 +30,43 @@ const KERNEL_HINTS: Record<string, string> = {
   'target-missing': 'the pattern has no target feature',
 };
 
+/**
+ * Turns the perimeter probes of AI edge fillets into picked edge chains on the body as it is just
+ * before the fillet (the same chainFromPick the viewport uses). Probes that hit no feature edge are
+ * reported; duplicate chains (a tangent loop picked from several probes) are kept once.
+ */
+function resolveEdgeProbes(doc: PartDoc, issues: AiCadIssue[]) {
+  doc.features.forEach((f, idx) => {
+    const probes = (f as unknown as { aiEdgeProbes?: [number, number, number][] }).aiEdgeProbes;
+    if (f.type !== 'fillet' || !probes) return;
+    delete (f as unknown as { aiEdgeProbes?: unknown }).aiEdgeProbes;
+    const before = regenerate(doc, idx - 1);
+    const body = before.bodies[0];
+    if (!body) return;
+    const edges = featureEdges(body.geometry, 25);
+    const seen = new Set<string>();
+    let missed = 0;
+    for (const p of probes) {
+      const chain = chainFromPick(edges, new Vector3(p[0], p[1], p[2]), 1.0);
+      if (!chain) {
+        missed++;
+        continue;
+      }
+      const key = chain.pts.map((q) => q.map((v) => Math.round(v * 100)).join(',')).sort().join('|');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      f.edges.push(chain);
+    }
+    if (missed) issues.push({ severity: 'warning', code: 'fillet-edge-missing', path: f.name, message: `${missed} perimeter edge(s) could not be picked for the ${f.kind}; they stay sharp` });
+  });
+}
+
 export function buildFeaturePart(part: AiFeaturePart): { build: FeatureBuild | null; issues: AiCadIssue[] } {
   const issues: AiCadIssue[] = [];
   const partDoc = featurePartToPartDoc(part);
   let result: ReturnType<typeof regenerate>;
   try {
+    resolveEdgeProbes(partDoc, issues);
     result = regenerate(partDoc);
   } catch (e) {
     return { build: null, issues: [{ severity: 'error', code: 'kernel', path: 'base', message: `the feature kernel failed: ${(e as Error).message}` }] };

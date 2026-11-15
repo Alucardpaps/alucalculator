@@ -79,7 +79,10 @@ export function checkDocGeometry(doc: AiCadDoc, scene: ScenePartLike[] = []): Ai
   const sceneParts: CheckPart[] = applied.parts.map((p) => ({ ...p, ref: p.id }));
   const added = partsForCheck(doc.add, 'add');
   const focus = new Set<string>([...applied.changedIds, ...added.map((a) => a.ref)]);
-  return checkGeometry([...sceneParts, ...added], { assembly: true, focus });
+  const featureIssues = doc.edits.flatMap((e, i) =>
+    e.featurePart ? engineeringChecks(e.featurePart).map((x) => ({ ...x, path: `edits[${i}].part${x.path ? `.${x.path}` : ''}` })) : [],
+  );
+  return [...featureIssues, ...checkGeometry([...sceneParts, ...added], { assembly: true, focus })];
 }
 
 export function evaluateAnswer(raw: string, stopReason: string | undefined, opts: ValidateOptions = {}): AnswerEvaluation {

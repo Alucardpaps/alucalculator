@@ -19,7 +19,7 @@
  */
 
 import { type DesignKind, type DesignPart, type Point2D } from '@/design-studio/designStore';
-import { type HoleItem, type SurfaceCutItem, ISO_METRIC_HOLES } from '@/design-studio/holeStandards';
+import { type HoleItem, type SurfaceCutItem, type SurfaceFace, ISO_METRIC_HOLES } from '@/design-studio/holeStandards';
 import { generateAssemblyStep } from '@/engines/cad/StepBRepExporter';
 import { exportPartsToSTL } from '@/design-studio/exporter';
 import { streamChat, PROVIDERS, type AIFileAttachment } from '@/lib/ai/providers';
@@ -89,6 +89,8 @@ export interface GeneratedCadSolid {
     geometryMm: import('three').BufferGeometry;
     volumeMm3: number;
     record: AiGenerationRecord;
+    /** FORMAT D source, stored as params.aiFeatureSource so follow-up prompts can edit it. */
+    source: Record<string, unknown>;
   };
 }
 
@@ -1091,7 +1093,30 @@ export function buildOfficeWorkstationAssemblySolid(
   };
 }
 
+/** Kinds that stand upright with thickness along Z (geometryFactory): their machined face is "front". */
+const UPRIGHT_PLATE_KINDS = new Set<DesignKind>(['plate', 'slot-plate', 'wedge']);
+
+/**
+ * Holes and cuts of upright plates on the "top" face (or without a face) land in the plate's thin
+ * top edge: the local keyword builder wrote NEMA / flange plate holes that way. Moves them to the
+ * plate's large "front" face, where x/y are the plate's width/height coordinates they were written in.
+ */
+function plateFeaturesOnFrontFace<T extends { kind: DesignKind; holes?: HoleItem[]; cuts?: SurfaceCutItem[] }>(p: T): T {
+  if (!UPRIGHT_PLATE_KINDS.has(p.kind)) return p;
+  const toFront = <F extends { face?: SurfaceFace }>(x: F): F => (!x.face || x.face === 'top' ? { ...x, face: 'front' as SurfaceFace } : x);
+  return { ...p, holes: p.holes?.map(toFront), cuts: p.cuts?.map(toFront) };
+}
+
+/**
+ * Local keyword-based solid builder (no AI). Results are not AI-generated and are labelled so in
+ * the UI (aiSynthesized is unset).
+ */
 export function generateSolidFromPrompt(prompt: string): GeneratedCadSolid {
+  const raw = plateFeaturesOnFrontFace(generateSolidFromPromptRaw(prompt));
+  return raw.assemblyParts ? { ...raw, assemblyParts: raw.assemblyParts.map((p) => plateFeaturesOnFrontFace(p)) } : raw;
+}
+
+function generateSolidFromPromptRaw(prompt: string): GeneratedCadSolid {
   const text = prompt.trim();
   const lower = text.toLowerCase();
   const dims = extractDimensions(text);
@@ -2214,7 +2239,7 @@ import {
   localBounds,
 } from './ai/aiCadSchema';
 import { runAiCadPipeline, type AiCadChat, type AiCadPipelineResult } from './ai/aiCadPipeline';
-import { featurePartParams, type AiFeaturePart, type StandardResolution } from './ai/aiFeaturePart';
+import { featurePartParams, featurePartToSource, type AiFeaturePart, type StandardResolution } from './ai/aiFeaturePart';
 import type { FeatureBuild } from './ai/aiFeatureBuild';
 import { planAttachments, AiCadUnsupportedInputError } from './ai/aiCadVision';
 
@@ -2273,7 +2298,50 @@ export interface AiSceneEdit {
   changedIds: string[];
   addedIds: string[];
   removedIds: string[];
+  /** Feature parts rebuilt by the kernel from their edited FORMAT D source, by part id. */
+  featureRebuilds?: Record<string, FeatureRebuild>;
 }
+
+export type FeatureRebuild = NonNullable<GeneratedCadSolid['featurePart']> & {
+  name: string;
+  params: Record<string, number>;
+  materialId?: string;
+  materialName?: string;
+  color: string;
+  standards: string[];
+};
+
+/** Mass, record, params and standards of a kernel-built feature part (shared by new parts and edits). */
+function featureResult(part: AiFeaturePart, build: FeatureBuild, ctx: BuildSolidContext, warnings: AiCadIssue[], repairRounds: number, docStandards: string[]) {
+  const mat = part.materialId && MATERIAL_DENSITIES[part.materialId] ? { id: part.materialId, ...MATERIAL_DENSITIES[part.materialId] } : null;
+  const massKg = mat ? Number(((build.volumeMm3 / 1000) * mat.density / 1000).toFixed(4)) : undefined;
+  const methodology = `Feature part: LLM interpretation via ${ctx.providerLabel}, evaluated by the Part Studio feature kernel (mesh CSG); standard sizes from repo tables (see standards); mass = kernel volume × density${repairRounds > 0 ? `; ${repairRounds} automatic repair round` : ''}. Heuristic Tier overall: verify before production.`;
+  const record: AiGenerationRecord = {
+    schema: 'aegis-feature-part/1',
+    createdAt: ctx.now ?? new Date().toISOString(),
+    provider: ctx.providerLabel,
+    prompt: (ctx.prompt ?? '').slice(0, 2000),
+    repairRounds,
+    materialId: mat?.id,
+    densityGCm3: mat?.density,
+    volumeMm3: Math.round(build.volumeMm3),
+    massKg,
+    standards: part.resolutions,
+    warnings: warnings.map((w) => `${w.path ? `${w.path}: ` : ''}${w.message}`),
+    methodology,
+  };
+  const stdLabels = part.resolutions.map((r) => r.source.split(' — ')[0]);
+  return {
+    record,
+    params: featurePartParams(part),
+    materialId: mat?.id,
+    materialName: mat?.name,
+    color: (mat && MAT_COLORS[mat.id]) || '#94a3b8',
+    standards: Array.from(new Set([...docStandards, ...stdLabels])),
+    featurePart: { partDoc: build.partDoc, geometryMm: build.geometryMm, volumeMm3: build.volumeMm3, record, source: featurePartToSource(part) },
+  };
+}
+
 
 export interface BuildSolidContext {
   providerLabel: string;
@@ -2285,6 +2353,8 @@ export interface BuildSolidContext {
   idSeed?: string;
   /** Kernel result for a FORMAT D answer (from buildFeaturePart in the repair loop). */
   featureBuild?: FeatureBuild | null;
+  /** Kernel results by part (new parts and feature-part edits). */
+  featureBuilds?: WeakMap<AiFeaturePart, FeatureBuild>;
   /** Fixed timestamp for the generation record (tests). */
   now?: string;
 }
@@ -2336,41 +2406,22 @@ export function buildSolidFromAiDoc(
   });
 
   if (doc.format === 'feature') {
-    const part = doc.part;
-    const build = ctx.featureBuild;
+    const build = ctx.featureBuild ?? ctx.featureBuilds?.get(doc.part);
     if (!build) throw new Error('FORMAT D answer without a kernel build');
-    const mat = part.materialId && MATERIAL_DENSITIES[part.materialId] ? { id: part.materialId, ...MATERIAL_DENSITIES[part.materialId] } : null;
-    const massKg = mat ? Number(((build.volumeMm3 / 1000) * mat.density / 1000).toFixed(4)) : undefined;
-    const featureMethod = `Feature part: LLM interpretation via ${ctx.providerLabel}, evaluated by the Part Studio feature kernel (mesh CSG); standard sizes from repo tables (see standards); mass = kernel volume × density${result.repairRounds > 0 ? `; ${result.repairRounds} automatic repair round` : ''}. Heuristic Tier overall: verify before production.`;
-    const record: AiGenerationRecord = {
-      schema: 'aegis-feature-part/1',
-      createdAt: ctx.now ?? new Date().toISOString(),
-      provider: ctx.providerLabel,
-      prompt: (ctx.prompt ?? '').slice(0, 2000),
-      repairRounds: result.repairRounds,
-      materialId: mat?.id,
-      densityGCm3: mat?.density,
-      volumeMm3: Math.round(build.volumeMm3),
-      massKg,
-      standards: part.resolutions,
-      warnings: warnings.map((w) => `${w.path ? `${w.path}: ` : ''}${w.message}`),
-      methodology: featureMethod,
-    };
-    const params = featurePartParams(part);
-    const stdLabels = Array.from(new Set(part.resolutions.map((r) => r.source.split(' — ')[0])));
+    const fr = featureResult(doc.part, build, ctx, warnings, result.repairRounds, doc.standards);
     return {
       ...common,
-      methodology: { tier: 'heuristic', source: featureMethod },
-      standards: Array.from(new Set([...doc.standards, ...stdLabels])),
-      name: doc.name || part.name,
+      methodology: { tier: 'heuristic', source: fr.record.methodology },
+      standards: fr.standards,
+      name: doc.name || doc.part.name,
       kind: 'imported-model' as DesignKind,
-      params,
+      params: fr.params,
       holes: [],
-      color: (mat && MAT_COLORS[mat.id]) || '#94a3b8',
-      materialId: mat?.id ?? '',
-      materialName: mat?.name,
-      estimatedMassKg: massKg,
-      featurePart: { partDoc: build.partDoc, geometryMm: build.geometryMm, volumeMm3: build.volumeMm3, record },
+      color: fr.color,
+      materialId: fr.materialId ?? '',
+      materialName: fr.materialName,
+      estimatedMassKg: fr.record.massKg,
+      featurePart: fr.featurePart,
       explanation: explanation(`Feature-based part (${build.partDoc.features.filter((f) => f.type !== 'sketch').length} features) generated by ${ctx.providerLabel}.`, `${ctx.providerLabel} ile özellik tabanlı parça üretildi.`),
       features: doc.features.length ? doc.features : build.partDoc.features.filter((f) => f.type !== 'sketch').map((f) => f.name),
     };
@@ -2380,12 +2431,22 @@ export function buildSolidFromAiDoc(
     const scene = ctx.scene ?? [];
     const applied = applyEditsToScene(scene, doc, (k, p) => normalizePartParams(k as DesignKind, p));
     const added = doc.add.map((p, i) => aiPartToDesignPart(p, i, `${seed}-add`));
+    const featureRebuilds: Record<string, FeatureRebuild> = {};
+    for (const e of doc.edits) {
+      if (!e.featurePart) continue;
+      const build = ctx.featureBuilds?.get(e.featurePart);
+      if (!build) throw new Error(`feature edit of ${e.targetId} without a kernel build`);
+      const fr = featureResult(e.featurePart, build, ctx, warnings, result.repairRounds, doc.standards);
+      featureRebuilds[e.targetId] = { ...fr.featurePart, name: e.featurePart.name, params: fr.params, materialId: fr.materialId, materialName: fr.materialName, color: fr.color, standards: fr.standards };
+    }
     const sceneEdit: AiSceneEdit = {
       parts: [...applied.parts, ...added],
       changedIds: applied.changedIds,
       addedIds: added.map((a) => a.id),
       removedIds: applied.removedIds,
+      ...(Object.keys(featureRebuilds).length ? { featureRebuilds } : {}),
     };
+
     const first = applied.parts.find((p) => applied.changedIds.includes(p.id)) ?? added[0];
     const summaryEn = `${applied.changedIds.length} part(s) changed, ${added.length} added, ${applied.removedIds.length} removed`;
     return {
@@ -2465,11 +2526,21 @@ export function buildSolidFromAiDoc(
  * returns kernel errors as issues for the repair round. Successful builds are kept in `builds`.
  */
 export async function featurePostCheck(doc: AiCadDoc, builds: WeakMap<AiFeaturePart, FeatureBuild>): Promise<AiCadIssue[]> {
-  if (doc.format !== 'feature') return [];
+  const parts: { part: AiFeaturePart; path: string }[] =
+    doc.format === 'feature'
+      ? [{ part: doc.part, path: '' }]
+      : doc.format === 'edit'
+        ? doc.edits.flatMap((e, i) => (e.featurePart ? [{ part: e.featurePart, path: `edits[${i}].part` }] : []))
+        : [];
+  if (!parts.length) return [];
   const { buildFeaturePart } = await import('./ai/aiFeatureBuild');
-  const { build, issues } = buildFeaturePart(doc.part);
-  if (build) builds.set(doc.part, build);
-  return issues;
+  const out: AiCadIssue[] = [];
+  for (const { part, path } of parts) {
+    const { build, issues } = buildFeaturePart(part);
+    if (build) builds.set(part, build);
+    out.push(...issues.map((i) => (path ? { ...i, path: `${path}: ${i.path}` } : i)));
+  }
+  return out;
 }
 
 export interface GenerateSolidWithAIOptions {
@@ -2504,7 +2575,7 @@ export async function generateSolidWithAI(
   const plan = planAttachments(conn.provider, conn.model, attachments, prompt);
   if (plan.blocking) throw new AiCadUnsupportedInputError(plan.blocking.code, plan.blocking.message);
 
-  const scene = (options.scene ?? []).filter((p) => p.kind !== 'imported-model');
+  const scene = (options.scene ?? []).filter((p) => p.kind !== 'imported-model' || !!p.params?.aiFeatureSource);
   const attachmentSummary =
     attachments.length > 0
       ? `\nAttached files (${attachments.length}): ${attachments.map((a) => `${a.name} (${a.mimeType})`).join(', ')}`
@@ -2559,6 +2630,6 @@ export async function generateSolidWithAI(
     scene,
     attachmentsCount: attachments.length,
     extraWarnings: plan.notices,
-    featureBuild: result.doc.format === 'feature' ? builds.get(result.doc.part) ?? null : null,
+    featureBuilds: builds,
   });
 }

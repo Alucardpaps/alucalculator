@@ -321,6 +321,8 @@ export interface AiPartEdit {
   removeHoles?: string[] | 'all';
   addCuts: AiCut[];
   removeCuts?: string[] | 'all';
+  /** Feature part: the complete modified FORMAT D document (rebuilt by the feature kernel). */
+  featurePart?: AiFeaturePart;
 }
 
 interface DocMeta {
@@ -702,6 +704,27 @@ function validateEditDoc(v: Record<string, any>, issues: AiCadIssue[], opts: Val
         return;
       }
       const edit: AiPartEdit = { targetId: target.id, addHoles: [], addCuts: [] };
+      const isFeaturePart = !!target.params?.aiFeatureSource;
+      if (isFeaturePart) {
+        if (!isObj(e.part)) {
+          issues.push(err('edit-feature-part', `${p}.part`, `"${target.id}" is a feature part: return its complete modified FORMAT D document in "part" (start from the featurePart shown in the scene)`));
+          return;
+        }
+        for (const key of ['params', 'addHoles', 'removeHoles', 'addCuts', 'removeCuts']) {
+          if (e[key] !== undefined) issues.push(err('edit-feature-part', `${p}.${key}`, `not used for feature parts; put the change into "part"`));
+        }
+        const fr = validateFeaturePart(e.part);
+        for (const i of fr.issues) issues.push({ ...i, path: `${p}.part${i.path ? `.${i.path}` : ''}` });
+        if (fr.part) edit.featurePart = fr.part;
+        // position / rotation / name may still be changed alongside "part"; otherwise done here
+        if (e.position === undefined && e.rotation === undefined && e.name === undefined) {
+          edits.push(edit);
+          return;
+        }
+      } else if (e.part !== undefined) {
+        issues.push(err('edit-feature-part', `${p}.part`, `"${target.id}" is a primitive part; edit it with params/addHoles/…`));
+        return;
+      }
       if (e.name !== undefined) edit.name = String(e.name);
       if (e.params !== undefined) edit.params = validateParams(target.kind, e.params, `${p}.params`, issues, false);
       for (const key of ['position', 'rotation'] as const) {
@@ -1152,6 +1175,18 @@ const KEEP_PARAMS = ['width', 'height', 'depth', 'length', 'diameter', 'innerDia
  */
 export function describeSceneForAi(scene: ScenePartLike[], maxParts = 60): string {
   const rows = scene.slice(0, maxParts).map((p) => {
+    if (p.params?.aiFeatureSource) {
+      const row: Record<string, unknown> = {
+        id: p.id,
+        name: p.name,
+        kind: 'feature-part',
+        featurePart: p.params.aiFeatureSource,
+        position: { x: r1(p.position.x), y: r1(p.position.y), z: r1(p.position.z) },
+      };
+      const rot = p.rotation;
+      if (rot && (rot.x || rot.y || rot.z)) row.rotation = { x: r1(rot.x), y: r1(rot.y), z: r1(rot.z) };
+      return row;
+    }
     const params: Record<string, number | string> = {};
     for (const k of KEEP_PARAMS) {
       const v = p.params?.[k];

@@ -21,7 +21,7 @@
  *   marked "rule of thumb, unverified" and only ever produce warnings.
  */
 
-import { ISO_273_CLEARANCE, DIN_7991 } from '@/data/machiningStandards';
+import { ISO_273_CLEARANCE, DIN_7991, DIN_6885, DIN_6885_LENGTHS, type KeywayRow } from '@/data/machiningStandards';
 import { SOCKET_CAP_DATA } from '@/data/boltHeadStandards';
 import { BEARING_DATABASE } from '@/data/bearingStandards';
 import { ISO_METRIC_HOLES } from '@/design-studio/holeStandards';
@@ -43,16 +43,24 @@ export interface FeatVertex {
 
 export type AiFeatureBase =
   | { type: 'revolve'; profile: FeatVertex[] }
-  | { type: 'extrude'; outline?: FeatVertex[]; circle?: { diameter: number }; thickness: number };
+  | { type: 'extrude'; outline?: FeatVertex[]; circle?: { diameter: number }; rect?: { width: number; depth: number; cornerRadius?: number }; thickness: number };
 
 export type HoleKind = 'clearance' | 'tapped' | 'counterbore' | 'countersink';
+/** top = top face (default); front/back/left/right = planar side faces of a rectangular extrude; side = radial on a revolve. */
+export type HoleFace = 'top' | 'front' | 'back' | 'left' | 'right' | 'side';
 
 export interface AiHoleSet {
   type: 'holes';
   id: string;
   size: string;
   holeType: HoleKind;
+  face: HoleFace;
+  /**
+   * top: {x, z}; front/back: {x, y}; left/right: {z, y}; side: {angle (deg, from +X towards +Z like pcd startAngle), y}.
+   * Stored uniformly as {x, z} for top and as {u, y} for side faces (u = x, z or angle).
+   */
   positions: { x: number; z: number }[];
+  sidePositions?: { u: number; y: number }[];
   /** set when the positions came from a bolt circle (kept for an editable circular pattern) */
   pcd?: { diameter: number; count: number; startAngle: number };
   /** blind depth (mm); undefined = through all */
@@ -86,7 +94,39 @@ export interface AiRectPocket {
   depth: number;
 }
 
-export type AiTopFeature = AiHoleSet | AiCircleCut | AiRectPocket;
+/** DIN 6885-1 parallel-key seat on a revolved shaft (form A, rounded ends), sized from the shaft Ø. */
+export interface AiKeyway {
+  type: 'keyway';
+  id: string;
+  /** axial extent along Y (mm) */
+  from: number;
+  to: number;
+  /** angular position, deg from +X towards +Z (like pcd startAngle) */
+  angle: number;
+  shaftDiameter: number;
+  /** resolved from DIN 6885-1 */
+  width: number;
+  depth: number;
+}
+
+/** Fillet or chamfer on the whole top or bottom perimeter of an extruded base (picked edge chains). */
+export interface AiEdgeFillet {
+  type: 'edgeFillet';
+  id: string;
+  edge: 'top' | 'bottom';
+  kind: 'fillet' | 'chamfer';
+  size: number;
+}
+
+/** Constant-wall shell of an extruded base, with one open face. */
+export interface AiShell {
+  type: 'shell';
+  id: string;
+  thickness: number;
+  open: 'top' | 'bottom';
+}
+
+export type AiTopFeature = AiHoleSet | AiCircleCut | AiRectPocket | AiKeyway | AiEdgeFillet | AiShell;
 
 /** One table lookup, for the generation record. */
 export interface StandardResolution {
@@ -255,6 +295,30 @@ export function revolveTopAt(profile: { x: number; y: number }[], rho: number): 
   return top;
 }
 
+/** Largest radius of a revolve profile at height y (outer surface of the shaft there). */
+export function revolveRadiusAt(profile: { x: number; y: number }[], y: number): number | null {
+  let best: number | null = null;
+  for (let i = 0; i < profile.length; i++) {
+    const p = profile[i];
+    const q = profile[(i + 1) % profile.length];
+    const lo = Math.min(p.y, q.y);
+    const hi = Math.max(p.y, q.y);
+    if (y < lo - 1e-9 || y > hi + 1e-9 || Math.abs(q.y - p.y) < 1e-9) continue;
+    const x = p.x + ((y - p.y) / (q.y - p.y)) * (q.x - p.x);
+    best = best === null ? x : Math.max(best, x);
+  }
+  return best;
+}
+
+/**
+ * DIN 6885-1 row for shaft Ø d using the table's documented "over d1 to d1" ranges
+ * (min < d ≤ max). Note: findRangeRow() in machiningStandards.ts uses min ≤ d < max, which
+ * picks the next key up at the exact range limits (e.g. Ø30 → 10 mm instead of 8 mm).
+ */
+export function keywayRow(d: number): KeywayRow | null {
+  return DIN_6885.find((r) => d > r.min && d <= r.max) ?? null;
+}
+
 /** Lowest profile y at radius rho (revolve): bottom of the material under a hole. */
 export function revolveBottomAt(profile: { x: number; y: number }[], rho: number): number | null {
   let bot: number | null = null;
@@ -379,7 +443,7 @@ function validateBase(raw: unknown, issues: AiCadIssue[]): AiFeatureBase | null 
         { x: width / 2, y: depth / 2, r },
         { x: -width / 2, y: depth / 2, r },
       ];
-      return { type: 'extrude', outline, thickness };
+      return { type: 'extrude', outline, rect: { width, depth, cornerRadius: r }, thickness };
     }
     const outline = validateVertices(raw.outline, 'base.outline', issues);
     if (!outline) return null;
@@ -451,10 +515,91 @@ export function validateFeaturePart(v: Record<string, any>): { part: AiFeaturePa
           issues.push(err('hole-depth', `${path}.depth`, `blind depth must be > 0 mm (omit it for through holes), got ${show(f.depth)}`));
           return;
         }
-        const pos = validatePositions(f, path, issues);
+        const face: HoleFace = f.face ?? 'top';
+        if (!['top', 'front', 'back', 'left', 'right', 'side'].includes(face)) {
+          issues.push(err('hole-face', `${path}.face`, `must be top | front | back | left | right (rectangular extrude) | side (revolve), got ${show(f.face)}`));
+          return;
+        }
+        if (face === 'side' && base?.type !== 'revolve') {
+          issues.push(err('hole-face', `${path}.face`, '"side" (radial) holes need a revolve base'));
+          return;
+        }
+        if (face !== 'top' && face !== 'side' && !(base?.type === 'extrude' && base.rect)) {
+          issues.push(err('hole-face', `${path}.face`, `"${face}" holes need an extrude base given as "rect" (planar side faces)`));
+          return;
+        }
+        let pos: { positions: { x: number; z: number }[]; pcd?: AiHoleSet['pcd']; sidePositions?: { u: number; y: number }[] } | null;
+        if (face === 'top') pos = validatePositions(f, path, issues);
+        else {
+          const key = face === 'side' ? 'angle' : face === 'front' || face === 'back' ? 'x' : 'z';
+          if (!Array.isArray(f.positions) || f.positions.length === 0) {
+            issues.push(err('positions', `${path}.positions`, `give "positions": [{"${key}", "y"}, …] for ${face} holes`));
+            return;
+          }
+          const sidePositions: { u: number; y: number }[] = [];
+          f.positions.forEach((p: any, k: number) => {
+            if (!isObj(p) || !isNum(p[key]) || !isNum(p.y)) issues.push(err('position', `${path}.positions[${k}]`, `must be {"${key}": number, "y": number} on the ${face} face, got ${show(p)}`));
+            else sidePositions.push({ u: p[key], y: p.y });
+          });
+          pos = { positions: [], sidePositions };
+        }
         if (!pos) return;
         resolutions.push(...resolved.resolutions);
-        features.push({ type: 'holes', id, size, holeType, ...pos, depth: isNum(f.depth) ? f.depth : undefined, ...resolved });
+        features.push({ type: 'holes', id, size, holeType, face, ...pos, depth: isNum(f.depth) ? f.depth : undefined, ...resolved });
+        return;
+      }
+      if (f.type === 'keyway') {
+        if (base?.type !== 'revolve') {
+          issues.push(err('keyway', path, 'a keyway needs a revolve (shaft) base'));
+          return;
+        }
+        if (!isNum(f.from) || !isNum(f.to) || f.to <= f.from || f.from < 0) {
+          issues.push(err('keyway', path, `needs axial "from" < "to" (mm along Y, ≥ 0), got from=${show(f.from)}, to=${show(f.to)}`));
+          return;
+        }
+        const prof = baseOutline(base);
+        const R = revolveRadiusAt(prof, (f.from + f.to) / 2);
+        const d = R === null ? NaN : 2 * R;
+        const row = Number.isFinite(d) ? keywayRow(d) : null;
+        if (!row) {
+          issues.push(err('keyway', path, `no DIN 6885-1 key for a Ø${Number.isFinite(d) ? r2(d) : '?'} shaft at that height (table covers Ø6–500)`));
+          return;
+        }
+        if (f.to - f.from < row.b) {
+          issues.push(err('keyway', path, `length ${r2(f.to - f.from)} mm is shorter than the key width ${row.b} mm`));
+          return;
+        }
+        resolutions.push({ path, quantity: `Ø${r2(d)} shaft key ${row.b} × ${row.h}, shaft groove depth t1`, value: row.t1, source: 'DIN 6885-1 — machiningStandards.ts DIN_6885 (over–to ranges)', tier: 'normative' });
+        features.push({ type: 'keyway', id, from: f.from, to: f.to, angle: isNum(f.angle) ? f.angle : 0, shaftDiameter: r2(d), width: row.b, depth: row.t1 });
+        return;
+      }
+      if (f.type === 'edgeFillet') {
+        if (base?.type !== 'extrude') {
+          issues.push(err('edge-fillet', path, 'edge fillets apply to extrude bases; on a revolve put "r"/"c" on the profile vertices instead'));
+          return;
+        }
+        const kind = f.kind === 'chamfer' ? 'chamfer' : 'fillet';
+        if (f.edge !== 'top' && f.edge !== 'bottom') {
+          issues.push(err('edge-fillet', `${path}.edge`, `must be "top" or "bottom" (the whole perimeter), got ${show(f.edge)}`));
+          return;
+        }
+        if (!isNum(f.size) || f.size <= 0) {
+          issues.push(err('edge-fillet', `${path}.size`, `must be > 0 mm, got ${show(f.size)}`));
+          return;
+        }
+        features.push({ type: 'edgeFillet', id, edge: f.edge, kind, size: f.size });
+        return;
+      }
+      if (f.type === 'shell') {
+        if (base?.type !== 'extrude') {
+          issues.push(err('shell', path, 'shell applies to extrude bases; for a revolved cup model the wall in the profile'));
+          return;
+        }
+        if (!isNum(f.thickness) || f.thickness <= 0) {
+          issues.push(err('shell', `${path}.thickness`, `must be > 0 mm, got ${show(f.thickness)}`));
+          return;
+        }
+        features.push({ type: 'shell', id, thickness: f.thickness, open: f.open === 'bottom' ? 'bottom' : 'top' });
         return;
       }
       if (f.type === 'bore') {
@@ -488,7 +633,7 @@ export function validateFeaturePart(v: Record<string, any>): { part: AiFeaturePa
         features.push({ type: 'pocket', id, x: isNum(f.x) ? f.x : 0, z: isNum(f.z) ? f.z : 0, width: f.width, length: f.length, depth: f.depth });
         return;
       }
-      issues.push(err('feature-type', `${path}.type`, `must be "holes", "bore" or "pocket", got ${show(f.type)}`));
+      issues.push(err('feature-type', `${path}.type`, `must be "holes", "bore", "pocket", "keyway", "edgeFillet" or "shell", got ${show(f.type)}`));
     });
 
   if (v.materialId !== undefined && !MATERIALS.includes(v.materialId)) {
@@ -521,10 +666,77 @@ interface Circle2 {
 function featureCircles(part: AiFeaturePart): Circle2[] {
   const out: Circle2[] = [];
   for (const f of part.features) {
-    if (f.type === 'holes') {
+    if (f.type === 'holes' && f.face === 'top') {
       const rr = (f.cboreDiameter ?? f.csinkDiameter ?? f.drill) / 2;
       f.positions.forEach((p, i) => out.push({ ref: `${f.id}#${i + 1}`, x: p.x, z: p.z, r: rr }));
     } else if (f.type === 'bore') out.push({ ref: f.id, x: f.x, z: f.z, r: f.diameter / 2 });
+  }
+  return out;
+}
+
+/** Checks for side-face holes, keyways, edge fillets and shells (same rules of thumb as below). */
+function otherFeatureChecks(part: AiFeaturePart, f: AiTopFeature, path: string): AiCadIssue[] {
+  const out: AiCadIssue[] = [];
+  const base = part.base;
+  const shell = part.features.find((x): x is AiShell => x.type === 'shell');
+  if (f.type === 'holes' && f.face !== 'top') {
+    const pts = f.sidePositions ?? [];
+    const r = f.drill / 2;
+    const nominal = parseFloat(f.size.slice(1));
+    pts.forEach((p, i) => {
+      const at = `${path}${pts.length > 1 ? ` hole ${i + 1}` : ''}`;
+      let halfU = Infinity;
+      let wall: number;
+      let top: number;
+      let bottom = 0;
+      if (base.type === 'revolve') {
+        const prof = baseOutline(base);
+        const R = revolveRadiusAt(prof, p.y);
+        const ys = prof.map((q) => q.y);
+        top = Math.max(...ys);
+        bottom = Math.min(...ys);
+        if (R === null || R <= r) {
+          out.push(warn('hole-outside', at, `no material for a Ø${f.drill} radial hole at y = ${p.y}`));
+          return;
+        }
+        wall = shell ? shell.thickness : 2 * R;
+        if (f.drill > 0.5 * R) out.push(warn('cross-hole', at, `Ø${f.drill} cross hole in a Ø${r2(2 * R)} section removes much of it (hole > 0.25 × D, rule of thumb, unverified); check the shaft strength`));
+      } else {
+        const rect = base.type === 'extrude' ? base.rect : undefined;
+        if (!rect || base.type !== 'extrude') return;
+        halfU = f.face === 'front' || f.face === 'back' ? rect.width / 2 : rect.depth / 2;
+        wall = shell ? shell.thickness : f.face === 'front' || f.face === 'back' ? rect.depth : rect.width;
+        top = base.thickness;
+      }
+      const edge = Math.min(halfU - Math.abs(base.type === 'revolve' ? 0 : p.u), p.y - bottom, top - p.y);
+      if (edge < r) {
+        out.push(warn('hole-outside', at, `centre (${p.u}, ${p.y}) on the ${f.face} face is ${r2(edge)} mm from an edge but the hole radius is ${r2(r)} mm`));
+        return;
+      }
+      if (edge < f.drill) out.push(warn('edge-distance', at, `edge distance ${r2(edge)} mm on the ${f.face} face is below 1 × hole Ø = ${f.drill} mm (rule of thumb, unverified)`));
+      if (f.depth !== undefined && f.depth > wall + 1e-6) out.push(warn('depth-exceeds', at, `blind depth ${f.depth} mm exceeds the ${r2(wall)} mm of material behind the ${f.face} face`));
+      if (f.depth !== undefined && f.depth > 10 * f.drill) out.push(warn('deep-hole', at, `depth ${f.depth} mm is more than 10 × the Ø${f.drill} drill (rule of thumb, unverified)`));
+      if (f.holeType === 'tapped' && (f.depth ?? wall) < nominal) out.push(warn('thread-engagement', at, `${f.size} thread engagement ${r2(f.depth ?? wall)} mm is below 1 × d = ${nominal} mm (rule of thumb, unverified)`));
+    });
+  } else if (f.type === 'keyway' && base.type === 'revolve') {
+    const prof = baseOutline(base);
+    const R0 = revolveRadiusAt(prof, f.from);
+    const R1 = revolveRadiusAt(prof, f.to);
+    if (R0 === null || R1 === null || Math.abs(2 * R0 - f.shaftDiameter) > 0.01 || Math.abs(2 * R1 - f.shaftDiameter) > 0.01) {
+      out.push(warn('keyway-shoulder', path, `the keyway (y ${f.from}…${f.to}) runs into a diameter change; keep it on the Ø${f.shaftDiameter} step`));
+    }
+    const std = DIN_6885_LENGTHS[f.width] ?? [];
+    const len = f.to - f.from;
+    if (std.length && !std.includes(len)) out.push(warn('keyway-length', path, `key length ${r2(len)} mm is not a DIN 6885-1 standard length for b = ${f.width} (${std.join(', ')})`));
+  } else if (f.type === 'edgeFillet' && base.type === 'extrude') {
+    if (f.size >= base.thickness / 2) out.push(warn('fillet-too-large', path, `${f.kind} ${f.size} mm is not less than half the ${base.thickness} mm thickness`));
+  } else if (f.type === 'shell' && base.type === 'extrude') {
+    if (f.thickness < 1) out.push(warn('thin-feature', path, `shell wall ${f.thickness} mm is below 1 mm (rule of thumb)`));
+    const outline = baseOutline(base);
+    const xs = outline.map((p) => p.x);
+    const zs = outline.map((p) => p.y);
+    const minSpan = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs), base.thickness * 2);
+    if (2 * f.thickness >= minSpan) out.push(warn('shell-too-thick', path, `a ${f.thickness} mm wall leaves no cavity in this part`));
   }
   return out;
 }
@@ -546,8 +758,13 @@ export function engineeringChecks(part: AiFeaturePart): AiCadIssue[] {
   const outerR = part.base.type === 'revolve' ? Math.max(...outline.map((p) => p.x)) : 0;
 
   // inside the part and edge distance
+  const shell = part.features.find((x): x is AiShell => x.type === 'shell');
   for (const f of part.features) {
     const path = `features[${part.features.indexOf(f)}]`;
+    if (f.type === 'keyway' || f.type === 'edgeFillet' || f.type === 'shell' || (f.type === 'holes' && f.face !== 'top')) {
+      issues.push(...otherFeatureChecks(part, f, path));
+      continue;
+    }
     const pts = f.type === 'holes' ? f.positions : [{ x: f.x, z: f.z }];
     const featR = f.type === 'holes' ? f.drill / 2 : f.type === 'bore' ? f.diameter / 2 : Math.hypot(f.width, f.length) / 2;
     pts.forEach((p, i) => {
@@ -569,7 +786,8 @@ export function engineeringChecks(part: AiFeaturePart): AiCadIssue[] {
         if (f.type !== 'pocket') issues.push(warn('hole-outside', at, `there is no material under (${p.x}, ${p.z})`));
         return;
       }
-      const thick = s.top - s.bottom;
+      // inside a shelled part the material under a top-face feature is the shell wall
+      const thick = shell && edge > shell.thickness ? shell.thickness : s.top - s.bottom;
       if (f.type === 'holes') {
         if (f.depth !== undefined && f.depth > thick + 1e-6) issues.push(warn('depth-exceeds', at, `blind depth ${f.depth} mm exceeds the ${r2(thick)} mm of material; make it a through hole or reduce the depth`));
         if (f.depth !== undefined && f.depth > 10 * f.drill) issues.push(warn('deep-hole', at, `depth ${f.depth} mm is more than 10 × the Ø${f.drill} drill (rule of thumb for twist drills, unverified)`));
@@ -606,6 +824,42 @@ export function engineeringChecks(part: AiFeaturePart): AiCadIssue[] {
 const PLANE_XY: PlaneFrame = { origin: [0, 0, 0], normal: [0, 0, 1], xDir: [1, 0, 0] };
 const topPlane = (y: number): PlaneFrame => ({ origin: [0, y, 0], normal: [0, 1, 0], xDir: [1, 0, 0] });
 
+/**
+ * Sketch plane on a side face and the sketch coordinates of a point on it (Part Studio plane
+ * basis: v = normal × xDir). Rect faces: u is world x (front/back) or z (left/right), v = world y.
+ * Revolve "side": u is the angle (deg, +X towards +Z), plane tangent to the shaft at height y.
+ */
+export function sideFrame(base: AiFeatureBase, face: HoleFace, u: number, y: number): { plane: PlaneFrame; center: { x: number; y: number } } | null {
+  if (face === 'side') {
+    if (base.type !== 'revolve') return null;
+    const R = revolveRadiusAt(baseOutline(base), y);
+    if (R === null) return null;
+    const a = (u * Math.PI) / 180;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    // normal (c,0,s), xDir (−s,0,c) → v axis = (0,−1,0)
+    return { plane: { origin: [R * c, 0, R * s], normal: [c, 0, s], xDir: [-s, 0, c] }, center: { x: 0, y: -y } };
+  }
+  if (base.type !== 'extrude' || !base.rect) return null;
+  const { width: w, depth: d } = base.rect;
+  if (face === 'front') return { plane: { origin: [0, 0, d / 2], normal: [0, 0, 1], xDir: [1, 0, 0] }, center: { x: u, y } };
+  if (face === 'back') return { plane: { origin: [0, 0, -d / 2], normal: [0, 0, -1], xDir: [-1, 0, 0] }, center: { x: -u, y } };
+  if (face === 'right') return { plane: { origin: [w / 2, 0, 0], normal: [1, 0, 0], xDir: [0, 0, -1] }, center: { x: -u, y } };
+  if (face === 'left') return { plane: { origin: [-w / 2, 0, 0], normal: [-1, 0, 0], xDir: [0, 0, 1] }, center: { x: u, y } };
+  return null;
+}
+
+/** World points on every perimeter edge of an extruded base at height y (one per outline segment). */
+export function edgeProbes(base: AiFeatureBase, y: number): [number, number, number][] {
+  if (base.type !== 'extrude') return [];
+  if (base.circle) return [[base.circle.diameter / 2, y, 0]];
+  const pts = baseOutline(base);
+  return pts.map((p, i) => {
+    const q = pts[(i + 1) % pts.length];
+    return [(p.x + q.x) / 2, y, (p.y + q.y) / 2] as [number, number, number];
+  });
+}
+
 function polygonSketch(id: string, name: string, pts: { x: number; y: number }[]): Sketch {
   let s = emptySketch(id, name);
   const ids: string[] = [];
@@ -641,9 +895,23 @@ export function featurePartToPartDoc(part: AiFeaturePart): PartDoc {
     features.push({ id: id('ext'), type: 'extrude', name: 'Extrude', sketchId: sk, regionKeys: [], distance: part.base.thickness, direction: 'normal', operation: 'new' });
   }
 
+  // dress features right after the base: perimeter fillets/chamfers, then the shell
   for (const f of part.features) {
+    if (f.type === 'edgeFillet' && part.base.type === 'extrude') {
+      const feat = { id: id('fil'), type: 'fillet' as const, name: `${f.kind === 'fillet' ? 'Fillet' : 'Chamfer'} ${f.size} (${f.edge} edges)`, kind: f.kind, radius: f.size, edges: [] };
+      // probes on every outline edge; aiFeatureBuild turns them into picked edge chains
+      (feat as unknown as { aiEdgeProbes: [number, number, number][] }).aiEdgeProbes = edgeProbes(part.base, f.edge === 'top' ? part.base.thickness : 0);
+      features.push(feat);
+    }
+  }
+  for (const f of part.features) {
+    if (f.type === 'shell') features.push({ id: id('shell'), type: 'shell', name: `Shell ${f.thickness} (open ${f.open})`, thickness: f.thickness, openFaces: [f.open === 'top' ? '+Y' : '-Y'] });
+  }
+
+  for (const f of part.features) {
+    if (f.type === 'edgeFillet' || f.type === 'shell') continue;
     if (f.type === 'holes') {
-      const holeBase = (center: { x: number; y: number }, top: number, name: string, sketchId?: string): HoleFeature => ({
+      const holeBase = (center: { x: number; y: number }, plane: PlaneFrame, name: string, sketchId?: string): HoleFeature => ({
         id: id('hole'),
         type: 'hole',
         name,
@@ -658,15 +926,23 @@ export function featurePartToPartDoc(part: AiFeaturePart): PartDoc {
         csinkDiameter: f.csinkDiameter,
         csinkAngle: f.csinkAngle,
         threadPitch: f.threadPitch,
-        plane: topPlane(top),
-        planeLabel: 'Top face',
+        plane,
+        planeLabel: f.face === 'top' ? 'Top face' : `${f.face} face`,
         center,
         sketchId,
       });
+      const label = `${f.size} ${f.holeType} (${f.id})`;
+      if (f.face !== 'top') {
+        for (const p of f.sidePositions ?? []) {
+          const sp = sideFrame(part.base, f.face, p.u, p.y);
+          if (sp) features.push(holeBase(sp.center, sp.plane, label));
+        }
+        continue;
+      }
       const tops = f.positions.map((p) => surfaceAt(part.base, p.x, p.z)?.top ?? 0);
       if (f.pcd && f.pcd.count > 1 && tops.every((t) => Math.abs(t - tops[0]) < 1e-6)) {
         const first = f.positions[0];
-        const hole = holeBase({ x: first.x, y: -first.z }, tops[0], `${f.size} ${f.holeType} (${f.id})`);
+        const hole = holeBase({ x: first.x, y: -first.z }, topPlane(tops[0]), label);
         features.push(hole);
         features.push({ id: id('pat'), type: 'circularPattern', name: `PCD ${f.pcd.diameter} × ${f.pcd.count}`, targetFeatureId: hole.id, axis: 'Y', count: f.pcd.count, totalAngle: 360 });
         continue;
@@ -682,8 +958,29 @@ export function featurePartToPartDoc(part: AiFeaturePart): PartDoc {
         let sketch = emptySketch(sk, `${f.id} points`);
         for (const p of pts) sketch = addPointEntity(sketch, p.x, -p.z).sketch;
         features.push({ id: sk, type: 'sketch', name: `${f.id} points`, plane: topPlane(top), planeLabel: 'Top face', sketch, visible: false });
-        features.push(holeBase({ x: pts[0].x, y: -pts[0].z }, top, `${f.size} ${f.holeType} (${f.id})`, sk));
+        features.push(holeBase({ x: pts[0].x, y: -pts[0].z }, topPlane(top), label, sk));
       }
+      continue;
+    }
+    if (f.type === 'keyway') {
+      const sp = sideFrame(part.base, 'side', f.angle, (f.from + f.to) / 2);
+      if (!sp) continue;
+      const b = f.width;
+      const pts: { x: number; y: number }[] = [];
+      const cTop = -f.from - b / 2; // sketch v = −y
+      const cBot = -f.to + b / 2;
+      const seg = 8;
+      for (let k = 0; k <= seg; k++) {
+        const a = (k / seg) * Math.PI;
+        pts.push({ x: (b / 2) * Math.cos(a), y: cTop + (b / 2) * Math.sin(a) });
+      }
+      for (let k = 0; k <= seg; k++) {
+        const a = Math.PI + (k / seg) * Math.PI;
+        pts.push({ x: (b / 2) * Math.cos(a), y: cBot + (b / 2) * Math.sin(a) });
+      }
+      const sk = id('sk');
+      features.push({ id: sk, type: 'sketch', name: `${f.id} key seat`, plane: sp.plane, planeLabel: 'Shaft side', sketch: polygonSketch(sk, `${f.id} key seat`, pts), visible: false });
+      features.push({ id: id('cut'), type: 'extrude', name: `Keyway ${b} × ${f.to - f.from} (DIN 6885-1, t1 ${f.depth})`, sketchId: sk, regionKeys: [], distance: f.depth, direction: 'reverse', operation: 'cut' });
       continue;
     }
     const top = surfaceAt(part.base, f.x, f.z)?.top ?? 0;
@@ -714,4 +1011,42 @@ export function featurePartParams(part: AiFeaturePart): Record<string, number> {
   const xs = out.map((p) => p.x);
   const zs = out.map((p) => p.y);
   return { width: r2(Math.max(...xs) - Math.min(...xs)), depth: r2(Math.max(...zs) - Math.min(...zs)), height: part.base.thickness };
+}
+
+/**
+ * FORMAT D source of a resolved part (round-trips through validateFeaturePart). Stored on the
+ * scene part as params.aiFeatureSource and sent back to the AI so follow-up prompts edit it.
+ * Resolved table values are not included: they are looked up again on every rebuild.
+ */
+export function featurePartToSource(part: AiFeaturePart): Record<string, unknown> {
+  const b = part.base;
+  const base =
+    b.type === 'revolve'
+      ? { type: 'revolve', profile: b.profile }
+      : b.rect
+        ? { type: 'extrude', rect: b.rect.cornerRadius ? b.rect : { width: b.rect.width, depth: b.rect.depth }, thickness: b.thickness }
+        : b.circle
+          ? { type: 'extrude', circle: b.circle, thickness: b.thickness }
+          : { type: 'extrude', outline: b.outline, thickness: b.thickness };
+  const features = part.features.map((f) => {
+    switch (f.type) {
+      case 'holes': {
+        const common = { type: 'holes', id: f.id, size: f.size, holeType: f.holeType, ...(f.depth !== undefined ? { depth: f.depth } : {}) };
+        if (f.face === 'top') return f.pcd ? { ...common, pcd: f.pcd } : { ...common, positions: f.positions };
+        const key = f.face === 'side' ? 'angle' : f.face === 'front' || f.face === 'back' ? 'x' : 'z';
+        return { ...common, face: f.face, positions: (f.sidePositions ?? []).map((p) => ({ [key]: p.u, y: p.y })) };
+      }
+      case 'bore':
+        return { type: 'bore', id: f.id, x: f.x, z: f.z, ...(f.bearing ? { bearing: f.bearing } : { diameter: f.diameter }), ...(f.depth !== undefined ? { depth: f.depth } : {}) };
+      case 'pocket':
+        return { type: 'pocket', id: f.id, x: f.x, z: f.z, width: f.width, length: f.length, depth: f.depth };
+      case 'keyway':
+        return { type: 'keyway', id: f.id, from: f.from, to: f.to, angle: f.angle };
+      case 'edgeFillet':
+        return { type: 'edgeFillet', id: f.id, edge: f.edge, kind: f.kind, size: f.size };
+      case 'shell':
+        return { type: 'shell', id: f.id, thickness: f.thickness, open: f.open };
+    }
+  });
+  return { format: 'part', name: part.name, ...(part.materialId ? { materialId: part.materialId } : {}), base, features };
 }

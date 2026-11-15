@@ -318,7 +318,13 @@ export function openPartInPartStudio(
     }
 
     const hasImportedSolid = partDoc.features.some((f) => f.type === 'importedSolid');
-    if (!hasImportedSolid && studioGeom) {
+    // A history that builds its own body (sketch + extrude/revolve… "new", or sheet metal) must not
+    // get the stored mesh prepended as a second body: that doubled the volume and, because the mesh
+    // is re-centred while the features build from the floor, showed two offset solids.
+    const buildsOwnBody = partDoc.features.some(
+      (f) => f.type === 'sheetMetal' || ((f.type === 'extrude' || f.type === 'revolve' || f.type === 'loft' || f.type === 'sweep') && (f as { operation?: string }).operation === 'new'),
+    );
+    if (!hasImportedSolid && !buildsOwnBody && studioGeom) {
       const solidFeat: ImportedSolidFeature = {
         id: featureId('solid'),
         type: 'importedSolid',

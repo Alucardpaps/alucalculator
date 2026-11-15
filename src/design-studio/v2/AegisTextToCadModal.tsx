@@ -42,7 +42,7 @@ import {
 } from '@/engines/cad/AegisGenerativeEngine';
 import { downloadStepFile } from '@/engines/cad/StepBRepExporter';
 import { downloadFile } from '@/design-studio/exporter';
-import { aiWarningLines, aiWarningSuffix, applyAiFeaturePart, applyAiSceneEdit, formatAiCadError, sceneForAi } from './aiCadResultUi';
+import { aiWarningLines, aiWarningSuffix, applyAiFeaturePart, applyAiSceneEdit, featureHoleCount, formatAiCadError, sceneForAi } from './aiCadResultUi';
 import {
   PROVIDERS,
   readAttachmentFile,
@@ -374,6 +374,23 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
   const handleDownloadStl = () => {
     if (!activeSolid) return;
     try {
+      if (activeSolid.featurePart) {
+        // binary STL of the solid the feature kernel actually built (mm)
+        const solid = activeSolid;
+        void import('@/cad/part/features').then(({ toBinarySTL }) => {
+          const blob = new Blob([toBinarySTL([solid.featurePart!.geometryMm])], { type: 'model/stl' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${solid.name.replace(/[^a-zA-Z0-9_-]/g, '_')}.stl`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          onNotification?.(t12f(language, '📥 3D STL Mesh file exported: {name}.stl', '📥 3B STL Mesh dosyası indirildi: {name}.stl', { name: solid.name }));
+        });
+        return;
+      }
       const stlContent = exportGeneratedSolidToStl(activeSolid, activeSolid.name);
       downloadFile(stlContent, `${activeSolid.name.replace(/[^a-zA-Z0-9_-]/g, '_')}.stl`, 'text/plain');
       onNotification?.(
@@ -749,7 +766,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
                 <div className="p-2 rounded bg-[var(--bg-0)] border border-[var(--line)]">
                   <span className="text-[10px] text-[var(--alu-dim)] block">Delik / Kesit</span>
                   <span className="font-bold text-[var(--ink)]">
-                    {activeSolid.holes?.length || 0} Delik
+                    {activeSolid.featurePart ? featureHoleCount(activeSolid.featurePart.source) : activeSolid.holes?.length || 0} Delik
                     {activeSolid.outer ? ` · ${activeSolid.outer.length} Köşe Kontur` : ''}
                   </span>
                 </div>
@@ -757,7 +774,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
                 <div className="p-2 rounded bg-[var(--bg-0)] border border-[var(--line)]">
                   <span className="text-[10px] text-[var(--alu-dim)] block">{t12(language, 'Critical wall thickness', 'Kritik Et Kalınlığı')}</span>
                   <span className="font-bold text-[var(--ink)]">
-                    {activeSolid.dfm?.minWallThicknessMm ?? 6} mm
+                    {activeSolid.dfm ? `${activeSolid.dfm.minWallThicknessMm} mm` : '—'}
                   </span>
                 </div>
               </div>
@@ -853,7 +870,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
 
             <button
               type="button"
-              disabled={!activeSolid || !!activeSolid.featurePart}
+              disabled={!activeSolid}
               onClick={handleDownloadStl}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-[var(--line)] bg-[var(--bg-2)] hover:border-[var(--cyan)]/50 text-[var(--ink)] text-xs font-bold transition-colors disabled:opacity-40 cursor-pointer"
               title="Download 3D STL mesh file"
