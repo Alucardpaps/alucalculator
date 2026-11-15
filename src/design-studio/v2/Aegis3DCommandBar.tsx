@@ -46,6 +46,7 @@ import {
 import { useAISettings, useAIReady } from '@/lib/ai/aiSettingsStore';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12, t12f } from '@/locales/t12';
+import { aiWarningSuffix, applyAiFeaturePart, applyAiSceneEdit, formatAiCadError, sceneForAi } from './aiCadResultUi';
 
 interface Aegis3DCommandBarProps {
   isOpen: boolean;
@@ -110,6 +111,32 @@ export function Aegis3DCommandBar({
   ];
 
   const addGeneratedSolidToStore = (generated: GeneratedCadSolid) => {
+    if (generated.featurePart) {
+      applyAiFeaturePart(generated);
+      setTimeout(() => triggerCameraView('fit'), 100);
+      onNotification?.(
+        t12f(language, '⚡ 3D Solid Model Generated: {name}{massNote}{dfmNote}', '⚡ 3B Katı Model Üretildi: {name}{massNote}{dfmNote}', {
+          name: generated.name,
+          massNote: generated.estimatedMassKg ? ` · ${generated.estimatedMassKg} kg` : '',
+          dfmNote: '',
+        }) + aiWarningSuffix(generated, language)
+      );
+      onClose();
+      return;
+    }
+    if (generated.sceneEdit) {
+      const r = applyAiSceneEdit(generated);
+      setTimeout(() => triggerCameraView('fit'), 100);
+      onNotification?.(
+        t12f(language, 'AI edit applied: {changed} changed, {added} added, {removed} removed', 'AI düzenlemesi uygulandı: {changed} değişti, {added} eklendi, {removed} silindi', {
+          changed: r?.changed ?? 0,
+          added: r?.added ?? 0,
+          removed: r?.removed ?? 0,
+        }) + aiWarningSuffix(generated, language)
+      );
+      onClose();
+      return;
+    }
     const store = useDesignStore.getState();
     store.pushHistory();
 
@@ -139,7 +166,7 @@ export function Aegis3DCommandBar({
       outer: generated.outer,
       inner: generated.inner,
       solidOp: generated.solidOp,
-      position: { x: 0, y: 0, z: 0 },
+      position: generated.groundedPosition ?? { x: 0, y: 0, z: 0 },
       rotation: { x: 0, y: 0, z: 0 },
       scale: { x: 1, y: 1, z: 1 },
       color: generated.color,
@@ -166,7 +193,8 @@ export function Aegis3DCommandBar({
     const dfmNote = generated.dfm ? ` (DFM: %${generated.dfm.score})` : '';
     const massNote = generated.estimatedMassKg ? ` · ${generated.estimatedMassKg} kg` : '';
     onNotification?.(
-      t12f(language, '⚡ 3D Solid Model Generated: {name}{massNote}{dfmNote}', '⚡ 3B Katı Model Üretildi: {name}{massNote}{dfmNote}', { name: generated.name, massNote, dfmNote })
+      t12f(language, '⚡ 3D Solid Model Generated: {name}{massNote}{dfmNote}', '⚡ 3B Katı Model Üretildi: {name}{massNote}{dfmNote}', { name: generated.name, massNote, dfmNote }) +
+        (generated.aiSynthesized ? aiWarningSuffix(generated, language) : '')
     );
     onClose();
   };
@@ -190,11 +218,11 @@ export function Aegis3DCommandBar({
     if (!input.trim() && attachments.length === 0) return;
     setIsAiBusy(true);
     try {
-      const generated = await generateSolidWithAI(input, attachments);
+      const generated = await generateSolidWithAI(input, attachments, undefined, undefined, { scene: sceneForAi() });
       addGeneratedSolidToStore(generated);
-    } catch (err: any) {
+    } catch (err: unknown) {
       onNotification?.(
-        err?.message ||
+        formatAiCadError(err, language) ||
           t12(
             language,
             'AI synthesis failed. Check /ai-connect settings.',

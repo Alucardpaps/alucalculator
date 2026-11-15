@@ -42,6 +42,7 @@ import {
 } from '@/engines/cad/AegisGenerativeEngine';
 import { downloadStepFile } from '@/engines/cad/StepBRepExporter';
 import { downloadFile } from '@/design-studio/exporter';
+import { aiWarningLines, aiWarningSuffix, applyAiFeaturePart, applyAiSceneEdit, formatAiCadError, sceneForAi } from './aiCadResultUi';
 import {
   PROVIDERS,
   readAttachmentFile,
@@ -225,20 +226,37 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
     );
 
     try {
-      const result = await generateSolidWithAI(prompt, attachments, undefined, (delta) => {
-        if (delta) {
-          setAiStatusText(
-            t12(language, `AI synthesizing 3D solid and contour coordinates...`, `AI 3B katı model ve kontur koordinatlarını sentezliyor...`)
-          );
+      let repairing = false;
+      const result = await generateSolidWithAI(
+        prompt,
+        attachments,
+        undefined,
+        (delta) => {
+          if (delta && !repairing) {
+            setAiStatusText(
+              t12(language, `AI synthesizing 3D solid and contour coordinates...`, `AI 3B katı model ve kontur koordinatlarını sentezliyor...`)
+            );
+          }
+        },
+        {
+          scene: sceneForAi(),
+          onStatus: () => {
+            repairing = true;
+            setAiStatusText(
+              t12(language, 'The first answer had problems; asking the AI to correct them (1 automatic repair round)...', 'İlk cevapta sorunlar var; AI\'dan düzeltmesi isteniyor (1 otomatik düzeltme turu)...')
+            );
+          },
         }
-      });
+      );
       setAiSolid(result);
       setAiStatusText('');
       onNotification?.(
-        t12f(language, '✨ Custom 3D Solid Generated with AI: {name}', '✨ AI ile Özel 3B Model Üretildi: {name}', { name: result.name })
+        t12f(language, '✨ Custom 3D Solid Generated with AI: {name}', '✨ AI ile Özel 3B Model Üretildi: {name}', { name: result.name }) +
+          aiWarningSuffix(result, language)
       );
-    } catch (err: any) {
-      setAiError(err?.message || String(err));
+    } catch (err: unknown) {
+      setAiSolid(null);
+      setAiError(formatAiCadError(err, language));
       setAiStatusText('');
     } finally {
       setIsAiLoading(false);
@@ -255,6 +273,31 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
 
   const handleAddToScene = () => {
     if (!activeSolid) return;
+
+    if (activeSolid.featurePart) {
+      applyAiFeaturePart(activeSolid);
+      setTimeout(() => triggerCameraView('fit'), 100);
+      onNotification?.(
+        t12f(language, '⚡ "{name}" added to 3D workspace!', '⚡ "{name}" başarıyla 3B çalışma alanına eklendi!', { name: activeSolid.name }) +
+          aiWarningSuffix(activeSolid, language)
+      );
+      onClose();
+      return;
+    }
+
+    if (activeSolid.sceneEdit) {
+      const r = applyAiSceneEdit(activeSolid);
+      setTimeout(() => triggerCameraView('fit'), 100);
+      onNotification?.(
+        t12f(language, 'AI edit applied: {changed} changed, {added} added, {removed} removed', 'AI düzenlemesi uygulandı: {changed} değişti, {added} eklendi, {removed} silindi', {
+          changed: r?.changed ?? 0,
+          added: r?.added ?? 0,
+          removed: r?.removed ?? 0,
+        })
+      );
+      onClose();
+      return;
+    }
 
     const store = useDesignStore.getState();
     store.pushHistory();
@@ -285,7 +328,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
       outer: activeSolid.outer,
       inner: activeSolid.inner,
       solidOp: activeSolid.solidOp,
-      position: { x: 0, y: 0, z: 0 },
+      position: activeSolid.groundedPosition ?? { x: 0, y: 0, z: 0 },
       rotation: { x: 0, y: 0, z: 0 },
       scale: { x: 1, y: 1, z: 1 },
       color: activeSolid.color,
@@ -604,9 +647,9 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
 
           {aiError && (
             <div className="p-2.5 rounded bg-[var(--bad)]/15 border border-[var(--bad)]/40 text-xs text-[var(--bad)] flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <AlertTriangle size={14} className="shrink-0" />
-                <span>{aiError}</span>
+              <div className="flex items-start gap-2">
+                <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                <span className="whitespace-pre-line break-words">{aiError}</span>
               </div>
               <Link
                 href="/ai-connect/"
@@ -665,6 +708,11 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
                     <span className="flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-[var(--cyan)]/20 text-[var(--cyan)] border border-[var(--cyan)]/40">
                       <CheckCircle2 size={11} />
                       <span>AI: {activeSolid.providerLabel}</span>
+                    </span>
+                  )}
+                  {!activeSolid.aiSynthesized && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[var(--bg-2)] text-[var(--alu-dim)] border border-[var(--line)]">
+                      {t12(language, 'Local keyword preview (not AI-generated)', 'Yerel anahtar kelime önizlemesi (AI üretimi değil)')}
                     </span>
                   )}
                 </div>
@@ -746,6 +794,19 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
                 </div>
               )}
 
+              {/* Schema / geometry warnings left after the automatic repair round */}
+              {aiSolid && aiWarningLines(aiSolid, language).length > 0 && (
+                <div className="p-2.5 rounded bg-[var(--warn)]/10 border border-[var(--warn)]/35 text-[10.5px] text-[var(--warn)] space-y-1">
+                  <div className="flex items-center gap-1.5 font-bold">
+                    <AlertTriangle size={13} className="shrink-0" />
+                    <span>{t12(language, 'AI result warnings (check before using):', 'AI sonucu uyarıları (kullanmadan önce kontrol edin):')}</span>
+                  </div>
+                  {aiWarningLines(aiSolid, language).map((w, i) => (
+                    <div key={i} className="pl-4 break-words">• {w}</div>
+                  ))}
+                </div>
+              )}
+
               {/* Methodology tier notice for AI output (AGENTS.md §6.1 — Heuristic Tier) */}
               {activeSolid.methodology?.tier === 'heuristic' && (
                 <div className="p-2.5 rounded bg-[var(--warn)]/10 border border-[var(--warn)]/35 text-[10.5px] text-[var(--warn)] flex items-start gap-1.5">
@@ -781,7 +842,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
           <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled={!activeSolid}
+              disabled={!activeSolid || !!activeSolid.featurePart}
               onClick={handleDownloadStep}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-[var(--cyan)]/40 bg-[var(--cyan)]/10 hover:bg-[var(--cyan)]/20 text-[var(--cyan)] text-xs font-bold transition-colors disabled:opacity-40 cursor-pointer"
               title="Download ISO 10303-21 STEP B-Rep file"
@@ -792,7 +853,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
 
             <button
               type="button"
-              disabled={!activeSolid}
+              disabled={!activeSolid || !!activeSolid.featurePart}
               onClick={handleDownloadStl}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-[var(--line)] bg-[var(--bg-2)] hover:border-[var(--cyan)]/50 text-[var(--ink)] text-xs font-bold transition-colors disabled:opacity-40 cursor-pointer"
               title="Download 3D STL mesh file"
@@ -818,7 +879,11 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
               className="flex items-center gap-1.5 px-4 py-1.5 rounded bg-[var(--cyan)] hover:brightness-110 text-[var(--accent-ink)] text-xs font-extrabold shadow-lg transition-all disabled:opacity-40 cursor-pointer"
             >
               <Plus size={14} />
-              <span>{t12(language, 'Add to 3D Viewport', '3B Sahneye Ekle')}</span>
+              <span>
+                {activeSolid?.sceneEdit
+                  ? t12(language, 'Apply AI edit to scene', 'AI düzenlemesini sahneye uygula')
+                  : t12(language, 'Add to 3D Viewport', '3B Sahneye Ekle')}
+              </span>
             </button>
           </div>
         </div>

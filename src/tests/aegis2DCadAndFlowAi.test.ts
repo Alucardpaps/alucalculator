@@ -122,7 +122,7 @@ describe('AeGiS Flow Engine & CAD Bridge', () => {
     expect(pipeline).toBeDefined();
     const schemaIds = pipeline.nodes.map((n) => (n.data as any).schemaId);
     expect(schemaIds).toContain('geom-i-beam');
-    expect(schemaIds).toContain('beam-deflection');
+    expect(schemaIds).toContain('mech-beam-deflection');
 
     // Test bridge to 2D
     const res2D = transferFlowPipelineToCad(pipeline, '2D');

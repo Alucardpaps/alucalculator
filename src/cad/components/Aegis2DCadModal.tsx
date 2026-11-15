@@ -35,6 +35,7 @@ import {
   generate2DCadWithAI,
   generate2DCadFromPrompt,
   addGenerated2DCadToStore,
+  Ai2DGenerationError,
   type Generated2DCadDrawing,
 } from '@/engines/cad/Aegis2DCadEngine';
 import {
@@ -208,7 +209,12 @@ export function Aegis2DCadModal({
         );
       }
     } catch (err: any) {
-      if (err.name !== 'AbortError') {
+      if (err instanceof Ai2DGenerationError) {
+        const head = err.truncated
+          ? t12(language, 'The AI answer was cut off before the JSON was complete, even after one automatic retry. Nothing was drawn.', 'AI cevabı, bir otomatik yeniden denemeden sonra da JSON tamamlanmadan kesildi. Hiçbir şey çizilmedi.')
+          : t12(language, 'The AI drawing could not be used, even after one automatic repair round. Nothing was drawn. Problems:', 'AI çizimi, bir otomatik düzeltme turundan sonra da kullanılamadı. Hiçbir şey çizilmedi. Sorunlar:');
+        setErrorMessage([head, ...(err.truncated ? [] : err.issues.slice(0, 8).map((i) => `• ${i}`))].join('\n'));
+      } else if (err.name !== 'AbortError') {
         setErrorMessage(
           err?.message ||
             (t12(language, 'Error during 2D CAD synthesis.', '2B CAD sentezleme sırasında bir hata oluştu.'))
@@ -433,7 +439,7 @@ export function Aegis2DCadModal({
             {errorMessage && (
               <div className="p-2.5 rounded-[var(--radius-s)] bg-rose-500/15 border border-rose-500/40 text-rose-300 flex items-start gap-2">
                 <AlertTriangle size={14} className="shrink-0 mt-0.5" />
-                <span className="text-[11px]">{errorMessage}</span>
+                <span className="text-[11px] whitespace-pre-line break-words">{errorMessage}</span>
               </div>
             )}
 
@@ -475,6 +481,11 @@ export function Aegis2DCadModal({
                     <p className="text-[11px] text-slate-400 mt-0.5">
                       {t12(language, lastGenerated.explanation.en, lastGenerated.explanation.tr)}
                     </p>
+                    {!lastGenerated.aiSynthesized && (
+                      <p className="text-[10.5px] font-bold text-[var(--warn)] mt-1">
+                        {t12(language, 'Local keyword preview (not AI-generated)', 'Yerel anahtar kelime önizlemesi (AI üretimi değil)')}
+                      </p>
+                    )}
                   </div>
                   <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px] border border-emerald-500/30 shrink-0">
                     {lastGenerated.entities.length} {t12(language, 'Entities', 'Varlık')}

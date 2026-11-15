@@ -219,7 +219,8 @@ export function WorkbenchHeader({
             type="button"
             onClick={onOpenTextToCad}
             className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 border border-[var(--cyan)]/50 text-[var(--cyan)] font-extrabold text-[10px] flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm active:scale-95"
-            title={t12(language, 'Open AeGiS Text-to-CAD Studio', 'AeGiS Metinden 3B CAD Stüdyosunu Aç')}
+            title={t12(language, 'Text-to-CAD: opens the AeGiS studio where you describe a part in words, or upload an image or PDF, and the AI models it.', 'Metinden CAD: parçayı kelimelerle tarif ettiğiniz veya görsel/PDF yüklediğiniz AeGiS stüdyosunu açar; AI parçayı modeller.')}
+            aria-label={t12(language, 'Text-to-CAD: opens the AeGiS studio where you describe a part in words, or upload an image or PDF, and the AI models it.', 'Metinden CAD: parçayı kelimelerle tarif ettiğiniz veya görsel/PDF yüklediğiniz AeGiS stüdyosunu açar; AI parçayı modeller.')}
           >
             <Sparkles size={12} className="text-[var(--cyan)]" />
             <span className="hidden 2xl:inline">{t12(language, 'Text-to-CAD', 'Metinden CAD')}</span>
@@ -232,7 +233,8 @@ export function WorkbenchHeader({
             type="button"
             onClick={onOpenCommandBar}
             className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 border border-[var(--cyan)]/40 text-[var(--cyan)] font-extrabold text-[10px] flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95"
-            title={t12(language, 'Open AeGiS 3D Command Console (Ctrl+K)', 'AeGiS 3D Doğal Komut Konsolunu Aç (Ctrl+K)')}
+            title={t12(language, 'Command Console (Ctrl+K): type a short command or dimensions for the selected part, e.g. 120x80x15 or M6 bolt, or attach an image/PDF.', 'Komut Konsolu (Ctrl+K): seçili parça için kısa bir komut veya ölçü yazın (ör. 120x80x15, M6 cıvata) ya da görsel/PDF ekleyin.')}
+            aria-label={t12(language, 'Command Console (Ctrl+K): type a short command or dimensions for the selected part, e.g. 120x80x15 or M6 bolt, or attach an image/PDF.', 'Komut Konsolu (Ctrl+K): seçili parça için kısa bir komut veya ölçü yazın (ör. 120x80x15, M6 cıvata) ya da görsel/PDF ekleyin.')}
           >
             <Terminal size={12} className="text-[var(--cyan)]" />
             <span className="hidden 2xl:inline">{t12(language, 'Command Console', 'AeGiS Komut')}</span>

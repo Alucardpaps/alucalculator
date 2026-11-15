@@ -39,6 +39,7 @@ import {
   generateFlowPipelineFromPrompt,
   loadFlowPipelineIntoStore,
   transferFlowPipelineToCad,
+  FlowAiGenerationError,
   type GeneratedFlowPipeline,
 } from '@/flow/engine/AegisFlowEngine';
 import {
@@ -217,7 +218,12 @@ export function AegisFlowAiModal({
         );
       }
     } catch (err: any) {
-      if (err.name !== 'AbortError') {
+      if (err instanceof FlowAiGenerationError) {
+        const head = err.truncated
+          ? t12(language, 'The AI answer was cut off before the JSON was complete, even after one automatic retry. Nothing was loaded.', 'AI cevabı, bir otomatik yeniden denemeden sonra da JSON tamamlanmadan kesildi. Hiçbir şey yüklenmedi.')
+          : t12(language, 'The AI graph could not be used, even after one automatic repair round. Nothing was loaded. Problems:', 'AI grafiği, bir otomatik düzeltme turundan sonra da kullanılamadı. Hiçbir şey yüklenmedi. Sorunlar:');
+        setErrorMessage([head, ...err.issues.slice(0, 8).map((i) => `• ${i.path ? `${i.path}: ` : ''}${i.message}`)].join('\n'));
+      } else if (err.name !== 'AbortError') {
         setErrorMessage(
           err?.message ||
             (isTr ? 'Akış sentezleme sırasında bir hata oluştu.' : 'Error during Flow pipeline synthesis.')
@@ -460,7 +466,7 @@ export function AegisFlowAiModal({
             {errorMessage && (
               <div className="p-2.5 rounded-[var(--radius-s)] bg-rose-500/15 border border-rose-500/40 text-rose-300 flex items-start gap-2">
                 <AlertTriangle size={14} className="shrink-0 mt-0.5" />
-                <span className="text-[11px]">{errorMessage}</span>
+                <span className="text-[11px] whitespace-pre-line break-words">{errorMessage}</span>
               </div>
             )}
 
@@ -502,6 +508,11 @@ export function AegisFlowAiModal({
                     <p className="text-[11px] text-slate-400 mt-0.5">
                       {isTr ? lastGenerated.description.tr : lastGenerated.description.en}
                     </p>
+                    {lastGenerated.isTemplate && (
+                      <p className="text-[10.5px] font-bold text-[var(--warn)] mt-1">
+                        {t12(language, 'Built-in template, not AI-generated: only a power-train and an I-beam template exist, whatever you type. Connect an AI on /ai-connect for a graph built from your request.', 'Yerleşik şablon, AI üretimi değil: ne yazarsanız yazın yalnızca güç aktarımı ve I kiriş şablonu vardır. İsteğinize göre kurulmuş grafik için /ai-connect üzerinden bir AI bağlayın.')}
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <span className="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-bold text-[10px] border border-cyan-500/30">

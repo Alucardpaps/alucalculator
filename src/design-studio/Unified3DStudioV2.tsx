@@ -46,6 +46,8 @@ import {
   Download,
   GraduationCap,
   FileText,
+  Zap,
+  Paperclip,
 } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12, t12f } from '@/locales/t12';
@@ -116,6 +118,7 @@ import { calculateAssemblyMassProperties } from '@/design-studio/materialsEngine
 import { triggerCameraView } from '@/design-studio/cadCameraDispatcher';
 import { loadCADFile } from '@/design-studio/cadImporter';
 import { generateSolidFromPrompt, generateSolidWithAI } from '@/engines/cad/AegisGenerativeEngine';
+import { aiWarningSuffix, applyAiFeaturePart, applyAiSceneEdit, formatAiCadError, sceneForAi } from '@/design-studio/v2/aiCadResultUi';
 import { useAIReady } from '@/lib/ai/aiSettingsStore';
 import { SheetMetalStudioModal } from '@/design-studio/SheetMetalStudioModal';
 import { StudioRegionsContext, type StudioRegionEls } from '@/design-studio/v2/studioRegions';
@@ -715,8 +718,37 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
     setIsQuickAiBusy(true);
     try {
       const generated = useAiApi
-        ? await generateSolidWithAI(promptText)
+        ? await generateSolidWithAI(promptText, [], undefined, undefined, { scene: sceneForAi() })
         : generateSolidFromPrompt(promptText);
+
+      if (generated.featurePart) {
+        applyAiFeaturePart(generated);
+        setQuickPrompt('');
+        setRightOpen(true);
+        setTimeout(() => triggerCameraView('fit'), 80);
+        ping(
+          t12f(language, '⚡ Synthesized 3D Solid: {name}', '⚡ 3D Katı Model Üretildi: {name}', { name: generated.name }) +
+            (generated.estimatedMassKg ? ` · ${generated.estimatedMassKg} kg` : '') +
+            aiWarningSuffix(generated, language)
+        );
+        return;
+      }
+
+      if (generated.sceneEdit) {
+        const r = applyAiSceneEdit(generated);
+        setQuickPrompt('');
+        setRightOpen(true);
+        setTimeout(() => triggerCameraView('fit'), 80);
+        ping(
+          t12f(language, 'AI edit applied: {changed} changed, {added} added, {removed} removed', 'AI düzenlemesi uygulandı: {changed} değişti, {added} eklendi, {removed} silindi', {
+            changed: r?.changed ?? 0,
+            added: r?.added ?? 0,
+            removed: r?.removed ?? 0,
+          }) + aiWarningSuffix(generated, language)
+        );
+        return;
+      }
+
       const store = useDesignStore.getState();
       store.pushHistory();
 
@@ -736,7 +768,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
           outer: generated.outer,
           inner: generated.inner,
           solidOp: generated.solidOp,
-          position: { x: 0, y: 0, z: 0 },
+          position: generated.groundedPosition ?? { x: 0, y: 0, z: 0 },
           rotation: { x: 0, y: 0, z: 0 },
           scale: { x: 1, y: 1, z: 1 },
           color: generated.color,
@@ -765,10 +797,10 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
       const partCountNote = generated.assemblyParts?.length ? t12f(language, ' ({n}-part assembly)', ' ({n} Parçalı Montaj)', { n: generated.assemblyParts.length }) : '';
       ping(
         t12f(language, '⚡ Synthesized 3D Solid: {name}', '⚡ 3D Katı Model Üretildi: {name}', { name: generated.name }) +
-          `${partCountNote}${massNote}${dfmNote}`
+          `${partCountNote}${massNote}${dfmNote}` + (generated.aiSynthesized ? aiWarningSuffix(generated, language) : '')
       );
     } catch (err: any) {
-      ping(err?.message || t12(language, 'Could not parse part specification', 'Parça tanımı çözümlenemedi'));
+      ping(formatAiCadError(err, language) || t12(language, 'Could not parse part specification', 'Parça tanımı çözümlenemedi'));
     } finally {
       setIsQuickAiBusy(false);
     }
@@ -1213,9 +1245,10 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
           <span data-testid="mode-guidance" className="text-[var(--muted)] truncate max-w-[46ch]">{guidance}</span>
         </div>
 
-        {/* Right: Inline AeGiS Natural Language & Multimodal AI 3D Solid Synthesizer */}
-        <div className="hidden xl:flex items-center gap-1.5 w-[400px] shrink-0">
-          <div className="relative flex-1">
+        {/* Right: labelled AI group. Full labels from 1100px up; below that icons only (tooltips + aria-labels carry the meaning). */}
+        <div data-testid="ai-action-group" role="group" aria-label={t12(language, 'AI actions', 'AI işlemleri')} className="flex items-center gap-1.5 shrink-0 pl-3 border-l border-[var(--line)]">
+          <span className="text-[9px] font-bold text-[var(--alu-dim)] whitespace-nowrap">{t12(language, 'AI', 'AI')}</span>
+          <div className="relative hidden min-[1100px]:block w-[190px] min-[1500px]:w-[280px] shrink-0">
             <Wand2 size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--cyan)]" />
             <input
               type="text"
@@ -1224,8 +1257,10 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleQuickSynthesize(isAiConnected);
               }}
+              aria-label={t12(language, 'Describe the 3D part in words, e.g. "4-hole M12 flange, 160 mm OD". Then press Enter, Quick build or AI Draw.', 'Parçayı kelimelerle tarif edin, ör. "4 delikli M12 flanş, Ø160". Sonra Enter, Hızlı Üret veya AI Çiz\'e basın.')}
+              title={t12(language, 'Describe the 3D part in words, e.g. "4-hole M12 flange, 160 mm OD". Then press Enter, Quick build or AI Draw.', 'Parçayı kelimelerle tarif edin, ör. "4 delikli M12 flanş, Ø160". Sonra Enter, Hızlı Üret veya AI Çiz\'e basın.')}
               placeholder={
-                t12(language, 'Type to generate 3D: "4-hole M12 flange", "Ø25x120 keyway shaft"...', 'Metinle 3D çiz: "4 delikli M12 flanş", "Ø25x120 kamalı mil"...')
+                t12(language, 'Describe a part: "4-hole M12 flange"…', 'Parçayı yazın: "4 delikli M12 flanş"…')
               }
               className="w-full h-7 pl-7 pr-2 rounded-[var(--radius-s)] bg-[var(--bg-1)] border border-[var(--line)] text-[10.5px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none focus:border-[var(--cyan)]"
             />
@@ -1234,17 +1269,20 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
             type="button"
             onClick={() => handleQuickSynthesize(false)}
             disabled={!quickPrompt.trim() || isQuickAiBusy}
-            className="h-7 px-2 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:border-[var(--cyan)] border border-[var(--line)] disabled:opacity-40 text-[var(--ink)] font-bold text-[10px] cursor-pointer shrink-0"
-            title={t12(language, 'Instant Parametric Build', 'Anında Parametrik Üret')}
+            className="hidden min-[1100px]:flex h-7 px-2 items-center gap-1 whitespace-nowrap rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:border-[var(--cyan)] border border-[var(--line)] disabled:opacity-40 text-[var(--ink)] font-bold text-[10px] cursor-pointer shrink-0 focus-visible:[box-shadow:var(--focus-ring)]"
+            title={t12(language, 'Quick build: makes a simple parametric part from your text with built-in presets (flange, shaft, bracket…). Needs a text description; no AI connection required.', 'Hızlı Üret: yazdığınız metinden yerleşik şablonlarla basit bir parametrik parça üretir (flanş, mil, braket…). Metin gerekir; AI bağlantısı gerekmez.')}
+            aria-label={t12(language, 'Quick build: makes a simple parametric part from your text with built-in presets (flange, shaft, bracket…). Needs a text description; no AI connection required.', 'Hızlı Üret: yazdığınız metinden yerleşik şablonlarla basit bir parametrik parça üretir (flanş, mil, braket…). Metin gerekir; AI bağlantısı gerekmez.')}
           >
-            {t12(language, '+ Fast', '+ Hızlı')}
+            <Zap size={11} />
+            <span>{t12(language, 'Quick build', 'Hızlı Üret')}</span>
           </button>
           <button
             type="button"
             onClick={() => handleQuickSynthesize(true)}
             disabled={!quickPrompt.trim() || isQuickAiBusy}
-            className="h-7 px-2.5 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:brightness-110 disabled:opacity-40 text-[var(--accent-ink)] font-extrabold text-[10px] cursor-pointer shrink-0 flex items-center gap-1"
-            title={t12(language, 'Synthesize Custom 3D with Connected AI API', 'Bağlı AI API Anahtarı ile Özel Çiz (/ai-connect)')}
+            className="hidden min-[1100px]:flex h-7 px-2.5 items-center gap-1 whitespace-nowrap rounded-[var(--radius-s)] bg-[var(--cyan)] hover:brightness-110 disabled:opacity-40 text-[var(--accent-ink)] font-extrabold text-[10px] cursor-pointer shrink-0 focus-visible:[box-shadow:var(--focus-ring)]"
+            title={t12(language, 'AI Draw: sends your text to the connected AI, which designs the part or assembly (set up in AI Connect). Needs a text description and a connected AI.', 'AI Çiz: yazdığınız metni bağlı AI\'a gönderir; AI parçayı veya montajı tasarlar (AI Bağlantısı\'ndan kurulur). Metin ve bağlı bir AI gerekir.')}
+            aria-label={t12(language, 'AI Draw: sends your text to the connected AI, which designs the part or assembly (set up in AI Connect). Needs a text description and a connected AI.', 'AI Çiz: yazdığınız metni bağlı AI\'a gönderir; AI parçayı veya montajı tasarlar (AI Bağlantısı\'ndan kurulur). Metin ve bağlı bir AI gerekir.')}
           >
             <Sparkles size={11} />
             <span>{isQuickAiBusy ? '...' : t12(language, 'AI Draw', 'AI Çiz')}</span>
@@ -1252,19 +1290,22 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
           <button
             type="button"
             onClick={() => setTextToCadModalOpen(true)}
-            className="h-7 px-2 rounded-[var(--radius-s)] bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 border border-[var(--cyan)]/40 text-[var(--cyan)] font-bold text-[10px] cursor-pointer shrink-0"
-            title={t12(language, 'Upload Image or 2D PDF Drawing to Draw 3D Part', 'Görsel (PNG/JPG) veya 2D PDF Teknik Resim Yükleyerek 3B Parça Çiz')}
+            className="h-7 px-2 flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-s)] bg-[var(--accent-soft)] hover:brightness-110 border border-[var(--accent-line)] text-[var(--cyan)] font-bold text-[10px] cursor-pointer shrink-0 focus-visible:[box-shadow:var(--focus-ring)]"
+            title={t12(language, 'Image / PDF to 3D: opens the Text-to-CAD studio where you upload a photo, sketch (PNG/JPG) or 2D PDF drawing and the AI models the part from it.', 'Görsel / PDF → 3B: Metinden CAD stüdyosunu açar; fotoğraf, eskiz (PNG/JPG) veya 2B PDF teknik resim yüklersiniz, AI parçayı ona göre modeller.')}
+            aria-label={t12(language, 'Image / PDF to 3D: opens the Text-to-CAD studio where you upload a photo, sketch (PNG/JPG) or 2D PDF drawing and the AI models the part from it.', 'Görsel / PDF → 3B: Metinden CAD stüdyosunu açar; fotoğraf, eskiz (PNG/JPG) veya 2B PDF teknik resim yüklersiniz, AI parçayı ona göre modeller.')}
           >
-            {t12(language, '📎 Img/PDF', '📎 Görsel/PDF')}
+            <Paperclip size={12} />
+            <span className="hidden min-[1100px]:inline">{t12(language, 'Image / PDF', 'Görsel / PDF')}</span>
           </button>
           <button
             type="button"
             onClick={() => setCadTrainingModalOpen(true)}
-            className="h-7 px-2 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:border-[var(--cyan)] border border-[var(--line)] text-[var(--cyan)] font-bold text-[10px] cursor-pointer shrink-0 flex items-center gap-1"
-            title={t12(language, 'AI CAD Training Knowledge & Prompt Hub', 'AI CAD Eğitim Dosyaları, Kuralları & Prompt Kılavuzu')}
+            className="h-7 px-2 flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:border-[var(--cyan)] border border-[var(--line)] text-[var(--cyan)] font-bold text-[10px] cursor-pointer shrink-0 focus-visible:[box-shadow:var(--focus-ring)]"
+            title={t12(language, 'AI Guide: how to use AI design in 3 steps, how to write a good prompt, the exact output formats and worked examples. Opens a help window; needs no input.', 'AI Kılavuzu: AI ile tasarımın 3 adımı, iyi prompt nasıl yazılır, tam çıktı biçimleri ve çözümlü örnekler. Yardım penceresini açar; girdi gerekmez.')}
+            aria-label={t12(language, 'AI Guide: how to use AI design in 3 steps, how to write a good prompt, the exact output formats and worked examples. Opens a help window; needs no input.', 'AI Kılavuzu: AI ile tasarımın 3 adımı, iyi prompt nasıl yazılır, tam çıktı biçimleri ve çözümlü örnekler. Yardım penceresini açar; girdi gerekmez.')}
           >
             <GraduationCap size={12} />
-            <span>{t12(language, '🎓 Training', '🎓 Eğitim')}</span>
+            <span className="hidden min-[1100px]:inline">{t12(language, 'AI Guide', 'AI Kılavuzu')}</span>
           </button>
         </div>
       </div>

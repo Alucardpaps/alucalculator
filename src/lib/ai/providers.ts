@@ -163,6 +163,11 @@ export interface ChatRequest {
   signal?: AbortSignal;
   /** called for every streamed text delta */
   onDelta?: (text: string) => void;
+  /**
+   * Called with the provider's stop reason when it reports one ("stop", "length",
+   * "max_tokens", "MAX_TOKENS", …). "length"/"max_tokens" mean the answer was truncated.
+   */
+  onStop?: (reason: string) => void;
 }
 
 export class AIError extends Error {
@@ -419,6 +424,8 @@ export async function streamChat(req: ChatRequest): Promise<string> {
       try {
         const j = JSON.parse(data);
         emit(j.choices?.[0]?.delta?.content ?? '');
+        const fr = j.choices?.[0]?.finish_reason;
+        if (fr) req.onStop?.(String(fr));
       } catch { /* keep-alive comments */ }
     }
     return full;
@@ -475,6 +482,7 @@ export async function streamChat(req: ChatRequest): Promise<string> {
       try {
         const j = JSON.parse(data);
         if (j.type === 'content_block_delta') emit(j.delta?.text ?? '');
+        if (j.type === 'message_delta' && j.delta?.stop_reason) req.onStop?.(String(j.delta.stop_reason));
         if (j.type === 'error') throw new AIError(j.error?.message || 'Anthropic stream error', 500, provider);
       } catch (e) {
         if (e instanceof AIError) throw e;
@@ -520,6 +528,8 @@ export async function streamChat(req: ChatRequest): Promise<string> {
         const j = JSON.parse(data);
         const parts = j.candidates?.[0]?.content?.parts ?? [];
         for (const p of parts) emit(p.text ?? '');
+        const fr = j.candidates?.[0]?.finishReason;
+        if (fr) req.onStop?.(String(fr));
       } catch { /* ignore */ }
     }
     return full;
@@ -575,12 +585,15 @@ export async function streamChat(req: ChatRequest): Promise<string> {
       method: 'POST',
       signal,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, messages: formatted, stream: true, options: { temperature } }),
+      body: JSON.stringify({ model, messages: formatted, stream: true, options: { temperature, num_predict: maxTokens } }),
     });
     if (!res.ok) await failFrom(res, provider);
     for await (const j of ndjson(res)) {
       emit(j?.message?.content ?? '');
-      if (j?.done) break;
+      if (j?.done) {
+        if (j.done_reason) req.onStop?.(String(j.done_reason));
+        break;
+      }
     }
     return full;
   }

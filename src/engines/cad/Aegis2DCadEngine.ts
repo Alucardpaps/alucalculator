@@ -12,9 +12,10 @@ import {
   PROVIDERS,
   streamChat,
   type AIFileAttachment,
+  type ChatMessage,
 } from '@/lib/ai/providers';
 import { getActiveConnection } from '@/lib/ai/aiSettingsStore';
-import { robustParseAiJson } from './AegisGenerativeEngine';
+import { robustParseAiJson, type AiJsonParseError } from './AegisGenerativeEngine';
 
 export interface Generated2DCadDrawing {
   name: string;
@@ -29,11 +30,65 @@ export interface Generated2DCadDrawing {
   providerLabel?: string;
 }
 
+const ENTITY_TYPES = new Set(['LINE', 'CIRCLE', 'ARC', 'RECTANGLE', 'POLYLINE', 'DIMENSION', 'TEXT']);
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isPt = (p: any) => p && isNum(p.x) && isNum(p.y);
+
+/**
+ * Checks an AI 2D answer against the kernel entity formats (exported for tests).
+ * ARC angles above 2π are reported as "degrees instead of radians" (the renderer reads radians).
+ */
+export function validate2DEntities(parsed: unknown): string[] {
+  const issues: string[] = [];
+  const v = parsed as any;
+  if (!v || typeof v !== 'object' || !Array.isArray(v.entities) || v.entities.length === 0) {
+    return ['entities: must be a non-empty array'];
+  }
+  v.entities.forEach((e: any, i: number) => {
+    const g = e?.geometry ?? e;
+    const p = `entities[${i}].geometry`;
+    const t = String(g?.type || '').toUpperCase();
+    if (!ENTITY_TYPES.has(t)) {
+      issues.push(`${p}.type: must be one of ${[...ENTITY_TYPES].join(', ')}, got ${JSON.stringify(g?.type)}`);
+      return;
+    }
+    if ((t === 'LINE' || t === 'DIMENSION') && (!isPt(g.start) || !isPt(g.end))) issues.push(`${p}: needs numeric start and end points`);
+    if ((t === 'CIRCLE' || t === 'ARC') && (!isPt(g.center) || !isNum(g.radius) || g.radius <= 0)) issues.push(`${p}: needs a center and a positive radius`);
+    if (t === 'ARC') {
+      if (!isNum(g.startAngle) || !isNum(g.endAngle)) issues.push(`${p}: needs numeric startAngle and endAngle (radians)`);
+      else if (Math.abs(g.startAngle) > 2 * Math.PI + 0.01 || Math.abs(g.endAngle) > 2 * Math.PI + 0.01) {
+        issues.push(`${p}: startAngle/endAngle (${g.startAngle}, ${g.endAngle}) look like degrees; the kernel reads RADIANS (multiply by π/180)`);
+      }
+    }
+    if (t === 'RECTANGLE' && (!isPt(g.center) || !isNum(g.width) || !isNum(g.height) || g.width <= 0 || g.height <= 0)) issues.push(`${p}: needs a center and positive width and height`);
+    if (t === 'POLYLINE' && (!Array.isArray(g.vertices) || g.vertices.length < 2 || !g.vertices.every(isPt))) issues.push(`${p}: needs at least 2 numeric vertices`);
+    if (t === 'TEXT' && (!isPt(g.position) || typeof g.content !== 'string')) issues.push(`${p}: needs a position and a string content`);
+  });
+  return issues;
+}
+
+/** Thrown when an AI 2D answer is unusable after one repair round. */
+export class Ai2DGenerationError extends Error {
+  readonly issues: string[];
+  readonly truncated: boolean;
+  constructor(issues: string[], truncated: boolean) {
+    super([
+      truncated
+        ? 'The AI answer was cut off before the JSON was complete, even after one automatic retry. Nothing was drawn.'
+        : 'The AI drawing could not be used, even after one automatic repair round. Nothing was drawn. Problems:',
+      ...issues.slice(0, 8).map((i) => `• ${i}`),
+    ].join('\n'));
+    this.name = 'Ai2DGenerationError';
+    this.issues = issues;
+    this.truncated = truncated;
+  }
+}
+
 export const MASTER_2D_CAD_TRAINING_PROMPT = `You are AeGiS 2D CAD Drafter inside AluCAD OS (alucalculator.com).
 You specialize in converting natural language prompts, sketches, and engineering drawings into mathematically exact 2D CAD drawings (ISO 128 / ISO 2768 / DIN standards).
 
 2D CAD COORDINATE SYSTEM:
-- Units: MILLIMETERS (mm). Angles: DEGREES or RADIANS.
+- Units: MILLIMETERS (mm). ARC startAngle / endAngle are RADIANS, counter-clockwise from +X (90° = 1.5708, 180° = 3.1416). Never degrees.
 - X is horizontal (left to right), Y is vertical (bottom to top).
 - Origin (0, 0) is usually the central axis or datum reference corner.
 - Drawings must include:
@@ -47,7 +102,7 @@ ENTITY FORMATS:
 2. CIRCLE:
    { "type": "CIRCLE", "center": { "x": number, "y": number }, "radius": number }
 3. ARC:
-   { "type": "ARC", "center": { "x": number, "y": number }, "radius": number, "startAngle": number, "endAngle": number }
+   { "type": "ARC", "center": { "x": number, "y": number }, "radius": number, "startAngle": radians, "endAngle": radians }
 4. RECTANGLE:
    { "type": "RECTANGLE", "center": { "x": number, "y": number }, "width": number, "height": number }
 5. POLYLINE:
@@ -382,31 +437,53 @@ export async function generate2DCadWithAI(
       'Yüklenen görsel / 2D PDF teknik resimdeki parçanın tüm konturlarını, deliklerini, eksenlerini ve ölçülerini analiz ederek tam 2B CAD teknik çizimini üret.') +
     attachmentSummary;
 
-  const rawText = await streamChat({
-    provider: conn.provider,
-    model: conn.model,
-    apiKey: conn.apiKey,
-    baseUrl: conn.baseUrl,
-    temperature: 0.15,
-    maxTokens: 3800,
-    signal,
-    onDelta,
-    messages: [
-      { role: 'system', content: MASTER_2D_CAD_TRAINING_PROMPT },
-      { role: 'user', content: userMessageContent, attachments: attachments.length > 0 ? attachments : undefined },
-    ],
-  });
-
-  let parsed: any;
-  try {
-    parsed = robustParseAiJson(rawText);
-  } catch {
-    return {
-      ...generate2DCadFromPrompt(prompt),
-      aiSynthesized: true,
-      providerLabel: `${providerMeta.name} (${conn.model})`,
-    };
+  let messages: ChatMessage[] = [
+    { role: 'system', content: MASTER_2D_CAD_TRAINING_PROMPT },
+    { role: 'user', content: userMessageContent, attachments: attachments.length > 0 ? attachments : undefined },
+  ];
+  let parsed: any = null;
+  let issues: string[] = [];
+  let truncated = false;
+  for (let round = 0; round < 2; round++) {
+    let stopReason: string | undefined;
+    const rawText = await streamChat({
+      provider: conn.provider,
+      model: conn.model,
+      apiKey: conn.apiKey,
+      baseUrl: conn.baseUrl,
+      temperature: 0.15,
+      maxTokens: 8000,
+      signal,
+      onDelta,
+      onStop: (r) => {
+        stopReason = r;
+      },
+      messages,
+    });
+    try {
+      const candidate = robustParseAiJson(rawText);
+      issues = validate2DEntities(candidate);
+      truncated = false;
+      if (issues.length === 0) {
+        parsed = candidate;
+        break;
+      }
+    } catch (e) {
+      truncated = (e as AiJsonParseError).truncated === true || stopReason === 'length' || stopReason === 'max_tokens' || stopReason === 'MAX_TOKENS';
+      issues = [(e as Error).message];
+    }
+    messages = [
+      ...messages,
+      { role: 'assistant', content: rawText.slice(0, 16000) || '(empty)' },
+      {
+        role: 'user',
+        content: truncated
+          ? 'Your previous answer was cut off before the JSON was complete. Return the complete JSON again with fewer entities and short texts.'
+          : `Your previous answer cannot be drawn. Fix these problems and return the full corrected JSON only:\n${issues.map((i) => `- ${i}`).join('\n')}`,
+      },
+    ];
   }
+  if (!parsed) throw new Ai2DGenerationError(issues, truncated);
 
   const rawEntities = Array.isArray(parsed.entities) ? parsed.entities : [];
   const entities: CadEntity[] = rawEntities.map((e: any, idx: number) => {
@@ -426,12 +503,12 @@ export async function generate2DCadWithAI(
   return {
     name: String(parsed.name || `AI 2B CAD Çizimi (${entities.length} Varlık)`),
     entities,
-    standards: Array.isArray(parsed.standards) && parsed.standards.length > 0 ? parsed.standards.map(String) : ['ISO 128', 'ISO 2768-mK'],
+    standards: Array.isArray(parsed.standards) ? parsed.standards.map(String) : [],
     explanation: {
       tr: String(parsed.explanation?.tr || `${providerMeta.name} (${conn.model}) ile ${entities.length} adet 2B CAD çizim varlığı üretildi.`),
       en: String(parsed.explanation?.en || `2D CAD technical drawing synthesized with ${entities.length} entities via ${providerMeta.name}.`),
     },
-    features: Array.isArray(parsed.features) && parsed.features.length > 0 ? parsed.features.map(String) : ['AI 2B CAD Sentezi', 'ISO 128 Teknik Çizim', 'Tam Ölçülü'],
+    features: Array.isArray(parsed.features) ? parsed.features.map(String) : [],
     aiSynthesized: true,
     providerLabel: `${providerMeta.name} · ${conn.model}`,
   };

@@ -162,15 +162,15 @@ describe('⚡ AeGiS Autonomous Text-to-CAD Synthesizer & DFM Engine', () => {
     expect(stepOutput).toContain('END-ISO-10303-21;');
   });
 
-  it('validates AI CAD training prompt, floor grounding axioms, and modern office workstation exemplar', () => {
-    expect(MASTER_AI_CAD_TRAINING_PROMPT).toContain('Y = 0 is the GROUND / FLOOR PLANE');
-    expect(MASTER_AI_CAD_TRAINING_PROMPT).toContain('OFFICE FURNITURE & ERGONOMIC CAD AXIOMS');
-    expect(MASTER_AI_CAD_TRAINING_PROMPT).toContain('Complete modern office workstation');
-    expect(FEW_SHOT_CAD_TRAINING_EXAMPLES.length).toBeGreaterThanOrEqual(2);
-
-    const officePod = FEW_SHOT_CAD_TRAINING_EXAMPLES.find((ex) => ex.prompt.includes('ofis') || ex.prompt.includes('office'));
-    expect(officePod).toBeDefined();
-    expect(officePod?.output.parts.length).toBeGreaterThanOrEqual(15);
+  it('validates the mechanical AI CAD prompt: grounding axioms, formats and mechanical exemplars', () => {
+    expect(MASTER_AI_CAD_TRAINING_PROMPT).toContain('Y = 0 is the floor');
+    expect(MASTER_AI_CAD_TRAINING_PROMPT).toContain('MECHANICAL DESIGN RULES');
+    expect(MASTER_AI_CAD_TRAINING_PROMPT).toContain('FORMAT C');
+    // office furniture is reduced to one grounding example, no longer a dedicated section
+    expect(MASTER_AI_CAD_TRAINING_PROMPT).not.toContain('OFFICE FURNITURE');
+    expect(FEW_SHOT_CAD_TRAINING_EXAMPLES.length).toBeGreaterThanOrEqual(6);
+    const assembly = FEW_SHOT_CAD_TRAINING_EXAMPLES.find((ex) => (ex.output as { isAssembly?: boolean }).isAssembly);
+    expect(assembly).toBeDefined();
 
     const doc = getAiCadTrainingDocumentation();
     expect(doc).toContain('AluCalc OS — AeGiS CAD AI');
@@ -384,13 +384,9 @@ describe('⚡ AeGiS Autonomous Text-to-CAD Synthesizer & DFM Engine', () => {
     expect(CANONICAL_CAD_PRIMITIVE_DICTIONARY).toContain('keyway-shaft');
     expect(CANONICAL_CAD_PRIMITIVE_DICTIONARY).toContain('profile');
 
-    expect(FEW_SHOT_CAD_TRAINING_EXAMPLES.length).toBe(6);
-    const exemplarPrompts = FEW_SHOT_CAD_TRAINING_EXAMPLES.map((e) => e.prompt);
-    expect(exemplarPrompts.some((p) => p.includes('ofis'))).toBe(true);
-    expect(exemplarPrompts.some((p) => p.includes('robot'))).toBe(true);
-    expect(exemplarPrompts.some((p) => p.includes('drivetrain') || p.includes('motor'))).toBe(true);
-    expect(exemplarPrompts.some((p) => p.includes('drone') || p.includes('quadcopter'))).toBe(true);
-    expect(exemplarPrompts.some((p) => p.includes('şişe') || p.includes('bottle'))).toBe(true);
-    expect(exemplarPrompts.some((p) => p.includes('flanş') || p.includes('bracket'))).toBe(true);
+    const exemplarPrompts = FEW_SHOT_CAD_TRAINING_EXAMPLES.map((e) => e.prompt.toLowerCase());
+    for (const topic of ['flange', 'l-bracket', 'shaft', 'base plate', 'bearing block', 'bolts', 'edit']) {
+      expect(exemplarPrompts.some((p) => p.includes(topic))).toBe(true);
+    }
   });
 });
