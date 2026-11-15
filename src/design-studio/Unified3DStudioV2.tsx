@@ -84,6 +84,7 @@ import AssemblyToolsPanel from '@/design-studio/assembly/tools/AssemblyToolsPane
 import { WeldmentModal } from './weldments/WeldmentModal';
 import {
   STUDIO_MATERIALS,
+  studioMaterialOptions,
   PART_COLOR_SWATCHES,
   PartParamsEditor,
   QuickEdgeBar,
@@ -115,6 +116,7 @@ import { AssemblyFeatureTree } from '@/design-studio/AssemblyFeatureTree';
 import { exportPartsToSTL, downloadFile } from '@/design-studio/exporter';
 import { generateAssemblyStep, downloadStepFile } from '@/engines/cad/StepBRepExporter';
 import { calculateAssemblyMassProperties } from '@/design-studio/materialsEngine';
+import { partVolumeForTotals } from '@/design-studio/partVolume';
 import { triggerCameraView } from '@/design-studio/cadCameraDispatcher';
 import { loadCADFile } from '@/design-studio/cadImporter';
 import { generateSolidFromPrompt, generateSolidWithAI } from '@/engines/cad/AegisGenerativeEngine';
@@ -400,9 +402,12 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
     return () => window.removeEventListener('alucalc:toast', handleToast);
   }, []);
 
+  // mesh parts (imported CAD, AI feature parts) use their real solid volume; geometry loaded later
+  // from IndexedDB lands in customGeometries, so the totals follow it
+  const storeGeometries = useDesignStore((s) => s.customGeometries);
   const massProps = useMemo(() => {
-    return calculateAssemblyMassProperties(parts);
-  }, [parts]);
+    return calculateAssemblyMassProperties(parts.map((p) => ({ ...p, volumeMm3: partVolumeForTotals(p, storeGeometries) })));
+  }, [parts, storeGeometries]);
 
   const ping = (msg: string) => {
     setToastMessage(msg);
@@ -1405,6 +1410,19 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         {massProps.volumeCm3.toFixed(1)} cm³
                       </span>
                     </div>
+                    {massProps.partial && (
+                      <div
+                        className="text-[9.5px] leading-snug text-[var(--warn)]"
+                        title={[...(massProps.missingVolume ?? []), ...(massProps.missingMaterial ?? [])].join(', ')}
+                      >
+                        {t12f(
+                          language,
+                          'Partial total: {n} part(s) without a material or a known volume are not fully counted.',
+                          'Kısmi toplam: malzemesi veya hacmi bilinmeyen {n} parça tam sayılmadı.',
+                          { n: (massProps.missingVolume?.length ?? 0) + (massProps.missingMaterial?.length ?? 0) }
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -1861,7 +1879,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         }}
                         className="w-full bg-[var(--bg-1)] border border-[var(--line)] rounded px-2 py-1 text-[10px] text-slate-200 focus:outline-none focus:border-[var(--cyan)]"
                       >
-                        {STUDIO_MATERIALS.map((m) => (
+                        {studioMaterialOptions(selected.materialId || selectedMaterialId).map((m) => (
                           <option key={m.id} value={m.id} className="bg-[var(--bg-1)] text-white">
                             {m.label}
                           </option>
@@ -2017,6 +2035,18 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                       <span className="text-[9px] font-bold text-[var(--cyan)] uppercase block">
                         {t12(language, '2. DIMENSIONS & EDGE MODIFIERS (MM)', '2. ÖLÇÜLER & KENAR PAH/RADYÜS (MM)')}
                       </span>
+                      {selected.params?.aiFeatureSource ? (
+                        // AI feature parts are built by the Part Studio kernel from their feature tree:
+                        // primitive sliders would change the numbers without changing the solid
+                        <p className="text-[10px] leading-snug text-[var(--muted)]">
+                          {t12(
+                            language,
+                            'This AI feature part is built from its feature tree. Change sizes with an AI prompt (e.g. "make it 10 mm thicker") or in Part Studio.',
+                            'Bu AI özellik parçası özellik ağacından üretilir. Ölçüleri bir AI komutuyla (ör. "10 mm kalınlaştır") veya Parça Stüdyosunda değiştirin.'
+                          )}
+                        </p>
+                      ) : (
+                      <>
                       <PartParamsEditor params={selected.params} onChange={(patch) => updateSelectedParams(patch)} isTr={isTr} />
                       <QuickEdgeBar
                         params={selected.params}
@@ -2030,6 +2060,8 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           )
                         }
                       />
+                      </>
+                      )}
                     </div>
                   )}
 
@@ -2045,7 +2077,8 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                             type="button"
                             onClick={() => {
                               const h = Number(selected.params?.height || selected.params?.diameter || 20);
-                              const halfH = Math.round(h * (selected.scale?.y ?? 1) * 0.5 * 10) / 10;
+                              // AI feature parts are built with their base on their own y = 0
+                              const halfH = selected.params?.aiFeatureSource ? 0 : Math.round(h * (selected.scale?.y ?? 1) * 0.5 * 10) / 10;
                               updateSelectedTransform({
                                 position: { ...selected.position, y: halfH },
                               });

@@ -40,7 +40,7 @@ describe('DIN 6885-1 keyway sizing', () => {
   it('uses the documented over-to ranges (Ø30 → 8 × 7, t1 4) and records the table', () => {
     expect(keywayRow(25)).toMatchObject({ b: 8, h: 7, t1: 4 });
     expect(keywayRow(30)).toMatchObject({ b: 8, t1: 4 });
-    expect(findRangeRow(DIN_6885, 30)!.b).toBe(10); // the existing helper's boundary differs
+    expect(findRangeRow(DIN_6885, 30)!.b).toBe(8); // helper fixed to the documented over-to ranges
     const p = valid(REC_SHAFT);
     const kw = p.features.find((f) => f.type === 'keyway') as any;
     expect([kw.shaftDiameter, kw.width, kw.depth]).toEqual([25, 8, 4]);

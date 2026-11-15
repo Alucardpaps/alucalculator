@@ -11,6 +11,8 @@
 import React from 'react';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
+import { resolvePartMaterial } from '../partMaterial';
+import { ENGINEERING_MATERIALS } from '../materialsEngine';
 
 
 /** Engineering materials offered in the part identity card. Colours are 3D material tints, not UI colours. */
@@ -22,6 +24,25 @@ export const STUDIO_MATERIALS = [
   { id: 'ss-316l', label: 'AISI 316L Stainless Steel (8.00 g/cm³)', color: '#cbd5e1' },
   { id: 'ti-6al-4v', label: 'Ti-6Al-4V Grade 5 Titanium (4.43 g/cm³)', color: '#c084fc' },
 ];
+
+/**
+ * Material options for a part: the studio list plus the part's own material when it is not in that
+ * list (AI parts use ids such as steel-304, brass-c360). The extra label comes from the material
+ * catalogue (resolvePartMaterial / MATERIAL_ID_SPECS / canonical inventory); unknown ids are shown
+ * as such instead of silently displaying the first entry.
+ */
+export function studioMaterialOptions(materialId?: string): { id: string; label: string; color?: string }[] {
+  if (!materialId || STUDIO_MATERIALS.some((m) => m.id === materialId)) return STUDIO_MATERIALS;
+  // same lookup order as the mass totals (calculateAssemblyMassProperties): engine catalogue first
+  const eng = ENGINEERING_MATERIALS.find((m) => m.id === materialId);
+  const spec = resolvePartMaterial({ materialId });
+  const label = eng
+    ? `${eng.name} (${eng.density.toFixed(2)} g/cm³)`
+    : spec.source === 'materialId'
+      ? `${spec.designation} (${spec.density.toFixed(2)} g/cm³)`
+      : `${materialId} (?)`;
+  return [{ id: materialId, label }, ...STUDIO_MATERIALS];
+}
 
 /** Quick 3D body tint swatches (scene material colours). */
 export const PART_COLOR_SWATCHES = ['#6b9fff', '#22d3ee', '#34d399', '#fbbf24', '#f97316', '#c084fc', '#f43f5e', '#94a3b8'];

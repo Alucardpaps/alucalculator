@@ -131986,5 +131986,31 @@
     "ja": "ポート ID はノード上に存在する必要があります。カタログで確認してください。",
     "ko": "포트 ID는 노드에 존재해야 합니다. 카탈로그에서 확인하세요.",
     "ar": "يجب أن تكون معرّفات المنافذ موجودة في العقدة؛ تحقّق منها في الكتالوج."
+  },
+  "This AI feature part is built from its feature tree. Change sizes with an AI prompt (e.g. \"make it 10 mm thicker\") or in Part Studio.": {
+    "tr": "Bu AI özellik parçası özellik ağacından üretilir. Ölçüleri bir AI komutuyla (ör. \"10 mm kalınlaştır\") veya Parça Stüdyosunda değiştirin.",
+    "de": "Dieses KI-Feature-Teil wird aus seinem Feature-Baum erzeugt. Ändern Sie Maße per KI-Eingabe (z. B. \"10 mm dicker machen\") oder im Part Studio.",
+    "es": "Esta pieza de operaciones de IA se genera a partir de su árbol de operaciones. Cambie las medidas con una indicación a la IA (p. ej. \"hazla 10 mm más gruesa\") o en Part Studio.",
+    "fr": "Cette pièce IA est construite à partir de son arbre de fonctions. Modifiez les dimensions par une demande à l'IA (p. ex. « 10 mm plus épais ») ou dans Part Studio.",
+    "it": "Questo pezzo IA è costruito dal suo albero delle feature. Cambia le misure con una richiesta all'IA (es. \"rendilo più spesso di 10 mm\") o in Part Studio.",
+    "pt": "Esta peça de recursos da IA é gerada a partir da sua árvore de recursos. Altere as medidas com um pedido à IA (ex.: \"deixe 10 mm mais grossa\") ou no Part Studio.",
+    "ru": "Эта деталь ИИ построена по дереву построения. Меняйте размеры запросом к ИИ (например, «сделай на 10 мм толще») или в Part Studio.",
+    "zh": "此 AI 特征零件由其特征树生成。请通过 AI 指令(例如\"加厚 10 mm\")或在零件工作室中修改尺寸。",
+    "ja": "この AI フィーチャー部品はフィーチャーツリーから生成されています。寸法は AI への指示(例:「10 mm 厚くして」)または Part Studio で変更してください。",
+    "ko": "이 AI 피처 부품은 피처 트리로 생성됩니다. 치수는 AI 요청(예: \"10 mm 더 두껍게\")이나 Part Studio에서 변경하세요.",
+    "ar": "تُبنى قطعة الميزات هذه من شجرة ميزاتها. غيّر الأبعاد بطلب إلى الذكاء الاصطناعي (مثل \"اجعلها أسمك بـ 10 مم\") أو في Part Studio."
+  },
+  "Partial total: {n} part(s) without a material or a known volume are not fully counted.": {
+    "tr": "Kısmi toplam: malzemesi veya hacmi bilinmeyen {n} parça tam sayılmadı.",
+    "de": "Teilsumme: {n} Teil(e) ohne Werkstoff oder bekanntes Volumen sind nicht vollständig erfasst.",
+    "es": "Total parcial: {n} pieza(s) sin material o sin volumen conocido no se cuentan por completo.",
+    "fr": "Total partiel : {n} pièce(s) sans matériau ou sans volume connu ne sont pas entièrement comptées.",
+    "it": "Totale parziale: {n} pezzo/i senza materiale o volume noto non sono conteggiati del tutto.",
+    "pt": "Total parcial: {n} peça(s) sem material ou volume conhecido não são contadas por completo.",
+    "ru": "Частичный итог: {n} дет. без материала или известного объёма учтены не полностью.",
+    "zh": "部分合计:{n} 个缺少材料或体积未知的零件未完全计入。",
+    "ja": "部分合計:材料または体積が不明な {n} 個の部品は完全には含まれていません。",
+    "ko": "부분 합계: 재료나 부피를 알 수 없는 부품 {n}개는 완전히 포함되지 않았습니다.",
+    "ar": "إجمالي جزئي: {n} قطعة بلا مادة أو بحجم غير معروف لم تُحتسب بالكامل."
   }
 }

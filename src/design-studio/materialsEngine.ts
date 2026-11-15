@@ -220,6 +220,10 @@ export interface MassProperties {
     height: number;
     depth: number;
   };
+  /** True when some mesh parts are left out (no volume) or have no material (volume only). */
+  partial?: boolean;
+  missingVolume?: string[];
+  missingMaterial?: string[];
   momentOfInertia: {
     ixx: number;
     iyy: number;
@@ -238,6 +242,8 @@ export function calculateAssemblyMassProperties(
     name?: string;
     kind?: string;
     scale?: { x: number; y: number; z: number };
+    /** Real solid volume (mm³) of mesh parts; null = mesh whose volume is not known (yet). */
+    volumeMm3?: number | null;
   }>,
   defaultMaterialId = 'al-6061-t6'
 ): MassProperties {
@@ -260,11 +266,35 @@ export function calculateAssemblyMassProperties(
   let minY = Infinity, maxY = -Infinity;
   let minZ = Infinity, maxZ = -Infinity;
 
+  const missingVolume: string[] = [];
+  const missingMaterial: string[] = [];
+
   parts.forEach((part) => {
     const p = part.params || {};
     const sx = part.scale?.x ?? 1;
     const sy = part.scale?.y ?? 1;
     const sz = part.scale?.z ?? 1;
+
+    // Meshes (imported / AI feature parts) carry their real solid volume; a mesh part with
+    // no known volume or no assigned material is left out and the total is marked partial.
+    if (part.volumeMm3 !== undefined) {
+      if (part.volumeMm3 === null || !(part.volumeMm3 > 0)) {
+        missingVolume.push(part.name || part.kind || '?');
+        return;
+      }
+      const vol = part.volumeMm3 * sx * sy * sz;
+      totalVolMm3 += vol;
+      if (!part.materialId) {
+        missingMaterial.push(part.name || part.kind || '?');
+        return;
+      }
+      const massG = (vol / 1000) * densityOf(part);
+      totalMassG += massG;
+      weightedX += part.position.x * massG;
+      weightedY += part.position.y * massG;
+      weightedZ += part.position.z * massG;
+      return;
+    }
 
     // Approximate part dimensions in mm
     const w = (p.width || p.length || 40) * sx;
@@ -346,6 +376,9 @@ export function calculateAssemblyMassProperties(
       height: Number(height.toFixed(1)),
       depth: Number(depth.toFixed(1)),
     },
+    partial: missingVolume.length > 0 || missingMaterial.length > 0,
+    missingVolume,
+    missingMaterial,
     momentOfInertia: {
       ixx: Number(ixx.toFixed(2)),
       iyy: Number(iyy.toFixed(2)),

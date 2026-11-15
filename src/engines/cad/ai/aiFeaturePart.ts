@@ -21,7 +21,7 @@
  *   marked "rule of thumb, unverified" and only ever produce warnings.
  */
 
-import { ISO_273_CLEARANCE, DIN_7991, DIN_6885, DIN_6885_LENGTHS, type KeywayRow } from '@/data/machiningStandards';
+import { ISO_273_CLEARANCE, DIN_7991, DIN_6885, DIN_6885_LENGTHS, findRangeRow, type KeywayRow } from '@/data/machiningStandards';
 import { SOCKET_CAP_DATA } from '@/data/boltHeadStandards';
 import { BEARING_DATABASE } from '@/data/bearingStandards';
 import { ISO_METRIC_HOLES } from '@/design-studio/holeStandards';
@@ -312,11 +312,10 @@ export function revolveRadiusAt(profile: { x: number; y: number }[], y: number):
 
 /**
  * DIN 6885-1 row for shaft Ø d using the table's documented "over d1 to d1" ranges
- * (min < d ≤ max). Note: findRangeRow() in machiningStandards.ts uses min ≤ d < max, which
- * picks the next key up at the exact range limits (e.g. Ø30 → 10 mm instead of 8 mm).
+ * (min < d ≤ max), read through findRangeRow() (fixed to the same convention).
  */
 export function keywayRow(d: number): KeywayRow | null {
-  return DIN_6885.find((r) => d > r.min && d <= r.max) ?? null;
+  return findRangeRow(DIN_6885, d);
 }
 
 /** Lowest profile y at radius rho (revolve): bottom of the material under a hole. */

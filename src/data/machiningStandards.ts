@@ -510,13 +510,14 @@ export const STANDARD_SOURCES = {
     undercut: 'DIN 509',
 } as const;
 
+/**
+ * Row whose range contains d, using the "over min up to and including max" convention
+ * (min < d ≤ max) documented for DIN_6885 above. The only table read through this helper is
+ * DIN_6885 (via getKeywayData); it used to apply min ≤ d < max, which returned the next key
+ * up at every range limit (Ø22 → 8 instead of 6, Ø30 → 10 instead of 8).
+ */
 export function findRangeRow<T extends RangeRow>(table: T[], d: number): T | null {
-    if (d < table[0].min) return null;
-    const row = table.find(r => d >= r.min && d < r.max);
-    if (row) return row;
-    const last = table[table.length - 1];
-    if (d >= last.min && d <= last.max) return last;
-    return null;
+    return table.find(r => d > r.min && d <= r.max) ?? null;
 }
 
 export function getKeywayData(d: number): (KeywayRow & { hubMinBore: number; recommendedLengths: number[] }) | null {
