@@ -1,5 +1,8 @@
 'use client';
 
+import { buildEngineMetadata } from '@/lib/calculations/engineTrace';
+import type { EngineMetadata } from '@/engine/project/ProjectSchema';
+import { DENSITY_CATALOG, DENSITY_CITATION } from '@/materials/densityCatalog';
 import { getCanonicalById } from '@/materials/canonical';
 import { resolvePartMaterial } from './partMaterial';
 
@@ -61,7 +64,7 @@ const RAW_ENGINEERING_MATERIALS: EngineeringMaterial[] = [
     name: 'Stainless Steel 304 (1.4301)',
     nameTr: 'Paslanmaz Çelik 304 (Gıda & Kimya)',
     category: 'steel',
-    density: 7.93,
+    density: DENSITY_CATALOG['steel-304'].density,
     yieldStrength: 215,
     ultimateStrength: 505,
     elasticModulus: 193,
@@ -112,7 +115,7 @@ const RAW_ENGINEERING_MATERIALS: EngineeringMaterial[] = [
     name: 'Brass CuZn39Pb3 (C36000)',
     nameTr: 'Otomat Pirinci CuZn39Pb3 (Burç & Vana)',
     category: 'copper-brass',
-    density: 8.50,
+    density: DENSITY_CATALOG['brass-c360'].density,
     yieldStrength: 310,
     ultimateStrength: 450,
     elasticModulus: 105,
@@ -208,6 +211,7 @@ export const ENGINEERING_MATERIALS: EngineeringMaterial[] = RAW_ENGINEERING_MATE
 });
 
 export interface MassProperties {
+  metadata?: EngineMetadata;
   volumeMm3: number;
   volumeCm3: number;
   massGrams: number;
@@ -360,6 +364,14 @@ export function calculateAssemblyMassProperties(
   const izz = (1 / 12) * mKg * (width * width + height * height);
 
   return {
+    metadata: buildEngineMetadata({
+      moduleName: 'assembly-mass', engineVersion: '2', tier: 'Heuristic',
+      standardReference: DENSITY_CITATION,
+      methodologyCitation: 'Mass = volume × nominal density; primitive volume, surface and inertia estimates remain heuristic.',
+      assumptions: ['Nominal room-temperature densities; brass-c360 is the legacy id for CW614N, not UNS C36000.'],
+      input: { parts, defaultMaterialId }, result: { totalVolMm3, totalMassG },
+      warnings: [...missingVolume, ...missingMaterial],
+    }),
     volumeMm3: Math.round(totalVolMm3),
     volumeCm3: Number((totalVolMm3 / 1000).toFixed(2)),
     massGrams: Number(totalMassG.toFixed(1)),

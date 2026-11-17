@@ -17,6 +17,7 @@ import { kindLabel, PART_COLORS, useDesignStore, DEFAULT_DEMO_PART, type DesignK
 import { exportPartsToSTL, downloadFile } from './exporter';
 import { loadCADFile } from './cadImporter';
 import { ENGINEERING_MATERIALS, calculateAssemblyMassProperties } from './materialsEngine';
+import { partVolumeForTotals } from './partVolume';
 import { getReportBranding } from '@/lib/report/reportBranding';
 import { generateTechnicalDrawingSVG, generateBatchDrawingsHTML, type DrawingTemplateStyle, type DrawingColorTheme } from './technicalDrawingGenerator';
 import { generateAssemblyStep, generateStepBox, generateStepPlateWithHole, generateStepShaft, downloadStepFile } from '@/engines/cad/StepBRepExporter';
@@ -361,9 +362,15 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
     return found ? [found] : parts;
   }, [drawingTargetId, parts]);
 
+  const totalsGeometries = useDesignStore((s) => s.customGeometries);
   const massProps = useMemo(() => {
-    return calculateAssemblyMassProperties(parts, selectedMaterialId);
-  }, [parts, selectedMaterialId]);
+    return calculateAssemblyMassProperties(parts.map(p => ({ ...p, volumeMm3: partVolumeForTotals(p, totalsGeometries) })), selectedMaterialId);
+  }, [parts, selectedMaterialId, totalsGeometries]);
+  const partialTotalNotice = massProps.partial ? (
+    <span className="text-[var(--warn)] text-[10px] whitespace-normal" title={[...(massProps.missingVolume ?? []), ...(massProps.missingMaterial ?? [])].join(', ')}>
+      {t12f(language, 'Partial total: {n} part(s) without a material or a known volume are not fully counted.', 'Kısmi toplam: malzemesi veya hacmi bilinmeyen {n} parça tam sayılmadı.', { n: (massProps.missingVolume?.length ?? 0) + (massProps.missingMaterial?.length ?? 0) })}
+    </span>
+  ) : null;
 
   const activeMaterial = useMemo(() => {
     return ENGINEERING_MATERIALS.find((m) => m.id === selectedMaterialId) || ENGINEERING_MATERIALS[0];
@@ -2773,6 +2780,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                 <span>GRID: <span className="text-slate-300 font-bold">{gridSnap > 0 ? `${gridSnap}mm SNAP` : 'FREE'}</span></span>
               </div>
 
+              {partialTotalNotice}
               {/* Center Telemetry: Scene Assembly Stats */}
               <div className="hidden sm:flex items-center gap-2">
                 <span>PARTS: <span className="text-white font-bold">{parts.length}</span></span>
@@ -3486,6 +3494,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                   <div className="flex items-center justify-between">
                     <span className="text-[var(--alu-dim)]">TOTAL VOLUME:</span>
                     <span className="text-white font-bold">{massProps.volumeCm3} cm³</span>
+                    {partialTotalNotice}
                   </div>
 
                   <div className="flex items-center justify-between">

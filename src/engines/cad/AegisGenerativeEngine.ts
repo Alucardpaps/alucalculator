@@ -18,6 +18,9 @@
  * - NEMA ICS 16-2001 (Motor Mounts)
  */
 
+import { buildEngineMetadata } from '@/lib/calculations/engineTrace';
+import type { EngineMetadata } from '@/engine/project/ProjectSchema';
+import { DENSITY_CATALOG, DENSITY_CITATION } from '@/materials/densityCatalog';
 import { type DesignKind, type DesignPart, type Point2D } from '@/design-studio/designStore';
 import { type HoleItem, type SurfaceCutItem, type SurfaceFace, ISO_METRIC_HOLES } from '@/design-studio/holeStandards';
 import { generateAssemblyStep } from '@/engines/cad/StepBRepExporter';
@@ -115,10 +118,10 @@ function polygonAreaMm2(pts: Point2D[]): number {
 const MATERIAL_DENSITIES: Record<string, { name: string; density: number }> = {
   'al-6061-t6': { name: 'Alüminyum 6061-T6', density: 2.70 },
   'al-7075-t6': { name: 'Alüminyum 7075-T6 (Aerospace)', density: 2.81 },
-  'steel-304': { name: 'Paslanmaz Çelik 304 (1.4301)', density: 7.93 },
+  'steel-304': { name: 'Paslanmaz Çelik 304 (1.4301)', density: DENSITY_CATALOG['steel-304'].density },
   'steel-s235': { name: 'Yapı Çeliği S235JR (St37)', density: 7.85 },
   'steel-4140': { name: 'Islah Çeliği 4140 (42CrMo4)', density: 7.85 },
-  'brass-c360': { name: 'Otomat Pirinci CuZn39Pb3', density: 8.50 },
+  'brass-c360': { name: 'Otomat Pirinci CuZn39Pb3', density: DENSITY_CATALOG['brass-c360'].density },
   'ti-6al-4v': { name: 'Titanyum Grade 5 Ti-6Al-4V', density: 4.43 },
 };
 
@@ -2243,7 +2246,18 @@ import { featurePartParams, featurePartToSource, type AiFeaturePart, type Standa
 import type { FeatureBuild } from './ai/aiFeatureBuild';
 import { planAttachments, AiCadUnsupportedInputError } from './ai/aiCadVision';
 
-const AI_CAD_SYSTEM_PROMPT = MASTER_AI_CAD_TRAINING_PROMPT;
+const AI_CAD_SYSTEM_PROMPT = MASTER_AI_CAD_TRAINING_PROMPT + `
+
+OUTPUT FIDELITY CONTRACT:
+- A new object request is a new design even when CURRENT SCENE is nonempty. Use FORMAT C only when the user refers to or asks to modify existing parts. FORMAT D is also valid for a new design.
+- Never substitute a box for a detailed object merely because it is difficult. For machined single parts prefer FORMAT D: construct the actual outline/revolved section and subtract the requested features.
+- For factory layouts, primitive envelopes are acceptable as layout representations. Explicitly describe them as envelopes, not detailed machines. Preserve equipment counts and placement from the reference.
+- For dimensioned drawings, first reconcile each part's width, height, depth and local axes. A 120 mm horizontal dimension must not become plate thickness. Hole coordinates are relative to the chosen local face centre, before the part's world rotation.
+- Assemble shafts and their bores on the same axis; do not scatter components unless an exploded view is requested. Do not claim mates were created when only positions were supplied.
+- Preserve material designations from drawings. If a grade is unavailable, omit materialId and report the original grade as unverified; never silently substitute another grade.
+- Enumerate omitted or unsupported features in explanation. Never claim a simplified assembly is a complete reproduction. Do not invent unreadable dimensions or assert that unsupported operations were performed.
+`;
+
 
 /** Output budget for one 3D answer. Truncation is detected (stop reason / unclosed JSON) and repaired once. */
 export const AI_CAD_MAX_OUTPUT_TOKENS = 8000;
@@ -2317,6 +2331,14 @@ function featureResult(part: AiFeaturePart, build: FeatureBuild, ctx: BuildSolid
   const massKg = mat ? Number(((build.volumeMm3 / 1000) * mat.density / 1000).toFixed(4)) : undefined;
   const methodology = `Feature part: LLM interpretation via ${ctx.providerLabel}, evaluated by the Part Studio feature kernel (mesh CSG); standard sizes from repo tables (see standards); mass = kernel volume × density${repairRounds > 0 ? `; ${repairRounds} automatic repair round` : ''}. Heuristic Tier overall: verify before production.`;
   const record: AiGenerationRecord = {
+    metadata: buildEngineMetadata({
+      moduleName: 'ai-feature-mass', engineVersion: '2', tier: 'Heuristic',
+      standardReference: DENSITY_CITATION,
+      methodologyCitation: 'Feature kernel mesh volume × nominal density. Scientific Tier density data; heuristic mesh construction.',
+      assumptions: ['Nominal room-temperature density; verify geometry before production.'],
+      input: { materialId: mat?.id, density: mat?.density, volumeMm3: build.volumeMm3 },
+      result: { massKg }, warnings: warnings.map(w => w.message),
+    }),
     schema: 'aegis-feature-part/1',
     createdAt: ctx.now ?? new Date().toISOString(),
     provider: ctx.providerLabel,
@@ -2361,6 +2383,7 @@ export interface BuildSolidContext {
 
 /** Traceable record stored on every AI feature part (params.aiGeneration). */
 export interface AiGenerationRecord {
+  metadata?: EngineMetadata;
   schema: 'aegis-feature-part/1';
   createdAt: string;
   provider: string;
@@ -2582,7 +2605,7 @@ export async function generateSolidWithAI(
       : '';
   const sceneBlock =
     scene.length > 0
-      ? `\n\nCURRENT SCENE (mm; position = bounding-box centre). If the request changes, moves, resizes, drills or removes any of these parts, answer with FORMAT C and refer to parts by "id". Answer with FORMAT A or B only for a new, separate design.\n${describeSceneForAi(scene as ScenePartLike[])}`
+      ? `\n\nCURRENT SCENE (mm; position = bounding-box centre). If the request changes, moves, resizes, drills or removes any of these parts, answer with FORMAT C and refer to parts by "id". Answer with FORMAT A, B or D for a new, separate design.\n${describeSceneForAi(scene as ScenePartLike[])}`
       : '';
   const userMessageContent =
     (prompt.trim() ||

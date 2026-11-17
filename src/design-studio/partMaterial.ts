@@ -10,6 +10,7 @@
  * ISO 5832-3 (Ti-6Al-4V) and manufacturer datasheets (POM, PA6).
  */
 
+import { DENSITY_CATALOG } from '@/materials/densityCatalog';
 import { getCanonicalById } from '@/materials/canonical';
 
 export type PartMaterialFamily = 'aluminum' | 'steel' | 'stainless' | 'cast-iron' | 'titanium' | 'copper-brass' | 'polymer';
@@ -35,6 +36,7 @@ const AL_DENSITY: Record<string, number> = {
 };
 
 const NAME_PATTERNS: NamePattern[] = [
+  { re: /\b(?:UNS\s*)?C360(?:00)?\b/i, spec: () => ({ ...DENSITY_CATALOG['brass-uns-c36000'], family: 'copper-brass' }) },
   { re: /EN-GJL-(\d{3})/i, spec: (m) => ({ designation: `EN-GJL-${m[1]} (EN 1561)`, density: 7.2, family: 'cast-iron' }) },
   { re: /EN-GJS-(\d{3}(?:-\d+)?)/i, spec: (m) => ({ designation: `EN-GJS-${m[1]} (EN 1563)`, density: 7.1, family: 'cast-iron' }) },
   { re: /\bGG-?(\d{2})\b/i, spec: (m) => ({ designation: `EN-GJL-${Number(m[1]) * 10} (EN 1561, ex GG-${m[1]})`, density: 7.2, family: 'cast-iron' }) },
@@ -45,9 +47,9 @@ const NAME_PATTERNS: NamePattern[] = [
   { re: /\bC45E?\b/i, spec: () => ({ designation: 'C45 (1.0503, EN 10083-2)', density: 7.85, family: 'steel' }) },
   { re: /\b(S235|S275|S355)(J[R0-2]|K2)?\b/i, spec: (m) => ({ designation: `${m[1].toUpperCase()}${(m[2] || 'JR').toUpperCase()} (EN 10025-2)`, density: 7.85, family: 'steel' }) },
   { re: /\b(AISI\s?316L?|1\.4404)\b/i, spec: () => ({ designation: 'X2CrNiMo17-12-2 (1.4404 / AISI 316L)', density: 8.0, family: 'stainless' }) },
-  { re: /\b(AISI\s?304|1\.4301)\b/i, spec: () => ({ designation: 'X5CrNi18-10 (1.4301 / AISI 304)', density: 7.9, family: 'stainless' }) },
+  { re: /\b(AISI\s?304|1\.4301)\b/i, spec: () => ({ designation: 'X5CrNi18-10 (1.4301 / AISI 304)', density: DENSITY_CATALOG['steel-304'].density, family: 'stainless' }) },
   { re: /Ti-?6Al-?4V/i, spec: () => ({ designation: 'Ti-6Al-4V Grade 5 (ISO 5832-3)', density: 4.43, family: 'titanium' }) },
-  { re: /\b(CuZn39Pb3|C360|brass|pirinç)\b/i, spec: () => ({ designation: 'CuZn39Pb3 (CW614N)', density: 8.47, family: 'copper-brass' }) },
+  { re: /\b(CuZn39Pb3|brass|pirinç)\b/i, spec: () => ({ designation: 'CuZn39Pb3 (CW614N)', density: DENSITY_CATALOG['brass-c360'].density, family: 'copper-brass' }) },
   { re: /\b(POM|Delrin)\b/i, spec: () => ({ designation: 'POM-C (Polyacetal)', density: 1.41, family: 'polymer' }) },
   { re: /\b(PA6|Nylon|Poliamid)\b/i, spec: () => ({ designation: 'PA6 (Polyamide 6)', density: 1.14, family: 'polymer' }) },
   {
@@ -76,9 +78,9 @@ const MATERIAL_ID_SPECS: Record<string, Omit<PartMaterialSpec, 'source'>> = {
   'steel-1045': { designation: 'C45 / AISI 1045 (1.0503)', density: 7.85, family: 'steel' },
   'steel-1020': { designation: 'C22 / AISI 1020 (1.0402)', density: 7.85, family: 'steel' },
   'steel-100cr6': { designation: '100Cr6 (1.3505, ISO 683-17)', density: 7.81, family: 'steel' },
-  'steel-304': { designation: 'X5CrNi18-10 (1.4301 / AISI 304)', density: 7.9, family: 'stainless' },
+  'steel-304': { designation: 'X5CrNi18-10 (1.4301 / AISI 304)', density: DENSITY_CATALOG['steel-304'].density, family: 'stainless' },
   'stainless-316l': { designation: 'X2CrNiMo17-12-2 (1.4404 / AISI 316L)', density: 8.0, family: 'stainless' },
-  'brass-c360': { designation: 'CuZn39Pb3 (CW614N)', density: 8.47, family: 'copper-brass' },
+  'brass-c360': { designation: 'CuZn39Pb3 (CW614N)', density: DENSITY_CATALOG['brass-c360'].density, family: 'copper-brass' },
   'ti-6al-4v': { designation: 'Ti-6Al-4V Grade 5 (ISO 5832-3)', density: 4.43, family: 'titanium' },
   'titanium-gr5': { designation: 'Ti-6Al-4V Grade 5 (ISO 5832-3)', density: 4.43, family: 'titanium' },
   'pom-delrin': { designation: 'POM-C (Polyacetal)', density: 1.41, family: 'polymer' },

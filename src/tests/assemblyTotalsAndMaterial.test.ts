@@ -60,7 +60,7 @@ describe('mesh volume', () => {
 describe('part editor material options', () => {
   it('adds the part\'s catalogue material when it is not in the studio list', () => {
     const opts = studioMaterialOptions('steel-304');
-    expect(opts[0]).toEqual({ id: 'steel-304', label: 'Stainless Steel 304 (1.4301) (7.93 g/cm³)' });
+    expect(opts[0]).toEqual({ id: 'steel-304', label: 'Stainless Steel 304 (1.4301) (7.90 g/cm³)' });
     expect(studioMaterialOptions('steel-4140')[0].label).toContain('g/cm³');
     expect(opts.length).toBe(STUDIO_MATERIALS.length + 1);
     expect(studioMaterialOptions('al-6061-t6')).toBe(STUDIO_MATERIALS);

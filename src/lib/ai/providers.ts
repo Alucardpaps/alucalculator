@@ -137,8 +137,9 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     id: 'ollama',
     name: 'Ollama (local)',
     needsKey: false,
-    defaultModel: 'llama3.1',
+    defaultModel: 'qwen3-vl:8b',
     models: [
+      { id: 'qwen3-vl:8b', label: 'Qwen3-VL 8B (vision)', tier: 'local' },
       { id: 'llama3.1', label: 'Llama 3.1', tier: 'local' },
       { id: 'qwen2.5', label: 'Qwen 2.5', tier: 'local' },
       { id: 'mistral', label: 'Mistral', tier: 'local' },
@@ -604,16 +605,32 @@ export async function streamChat(req: ChatRequest): Promise<string> {
 /** Cheap credential check used by the settings panel "Test" button. */
 export async function testConnection(req: Omit<ChatRequest, 'messages'>): Promise<{ ok: boolean; message: string; ms: number }> {
   const t0 = performance.now();
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  req.signal?.addEventListener('abort', abort, { once: true });
+  if (req.signal?.aborted) abort();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const text = await streamChat({
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(new Error('Connection test timed out after 30 seconds. Check network access and provider availability.'));
+      }, 30_000);
+    });
+    const text = await Promise.race([streamChat({
       ...req,
-      maxTokens: 16,
+      signal: controller.signal,
+      maxTokens: 256,
       temperature: 0,
       messages: [{ role: 'user', content: 'Reply with the single word: OK' }],
-    });
-    return { ok: true, message: text.trim().slice(0, 40) || 'OK', ms: Math.round(performance.now() - t0) };
+    }), deadline]);
+    if (!text.trim()) throw new Error('The provider returned no text. Check the selected model and its output budget.');
+    return { ok: true, message: text.trim().slice(0, 40), ms: Math.round(performance.now() - t0) };
   } catch (e: any) {
     return { ok: false, message: e?.message || String(e), ms: Math.round(performance.now() - t0) };
+  } finally {
+    clearTimeout(timer);
+    req.signal?.removeEventListener('abort', abort);
   }
 }
 
