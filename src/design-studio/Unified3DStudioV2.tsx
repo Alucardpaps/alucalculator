@@ -90,6 +90,8 @@ import {
   QuickEdgeBar,
   TransformFields,
 } from './inspector/InspectorControls';
+// VR button only (feature detection); the XR layer itself is imported when it is pressed
+import { VrEntryButton } from './xr/VrEntryButton';
 import { ModalTransformHud } from './v2/ModalTransformHud';
 import { SolidWorksShortcutHud } from './v2/SolidWorksShortcutHud';
 import { DesignDoctorHud } from './v2/DesignDoctorHud';
@@ -189,6 +191,8 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
   // Left Drawer Tabs: 'tree' | 'solvers'
   const [leftTab, setLeftTab] = useState<'tree' | 'solvers'>('tree');
   const [leftOpen, setLeftOpenRaw] = useState<boolean>(true);
+  // immersive VR open: the desktop canvas is unmounted so the headset gets the whole GPU
+  const [vrActive, setVrActive] = useState(false);
   const [rightOpen, setRightOpenRaw] = useState<boolean>(true);
   // panel collapsed state is shared by every mode and survives F5
   const persistPanel = (key: string, v: boolean) => { try { window.localStorage.setItem(key, v ? '1' : '0'); } catch { /* storage unavailable */ } };
@@ -1451,6 +1455,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
         {/* 2. CENTRAL 3D MASTER VIEWPORT */}
         <StudioRegionsContext.Provider value={regionEls}>
         <main data-tour="ds-viewport" className="relative flex-1 min-w-0 min-h-0 h-full overflow-hidden bg-[var(--bg-0)]">
+          {activeMode === 'assembly' && <AssemblyToolsPanel />}
           <div key={'veil-' + activeMode} aria-hidden="true" className="mode-fade-veil pointer-events-none absolute inset-0 z-10" />
           {partStudioOpen || isPartStudioOpenStore ? (
             <PartStudioHost onClose={() => {
@@ -1471,7 +1476,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
             <FactoryWorkbenchView />
           ) : (
             <div className="w-full h-full relative">
-              <DesignViewport />
+              {!vrActive && <DesignViewport />}
 
               {/* TOP-CENTER CAD 3-MODE MASTER HUD: 1. PARÇA | 2. KAYNAK + ÇATMA + İŞLEME | 3. MONTAJ */}
               {(currentWorkbench === 'cad' || currentWorkbench === 'assembly' || currentWorkbench === 'sculpt') && (
@@ -1637,6 +1642,8 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
 
           {/* Bottom-Right HUD: Camera Views + Render Style Switcher + Explode Slider */}
           <div className="absolute bottom-3 right-3 z-20 flex flex-wrap items-center gap-1.5 p-1.5 rounded-[var(--radius-s)] bg-[var(--bg-0)]/95 border border-[var(--line)] text-[9.5px] shadow-lg">
+            {/* renders nothing unless an immersive VR device is available */}
+            <VrEntryButton onActiveChange={setVrActive} />
             <div className="flex items-center gap-1">
               <button
                 onClick={() => triggerCameraView('iso')}
@@ -2696,7 +2703,6 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
       />
 
       <AssemblyBomModal isOpen={bomModalOpen} onClose={() => setBomModalOpen(false)} />
-      {activeMode === 'assembly' && <AssemblyToolsPanel />}
       <WeldmentModal isOpen={isWeldModalOpen} onClose={closeWeldModal} />
       <AssemblyMateModal />
       <SmartFastenersModal />

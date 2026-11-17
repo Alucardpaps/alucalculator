@@ -24,6 +24,7 @@
     "@google/generative-ai": "^0.24.1",
     "@react-three/drei": "^10.7.7",
     "@react-three/fiber": "^9.6.1",
+    "@react-three/xr": "6.6.32",
     "@salusoft89/planegcs": "^1.1.7",
     "@types/katex": "^0.16.8",
     "@types/matter-js": "^0.20.2",

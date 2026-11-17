@@ -1,0 +1,10 @@
+{
+  "meta-quest-touch-plus": { "path": "xr-standard/profile.json", "deprecated": false },
+  "meta-quest-touch-pro": { "path": "xr-standard/profile.json", "deprecated": false },
+  "oculus-touch-v3": { "path": "xr-standard/profile.json", "deprecated": false },
+  "oculus-touch-v2": { "path": "xr-standard/profile.json", "deprecated": false },
+  "oculus-touch": { "path": "xr-standard/profile.json", "deprecated": false },
+  "generic-trigger-squeeze-thumbstick": { "path": "xr-standard/profile.json", "deprecated": false },
+  "generic-trigger-squeeze": { "path": "xr-standard/profile.json", "deprecated": false },
+  "generic-trigger": { "path": "xr-standard/profile.json", "deprecated": false }
+}
