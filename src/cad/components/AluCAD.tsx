@@ -15,6 +15,7 @@ import { FeatureTree } from './FeatureTree';
 import { ToolPropertyPanel } from './ToolPropertyPanel';
 import { CadMcpPanel } from './CadMcpPanel';
 import { SectionAnalysisPanel } from './SectionAnalysisPanel';
+import { SketchConstraintPanel } from './SketchConstraintPanel';
 import { SaveStatusIndicator } from './SaveStatusIndicator';
 import { autoSaveManager } from '../persistence/autoSaveManager';
 import { AegisFloatingWidget } from '@/components/copilot/AegisFloatingWidget';
@@ -350,7 +351,7 @@ export function AluCAD({
     { id: 'PLOT', label: tCad.tools.plot, Icon: Printer, shortcut: 'PLOT' },
   ], [tCad.tools, language]);
   // right panel tab (Properties | Section); the layers + tree live in the left panel now
-  const [activeTab, setActiveTab] = useState<'props' | 'analysis'>('props');
+  const [activeTab, setActiveTab] = useState<'props' | 'analysis' | 'constraints'>('props');
   // side panels: open state and width persist per browser (same idea as the 3D studio)
   const leftPanel = usePersistentPanel('alucad-2d-left', { open: true, width: 250, wideWidth: 270, min: 200, max: 420 });
   const rightPanel = usePersistentPanel('alucad-2d-right', { open: true, width: 290, wideWidth: 320, min: 240, max: 480 });
@@ -452,7 +453,7 @@ export function AluCAD({
 
   // Auto-switch to Properties tab when entity is selected
   useEffect(() => {
-    if (selectedIds.length > 0 && activeTab !== 'analysis') {
+    if (selectedIds.length > 0 && activeTab !== 'analysis' && activeTab !== 'constraints') {
       setActiveTab('props');
     }
   }, [selectedIds]);
@@ -1172,6 +1173,18 @@ export function AluCAD({
         <RibbonGroup label={t12(language, 'Draw', 'Çiz')}>{primaryTools.map((t) => renderTool(t))}</RibbonGroup>
         <RibbonGroup label={t12(language, 'Modify', 'Düzenle')}>{MODIFY_IDS.map((id) => renderTool(toolById(id)))}</RibbonGroup>
         <RibbonGroup label={t12(language, 'Dimension', 'Ölçü')}>{DIMENSION_IDS.map((id) => renderTool(toolById(id), true))}</RibbonGroup>
+        <RibbonGroup label={t12(language, 'Constrain', 'Kısıtla')}>
+          <RibbonButton
+            icon={<span className="font-mono text-[14px] leading-none">⊥</span>}
+            label={t12(language, 'Constraints', 'Kısıtlar')}
+            testId="cad-ribbon-constraints"
+            active={showRightSidebar && activeTab === 'constraints'}
+            onClick={() => {
+              setShowRightSidebar(true);
+              setActiveTab('constraints');
+            }}
+          />
+        </RibbonGroup>
         <RibbonGroup className="hidden xl:flex" label={t12(language, 'Annotate', 'Açıklama')}>{ANNOTATE_IDS.map((id) => renderTool(toolById(id)))}</RibbonGroup>
         <RibbonGroup className="hidden 2xl:flex" label={t12(language, 'Block', 'Blok')}>{BLOCK_IDS.map((id) => renderTool(toolById(id)))}</RibbonGroup>
         <RibbonGroup className="hidden 2xl:flex" label={t12(language, 'Layer', 'Katman')}>
@@ -1447,13 +1460,14 @@ export function AluCAD({
             <PanelTabs
               tabs={[
                 { id: 'props', label: t12(language, 'Props', 'Özellikler') },
+                { id: 'constraints', label: t12(language, 'Constraints', 'Kısıtlar') },
                 { id: 'analysis', label: t12(language, 'Section', 'Kesit'), icon: <CrossSectionIcon size={12} /> },
               ]}
               active={activeTab}
               onSelect={setActiveTab}
             />
             <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
-              {activeTab === 'props' ? <PropertiesPanel /> : <SectionAnalysisPanel />}
+              {activeTab === 'props' ? <PropertiesPanel /> : activeTab === 'constraints' ? <SketchConstraintPanel /> : <SectionAnalysisPanel />}
             </div>
           </StudioSidePanel>
         )}

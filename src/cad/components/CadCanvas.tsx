@@ -20,9 +20,10 @@ import {
     PointGeometry,
     SnapResult
 } from '../kernel/types';
-import { useSketchSolver } from '../hooks/useSketchSolver';
 import { RenderPipeline, RenderContext } from '../render/RenderPipeline';
 import { spatialIndex } from '../geometry/SpatialIndex';
+import { constraintAnchor, isReferenceDimension } from '../constraints/sketchSolver';
+import { DIMENSIONAL_TYPES } from '../constraints/types';
 import { DynamicBlockRegistry } from '../blocks/dynamic/registry';
 import { DynamicBlockEngine } from '../blocks/dynamic/DynamicBlockEngine';
 import { DynamicGrip, LinearParameter } from '../blocks/dynamic/types';
@@ -84,8 +85,6 @@ export function CadCanvas({ className, onContextMenuOpen }: CadCanvasProps) {
     const lastTouchDistanceRef = useRef<number | null>(null);
     const lastTouchCenterRef = useRef<Point | null>(null);
 
-    // Initialize Solver Integration
-    useSketchSolver();
 
     // Store access
     const {
@@ -109,6 +108,7 @@ export function CadCanvas({ className, onContextMenuOpen }: CadCanvasProps) {
         deselectAll,
         selectEntitiesInRect,
         constraints,
+        sketchReport,
         units,
         updateDynamicBlock,
         moveEntities,
@@ -213,34 +213,29 @@ export function CadCanvas({ className, onContextMenuOpen }: CadCanvasProps) {
     useEffect(() => {
         if (!pipelineRef.current) return;
 
-        // Map constraints to glyphs for RenderPipeline
-        const glyphs = constraints.filter(c => c.active).map(c => {
-            let pos: Point = { x: 0, y: 0 };
-            const entIds = (c as any).entityIds || (c as any).entities || [];
-            const involved = entIds.map((id: string) => entities.find(e => e.id === id)).filter(Boolean) as CadEntity[];
-
-            if (involved.length > 0) {
-                const e0 = involved[0];
-                if (e0.geometry.type === 'LINE') {
-                    const line = e0.geometry as any;
-                    pos = { x: (line.start.x + line.end.x) / 2, y: (line.start.y + line.end.y) / 2 };
-                } else if (e0.geometry.type === 'CIRCLE' || e0.geometry.type === 'ARC') {
-                    pos = (e0.geometry as any).center;
-                } else if (e0.geometry.type === 'POINT') {
-                    pos = { x: e0.geometry.x, y: e0.geometry.y };
-                }
-            }
-
-            return {
+        // Map constraints to glyphs for RenderPipeline (state colours from the last solve)
+        const byId = new Map(entities.map(e => [e.id, e]));
+        const bad = new Set([
+            ...(sketchReport?.conflicting ?? []),
+            ...(sketchReport?.unsatisfied ?? []),
+            ...(sketchReport?.unsupported ?? []).map(u => u.id),
+        ]);
+        const redundant = new Set(sketchReport?.redundant ?? []);
+        const glyphs = constraints.filter(c => c.active).flatMap(c => {
+            const pos = constraintAnchor(c, byId);
+            if (!pos) return [];
+            const reference = isReferenceDimension(c);
+            return [{
                 position: pos,
                 type: c.type,
-                entityIds: entIds,
-                value: c.value
-            };
+                entityIds: c.entityIds,
+                value: reference ? (sketchReport?.measured[c.id] ?? c.value) : c.value,
+                state: bad.has(c.id) ? 'conflict' as const : redundant.has(c.id) ? 'redundant' as const : reference ? 'reference' as const : 'ok' as const,
+            }];
         });
 
-        pipelineRef.current.setConstraintGlyphs(glyphs as any);
-    }, [constraints, entities]);
+        pipelineRef.current.setConstraintGlyphs(glyphs);
+    }, [constraints, entities, sketchReport]);
 
     // ─────────────────────────────────────────────────────────────
     // MOUSE HANDLERS
@@ -1036,25 +1031,17 @@ export function CadCanvas({ className, onContextMenuOpen }: CadCanvasProps) {
             return;
         }
 
-        // 1. Check if clicked on a constraint text
+        // 1. Check if clicked on a driving dimension value (label is drawn right of its anchor)
+        const byId = new Map(entities.map(e => [e.id, e]));
         for (const c of constraints) {
-            if (c.type === 'DISTANCE' && c.value !== undefined) {
-                const entIds = (c as any).entityIds || [];
-                const involved = entIds.map((id: string) => entities.find(e => e.id === id)).filter(Boolean) as CadEntity[];
-                if (involved.length >= 2) {
-                    const e1 = involved[0].geometry as any;
-                    const e2 = involved[1].geometry as any;
-                    const p1 = e1.type === 'POINT' ? e1 : e1.center || e1.start;
-                    const p2 = e2.type === 'POINT' ? e2 : e2.center || e2.start;
-                    if (p1 && p2) {
-                        const midWorld = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
-                        const sp = worldToScreen(midWorld, viewport);
-                        if (Math.abs(screenPoint.x - sp.x) < 25 && Math.abs(screenPoint.y - sp.y) < 25) {
-                            setEditingDimension({ id: c.id, value: c.value, screenX: sp.x, screenY: sp.y, isConstraint: true });
-                            return;
-                        }
-                    }
-                }
+            if (!c.active || c.value === undefined || isReferenceDimension(c) || !DIMENSIONAL_TYPES.includes(c.type)) continue;
+            const anchor = constraintAnchor(c, byId);
+            if (!anchor) continue;
+            const sp = worldToScreen(anchor, viewport);
+            const labelX = sp.x + 14 + 24;
+            if (Math.abs(screenPoint.x - labelX) < 34 && Math.abs(screenPoint.y - sp.y) < 12) {
+                setEditingDimension({ id: c.id, value: c.value, screenX: labelX, screenY: sp.y, isConstraint: true });
+                return;
             }
         }
 
@@ -1067,7 +1054,7 @@ export function CadCanvas({ className, onContextMenuOpen }: CadCanvasProps) {
             const sp = worldToScreen({ x: midX, y: midY }, viewport);
             setEditingDimension({ id: clickedEntity.id, value: geom.value, screenX: sp.x, screenY: sp.y - 10, isConstraint: false });
         }
-    }, [viewport, entities, constraints]);
+    }, [viewport, entities, constraints, activeCommand]);
 
     const handleContextMenu = useCallback((e: React.MouseEvent) => {
         e.preventDefault();

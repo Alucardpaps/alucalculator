@@ -12,7 +12,7 @@ import {
     ChevronRight, ChevronDown, Box, PenTool, Link2,
     Eye, EyeOff, Lock, Unlock, Plus, Trash2, Layers, Cog, FileText
 } from 'lucide-react';
-import { useCadStore, useDOFCount } from '../store/cadStore';
+import { useCadStore, useDOFCount, useConstraintStatus } from '../store/cadStore';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 
@@ -26,7 +26,7 @@ interface TreeNodeProps {
     children?: React.ReactNode;
     isActive?: boolean;
     badge?: string | number;
-    onClick?: () => void;
+    onClick?: (ev: React.MouseEvent) => void;
     actions?: React.ReactNode;
     defaultExpanded?: boolean;
 }
@@ -41,9 +41,9 @@ function TreeNode({ label, icon, children, isActive, badge, onClick, actions, de
                 className={`flex items-center gap-1.5 px-2 py-1 text-xs cursor-pointer rounded
           transition-all duration-150
           ${isActive ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'}`}
-                onClick={() => {
+                onClick={(ev) => {
                     if (hasChildren) setExpanded(!expanded);
-                    onClick?.();
+                    onClick?.(ev);
                 }}
             >
                 {/* Expand/collapse chevron */}
@@ -94,6 +94,7 @@ export function FeatureTree() {
     const removeEntity = useCadStore(s => s.removeEntity);
     const { t, language } = useI18nStore();
     const dof = useDOFCount();
+    const sketchStatus = useConstraintStatus();
 
     // Categorise all entities
     const sketches = entities.filter(e => ['LINE', 'CIRCLE', 'ARC', 'POLYLINE', 'RECTANGLE', 'HEXAGON', 'ELLIPSE', 'SPLINE', 'HATCH'].includes(e.geometry.type));
@@ -174,7 +175,7 @@ export function FeatureTree() {
                             key={e.id}
                             label={getEntityLabel(e)}
                             icon={<div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: e.color || '#3ad0e6' }} />}
-                            onClick={() => selectEntity(e.id)}
+                            onClick={(ev) => selectEntity(e.id, ev.shiftKey || ev.ctrlKey || ev.metaKey)}
                             actions={
                                 <button
                                     onClick={(ev) => { ev.stopPropagation(); removeEntity(e.id); }}
@@ -203,7 +204,7 @@ export function FeatureTree() {
                                 key={e.id}
                                 label={getEntityLabel(e)}
                                 icon={<span className="text-[10px]">📝</span>}
-                                onClick={() => selectEntity(e.id)}
+                                onClick={(ev) => selectEntity(e.id, ev.shiftKey || ev.ctrlKey || ev.metaKey)}
                                 actions={
                                     <button
                                         onClick={(ev) => { ev.stopPropagation(); removeEntity(e.id); }}
@@ -231,7 +232,7 @@ export function FeatureTree() {
                                 key={e.id}
                                 label={getEntityLabel(e)}
                                 icon={<div className="w-2 h-2 rounded-full shrink-0 bg-emerald-400" />}
-                                onClick={() => selectEntity(e.id)}
+                                onClick={(ev) => selectEntity(e.id, ev.shiftKey || ev.ctrlKey || ev.metaKey)}
                                 actions={
                                     <button
                                         onClick={(ev) => { ev.stopPropagation(); removeEntity(e.id); }}
@@ -306,7 +307,7 @@ export function FeatureTree() {
                                 key={p.id}
                                 label={getEntityLabel(p)}
                                 icon={<div className="w-1.5 h-1.5 rounded-full bg-cyan-400" />}
-                                onClick={() => selectEntity(p.id)}
+                                onClick={(ev) => selectEntity(p.id, ev.shiftKey || ev.ctrlKey || ev.metaKey)}
                             />
                         ))}
                     </TreeNode>
@@ -315,8 +316,8 @@ export function FeatureTree() {
 
             {/* Footer — DOF summary */}
             <div className={`shrink-0 px-3 py-1.5 border-t border-white/10 text-[10px] font-mono
-        ${dof === 0 ? 'text-green-400' : dof < 0 ? 'text-red-400' : 'text-amber-400'}`}>
-                {t.dofLabel || "DOF"}: {dof} — {dof === 0 ? (t.fullyConstrained || 'Fully Constrained') : dof < 0 ? (t.overConstrained || 'Over Constrained') : (t.underConstrained || 'Under Constrained')}
+        ${sketchStatus === 'FULLY_CONSTRAINED' ? 'text-[var(--ok)]' : sketchStatus === 'OVER_CONSTRAINED' ? 'text-[var(--bad)]' : 'text-[var(--warn)]'}`}>
+                {t.dofLabel || "DOF"}: {dof} — {sketchStatus === 'FULLY_CONSTRAINED' ? (t.fullyConstrained || 'Fully Constrained') : sketchStatus === 'OVER_CONSTRAINED' ? (t.overConstrained || 'Over Constrained') : (t.underConstrained || 'Under Constrained')}
             </div>
         </div>
     );

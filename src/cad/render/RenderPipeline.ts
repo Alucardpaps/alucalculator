@@ -677,7 +677,14 @@ class GeometryLayer extends RenderLayer {
 export interface OverlayState {
     snapIndicator: SnapIndicator | null;
     selectionBox: { start: Point; end: Point } | null;
-    constraintGlyphs: Array<{ position: Point; type: string; entityIds: string[] }>;
+    constraintGlyphs: Array<{
+        position: Point;
+        type: string;
+        entityIds: string[];
+        value?: number;
+        /** ok | conflict (conflicting / unsatisfied / unsupported) | redundant | reference (driven dimension) */
+        state?: 'ok' | 'conflict' | 'redundant' | 'reference';
+    }>;
     sketchState: 'under-defined' | 'fully-defined' | 'over-defined';
     previewEntity: CadEntity | null;
 }
@@ -1107,8 +1114,11 @@ class OverlayLayer extends RenderLayer {
             const type = glyph.type.toUpperCase();
             const size = 6;
 
-            const isGeo = ['HORIZONTAL', 'VERTICAL', 'PARALLEL', 'PERPENDICULAR', 'TANGENT', 'FIXED'].includes(type);
-            ctx.fillStyle = isGeo ? '#3b82f6' : '#f59e0b';
+            const isGeo = !['DISTANCE', 'ANGLE', 'RADIUS', 'DIAMETER'].includes(type);
+            const pal = canvasPalette();
+            ctx.fillStyle = glyph.state === 'conflict' ? pal.constraintBad
+                : glyph.state === 'redundant' || glyph.state === 'reference' ? pal.constraintSoft
+                : isGeo ? pal.constraintGeo : pal.constraintDim;
             ctx.strokeStyle = ctx.fillStyle;
             ctx.lineWidth = 1.5;
 
@@ -1162,8 +1172,10 @@ class OverlayLayer extends RenderLayer {
                     ctx.textBaseline = 'middle';
                     const label = type === 'DIAMETER' ? '⌀' : type === 'RADIUS' ? 'R' : '';
                     const suffix = type === 'ANGLE' ? '°' : '';
-                    const val = (glyph as any).value !== undefined ? (glyph as any).value.toFixed(1) : '';
-                    ctx.fillText(`${label}${val}${suffix}`, sp.x + size + 8, sp.y);
+                    const val = glyph.value !== undefined ? glyph.value.toFixed(2) : '';
+                    const text = `${label}${val}${suffix}`;
+                    // reference (driven) dimensions are shown in parentheses, as in drawings
+                    ctx.fillText(glyph.state === 'reference' ? `(${text})` : text, sp.x + size + 8, sp.y);
                     break;
                 default:
                     ctx.font = '10px monospace';

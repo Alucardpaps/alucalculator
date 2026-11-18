@@ -25,9 +25,10 @@ import {
     distance, distanceSquared, rotatePoint, mirrorPoint,
     isPointInRect, isLineInRect
 } from '../kernel/GeometryKernel';
-import { constraintGraph } from '../kernel/ConstraintGraph';
 import { spatialIndex, computeEntityBBox } from '../geometry/SpatialIndex';
 import { solverWrapper } from '../constraints/SolverWrapper';
+import { countSketchDof, type SketchSolveReport } from '../constraints/sketchSolver';
+import { toConstrainedLines } from '../constraints/constraintBuilder';
 import { Transformer } from '../kernel/Transformer';
 import { DynamicBlockEngine } from '../blocks/dynamic/DynamicBlockEngine';
 import { DynamicBlockRegistry } from '../blocks/dynamic/registry';
@@ -45,6 +46,8 @@ const MAX_HISTORY = 100;
 
 interface HistoryEntry {
     entities: CadEntity[];
+    /** sketch constraints at that step (older entries may not have it) */
+    constraints?: Constraint[];
     /** layer table at that step (older entries may not have it) */
     layers?: Layer[];
     description: string;
@@ -72,8 +75,14 @@ interface CadStore {
 
     // Constraints
     addConstraint: (constraint: Constraint) => void;
+    addConstraints: (constraints: Constraint[]) => void;
     removeConstraint: (id: string) => void;
+    updateConstraint: (id: string, updates: Partial<Constraint>) => void;
     solveConstraints: () => void;
+    /** Replaces rectangles / polylines by lines joined with coincident constraints. */
+    convertToConstrainedLines: (ids: string[]) => number;
+    /** Result of the last sketch solve: DOF, conflicts, measured dimension values. */
+    sketchReport: SketchSolveReport | null;
 
     // ─────────────────────────────────────────────────────────────
     // BODIES (Multibody)
@@ -328,6 +337,17 @@ export const DEMO_CAD_CONSTRAINTS: Constraint[] = [
     { id: 'seed-c-dist-h', type: 'DISTANCE', entityIds: ['seed-line-right'], active: true, value: 60 }
 ];
 
+/** True while the solver writes its result (the re-solve subscription ignores that write). */
+let solverApplying = false;
+let solveQueued = false;
+
+/** Removes constraints that reference any of the deleted entities. */
+function dropConstraintsOf(constraints: Constraint[], removed: Set<string>): Constraint[] {
+    if (!constraints.length) return constraints;
+    const kept = constraints.filter(c => !c.entityIds.some(id => removed.has(id)));
+    return kept.length === constraints.length ? constraints : kept;
+}
+
 export const useCadStore = create<CadStore>((set, get) => ({
     // ─────────────────────────────────────────────────────────────
     // ENTITIES
@@ -339,37 +359,99 @@ export const useCadStore = create<CadStore>((set, get) => ({
     // ─────────────────────────────────────────────────────────────
     // CONSTRAINTS & SOLVER
     // ─────────────────────────────────────────────────────────────
+    // the store subscription below re-solves after every constraint / geometry change
     addConstraint: (constraint) => {
         get().pushHistory('Add constraint');
         set(state => ({ constraints: [...state.constraints, constraint] }));
-        get().solveConstraints();
+    },
+
+    addConstraints: (list) => {
+        if (!list.length) return;
+        get().pushHistory('Add constraints');
+        set(state => ({ constraints: [...state.constraints, ...list] }));
     },
 
     removeConstraint: (id) => {
         get().pushHistory('Remove constraint');
         set(state => ({ constraints: state.constraints.filter(c => c.id !== id) }));
-        get().solveConstraints();
     },
+
+    updateConstraint: (id, updates) => {
+        get().pushHistory('Edit constraint');
+        set(state => ({ constraints: state.constraints.map(c => (c.id === id ? { ...c, ...updates } : c)) }));
+    },
+
+    convertToConstrainedLines: (ids) => {
+        const state = get();
+        const idSet = new Set(ids);
+        const converted = new Map<string, ReturnType<typeof toConstrainedLines>>();
+        for (const e of state.entities) {
+            if (idSet.has(e.id) && isEntityEditable(e) && !e.blockInstanceId && !e.isDynamic) {
+                const res = toConstrainedLines(e);
+                if (res) converted.set(e.id, res);
+            }
+        }
+        if (converted.size === 0) return 0;
+        state.pushHistory('Convert to constrained lines');
+        const newEntities: CadEntity[] = [];
+        const newConstraints: Constraint[] = [];
+        for (const e of state.entities) {
+            const res = converted.get(e.id);
+            if (!res) { newEntities.push(e); continue; }
+            newEntities.push(...res.lines);
+            newConstraints.push(...res.constraints);
+        }
+        spatialIndex.rebuild(newEntities);
+        set({
+            entities: newEntities,
+            constraints: [...state.constraints, ...newConstraints],
+            selectedIds: newEntities.filter(e => e.isSelected).map(e => e.id),
+        });
+        return converted.size;
+    },
+
+    sketchReport: null,
 
     solveConstraints: () => {
         const { entities, constraints } = get();
-        if (constraints.length === 0) return; // Nothing to solve
-
-        // Ensure solver is initialized before solving
-        solverWrapper.init().then(() => {
-            const solvedEntities = solverWrapper.solve(get().entities, get().constraints);
-
-            // Rebuild spatial index with updated geometries
-            spatialIndex.clear();
-            solvedEntities.forEach(e => {
-                if (e.isVisible !== false) {
-                    const bbox = computeEntityBBox(e);
-                    if (bbox) spatialIndex.insert(e.id, bbox);
+        const hasActive = constraints.some(c => c.active);
+        if (hasActive && !solverWrapper.ready) {
+            // PlaneGCS loads on first use; solve as soon as it is there
+            solverWrapper.init().then(() => {
+                if (solverWrapper.ready) {
+                    get().solveConstraints();
+                } else {
+                    const r = solverWrapper.solve(get().entities, get().constraints).report;
+                    set({
+                        sketchReport: {
+                            ...r, status: 'failed',
+                            unsupported: [...r.unsupported, { id: '*', reason: `Constraint solver failed to load: ${solverWrapper.loadError ?? 'unknown error'}` }],
+                        },
+                    });
                 }
             });
-
-            set({ entities: solvedEntities });
-        });
+            return;
+        }
+        const result = solverWrapper.solve(entities, constraints);
+        if (result.changedIds.length === 0) {
+            set({ sketchReport: result.report });
+            return;
+        }
+        const byId = new Map(result.entities.map(e => [e.id, e]));
+        for (const id of result.changedIds) {
+            const e = byId.get(id)!;
+            spatialIndex.remove(id);
+            if (e.isVisible !== false) {
+                const bbox = computeEntityBBox(e);
+                if (bbox) spatialIndex.insert(id, bbox);
+            }
+        }
+        solverApplying = true;
+        try {
+            set({ entities: result.entities, sketchReport: result.report });
+        } finally {
+            solverApplying = false;
+        }
     },
 
     addEntity: (entity) => {
@@ -394,6 +476,7 @@ export const useCadStore = create<CadStore>((set, get) => ({
             spatialIndex.remove(id);
             return {
                 entities: newEntities,
+                constraints: dropConstraintsOf(state.constraints, new Set([id])),
                 selectedIds: state.selectedIds.filter(sid => sid !== id)
             };
         });
@@ -764,11 +847,8 @@ export const useCadStore = create<CadStore>((set, get) => ({
         if (selectedIds.length === 0) return;
         get().pushHistory('Delete selected');
         const remaining = entities.filter(e => !selectedIds.includes(e.id));
-        selectedIds.forEach(id => {
-            spatialIndex.remove(id);
-            constraintGraph.removeNode(id);
-        });
-        set({ entities: remaining, selectedIds: [] });
+        selectedIds.forEach(id => spatialIndex.remove(id));
+        set({ entities: remaining, constraints: dropConstraintsOf(get().constraints, new Set(selectedIds)), selectedIds: [] });
     },
 
     groupSelectedEntities: (groupId?: string) => {
@@ -947,6 +1027,7 @@ export const useCadStore = create<CadStore>((set, get) => ({
     pushHistory: (description) => set(state => ({
         undoStack: [...state.undoStack, {
             entities: snapshot(state.entities),
+            constraints: state.constraints,
             layers: snapshot(state.layers),
             description
         }].slice(-MAX_HISTORY),
@@ -960,9 +1041,11 @@ export const useCadStore = create<CadStore>((set, get) => ({
         return {
             entities: prev.entities,
             ...(prev.layers ? { layers: prev.layers } : {}),
+            ...(prev.constraints ? { constraints: prev.constraints } : {}),
             undoStack: state.undoStack.slice(0, -1),
             redoStack: [...state.redoStack, {
                 entities: snapshot(state.entities),
+                constraints: state.constraints,
                 layers: snapshot(state.layers),
                 description: 'Undo'
             }].slice(-MAX_HISTORY)
@@ -976,9 +1059,11 @@ export const useCadStore = create<CadStore>((set, get) => ({
         return {
             entities: next.entities,
             ...(next.layers ? { layers: next.layers } : {}),
+            ...(next.constraints ? { constraints: next.constraints } : {}),
             redoStack: state.redoStack.slice(0, -1),
             undoStack: [...state.undoStack, {
                 entities: snapshot(state.entities),
+                constraints: state.constraints,
                 layers: snapshot(state.layers),
                 description: 'Redo'
             }].slice(-MAX_HISTORY)
@@ -1022,12 +1107,13 @@ export const useCadStore = create<CadStore>((set, get) => ({
     // PARAMETRIC DIMENSIONS
     // ─────────────────────────────────────────────────────────────
     editDimension: (constraintId, newValue) => {
+        if (!Number.isFinite(newValue)) return;
+        get().pushHistory('Edit dimension');
         set(state => ({
             constraints: state.constraints.map(c =>
                 c.id === constraintId ? { ...c, value: newValue } : c
             )
         }));
-        get().solveConstraints();
     },
 
     // ─────────────────────────────────────────────────────────────
@@ -1106,35 +1192,43 @@ spatialIndex.rebuild(INITIAL_CAD_ENTITIES);
 // ═══════════════════════════════════════════════════════════════
 
 /**
- * Accurate DOF count using ConstraintGraph.
- * Falls back to naive estimation if graph not available.
+ * Remaining degrees of freedom of the sketch (from the last PlaneGCS solve).
+ * Before the first solve it counts the free parameters of the sketch geometry.
  */
 export const useDOFCount = () => {
+    const report = useCadStore(s => s.sketchReport);
     const entities = useCadStore(s => s.entities);
-    const constraints = useCadStore(s => s.constraints);
-
-    try {
-        constraintGraph.rebuild(entities, constraints);
-        const analysis = constraintGraph.analyzeDOF();
-        return analysis.totalDOF;
-    } catch (e) {
-        console.error("Error calculating DOF with ConstraintGraph, falling back to naive estimation:", e);
-        // Fallback: naive estimation
-        const pointCount = entities.filter(e => e.geometry.type === 'POINT').length;
-        const lineCount = entities.filter(e => e.geometry.type === 'LINE').length;
-        const circleCount = entities.filter(e => e.geometry.type === 'CIRCLE').length;
-        const totalVars = pointCount * 2 + lineCount * 4 + circleCount * 3;
-        const activeConstraints = constraints.filter(c => c.active).length;
-        return Math.max(0, totalVars - activeConstraints);
-    }
+    return report ? report.dof : countSketchDof(entities);
 };
 
+/**
+ * Sketch state from the last PlaneGCS solve. Conflicting, redundant or unsatisfied
+ * constraints count as over-constrained; "fully constrained" needs DOF 0 with at least
+ * one constraint (an empty drawing is not "fixed").
+ */
 export const useConstraintStatus = () => {
+    const report = useCadStore(s => s.sketchReport);
     const dof = useDOFCount();
-    if (dof === 0) return 'FULLY_CONSTRAINED' as const;
-    if (dof < 0) return 'OVER_CONSTRAINED' as const;
+    const hasConstraints = useCadStore(s => s.constraints.some(c => c.active));
+    if (report && (report.conflicting.length || report.redundant.length || report.unsatisfied.length || report.status === 'failed')) {
+        return 'OVER_CONSTRAINED' as const;
+    }
+    if (dof === 0 && hasConstraints) return 'FULLY_CONSTRAINED' as const;
     return 'UNDER_CONSTRAINED' as const;
 };
+
+// Re-solve after every geometry or constraint change (coalesced into one microtask);
+// the solver's own write is skipped so it cannot loop.
+useCadStore.subscribe((state, prev) => {
+    if (solverApplying) return;
+    if (state.entities === prev.entities && state.constraints === prev.constraints) return;
+    if (solveQueued) return;
+    solveQueued = true;
+    queueMicrotask(() => {
+        solveQueued = false;
+        useCadStore.getState().solveConstraints();
+    });
+});
 
 // layer flags are read by picking, snapping and the renderer
 publishLayers(useCadStore.getState().layers);
