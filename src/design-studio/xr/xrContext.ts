@@ -15,6 +15,14 @@ export interface XrSceneRefs {
   partMeshes: Map<string, THREE.Mesh>;
   language: string;
   emulated: boolean;
+  /** Passthrough mixed reality (immersive-ar) is available on this device. */
+  arSupported: boolean;
+  /**
+   * Switches between full VR and passthrough MR. A WebXR session cannot change its mode, so this ends
+   * the session and requests the other one; the React tree and every store stay mounted, so the
+   * user's work and the VR UI state survive the switch.
+   */
+  switchMode: (mode: 'immersive-vr' | 'immersive-ar') => void;
 }
 
 export const XrSceneContext = createContext<XrSceneRefs | null>(null);

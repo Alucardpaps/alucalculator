@@ -5,10 +5,12 @@
  * fetched from a CDN); a small local stub shows where the controller is. Gamepad layouts come from
  * the local /xr-profiles/ copy.
  *
- * Left:  holds the palette · grip + thumbstick = point at a palette sector, release grip = pick it ·
- *        thumbstick forward (grip released) = teleport arc, release to jump · Y = show / hide palette.
- * Right: thumbstick left / right = 30° snap turn (SnapTurn in XrScene) · B = undo · ray + trigger
- *        to select / grab, grip to grab parts within reach.
+ * Roles follow the handedness setting (xrSettings): the OFF hand (left by default) holds the palette ·
+ *        grip + thumbstick = point at a palette sector, release grip = pick it · thumbstick forward
+ *        (grip released) = teleport arc, release to jump (or smooth movement when chosen) · top
+ *        button (Y / B) = show / hide palette.
+ * The MAIN hand: thumbstick left / right = snap or smooth turn (Locomotion in XrScene) · top button
+ *        = undo · ray + trigger to select / grab, grip to grab parts within reach.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -20,6 +22,9 @@ import { useXrScene } from './xrContext';
 import { useXrUiStore } from './xrUiStore';
 import { XrPalette, PaletteStatus, usePaletteModel, selectPaletteIndex } from './XrPalette';
 import { stickSector } from './xrStations';
+import { useXrSettings } from './xrSettingsStore';
+import { pulseVignette, paletteGrip } from './xrComfort';
+import { SectionHandleAnchor } from './xrSection';
 
 const noRaycast = () => null;
 
@@ -133,6 +138,7 @@ function ThumbstickTeleport() {
         camera.getWorldPosition(tmp.head);
         o.position.x += hit.x - tmp.head.x;
         o.position.z += hit.z - tmp.head.z;
+        pulseVignette(1);
       }
     }
   });
@@ -158,6 +164,7 @@ function ThumbstickTeleport() {
 function GripPalette() {
   const state = useXRInputSourceStateContext('controller');
   const model = usePaletteModel();
+  const uiScale = useXrSettings((s) => s.uiScale);
   const [highlight, setHighlight] = useState<number | null>(null);
   const held = useRef(false);
   const hl = useRef<number | null>(null);
@@ -166,6 +173,7 @@ function GripPalette() {
   useFrame(() => {
     const squeeze = state.gamepad['xr-standard-squeeze']?.state === 'pressed';
     const stick = state.gamepad['xr-standard-thumbstick'];
+    paletteGrip.held = squeeze;
     if (squeeze) {
       held.current = true;
       const s = stickSector(stick?.xAxis ?? 0, stick?.yAxis ?? 0, modelRef.current.items.length);
@@ -185,23 +193,26 @@ function GripPalette() {
   });
   return (
     // above the controller, tilted toward the face
-    <group position={[0, 0.07, -0.03]} rotation={[-0.75, 0, 0]}>
+    <group position={[0, 0.07, -0.03]} rotation={[-0.75, 0, 0]} scale={uiScale}>
       <XrPalette model={model} highlight={highlight} radiusM={0.11} name="xr-grip-palette" />
       <PaletteStatus position={[0, 0.15, 0]} />
     </group>
   );
 }
 
-export function LeftController() {
+/** Off hand: palette, menu toggle and teleport. */
+function OffHandController({ menuButton }: { menuButton: string }) {
   const menuOpen = useXrUiStore((s) => s.menuOpen);
-  usePressEdge('y-button', () => {
+  const teleport = useXrSettings((s) => s.locomotion === 'teleport');
+  usePressEdge(menuButton, () => {
     const s = useXrUiStore.getState();
     s.setMenuOpen(!s.menuOpen);
   });
+  useEffect(() => () => void (paletteGrip.held = false), []);
   return (
     <>
       <DefaultXRController model={false} teleportPointer={false} />
-      <ThumbstickTeleport />
+      {teleport && <ThumbstickTeleport />}
       <XRSpace space="grip-space">
         <ControllerStub />
         {menuOpen && <GripPalette />}
@@ -210,14 +221,27 @@ export function LeftController() {
   );
 }
 
-export function RightController() {
-  usePressEdge('b-button', () => useDesignStore.getState().undo());
+/** Main hand: ray, grab, turn (Locomotion) and undo. */
+function MainHandController({ undoButton }: { undoButton: string }) {
+  usePressEdge(undoButton, () => useDesignStore.getState().undo());
+  const sectionInHand = useXrUiStore((s) => s.section === 'hand');
   return (
     <>
       <DefaultXRController model={false} teleportPointer={false} />
       <XRSpace space="grip-space">
         <ControllerStub />
+        {sectionInHand && <SectionHandleAnchor />}
       </XRSpace>
     </>
   );
+}
+
+export function LeftController() {
+  const leftHanded = useXrSettings((s) => s.handedness === 'left');
+  return leftHanded ? <MainHandController undoButton="y-button" /> : <OffHandController menuButton="y-button" />;
+}
+
+export function RightController() {
+  const leftHanded = useXrSettings((s) => s.handedness === 'left');
+  return leftHanded ? <OffHandController menuButton="b-button" /> : <MainHandController undoButton="b-button" />;
 }

@@ -12,6 +12,7 @@ import type { DesignKind } from '@/design-studio/designStore';
 import { t12, t12f } from '@/locales/t12';
 import { useXrScene } from './xrContext';
 import { useXrUiStore } from './xrUiStore';
+import { useXrSettings } from './xrSettingsStore';
 import { XrPanel, type XrPanelButton, type XrPanelLine } from './XrCanvasUi';
 import { spotInFrontMm } from './XrScene';
 import { detectVoiceInput, speechLangFor, type SpeechRecognitionLike } from './xrCapability';
@@ -34,6 +35,7 @@ export function AiPanel() {
   const status = useXrUiStore((s) => s.aiStatus);
   const text = useXrUiStore((s) => s.aiText);
   const resultLines = useXrUiStore((s) => s.aiLines);
+  const uiScale = useXrSettings((s) => s.uiScale);
   const [place, setPlace] = useState<{ pos: THREE.Vector3; rotY: number } | null>(null);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const setAi = useXrUiStore.getState().setAi;
@@ -139,7 +141,7 @@ export function AiPanel() {
 
   if (!open || !place) return null;
   return (
-    <group name="xr-ai-panel" position={place.pos} rotation={[0, place.rotY, 0]}>
+    <group name="xr-ai-panel" position={place.pos} rotation={[0, place.rotY, 0]} scale={uiScale}>
       <XrPanel widthM={0.5} rowHeightM={0.032} cols={4} title={t12(lang, 'AI command')} lines={lines} buttons={buttons} position={[0, 0.16, 0]} rotation={[0.15, 0, 0]} />
       <XrPanel name="xr-keyboard" widthM={0.5} rowHeightM={0.03} cols={12} buttons={busy ? keys.map((k) => ({ ...k, disabled: true })) : keys} position={[0, -0.12, 0.05]} rotation={[-0.45, 0, 0]} />
     </group>

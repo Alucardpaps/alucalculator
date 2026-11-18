@@ -8,7 +8,9 @@ import { create } from 'zustand';
 import type { Vec3, XrScaleMode } from './xrMath';
 import type { XrPanelLine } from './XrCanvasUi';
 
-export type XrTool = 'grab' | 'measure';
+export type XrTool = 'grab' | 'measure' | 'angle';
+/** Section plane: off, held in the main hand, or frozen where it was released. */
+export type SectionMode = 'off' | 'hand' | 'fixed';
 export type XrAiStatus = 'idle' | 'listening' | 'typing' | 'busy' | 'done' | 'error';
 export type XrMode = 'hub' | 'studio';
 export type DraftTool = 'line' | 'circle' | 'arc' | 'rect' | 'dim' | 'erase';
@@ -37,6 +39,11 @@ interface XrUiState {
   tool: XrTool;
   measureA: Vec3 | null;
   measureB: Vec3 | null;
+  /** Angle tool: up to three picked points (arm, vertex, arm), scene units. */
+  anglePts: Vec3[];
+  section: SectionMode;
+  /** Exploded view factor 0…1 (view only, parts are not moved). */
+  explode: number;
   /** Palette shown (controllers: Y button). */
   menuOpen: boolean;
   /** Palette page stack: [] = root, ['modules'], ['tools'], ['tools', 'add'], … */
@@ -72,6 +79,8 @@ interface XrUiState {
   setTool: (t: XrTool) => void;
   addMeasurePoint: (p: Vec3) => void;
   clearMeasure: () => void;
+  setSection: (m: SectionMode) => void;
+  setExplode: (f: number) => void;
   setMenuOpen: (o: boolean) => void;
   pushPalette: (page: string) => void;
   popPalette: () => void;
@@ -102,6 +111,9 @@ export const useXrUiStore = create<XrUiState>()((set) => ({
   tool: 'grab',
   measureA: null,
   measureB: null,
+  anglePts: [],
+  section: 'off',
+  explode: 0,
   menuOpen: true,
   palettePath: [],
   activeStationId: 'studio',
@@ -126,10 +138,18 @@ export const useXrUiStore = create<XrUiState>()((set) => ({
   cycleMoveSnap: () =>
     set((s) => ({ moveSnapMm: MOVE_SNAP_STEPS[(MOVE_SNAP_STEPS.indexOf(s.moveSnapMm) + 1) % MOVE_SNAP_STEPS.length] })),
   toggleAngleSnap: () => set((s) => ({ angleSnapDeg: s.angleSnapDeg > 0 ? 0 : 15 })),
-  setTool: (tool) => set({ tool, measureA: null, measureB: null }),
+  setTool: (tool) => set({ tool, measureA: null, measureB: null, anglePts: [] }),
   addMeasurePoint: (p) =>
-    set((s) => (s.measureA === null || s.measureB !== null ? { measureA: p, measureB: null } : { measureB: p })),
-  clearMeasure: () => set({ measureA: null, measureB: null }),
+    set((s) =>
+      s.tool === 'angle'
+        ? { anglePts: s.anglePts.length >= 3 ? [p] : [...s.anglePts, p] }
+        : s.measureA === null || s.measureB !== null
+          ? { measureA: p, measureB: null }
+          : { measureB: p },
+    ),
+  clearMeasure: () => set({ measureA: null, measureB: null, anglePts: [] }),
+  setSection: (section) => set({ section }),
+  setExplode: (explode) => set({ explode: Math.max(0, Math.min(1, explode)) }),
   setMenuOpen: (menuOpen) => set({ menuOpen }),
   pushPalette: (page) => set((s) => ({ palettePath: [...s.palettePath, page] })),
   popPalette: () => set((s) => ({ palettePath: s.palettePath.slice(0, -1) })),

@@ -13,11 +13,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useThree, type ThreeEvent } from '@react-three/fiber';
+import { useXR } from '@react-three/xr';
 import { useDesignStore, kindLabel } from '@/design-studio/designStore';
 import { STUDIO_MATERIALS } from '@/design-studio/inspector/InspectorControls';
 import { MODULE_REGISTRY } from '@/config/modules';
 import { CALCULATOR_REGISTRY_V2 } from '@/calculators/registry-v2';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { useXrScene } from './xrContext';
 import { DRAFT_SCALES, useXrUiStore, type DraftTool } from './xrUiStore';
 import { XR_UI, XrLabel, type XrPanelLine } from './XrCanvasUi';
@@ -26,6 +27,8 @@ import { spotInFrontMm } from './XrScene';
 import { XR_PRIMITIVES } from './XrMenu';
 import { pressFeedback } from './xrFeedback';
 import { draftActions, useCadUndoBridge } from './xrDraftBridge';
+import { useXrSettings } from './xrSettingsStore';
+import { clearPendingOpen, pendingOpen, requestScreenshot, vrOpenPending, vrPickProject, vrSaveProject } from './xrProject';
 
 let stationsCache: Station[] | null = null;
 /** Stations derived from the module + calculator registries (computed once per session). */
@@ -49,6 +52,7 @@ export interface PaletteModel {
 }
 
 const MAX_RING = 12;
+const EXPLODE_STEPS = [0, 0.25, 0.5, 1];
 
 function fmtK(n: number): string {
   return n >= 10000 ? `${(n / 1000).toFixed(0)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
@@ -59,6 +63,7 @@ export function usePaletteModel(): PaletteModel {
   const ctx = useXrScene();
   const lang = ctx.language;
   const camera = useThree((s) => s.camera);
+  const passthrough = useXR((s) => s.mode) === 'immersive-ar';
   const path = useXrUiStore((s) => s.palettePath);
   const mode = useXrUiStore((s) => s.mode);
   const activeId = useXrUiStore((s) => s.activeStationId);
@@ -69,6 +74,9 @@ export function usePaletteModel(): PaletteModel {
   const aiOpen = useXrUiStore((s) => s.aiOpen);
   const draftTool = useXrUiStore((s) => s.draftTool);
   const draftScaleIdx = useXrUiStore((s) => s.draftScaleIdx);
+  const section = useXrUiStore((s) => s.section);
+  const explode = useXrUiStore((s) => s.explode);
+  const settingsOpen = useXrSettings((s) => s.panelOpen);
   const selected = useDesignStore((s) => (s.selectedId ? s.parts.find((p) => p.id === s.selectedId) ?? null : null));
   const canUndo3d = useDesignStore((s) => s.historyPast.length > 0);
   const canRedo3d = useDesignStore((s) => s.historyFuture.length > 0);
@@ -115,6 +123,12 @@ export function usePaletteModel(): PaletteModel {
         ? { label: t12(lang, 'Hub'), onSelect: () => ui().setMode('hub') }
         : { label: t12(lang, '3D Studio'), onSelect: () => ui().setMode('studio') },
       { label: t12(lang, 'AI command'), active: aiOpen, onSelect: () => ui().setAiOpen(!ui().aiOpen) },
+      { label: t12(lang, 'Project'), onSelect: () => ui().pushPalette('project') },
+      { label: t12(lang, 'VR settings'), active: settingsOpen, onSelect: () => useXrSettings.getState().setPanelOpen(!useXrSettings.getState().panelOpen) },
+      // passthrough mixed reality where the headset supports it (the session is restarted, work is kept)
+      ...(ctx.arSupported
+        ? [{ label: passthrough ? t12(lang, 'Full VR') : t12(lang, 'Mixed reality'), active: passthrough, onSelect: () => ctx.switchMode(passthrough ? 'immersive-vr' : 'immersive-ar') }]
+        : []),
       { label: t12(lang, 'Exit VR'), onSelect: () => void ctx.store.getState().session?.end() },
     ];
   } else if (page === 'modules') {
@@ -126,6 +140,17 @@ export function usePaletteModel(): PaletteModel {
       items = [
         { label: t12(lang, 'Grab'), active: tool === 'grab', onSelect: () => ui().setTool('grab') },
         { label: t12(lang, 'Measure'), active: tool === 'measure', onSelect: () => ui().setTool('measure') },
+        { label: t12(lang, 'Measure angle'), active: tool === 'angle', onSelect: () => ui().setTool('angle') },
+        {
+          label: `${t12(lang, 'Section')}: ${section === 'off' ? t12(lang, 'Off') : section === 'hand' ? t12(lang, 'In hand') : t12(lang, 'Fixed')}`,
+          active: section !== 'off',
+          onSelect: () => ui().setSection(section === 'off' ? 'hand' : section === 'hand' ? 'fixed' : 'off'),
+        },
+        {
+          label: `${t12(lang, 'Exploded view')}: ${Math.round(explode * 100)} %`,
+          active: explode > 0,
+          onSelect: () => ui().setExplode(EXPLODE_STEPS[(EXPLODE_STEPS.indexOf(explode) + 1) % EXPLODE_STEPS.length] ?? 0),
+        },
         { label: t12(lang, 'Add part'), onSelect: () => ui().pushPalette('add') },
         { label: t12(lang, 'Material'), disabled: !selected, onSelect: () => ui().pushPalette('material') },
         { label: t12(lang, 'Delete'), disabled: !selected, onSelect: () => ds().deleteSelected() },
@@ -163,6 +188,57 @@ export function usePaletteModel(): PaletteModel {
         { label: t12(lang, 'Close'), onSelect: () => ui().dismiss(active.id) },
       ];
     }
+  } else if (page === 'project') {
+    title = t12(lang, 'Project');
+    const fail = (err: { en: string; tr: string } | string) =>
+      ui().setNotice(typeof err === 'string' ? err : t12(lang, err.en, err.tr));
+    items = [
+      {
+        label: t12(lang, 'Save project'),
+        onSelect: () =>
+          void vrSaveProject().then((r) =>
+            r.ok ? ui().setNotice(t12f(lang, 'Downloaded: {name}', undefined, { name: r.text })) : fail(r.error),
+          ),
+      },
+      {
+        label: t12(lang, 'Open file…'),
+        onSelect: () =>
+          void vrPickProject().then((f) => {
+            if (f) ui().pushPalette('confirm-open');
+            else ui().setNotice(t12(lang, 'No file chosen. If no file dialog appeared in the headset, open the project on the desktop.'));
+          }),
+      },
+      {
+        label: t12(lang, 'Screenshot'),
+        onSelect: () =>
+          void requestScreenshot().then(
+            (name) => ui().setNotice(t12f(lang, 'Downloaded: {name}', undefined, { name })),
+            () => ui().setNotice(t12(lang, 'The screenshot could not be taken.')),
+          ),
+      },
+    ];
+  } else if (page === 'confirm-open') {
+    const f = pendingOpen();
+    title = t12(lang, 'Replace the current scene?');
+    items = [
+      {
+        label: f ? t12f(lang, 'Open {name}', undefined, { name: f.name }) : t12(lang, 'No file chosen'),
+        disabled: !f,
+        onSelect: () =>
+          void vrOpenPending().then((r) => {
+            ui().popPalette();
+            if (r.ok) ui().setNotice(t12f(lang, 'Project opened: {name}', undefined, { name: r.text }));
+            else fail(r.error);
+          }),
+      },
+      {
+        label: t12(lang, 'Cancel'),
+        onSelect: () => {
+          clearPendingOpen();
+          ui().popPalette();
+        },
+      },
+    ];
   } else if (page === 'add') {
     title = t12(lang, 'Add part');
     items = XR_PRIMITIVES.map((k) => ({
@@ -225,6 +301,7 @@ export function PaletteStatus({ position }: { position: [number, number, number]
     () => [
       ...(mode === 'studio' ? [{ text: selected ? `${t12(lang, 'Selected')}: ${selected}` : t12(lang, 'No part selected'), tone: selected ? ('ink' as const) : ('muted' as const) }] : []),
       ...(mode === 'studio' && tool === 'measure' ? [{ text: t12(lang, 'Point at two spots to measure'), tone: 'cyan' as const }] : []),
+      ...(mode === 'studio' && tool === 'angle' ? [{ text: t12(lang, 'Pick a point on each arm and the corner between them (3 points)'), tone: 'cyan' as const }] : []),
       ...(notice ? [{ text: notice, tone: 'warn' as const }] : []),
       { text: `${t12(lang, 'Draw calls')} ${stats.calls} · ${t12(lang, 'Triangles')} ${fmtK(stats.triangles)} · ${stats.fps} fps`, tone: 'muted' as const },
     ],

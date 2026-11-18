@@ -224,3 +224,48 @@ export function unionBounds(boxes: SceneBounds[]): SceneBounds | null {
   }
   return { min, max };
 }
+
+/**
+ * Angle ABC at vertex B in degrees (0…180), from three picked points (any common unit). Null when
+ * an arm has zero length. Plain vector geometry: θ = atan2(|BA × BC|, BA · BC) (numerically stable).
+ */
+export function angleDeg(a: Vec3, b: Vec3, c: Vec3): number | null {
+  const u = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const v = [c[0] - b[0], c[1] - b[1], c[2] - b[2]];
+  const lu = Math.hypot(u[0], u[1], u[2]);
+  const lv = Math.hypot(v[0], v[1], v[2]);
+  if (lu < 1e-9 || lv < 1e-9) return null;
+  const cx = u[1] * v[2] - u[2] * v[1];
+  const cy = u[2] * v[0] - u[0] * v[2];
+  const cz = u[0] * v[1] - u[1] * v[0];
+  const dot = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  return (Math.atan2(Math.hypot(cx, cy, cz), dot) * 180) / Math.PI;
+}
+
+/**
+ * Radial exploded view (view only, never written to parts): each part moves away from the
+ * centroid of all part positions by `factor` × its distance (factor 1 = twice as far). Parts at the
+ * centroid get a vertical spread by index so stacked parts still separate. Units in = units out.
+ */
+export function explodeOffsets(centres: { id: string; p: Vec3 }[], factor: number): Record<string, Vec3> {
+  const out: Record<string, Vec3> = {};
+  if (!centres.length || !(factor > 0)) return out;
+  const c: Vec3 = [0, 0, 0];
+  for (const { p } of centres) {
+    c[0] += p[0] / centres.length;
+    c[1] += p[1] / centres.length;
+    c[2] += p[2] / centres.length;
+  }
+  let span = 0;
+  for (const { p } of centres) span = Math.max(span, Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]));
+  const fallbackStep = Math.max(span, 1) * 0.5;
+  centres.forEach(({ id, p }, i) => {
+    const d: Vec3 = [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
+    const len = Math.hypot(d[0], d[1], d[2]);
+    out[id] =
+      len > 1e-6 * Math.max(span, 1)
+        ? [d[0] * factor, d[1] * factor, d[2] * factor]
+        : [0, (i - (centres.length - 1) / 2) * fallbackStep * factor, 0];
+  });
+  return out;
+}

@@ -1642,7 +1642,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
 
           {/* Bottom-Right HUD: Camera Views + Render Style Switcher + Explode Slider */}
           <div className="absolute bottom-3 right-3 z-20 flex flex-wrap items-center gap-1.5 p-1.5 rounded-[var(--radius-s)] bg-[var(--bg-0)]/95 border border-[var(--line)] text-[9.5px] shadow-lg">
-            {/* renders nothing unless an immersive VR device is available */}
+            {/* enters VR on a headset, otherwise opens a short help popover */}
             <VrEntryButton onActiveChange={setVrActive} />
             <div className="flex items-center gap-1">
               <button

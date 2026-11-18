@@ -17,6 +17,7 @@ import { useXrUiStore, type SummonedStation } from './xrUiStore';
 import { XrPanel, type XrPanelButton } from './XrCanvasUi';
 import { arcLayout, stationTotals, summonPose, type Station } from './xrStations';
 import { getStations } from './XrPalette';
+import { roomLayout } from './xrMedia';
 import { XrCalcStation } from './XrCalcStation';
 
 // the 2D CAD kernel loads only when a drafting board is opened
@@ -155,13 +156,18 @@ function StudioPad({ x, z }: { x: number; z: number }) {
   );
 }
 
-/** Hub room: every station on an arc (except those currently summoned), plus a headline with derived totals. */
+/**
+ * Hub room furniture: the 3D studio is the central holo-table (XrRoom) with its floor pad and label;
+ * every other station stands on the arc (unless summoned), plus a headline with derived totals.
+ */
 export function HubRoom() {
   const ctx = useXrScene();
   const stations = getStations();
   const summoned = useXrUiStore((s) => s.summoned);
-  const slots = useMemo(() => arcLayout(stations.length, HUB_RADIUS), [stations.length]);
+  const onArc = useMemo(() => stations.filter((st) => st.kind !== 'studio'), [stations]);
+  const slots = useMemo(() => arcLayout(onArc.length, HUB_RADIUS), [onArc.length]);
   const totals = useMemo(() => stationTotals(stations), [stations]);
+  const L = useMemo(() => roomLayout(), []);
   return (
     <group name="xr-hub">
       <XrPanel
@@ -177,17 +183,20 @@ export function HubRoom() {
           { text: t12(ctx.language, 'Walk or teleport to a desk, or summon one with the palette in your hand.'), tone: 'muted' },
         ]}
       />
-      {stations.map((st, i) => {
-        const slot = slots[i];
-        const padX = slot.x * ((HUB_RADIUS - 0.9) / HUB_RADIUS);
-        const padZ = slot.z * ((HUB_RADIUS - 0.9) / HUB_RADIUS);
-        return (
-          <group key={st.id}>
-            {!summoned[st.id] && <StationShell station={st} pose={slot} />}
-            {st.kind === 'studio' && <StudioPad x={padX} z={padZ} />}
-          </group>
-        );
-      })}
+      {onArc.map((st, i) =>
+        summoned[st.id] ? null : <StationShell key={st.id} station={st} pose={slots[i]} />,
+      )}
+      {/* 3D studio = the holo-table: step onto its pad, or press Enter on its label */}
+      <StudioPad x={L.pad.x} z={L.pad.z} />
+      <XrPanel
+        name="xr-holo-label"
+        widthM={0.62}
+        rowHeightM={0.034}
+        position={[L.holo.x, L.holo.height + 0.9, L.holo.z + L.holo.radius * 0.2]}
+        title={t12(ctx.language, '3D Studio')}
+        lines={[{ text: t12(ctx.language, 'Step onto the glowing pad, or press Enter, to work on the 3D model.'), tone: 'muted' }]}
+        buttons={[{ label: t12(ctx.language, 'Enter 3D studio'), span: 2, onSelect: () => useXrUiStore.getState().setMode('studio') }]}
+      />
     </group>
   );
 }

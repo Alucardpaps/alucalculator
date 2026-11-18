@@ -20,6 +20,8 @@ import { DefaultXRHand, XRSpace, useXR, useXRInputSourceStateContext } from '@re
 import { useXrScene } from './xrContext';
 import { useXrUiStore } from './xrUiStore';
 import { XrPalette, PaletteStatus, usePaletteModel } from './XrPalette';
+import { useXrSettings } from './xrSettingsStore';
+import { SectionHandleAnchor } from './xrSection';
 import { nextPinch, twoHandZoom } from './xrStations';
 
 const JOINTS: XRHandJoint[] = [
@@ -68,9 +70,10 @@ function HandJoints() {
   return origin ? createPortal(<primitive object={mesh} />, origin) : null;
 }
 
-/** Palette on the left palm, shown while the palm faces the head (hysteresis against flicker). */
+/** Palette on the off-hand palm, shown while the palm faces the head (hysteresis against flicker). */
 function PalmPalette() {
   const model = usePaletteModel();
+  const uiScale = useXrSettings((s) => s.uiScale);
   const camera = useThree((s) => s.camera);
   const wrist = useRef<THREE.Object3D>(null);
   const [show, setShow] = useState(false);
@@ -90,7 +93,7 @@ function PalmPalette() {
     <XRSpace space="wrist" ref={wrist}>
       {show && (
         // palette plane facing out of the palm, centred over the palm
-        <group position={[0, -0.06, -0.07]} rotation={[Math.PI / 2, 0, 0]}>
+        <group position={[0, -0.06, -0.07]} rotation={[Math.PI / 2, 0, 0]} scale={uiScale}>
           <XrPalette model={model} radiusM={0.11} name="xr-palm-palette" />
           <PaletteStatus position={[0, 0.15, 0]} />
         </group>
@@ -99,21 +102,35 @@ function PalmPalette() {
   );
 }
 
+// the palm palette sits on the OFF hand (handedness setting); WebXR wrist −Y is the palm normal on both hands
+/** Main hand under hand tracking: carries the section blade (wrist −Z points toward the fingers). */
+function MainHandExtras() {
+  const sectionInHand = useXrUiStore((s) => s.section === 'hand');
+  return sectionInHand ? (
+    <XRSpace space="wrist">
+      <SectionHandleAnchor />
+    </XRSpace>
+  ) : null;
+}
+
 export function LeftHand() {
+  const offHand = useXrSettings((s) => s.handedness === 'right');
   return (
     <>
       <DefaultXRHand model={false} />
       <HandJoints />
-      <PalmPalette />
+      {offHand ? <PalmPalette /> : <MainHandExtras />}
     </>
   );
 }
 
 export function RightHand() {
+  const offHand = useXrSettings((s) => s.handedness === 'left');
   return (
     <>
       <DefaultXRHand model={false} />
       <HandJoints />
+      {offHand ? <PalmPalette /> : <MainHandExtras />}
     </>
   );
 }

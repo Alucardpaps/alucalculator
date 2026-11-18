@@ -14,7 +14,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { XROrigin, useXRControllerLocomotion } from '@react-three/xr';
+import { XROrigin, useXR } from '@react-three/xr';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { useDesignStore, type DesignPart } from '@/design-studio/designStore';
 import { createCustomGeometry, getPartBoundingMetrics } from '@/design-studio/geometryFactory';
@@ -30,6 +30,8 @@ import {
   type PartPose,
   type SceneBounds,
   type Vec3,
+  angleDeg,
+  explodeOffsets,
   formatMm,
   grabMatrix,
   matrixToPartPose,
@@ -45,6 +47,13 @@ import {
 import { XrLabel, type XrPanelLine } from './XrCanvasUi';
 import { HubRoom, SummonedStations } from './XrStationDesks';
 import { TwoHandZoom } from './XrHands';
+import { WorkshopRoom } from './XrRoom';
+import { RoomDevices } from './XrDevices';
+import { ComfortVignette, Locomotion, PostureHeight, QualityManager } from './xrComfort';
+import { useXrSettings } from './xrSettingsStore';
+import { originHeight } from './xrSettings';
+import { SECTION_PLANES, SectionPlane } from './xrSection';
+import { ScreenshotService } from './xrProject';
 
 const DEG = Math.PI / 180;
 const SELECT_EMISSIVE = new THREE.Color('#1e3a8a');
@@ -109,7 +118,9 @@ type XrPointerEvent = ThreeEvent<PointerEvent> & {
   pointerQuaternion?: THREE.Quaternion;
 };
 
-function XrPart({ part, selected }: { part: DesignPart; selected: boolean }) {
+const ZERO3: Vec3 = [0, 0, 0];
+
+function XrPart({ part, selected, offsetCm = ZERO3, clip }: { part: DesignPart; selected: boolean; offsetCm?: Vec3; clip: boolean }) {
   const ctx = useXrScene();
   const meshRef = useRef<THREE.Mesh>(null);
   const grab = useRef<GrabState | null>(null);
@@ -140,7 +151,9 @@ function XrPart({ part, selected }: { part: DesignPart; selected: boolean }) {
   }, [ctx.partMeshes, part.id]);
 
   const look = appearanceFor(part);
-  const position = posePos(part);
+  const base = posePos(part);
+  // exploded view: a view-only offset on top of the stored pose
+  const position: Vec3 = [base[0] + offsetCm[0], base[1] + offsetCm[1], base[2] + offsetCm[2]];
   const rotation: Vec3 = [part.rotation.x * DEG, part.rotation.y * DEG, part.rotation.z * DEG];
   const scale: Vec3 = [part.scale.x, part.scale.y, part.scale.z];
 
@@ -161,7 +174,7 @@ function XrPart({ part, selected }: { part: DesignPart; selected: boolean }) {
   const onDown = (e: XrPointerEvent) => {
     const ui = useXrUiStore.getState();
     e.stopPropagation();
-    if (ui.tool === 'measure') {
+    if (ui.tool === 'measure' || ui.tool === 'angle') {
       const sg = ctx.sceneRef.current;
       if (!sg) return;
       const p = sg.worldToLocal(e.point.clone());
@@ -170,6 +183,11 @@ function XrPart({ part, selected }: { part: DesignPart; selected: boolean }) {
     }
     const ds = useDesignStore.getState();
     if (ds.selectedId !== part.id) ds.select(part.id);
+    if (ui.explode > 0) {
+      // moving an exploded part would store the exploded position: collapse first
+      ui.setNotice(t12(ctx.language, 'Set the exploded view to 0 % to move parts'));
+      return;
+    }
     if (dragBlock(ds, part.id) !== null) {
       ui.setNotice(t12(ctx.language, 'Part is fixed (grounded, locked or mated) and cannot be moved'));
       return;
@@ -244,10 +262,11 @@ function XrPart({ part, selected }: { part: DesignPart; selected: boolean }) {
         opacity={part.opacity ?? 1}
         emissive={selected ? SELECT_EMISSIVE : NO_EMISSIVE}
         side={THREE.DoubleSide}
+        clippingPlanes={clip ? SECTION_PLANES : null}
       />
       {edges && (
         <lineSegments geometry={edges} raycast={noRaycast}>
-          <lineBasicMaterial color="#22d3ee" />
+          <lineBasicMaterial color="#22d3ee" clippingPlanes={clip ? SECTION_PLANES : null} />
         </lineSegments>
       )}
     </mesh>
@@ -370,8 +389,61 @@ function MeasureLayer({ t }: { t: ModelTransform }) {
   );
 }
 
+/** Angle tool: three picked points (arm, vertex, arm), two legs and the angle at the vertex. */
+function AngleLayer({ t }: { t: ModelTransform }) {
+  const pts = useXrUiStore((s) => s.anglePts);
+  const tool = useXrUiStore((s) => s.tool);
+  const lang = useXrScene().language;
+  const camera = useThree((s) => s.camera);
+  const labelRef = useRef<THREE.Mesh>(null);
+  const tmpQ = useMemo(() => new THREE.Quaternion(), []);
+  const sphere = useMemo(() => new THREE.SphereGeometry(0.008, 12, 8), []);
+  useEffect(() => () => sphere.dispose(), [sphere]);
+  const world = useMemo(() => pts.map((p) => sceneToWorld(p, t)), [pts, t]);
+  const line = useMemo(() => {
+    if (world.length < 2) return null;
+    const g = new THREE.BufferGeometry();
+    // legs: A–B and (when present) B–C
+    const arr = [...world[0], ...world[1], ...(world[2] ? [...world[1], ...world[2]] : [])];
+    g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+    return g;
+  }, [world]);
+  useEffect(() => () => line?.dispose(), [line]);
+  const deg = pts.length === 3 ? angleDeg(pts[0], pts[1], pts[2]) : null;
+  const lines = useMemo<XrPanelLine[]>(
+    () => [
+      deg === null
+        ? { text: t12(lang, 'Pick a point on each arm and the corner between them (3 points)'), tone: 'muted' as const }
+        : { text: `${t12(lang, 'Angle')}: ${deg.toFixed(1)}°`, bold: true, tone: 'cyan' as const },
+    ],
+    [deg, lang],
+  );
+  useFrame(() => {
+    if (!labelRef.current) return;
+    camera.getWorldQuaternion(tmpQ);
+    labelRef.current.quaternion.copy(tmpQ);
+  });
+  if (tool !== 'angle' || !world.length) return null;
+  const v = world[1] ?? world[0];
+  return (
+    <group name="xr-angle">
+      {world.map((p, i) => (
+        <mesh key={i} geometry={sphere} position={p} raycast={noRaycast}>
+          <meshBasicMaterial color={i === 1 ? '#22d3ee' : '#f5b041'} depthTest={false} />
+        </mesh>
+      ))}
+      {line && (
+        <lineSegments geometry={line} raycast={noRaycast} renderOrder={10}>
+          <lineBasicMaterial color="#f5b041" depthTest={false} />
+        </lineSegments>
+      )}
+      <XrLabel billboardRef={labelRef} lines={lines} position={[v[0], v[1] + 0.07, v[2]]} widthM={0.32} />
+    </group>
+  );
+}
+
 /** World floor (y = 0 = studio ground plane in walk mode), grid, and the measure target on the floor. */
-function Floor({ walk }: { walk: boolean }) {
+function Floor({ walk, visible = true }: { walk: boolean; visible?: boolean }) {
   const ctx = useXrScene();
   const grid1 = useMemo(() => new THREE.GridHelper(40, 40, '#3a4452', '#2a323d'), []);
   const grid01 = useMemo(() => {
@@ -394,7 +466,7 @@ function Floor({ walk }: { walk: boolean }) {
         pointerEventsType={{ deny: 'grab' }}
         onPointerDown={(e) => {
           const ui = useXrUiStore.getState();
-          if (!walk || ui.tool !== 'measure') return;
+          if (!walk || (ui.tool !== 'measure' && ui.tool !== 'angle')) return;
           e.stopPropagation();
           const sg = ctx.sceneRef.current;
           if (!sg) return;
@@ -403,10 +475,11 @@ function Floor({ walk }: { walk: boolean }) {
         }}
       >
         <planeGeometry args={[40, 40]} />
-        <meshStandardMaterial color="#1b2027" roughness={0.95} metalness={0} />
+        {/* MR: the real floor shows through; the plane stays as an invisible measure target */}
+        <meshStandardMaterial color="#14181e" roughness={0.95} metalness={0} colorWrite={visible} depthWrite={visible} />
       </mesh>
-      <primitive object={grid1} raycast={noRaycast} />
-      {walk && <primitive object={grid01} raycast={noRaycast} />}
+      {visible && <primitive object={grid1} raycast={noRaycast} />}
+      {visible && walk && <primitive object={grid01} raycast={noRaycast} />}
     </group>
   );
 }
@@ -441,32 +514,6 @@ function StatsProbe() {
     a.frames = 0;
     useXrUiStore.getState().setStats(stats);
   });
-  return null;
-}
-
-/** Right thumbstick left/right = 30° snap turn (left stick is used for teleport). */
-function SnapTurn() {
-  const { originRef } = useXrScene();
-  const camera = useThree((s) => s.camera);
-  const head = useMemo(() => new THREE.Vector3(), []);
-  // callback form: turn about the HEAD (the default rotates about the origin, swinging a user who walked away from it)
-  useXRControllerLocomotion(
-    (_velocity, rotY) => {
-      const o = originRef.current;
-      if (!rotY || !o) return;
-      camera.getWorldPosition(head);
-      const dx = o.position.x - head.x;
-      const dz = o.position.z - head.z;
-      const c = Math.cos(rotY);
-      const s = Math.sin(rotY);
-      o.position.x = head.x + dx * c + dz * s;
-      o.position.z = head.z - dx * s + dz * c;
-      o.rotation.y += rotY;
-    },
-    false,
-    { type: 'snap', degrees: 30, deadZone: 0.5 },
-    'left',
-  );
   return null;
 }
 
@@ -509,9 +556,22 @@ export function XrWorld() {
   const scaleMode = useXrUiStore((s) => s.scaleMode);
   const mode = useXrUiStore((s) => s.mode);
   const tableZoom = useXrUiStore((s) => s.tableZoom);
+  const explode = useXrUiStore((s) => s.explode);
+  const section = useXrUiStore((s) => s.section);
+  const offsets = useMemo(
+    () => explodeOffsets(parts.map((p) => ({ id: p.id, p: posePos(p) })), explode),
+    [parts, explode],
+  );
   const [bounds, setBounds] = useState<SceneBounds | null>(null);
   const studio = mode === 'studio';
   const walk = scaleMode === 'walk';
+  // passthrough mixed reality: no room shell / background, the real room shows through
+  const passthrough = useXR((s) => s.mode) === 'immersive-ar';
+  const gl = useThree((s) => s.gl);
+  useEffect(() => {
+    if (passthrough) gl.setClearColor(0x000000, 0);
+    else gl.setClearColor('#161a20', 1);
+  }, [gl, passthrough]);
 
   // bounds are frozen when tabletop is switched on, so moving a part does not shift the model
   useEffect(() => {
@@ -531,35 +591,45 @@ export function XrWorld() {
   useEffect(() => {
     const o = ctx.originRef.current;
     if (!o) return;
-    // hub: stand at the centre of the station arc; studio: 1:1 behind the model or at the table
-    if (studio && walk) o.position.set(0, 0, startZ);
-    else o.position.set(0, 0, 0);
+    // hub: stand behind the holo-table, facing it and the station arc; studio: 1:1 behind the model or at the table
+    const y = originHeight(useXrSettings.getState()); // seated offset
+    if (studio && walk) o.position.set(0, y, startZ);
+    else if (!studio) o.position.set(0, y, 0.9);
+    else o.position.set(0, y, 0);
     o.rotation.set(0, 0, 0);
   }, [studio, walk, startZ, ctx.originRef]);
 
   return (
     <>
-      <color attach="background" args={['#161a20']} />
+      {!passthrough && <color attach="background" args={['#161a20']} />}
       <ambientLight intensity={0.5} />
       <hemisphereLight args={['#dfe8ff', '#2b2f36', 0.55]} />
       <directionalLight position={[3, 6, 2]} intensity={1.1} />
       <XrEnvironment />
       {/* position is owned by the effect above, teleport and snap turn (no position prop to re-apply) */}
       <XROrigin ref={ctx.originRef} />
-      <SnapTurn />
-      <Floor walk={walk || !studio} />
+      <Locomotion />
+      <PostureHeight />
+      <QualityManager />
+      <ComfortVignette />
+      <ScreenshotService />
+      <Floor walk={walk || !studio} visible={!passthrough} />
+      <WorkshopRoom shell={!passthrough} hub={!studio} />
+      <RoomDevices />
       {studio ? (
         <>
           {!walk && <Table t={t} bounds={bounds} />}
           <group name="xr-model" position={t.position} scale={t.scale}>
             <group ref={ctx.sceneRef} name="xr-scene">
               {parts.map((p) => (
-                <XrPart key={p.id} part={p} selected={p.id === selectedId} />
+                <XrPart key={p.id} part={p} selected={p.id === selectedId} offsetCm={offsets[p.id]} clip={section !== 'off'} />
               ))}
             </group>
           </group>
           <SelectionLabel />
           <MeasureLayer t={t} />
+          <AngleLayer t={t} />
+          <SectionPlane />
         </>
       ) : (
         <HubRoom />
