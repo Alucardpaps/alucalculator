@@ -297,7 +297,10 @@ export const SOLVER_VERIFICATION_LEDGER: Record<string, SolverVerificationMeta> 
     name: 'Spur & Helical Gear Rating (ISO 6336)',
     route: '/gears',
     domains: ['mechanical', 'power_transmission'],
-    standards: ['ISO 6336-1', 'ISO 6336-2', 'DIN 3960'],
+    standards: ['ISO 6336-1', 'ISO 6336-2', 'ISO 6336-3', 'DIN 3960'],
+    // TIER_0 on purpose: ZH/ZE/Zε/Zβ/Yβ are standard formulas; Kv, KHα (ISO 6336-1 Method B) and YF/YS
+    // (ISO 6336-3 Method B, 30° tangent) are implemented but not proof-read against the printed standard
+    // (YFa/YSa agree with chart values, audit-iso6336-factors.test.ts); KHβ is a Heuristic estimate.
     verificationTier: VerificationTier.TIER_0_STANDARD_REFERENCED,
     benchmarkCount: 3,
     hasBoundaryCase: true,

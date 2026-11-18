@@ -1,6 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { calculateIso6336Mesh } from '@/lib/iso6336';
 
+/** σHlim that gives SH = k: σH depends weakly on σHlim through the ISO 6336-1 running-in allowance yα, so iterate. */
+function sigmaHlimFor(k: number, input: Parameters<typeof calculateIso6336Mesh>[0]): number {
+    let lim = k * calculateIso6336Mesh(input).sigmaH;
+    for (let i = 0; i < 20; i++) lim = k * calculateIso6336Mesh({ ...input, sigmaHlim: lim }).sigmaH;
+    return lim;
+}
+
 describe('B03 — ISO 6336 Target Boundaries and Validity Enforcements', () => {
     const baseInput = {
         mn: 3,
@@ -21,19 +28,19 @@ describe('B03 — ISO 6336 Target Boundaries and Validity Enforcements', () => {
         const sigmaH = ref.sigmaH;
 
         // SH = 1.19 -> Target NOT met
-        const mesh119 = calculateIso6336Mesh({ ...baseInput, sigmaHlim: 1.19 * sigmaH });
+        const mesh119 = calculateIso6336Mesh({ ...baseInput, sigmaHlim: sigmaHlimFor(1.19, baseInput) });
         expect(mesh119.SH).toBeCloseTo(1.19, 2);
         expect(mesh119.targetMet).toBe(false);
         expect(mesh119.status).toBe('marginal');
 
         // SH = 1.20 -> Target MET
-        const mesh120 = calculateIso6336Mesh({ ...baseInput, sigmaHlim: 1.20 * sigmaH });
+        const mesh120 = calculateIso6336Mesh({ ...baseInput, sigmaHlim: sigmaHlimFor(1.20, baseInput) });
         expect(mesh120.SH).toBeCloseTo(1.20, 2);
         expect(mesh120.targetMet).toBe(true);
         expect(mesh120.status).toBe('safe');
 
         // SH = 1.21 -> Target MET
-        const mesh121 = calculateIso6336Mesh({ ...baseInput, sigmaHlim: 1.21 * sigmaH });
+        const mesh121 = calculateIso6336Mesh({ ...baseInput, sigmaHlim: sigmaHlimFor(1.21, baseInput) });
         expect(mesh121.SH).toBeCloseTo(1.21, 2);
         expect(mesh121.targetMet).toBe(true);
         expect(mesh121.status).toBe('safe');

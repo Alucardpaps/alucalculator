@@ -1361,13 +1361,13 @@ export function getModuleMethod(slug: string): ModuleMethod {
   return (
     CARDS[key] ||
     CARDS[slug] || {
-      formula: `${slug.replace(/-/g, ' ').toUpperCase()} — Deterministic Engineering Relations`,
-      formulaNote: 'Interactive calculation parameters and mathematical relations are evaluated live in the browser workspace.',
-      standards: ['SI Metric System (ISO 80000-1)', 'Mathematical & Physical First Principles'],
+      // Fallback when no methodology card exists: say so instead of generic filler text.
+      formula: `${slug.replace(/-/g, ' ')}: see the formulas shown in the tool`,
+      formulaNote: 'No methodology card has been written for this tool yet; the formulas and sources are shown inside the tool itself.',
+      standards: ['See the tool'],
       assumptions: [
-        'Governed by fundamental physical definitions and recognized engineering equations',
-        'Purely deterministic floating-point evaluation without heuristic bias',
-        'Verify specific boundary conditions and application safety factors before physical production',
+        'No methodology card written yet: check the assumptions stated in the tool.',
+        'Verify boundary conditions and safety factors before using the result.',
       ],
     }
   );

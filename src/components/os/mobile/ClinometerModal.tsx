@@ -7,6 +7,7 @@ import type { FieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { getFieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
+import { sensorReadout } from '@/lib/fieldSensors/readingDisplay';
 import { playClickSound, playWarningSound, playSuccessSound } from '@/mobile/services/audioSynth';
 
 interface ClinometerModalProps {
@@ -119,6 +120,8 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
     // Angle converted to radians: rad = deg * PI / 180
     const pitchRad = (activePitch * Math.PI) / 180;
     const computedHeight = Math.max(0, distance * Math.tan(pitchRad) + eyeHeight);
+    // No angle or height without a gyroscope reading or an explicit simulation.
+    const readingState = { gotReading, simulated: isSimulated, error: sensorError };
 
     return (
         <AnimatePresence>
@@ -179,7 +182,7 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                                         {/* Eye height offset */}
                                         <div className="absolute bottom-0 left-4 w-1 h-3 bg-red-400" />
                                         <span className="absolute bottom-1 left-7 text-[9px] font-mono text-cyan-400/60">d={distance}m</span>
-                                        <span className="absolute bottom-6 right-20 text-[9px] font-mono text-cyan-400">θ={activePitch.toFixed(0)}°</span>
+                                        <span className="absolute bottom-6 right-20 text-[9px] font-mono text-cyan-400">θ={sensorReadout(activePitch, readingState, 0)}°</span>
                                     </div>
                                 </div>
                             )}
@@ -196,7 +199,7 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                                 <div className="absolute right-6 top-6 bg-black/60 border border-cyan-400/20 px-3 py-1.5 rounded-lg text-center font-mono">
                                     <span className="text-[9px] text-slate-500 uppercase tracking-widest block">{ft.pitchAngle || 'Pitch Angle'}</span>
                                     <span className="text-sm font-black text-cyan-400">
-                                        {activePitch.toFixed(1)}°
+                                        {sensorReadout(activePitch, readingState, 1)}°
                                     </span>
                                 </div>
                             </div>
@@ -210,10 +213,10 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                                 <div className="absolute inset-0 pointer-events-none" />
                                 <span className="text-[9px] font-mono text-slate-500 uppercase tracking-widest block">{ft.calculatedHeight || 'Calculated Height'}</span>
                                 <span className="text-3xl font-black font-mono text-cyan-400 tracking-tighter block">
-                                    {computedHeight.toFixed(2)} <span className="text-xs font-normal text-slate-400 font-sans">m</span>
+                                    {sensorReadout(computedHeight, readingState, 2)} <span className="text-xs font-normal text-slate-400 font-sans">m</span>
                                 </span>
                                 <span className="text-[9px] text-slate-500 block font-mono">
-                                    {distance}m × tan({activePitch.toFixed(1)}°) + {eyeHeight}m
+                                    {distance}m × tan({sensorReadout(activePitch, readingState, 1)}°) + {eyeHeight}m
                                 </span>
                             </div>
 

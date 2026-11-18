@@ -10,10 +10,13 @@
 import React, { useState } from 'react';
 import { usePunchingShearStore } from './store';
 import { PunchingStandard, StructuralElementType, ColumnLocationType } from './engine';
+import { t12 } from '@/locales/t12';
+import { useI18nStore } from '@/store/i18nStore';
 import { Target, RotateCcw, CheckCircle2, ShieldCheck, AlertTriangle } from 'lucide-react';
 
 export default function PunchingShearModule() {
     const { input, result, metadata, error, setInput, reset } = usePunchingShearStore();
+    const { language } = useI18nStore();
     const [activeTab, setActiveTab] = useState<'VERIFICATION' | 'PERIMETER' | 'STEPS'>('VERIFICATION');
 
     return (
@@ -238,6 +241,13 @@ export default function PunchingShearModule() {
                                 </span>
                             </div>
                         </div>
+
+                        {!result.ts500GammaComputed && (
+                            <div role="note" className="bg-[var(--bg-2)] border border-[var(--warn)] rounded-lg p-3 text-xs text-[var(--warn)] flex items-start gap-2">
+                                <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                                <span>{t12(language, 'TS 500 §8.3.1 γ (unbalanced moment transfer) is not computed: no column moments are entered, γ = 1 is assumed. Eccentricity is covered only by the β factor on Vpd (EC2 approximate values), which is not the TS 500 method. Check γ by hand where moments are transferred.', 'TS 500 Md. 8.3.1 γ (dengelenmemiş moment aktarımı) hesaplanmadı: kolon momenti girilmiyor, γ = 1 varsayıldı. Dışmerkezlik yalnızca Vpd üzerindeki β katsayısıyla (EC2 yaklaşık değerleri) dikkate alınıyor; bu TS 500 yöntemi değildir. Moment aktarılan durumlarda γ elle kontrol edilmelidir.')}</span>
+                            </div>
+                        )}
 
                         {/* Donatı Durumu ve Ezilme Sınırı */}
                         <div className="bg-[var(--bg-2)] border border-[var(--line)] rounded-lg p-4 font-mono text-xs space-y-3">

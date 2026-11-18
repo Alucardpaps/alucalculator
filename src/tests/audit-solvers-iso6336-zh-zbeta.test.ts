@@ -30,11 +30,11 @@ describe('ISO 6336-2 ZH / Zβ (audit)', () => {
 
 import { SOLVER_VERIFICATION_LEDGER } from '@/data/verificationRegistry';
 
-describe('ISO 6336 simplified factors are labelled honestly (audit batch 3)', () => {
-    it('methodScope names Kv/KHβ/YF as simplified Heuristic estimates and gears is not TIER_1', () => {
+describe('ISO 6336 factor methods are labelled honestly (audit batch 3, updated)', () => {
+    it('methodScope names the remaining Heuristic factor (KHβ) and gears is not TIER_1', () => {
         const r = calculateIso6336Mesh({ ...base, betaDeg: 0 });
-        expect(r.methodScope).toMatch(/simplified Kv, KHβ, KHα, YF, YS estimates/);
-        expect(r.methodScope).toMatch(/Heuristic/);
+        expect(r.methodScope).toMatch(/Method B Kv/);
+        expect(r.methodScope).toContain("KHβ simplified estimate (Heuristic)");
         expect(SOLVER_VERIFICATION_LEDGER['gears'].verificationTier).toBe('TIER_0_STANDARD_REFERENCED');
     });
 });

@@ -7,6 +7,7 @@ import type { FieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { getFieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
+import { sensorReadout, hasSensorValue, NO_READING } from '@/lib/fieldSensors/readingDisplay';
 
 interface VibrationAnalyzerModalProps {
     isOpen: boolean;
@@ -73,6 +74,9 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
     
     // Waveform history buffer
     const historyRef = useRef<{x: number, y: number, z: number}[]>([]);
+    // No number and no ISO zone without a real reading or an explicit simulation.
+    const readingState = { gotReading, simulated: isSimulated, error: sensorError };
+    const showValues = hasSensorValue(readingState);
     const maxHistoryPoints = 150;
 
     // Check device motion support
@@ -409,35 +413,35 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                                 <div className="p-3 bg-slate-950/20 border border-white/5 rounded-xl text-center space-y-1 col-span-2">
                                     <span className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block">{ft.rmsVibrationVelocity}</span>
                                     <span className={`text-xl font-bold font-mono tracking-tight ${velocityRMS > 4.5 ? 'text-red-400 animate-pulse' : 'text-cyan-400'}`}>
-                                        {velocityRMS.toFixed(2)} mm/s
+                                        {sensorReadout(velocityRMS, readingState, 2)} mm/s
                                     </span>
                                     <span className="text-[9px] text-slate-500 block">{ft.evaluatedIso10816}</span>
                                 </div>
                                 <div className="p-3 bg-slate-950/20 border border-white/5 rounded-xl text-center space-y-1">
                                     <span className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block">{ft.freqPeak}</span>
                                     <span className="text-xl font-bold font-mono text-slate-300">
-                                        {vibrationFrequency.toFixed(0)} Hz
+                                        {sensorReadout(vibrationFrequency, readingState, 0)} Hz
                                     </span>
-                                    <span className="text-[9px] text-slate-500 block">({(vibrationFrequency * 60).toFixed(0)} RPM)</span>
+                                    <span className="text-[9px] text-slate-500 block">({sensorReadout(vibrationFrequency * 60, readingState, 0)} RPM)</span>
                                 </div>
                             </div>
 
                             {/* Diagnostics ISO severity zone message */}
-                            <div className={`p-4 rounded-2xl border transition-all duration-300 flex items-center justify-between ${diagnosticResult.color}`}>
+                            <div className={`p-4 rounded-2xl border transition-all duration-300 flex items-center justify-between ${showValues ? diagnosticResult.color : 'text-[var(--muted)] border-[var(--line)] bg-[var(--bg-2)]'}`}>
                                 <div className="space-y-1">
                                     <span className="text-[9px] font-mono font-bold block uppercase tracking-wider">{ft.iso10816Diagnosis}</span>
                                     <h4 className="font-extrabold text-sm text-white leading-tight">
-                                        {diagnosticResult.label}
+                                        {showValues ? diagnosticResult.label : NO_READING}
                                     </h4>
                                     <p className="text-[9px] text-slate-400 leading-snug">
-                                        {diagnosticResult.zone === 'A' && ft.zoneADesc}
-                                        {diagnosticResult.zone === 'B' && ft.zoneBDesc}
-                                        {diagnosticResult.zone === 'C' && ft.zoneCDesc}
-                                        {diagnosticResult.zone === 'D' && ft.zoneDDesc}
+                                        {showValues && diagnosticResult.zone === 'A' && ft.zoneADesc}
+                                        {showValues && diagnosticResult.zone === 'B' && ft.zoneBDesc}
+                                        {showValues && diagnosticResult.zone === 'C' && ft.zoneCDesc}
+                                        {showValues && diagnosticResult.zone === 'D' && ft.zoneDDesc}
                                     </p>
                                 </div>
                                 <div className="p-2.5 rounded-full bg-black/40 border border-white/5 text-center font-mono font-bold text-sm shrink-0 w-10 h-10 flex items-center justify-center">
-                                    {diagnosticResult.zone}
+                                    {showValues ? diagnosticResult.zone : NO_READING}
                                 </div>
                             </div>
 

@@ -137,7 +137,13 @@ export function ResultsCard(props: {
                                 <p className="flex items-start gap-2">
                                     <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--std)]" />
                                     <span>
-                                        <span className="text-[var(--ink)]">{t12(language, 'Source', 'Kaynak')}:</span> {props.metadata.standardReference}
+                                        <span className="text-[var(--ink)]">{t12(language, 'Source', 'Kaynak')}:</span>{' '}
+                                        {(() => {
+                                            // Citation text from the engine: translated when the t12 table has it, else marked as English.
+                                            const raw = props.metadata.standardReference ?? '';
+                                            const ref = raw ? t12(language, raw) : '';
+                                            return <span lang={language !== 'en' && ref === raw ? 'en' : undefined}>{ref}</span>;
+                                        })()}
                                     </span>
                                 </p>
                                 <p className="mt-1 font-mono text-[10px] text-[var(--muted)]">

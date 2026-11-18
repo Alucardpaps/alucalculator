@@ -23,8 +23,9 @@ describe('EN 1993-1-8 βw from base metal (audit)', () => {
     });
 
     it('WeldingModule picks βw from the base metal yield strength, not the electrode', () => {
-        const src = readFileSync(join(__dirname, '../components/modules/mechanical/WeldingModule.tsx'), 'utf8');
-        expect(src).toMatch(/betaWFromFy\(activeBaseMetal\.fyMPa\)/);
-        expect(src).not.toMatch(/betaWFromFy\(selectedElectrode\.yieldStrength\)/);
+        // The weld calculation moved from the module's useMemo to filletWeldDesign.ts (EN 1999 split).
+        const src = readFileSync(join(__dirname, '../data/mechanical/filletWeldDesign.ts'), 'utf8');
+        expect(src).toMatch(/betaWFromFy\(base\.fyMPa\)/);
+        expect(src).not.toMatch(/betaWFromFy\(electrode\.yieldStrength\)/);
     });
 });

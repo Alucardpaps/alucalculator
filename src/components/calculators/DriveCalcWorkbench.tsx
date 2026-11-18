@@ -77,12 +77,18 @@ function CalcField({ field, value, accent, onChange, optionGroups }: {
     );
 }
 
-const GROUP_LABELS: Record<string, string> = {
-    selection: '1. Select Drive Type',
-    geometry: '2. Geometry',
-    load: '3. Load Case',
-    operating: '4. Operating Data',
+const GROUP_LABELS: Record<string, { en: string; tr: string }> = {
+    selection: { en: '1. Select Drive Type', tr: '1. Tahrik Tipini Seçin' },
+    geometry: { en: '2. Geometry', tr: '2. Geometri' },
+    load: { en: '3. Load Case', tr: '3. Yük Durumu' },
+    operating: { en: '4. Operating Data', tr: '4. Çalışma Verileri' },
 };
+
+/** Text from schema/engine data: translated when the t12 table has it, else marked English so CSS uppercase stays correct. */
+function DataText({ language, text }: { language: string; text: string }) {
+    const shown = t12(language, text);
+    return <span lang={language !== 'en' && shown === text ? 'en' : undefined}>{shown}</span>;
+}
 
 export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
     const { language } = useI18nStore();
@@ -351,12 +357,12 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                 <div>
                     <h1 className="text-lg font-black tracking-tight uppercase">
                         {isChain ? (
-                            <>Roller <span style={{ color: accent }}>Chain Drive</span></>
+                            <>{t12(language, 'Roller', 'Makaralı')} <span style={{ color: accent }}>{t12(language, 'Chain Drive', 'Zincir Tahriki')}</span></>
                         ) : (
-                            <><span style={{ color: accent }}>Belt</span> Drive</>
+                            <><span style={{ color: accent }}>{t12(language, 'Belt', 'Kayış')}</span> {t12(language, 'Drive', 'Tahriki')}</>
                         )}
                     </h1>
-                    <p className="text-[9px] font-mono tracking-[0.2em] text-[var(--alu-dim)] uppercase">{schema.metadata.verifiedStandards?.join(' | ')}</p>
+                    <p lang="en" className="text-[9px] font-mono tracking-[0.2em] text-[var(--alu-dim)] uppercase">{schema.metadata.verifiedStandards?.join(' | ')}</p>
                 </div>
                 <div className="flex gap-2 items-center">
                     <button
@@ -407,7 +413,7 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                     <div className="space-y-3">
                         {groupedInputs.map(([group, fields]) => (
                             <section key={group} className="rounded-xl border border-[var(--line)] bg-[var(--bg-1)] p-3 space-y-2.5">
-                                <h2 className="text-[9px] font-black uppercase tracking-[0.18em]" style={{ color: accent }}>{GROUP_LABELS[group] ?? group}</h2>
+                                <h2 className="text-[9px] font-black uppercase tracking-[0.18em]" style={{ color: accent }}>{GROUP_LABELS[group] ? t12(language, GROUP_LABELS[group].en, GROUP_LABELS[group].tr) : group}</h2>
                                 {fields
                                     .filter((f) => {
                                         if (!isBelt) return true;
@@ -464,13 +470,13 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                     {schema.documentation?.assumptions && schema.documentation.assumptions.length > 0 && (
                         <div className="pt-1">
                             <button type="button" onClick={() => setAssumptionsOpen(!assumptionsOpen)} className="w-full flex items-center justify-between p-2 rounded-lg border border-[var(--line)] bg-[var(--bg-1)] text-[10px] font-bold text-[var(--alu-dim)] uppercase">
-                                <span className="flex items-center gap-2"><Info size={12} /> Assumptions</span>
+                                <span className="flex items-center gap-2"><Info size={12} /> {t12(language, 'Assumptions', 'Kabuller')}</span>
                                 {assumptionsOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                             </button>
                             {assumptionsOpen && (
                                 <div className="mt-2 space-y-2">
                                     {schema.documentation.assumptions.map((a) => (
-                                        <p key={a.id} className="text-[10px] text-[var(--alu-dim)] leading-relaxed border-l-2 pl-2" style={{ borderColor: `${accent}40` }}>{a.text}</p>
+                                        <p key={a.id} className="text-[10px] text-[var(--alu-dim)] leading-relaxed border-l-2 pl-2" style={{ borderColor: `${accent}40` }}><DataText language={language} text={a.text} /></p>
                                     ))}
                                 </div>
                             )}
@@ -547,14 +553,14 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                                         ? 'border-amber-500/20 bg-amber-500/5 text-amber-400'
                                         : 'border-blue-500/20 bg-blue-500/5 text-blue-400'
                                 }`}>
-                                    <AlertTriangle size={13} className="shrink-0 mt-0.5" /> {w.message}
+                                    <AlertTriangle size={13} className="shrink-0 mt-0.5" /> <DataText language={language} text={w.message} />
                                 </div>
                             ))}
                         </div>
                     )}
                     <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-1)]/60 p-3">
                         <div className="text-[10px] font-black text-[var(--alu-dim)] uppercase tracking-[0.2em] mb-2.5 flex items-center gap-2">
-                            <Zap size={13} style={{ color: accent }} /> Engineering Results
+                            <Zap size={13} style={{ color: accent }} /> {t12(language, 'Engineering Results', 'Mühendislik Sonuçları')}
                         </div>
                         <div className="grid grid-cols-2 md:grid-cols-1 gap-2">
                             {visibleOutputs.map((o) => (

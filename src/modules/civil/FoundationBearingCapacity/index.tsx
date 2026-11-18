@@ -63,6 +63,7 @@ export default function FoundationBearingCapacityModule() {
                                     className="w-full px-2 py-1.5 rounded bg-[var(--bg-1)] border border-[var(--line)] text-[var(--ink)] font-mono focus:border-[var(--cyan)] outline-none"
                                 >
                                     <option value="TR_TBDY_2018">TBDY 2018 / Vesic</option>
+                                    <option value="EN_1997_1_ANNEX_D">EN 1997-1 Annex D (EC7)</option>
                                     <option value="MEYERHOF_1963">Meyerhof (1963)</option>
                                     <option value="VESIC_1973">Vesic (1973)</option>
                                 </select>

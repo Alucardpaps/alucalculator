@@ -914,12 +914,19 @@ export const HeadlessCalculatorWindow: React.FC<HeadlessWindowProps> = ({ calcul
                 {spec.standard}
               </span>
               <span className="px-1.5 py-0.5 rounded-[2px] bg-[var(--ok)]/15 border border-[var(--ok)]/40 font-mono text-[10px] font-bold text-[var(--ok)]">
-                IEEE 754 DETERMINISTIC
+                <span lang="en">IEEE 754 DETERMINISTIC</span>
               </span>
             </div>
-            <h1 className="text-lg sm:text-xl font-bold text-[var(--ink)] tracking-tight">
-              {t12(language, calculatorConfig.title.replace(/ - AluCalc$/i, ''))}
-            </h1>
+            {(() => {
+              // SEO titles end in "Calculator & Engineering Guide"; the tool name alone is what the t12 table translates.
+              const base = calculatorConfig.title.replace(/ - AluCalc$/i, '').replace(/\s*Calculator(\s*&\s*(Engineering\s+)?Guide)?\s*$/i, '').trim();
+              const shown = t12(language, base);
+              return (
+                <h1 lang={language !== 'en' && shown === base ? 'en' : undefined} className="text-lg sm:text-xl font-bold text-[var(--ink)] tracking-tight">
+                  {shown}
+                </h1>
+              );
+            })()}
           </div>
         </div>
 
@@ -1105,7 +1112,7 @@ export const HeadlessCalculatorWindow: React.FC<HeadlessWindowProps> = ({ calcul
             {/* Engineering Verdict */}
             <div className="flex items-start gap-2.5 p-3 bg-[var(--bg-2)] border border-[var(--line)] rounded-[var(--radius-s)] text-xs text-[var(--ink)]">
               <ShieldCheck className="w-4 h-4 text-[var(--ok)] shrink-0 mt-0.5" />
-              <span>{solveResult.verdictMessage}</span>
+              <span lang={language !== 'en' ? 'en' : undefined}>{solveResult.verdictMessage}</span>
             </div>
           </div>
 
@@ -1115,10 +1122,10 @@ export const HeadlessCalculatorWindow: React.FC<HeadlessWindowProps> = ({ calcul
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--cyan)] flex items-center gap-1.5">
                   <Activity className="w-3.5 h-3.5" />
-                  PARAMETRIC SENSITIVITY SWEEP (±30% ON {spec.inputs[0]?.symbol})
+                  {t12(language, 'PARAMETRIC SENSITIVITY SWEEP', 'PARAMETRİK DUYARLILIK TARAMASI')} (±30% · {spec.inputs[0]?.symbol})
                 </span>
                 <span className="font-mono text-[10px] text-[var(--muted)]">
-                  Output: {solveResult.primary.symbol} ({solveResult.primary.unit})
+                  {t12(language, 'Output', 'Çıktı')}: {solveResult.primary.symbol} ({solveResult.primary.unit})
                 </span>
               </div>
 

@@ -83,6 +83,10 @@ export interface PunchingShearResult {
     finalReinforcedResistanceVprKN: number;
     /** Nihai Kapasite Oranı (DCR_final) */
     finalDCR: number;
+    /** TS 500 Md. 8.3.1 moment-transfer factor γ used in Vpr = γ·fctd·up·d (1 = no reduction). */
+    ts500Gamma: number;
+    /** false: γ was not computed (no unbalanced moments are input); γ = 1 is an assumption, see warnings. */
+    ts500GammaComputed: boolean;
     calculationSteps: CalculationStep[];
     assumptions: string[];
     invalidityConditions: string[];
@@ -156,6 +160,7 @@ export class PunchingShearEngine {
         let Vcr = 0; // Betondan gelen dayanım (kN)
         let VprMax = 0; // Maksimum ezilme dayanımı (kN)
 
+        let ts500GammaComputed = true;
         // 1. TS 500 ve Eurocode 2 Kritik Çevre ve Dayanım Hesabı
         if (input.standard === 'EN_1992_1_1') {
             standardCitation = 'Eurocode 2: EN 1992-1-1:2004 §6.4 (2d Kritik Çevresi)';
@@ -205,13 +210,13 @@ export class PunchingShearEngine {
             // fctd (MPa) = 0.35 * sqrt(fck) / 1.5 (veya TS 500 değerleri)
             const fctd = (0.35 * Math.sqrt(input.fckMPa)) / 1.5;
 
-            // TS 500 Md. 8.3.1: Vcr = gamma * fctd * up * d
-            // gamma = 1 + 2/beta_c <= 1.0 (temellerde gamma = 1.0)
-            const betaC = Math.max(c1, c2) / Math.min(c1, c2);
-            let gammaPunch = 1.0;
-            if (input.elementType === 'FLAT_SLAB') {
-                gammaPunch = Math.min(1.0, 1.0 + 2.0 / betaC);
-            }
+            // TS 500 Md. 8.3.1: Vpr = γ·fctd·up·d, γ reduces the resistance for unbalanced moment transfer.
+            // The old code used γ = min(1, 1 + 2/βc), which is always 1 (1 + 2/βc ≥ 1): it looked like a
+            // calculation but never reduced anything. The tool has no moment inputs, so γ is NOT computed:
+            // γ = 1 is stated as an assumption and the EC2-style β on Vpd (below) stands in for eccentricity.
+            const gammaPunch = 1.0;
+            ts500GammaComputed = false;
+            warnings.push(`TS 500 Md. 8.3.1 γ (unbalanced moment transfer) is not computed — no column moments are input; γ = 1 is assumed. Eccentricity is covered only by β = ${beta.toFixed(2)} on Vpd (EC2 §6.4.3(6) approximate values), which is not the TS 500 method. Check γ by hand where moments are transferred / TS 500 γ hesaplanmadı (γ = 1 varsayıldı).`);
 
             Vcr = (gammaPunch * fctd * up * d) / 1000.0; // kN
             // TS 500 Md. 8.3.1 Donatı ile taşınabilecek maksimum üst sınır: 1.5 * Vcr
@@ -273,7 +278,7 @@ export class PunchingShearEngine {
                 stepNumber: 3,
                 label: 'Beton Zımbalama Dayanımı Vcr',
                 formula: 'γ * fctd * up * d',
-                substitution: `fctd = ${((0.35 * Math.sqrt(input.fckMPa)) / 1.5).toFixed(2)} MPa, up = ${Math.round(up)} mm, d = ${d} mm`,
+                substitution: `${input.standard === 'EN_1992_1_1' ? '' : 'γ = 1 (assumed, not computed), '}fctd = ${((0.35 * Math.sqrt(input.fckMPa)) / 1.5).toFixed(2)} MPa, up = ${Math.round(up)} mm, d = ${d} mm`,
                 value: Math.round(Vcr * 100) / 100,
                 unit: 'kN'
             },
@@ -320,6 +325,8 @@ export class PunchingShearEngine {
             requiredAswMm2: Math.round(requiredAsw),
             finalReinforcedResistanceVprKN: Math.round(finalVpr * 100) / 100,
             finalDCR: Math.round(finalDCR * 100) / 100,
+            ts500Gamma: 1,
+            ts500GammaComputed, // true also where TS 500 γ does not apply (EC2 / ACI branches)
             calculationSteps,
             assumptions,
             invalidityConditions

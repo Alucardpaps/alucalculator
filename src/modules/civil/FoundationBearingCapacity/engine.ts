@@ -13,7 +13,7 @@
 
 import { EngineMetadata } from '@/engine/project/ProjectSchema';
 
-export type FoundationMethod = 'TR_TBDY_2018' | 'VESIC_1973' | 'MEYERHOF_1963';
+export type FoundationMethod = 'TR_TBDY_2018' | 'VESIC_1973' | 'MEYERHOF_1963' | 'EN_1997_1_ANNEX_D';
 export type FoundationLoadingCase = 'STATIC_GRAVITY' | 'SEISMIC_EARTHQUAKE';
 
 export interface FoundationBearingCapacityInput {
@@ -197,8 +197,8 @@ export class FoundationBearingCapacityEngine {
 
             if (input.method === 'MEYERHOF_1963') {
                 Ngamma = (Nq - 1.0) * Math.tan(1.4 * phiRad);
-            } else if (input.method === 'TR_TBDY_2018') {
-                // TBDY 2018 Denklem 16.8b & Eurocode 7 Ek D: Nγ = 2*(Nq - 1)*tanφ
+            } else if (input.method === 'TR_TBDY_2018' || input.method === 'EN_1997_1_ANNEX_D') {
+                // Nγ = 2(Nq − 1)tanφ' (EN 1997-1 Annex D.4, rough base δ ≥ φ'/2)
                 Ngamma = 2.0 * (Nq - 1.0) * Math.tan(phiRad);
             } else {
                 // VESIC_1973: Nγ = 2*(Nq + 1)*tanφ
@@ -207,9 +207,25 @@ export class FoundationBearingCapacityEngine {
         }
 
         // 5. Şekil Faktörleri (Shape Factors)
-        const sc = 1.0 + (B_eff / L_eff) * (Nq / Nc);
-        const sq = 1.0 + (B_eff / L_eff) * Math.tan(phiRad);
-        const sgamma = Math.max(0.6, 1.0 - 0.4 * (B_eff / L_eff));
+        // Vesic (1973) shape factors for TBDY / Vesic / Meyerhof branches; EN 1997-1 Annex D for the EC7 method.
+        const isEc7 = input.method === 'EN_1997_1_ANNEX_D';
+        const BL = B_eff / L_eff;
+        let sc = 1.0 + BL * (Nq / Nc);
+        let sq = 1.0 + BL * Math.tan(phiRad);
+        let sgamma = Math.max(0.6, 1.0 - 0.4 * BL);
+        if (isEc7) {
+            if (phiDeg === 0) {
+                // Annex D.3 (undrained): sc = 1 + 0.2·B'/L'; the surcharge term is plain q.
+                sc = 1.0 + 0.2 * BL;
+                sq = 1.0;
+                sgamma = 1.0;
+            } else {
+                // Annex D.4 (drained): sq = 1 + (B'/L')sinφ', sγ = 1 − 0.3·B'/L', sc = (sq·Nq − 1)/(Nq − 1)
+                sq = 1.0 + BL * Math.sin(phiRad);
+                sgamma = 1.0 - 0.3 * BL;
+                sc = (sq * Nq - 1.0) / (Nq - 1.0);
+            }
+        }
 
         // 6. Derinlik Faktörleri (Depth Factors)
         const k = Df / B_eff <= 1.0 ? Df / B_eff : Math.atan(Df / B_eff);
@@ -217,7 +233,11 @@ export class FoundationBearingCapacityEngine {
         let dc = 1.0;
         const dgamma = 1.0;
 
-        if (input.method === 'TR_TBDY_2018') {
+        if (isEc7) {
+            // EN 1997-1 Annex D has no depth factors.
+            dc = 1.0;
+            dq = 1.0;
+        } else if (input.method === 'TR_TBDY_2018') {
             dc = 1.0 + 0.4 * k;
             dq = phiDeg > 0 ? 1.0 + 2.0 * Math.tan(phiRad) * Math.pow(1.0 - Math.sin(phiRad), 2) * k : 1.0;
         } else if (phiDeg > 0) {
@@ -239,6 +259,11 @@ export class FoundationBearingCapacityEngine {
             iq = Math.pow(Math.max(0, 1.0 - H_load / (input.verticalLoadKN + effectiveArea * c * (1 / Math.tan(phiRad || 0.001)))), m_param);
             ic = iq - (1.0 - iq) / (Nc * Math.tan(phiRad || 0.001));
             igamma = Math.pow(Math.max(0, 1.0 - H_load / (input.verticalLoadKN + effectiveArea * c * (1 / Math.tan(phiRad || 0.001)))), m_param + 1.0);
+            if (isEc7 && phiDeg === 0) {
+                // Annex D.3: ic = ½·(1 + √(1 − H/(A'·cu))), H ≤ A'·cu
+                ic = 0.5 * (1.0 + Math.sqrt(Math.max(0, 1.0 - H_load / Math.max(1e-9, effectiveArea * c))));
+                iq = 1.0;
+            }
         }
 
         // 8. Karakteristik Taşıma Gücü (qk)
@@ -260,7 +285,14 @@ export class FoundationBearingCapacityEngine {
             warnings.push(`Tasarım taban gerilmesi (${q_applied.toFixed(1)} kPa) tasarım taşıma gücünü (${qt.toFixed(1)} kPa) aşmaktadır (DCR = ${dcr.toFixed(2)} > 1.0).`);
         }
 
-        const standardCitation = 'TBDY 2018 Bölüm 16 (Tablo 16.2 γRv=1.40 & Md. 16.8.3.1) / Vesic (1973)';
+        const standardCitation =
+            input.method === 'EN_1997_1_ANNEX_D'
+                ? "EN 1997-1:2004 Annex D (Nγ = 2(Nq−1)tanφ', Annex D shape and inclination factors, no depth factors); γR;v = 1.40 (DA2 / TBDY Tablo 16.2)"
+                : input.method === 'TR_TBDY_2018'
+                    ? "TBDY 2018 Bölüm 16 γRv = 1.40; Nγ = 2(Nq−1)tanφ, Vesic shape factors, Hansen depth factors (not EN 1997-1 Annex D; TBDY equation set not checked)"
+                    : input.method === 'MEYERHOF_1963'
+                        ? 'Meyerhof (1963) Nγ = (Nq−1)tan(1.4φ); Vesic shape factors; γRv = 1.40 (TBDY Tablo 16.2)'
+                        : 'Vesic (1973) Nγ = 2(Nq+1)tanφ, shape and depth factors; γRv = 1.40 (TBDY Tablo 16.2)';
 
         const calculationSteps: CalculationStep[] = [
             {
@@ -274,7 +306,7 @@ export class FoundationBearingCapacityEngine {
             {
                 stepNumber: 2,
                 label: 'Taşıma Gücü Katsayıları (Nc, Nq, Nγ)',
-                formula: 'Nq = exp(π*tanφ)*tan²(45+φ/2), Nc = (Nq-1)/tanφ, Nγ = 2*(Nq+1)*tanφ',
+                formula: `Nq = exp(π*tanφ)*tan²(45+φ/2), Nc = (Nq-1)/tanφ, ${input.method === 'VESIC_1973' ? 'Nγ = 2*(Nq+1)*tanφ' : input.method === 'MEYERHOF_1963' ? 'Nγ = (Nq-1)*tan(1.4φ)' : 'Nγ = 2*(Nq-1)*tanφ'}`,
                 substitution: `φ = ${phiDeg}° → Nc = ${Nc.toFixed(2)}, Nq = ${Nq.toFixed(2)}, Nγ = ${Ngamma.toFixed(2)}`,
                 value: Math.round(Nc * 100) / 100,
                 unit: '-'

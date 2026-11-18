@@ -379,7 +379,8 @@ export default async function ModernModuleRouterPage({ params }: { params: Promi
         <WindowContent type={type} />
       </div>
       <SolverTransparencyDrawer solverId={moduleSlug} />
-      <section className="shrink-0 border-t border-[var(--line)] bg-[var(--bg-1)]" aria-label="Calculation methodology">
+      {/* Static, English-only methodology text: lang="en" keeps CSS uppercase and screen readers correct in other UI languages. */}
+      <section lang="en" className="shrink-0 border-t border-[var(--line)] bg-[var(--bg-1)]" aria-label="Calculation methodology">
         <details className="mx-auto max-w-[1400px] px-3 py-2 sm:px-4">
           <summary className="cursor-pointer list-none text-[10px] font-semibold uppercase tracking-wider text-[var(--alu-dim)]/50 hover:text-[var(--alu-dim)] [&::-webkit-details-marker]:hidden">
             <span className="inline-flex items-center gap-2">

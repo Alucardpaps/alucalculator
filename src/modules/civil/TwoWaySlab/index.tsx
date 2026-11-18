@@ -300,6 +300,12 @@ export default function TwoWaySlabModule() {
                     </div>
                 )}
 
+                {result?.momentTableProvenance === 'UNVERIFIED' && (
+                    <div role="note" className="bg-[var(--bg-2)] border border-[var(--warn)] rounded-lg p-3 text-xs text-[var(--warn)] flex items-center gap-2">
+                        <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                        <span>{t12(language, 'Moment coefficients are attributed to TS 500 Table 11.1 but have not been checked against the printed table. Check them before using the result.', 'Moment katsayıları TS 500 Çizelge 11.1’e atfedilmiştir ancak basılı tabloyla karşılaştırılmamıştır. Sonucu kullanmadan önce kontrol edin.')}</span>
+                    </div>
+                )}
                 {result?.sectionInadequate && (
                     <div role="alert" className="bg-[var(--bg-2)] border border-[var(--bad)] rounded-lg p-3 text-xs text-[var(--bad)] flex items-center gap-2">
                         <AlertTriangle className="w-4 h-4 flex-shrink-0" />
@@ -320,6 +326,7 @@ export default function TwoWaySlabModule() {
                                     <th className="py-2 px-2 text-right">Esas As (mm²/m)</th>
                                     <th className="py-2 px-2 text-right">Maks Aralık s (mm)</th>
                                     <th className="py-2 px-2 text-right">Donatı</th>
+                                    <th className="py-2 px-2">{t12(language, 'Governing formula', 'Esas alınan formül')}</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-[var(--line)]">
@@ -331,6 +338,7 @@ export default function TwoWaySlabModule() {
                                         <td className="py-2 px-2 text-right font-bold text-[var(--ok)]">{item.sectionAdequate ? item.governingAsMm2_m : '—'}</td>
                                         <td className="py-2 px-2 text-right">{item.sectionAdequate ? item.suggestedSpacingMm : '—'}</td>
                                         <td className="py-2 px-2 text-right font-bold text-[var(--cyan)]">{item.suggestedRebarText}</td>
+                                        <td className="py-2 px-2 text-[10px] text-[var(--alu-dim)]" lang="en">{item.asFormula}</td>
                                     </tr>
                                 ))}
                             </tbody>

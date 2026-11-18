@@ -58,6 +58,10 @@ export interface MomentAndReinforcement {
     suggestedRebarText: string;
     /** false when Md > 0.85·fcd·b·d²/2 — compression zone cannot carry the moment; increase depth */
     sectionAdequate: boolean;
+    /** Which As formula governs this row (shown in the UI). */
+    asBasis: 'flexure' | 'minimum' | 'inadequate' | 'zero-moment';
+    /** The governing formula with the reason, in plain text. */
+    asFormula: string;
 }
 
 export interface CalculationStep {
@@ -93,6 +97,8 @@ export interface TwoWaySlabResult {
     /** Açıklık ve Mesnet Momentleri ile Donatı Hesapları */
     /** true when any design moment exceeds the rectangular-block capacity of the section */
     sectionInadequate: boolean;
+    /** The moment-coefficient table has NOT been checked against the printed TS 500 Çizelge 11.1. */
+    momentTableProvenance: 'UNVERIFIED';
     shortSpanField: MomentAndReinforcement;
     shortSpanSupport: MomentAndReinforcement;
     longSpanField: MomentAndReinforcement;
@@ -102,7 +108,9 @@ export interface TwoWaySlabResult {
     invalidityConditions: string[];
 }
 
-// TS 500 Çizelge 11.1 Moment Katsayıları Tablosu (m = [1.0, 0.9, 0.8, 0.7, 0.6, 0.5])
+// Moment coefficient table attributed to TS 500 Çizelge 11.1 (m = [1.0 … 0.5]).
+// UNVERIFIED: not checked against the printed table. Note: here the long-direction coefficients vary
+// with m; TS 500 Çizelge 11.1 (as remembered) gives one long-direction value per edge case — a human must check.
 // Format: [alpha_sx, alpha_nx, alpha_sy, alpha_ny]
 const TS500_MOMENT_TABLE: Record<SlabEdgeCondition, Array<{ m: number; asx: number; anx: number; asy: number; any: number }>> = {
     CASE_1_INTERIOR: [
@@ -324,7 +332,9 @@ export class TwoWaySlabEngine {
                     governingAsMm2_m: Math.round(rhoMin * 1000 * d_mm),
                     suggestedSpacingMm: 200,
                     suggestedRebarText: `φ${phiBar}/200`,
-                    sectionAdequate: true
+                    sectionAdequate: true,
+                    asBasis: 'zero-moment',
+                    asFormula: 'M = 0 (no negative moment at a discontinuous edge): As = ρmin·b·d'
                 };
             }
 
@@ -346,6 +356,13 @@ export class TwoWaySlabEngine {
 
             const minAs = rhoMin * b * d_mm;
             const govAs = sectionAdequate ? Math.max(reqAs, minAs) : Number.NaN;
+            const asBasis: MomentAndReinforcement['asBasis'] = !sectionAdequate ? 'inadequate' : reqAs >= minAs ? 'flexure' : 'minimum';
+            const asFormula =
+                asBasis === 'inadequate'
+                    ? `Md = ${M_kNm.toFixed(2)} kN·m/m > 0.85·fcd·b·d²/2 = ${((0.85 * fcd * b * d_mm * d_mm) / 2 / 1e6).toFixed(2)} kN·m/m: no As (increase thickness)`
+                    : asBasis === 'flexure'
+                        ? `As = Md/(fyd·(d − a/2)), a = d − √(d² − 2Md/(0.85·fcd·b)) = ${Math.round(reqAs)} mm²/m ≥ ρmin·b·d = ${Math.round(minAs)}`
+                        : `ρmin·b·d = ${Math.round(minAs)} mm²/m governs (flexure needs only ${Math.round(reqAs)} mm²/m)`;
 
             // Spacing for single rebar: s = 1000 * (pi * phi² / 4) / govAs
             const barArea = (Math.PI * phiBar * phiBar) / 4.0;
@@ -363,7 +380,9 @@ export class TwoWaySlabEngine {
                 governingAsMm2_m: sectionAdequate ? Math.round(govAs) : Number.NaN,
                 suggestedSpacingMm: sectionAdequate ? finalSpacing : 0,
                 suggestedRebarText: sectionAdequate ? `φ${phiBar}/${finalSpacing}` : '—',
-                sectionAdequate
+                sectionAdequate,
+                asBasis,
+                asFormula
             };
         }
 
@@ -421,7 +440,7 @@ export class TwoWaySlabEngine {
 
         const assumptions = [
             'Döşeme her dört kenarından rijit kirişler veya perdelerle mesnetlenmiştir.',
-            'TS 500 Çizelge 11.1 elastik moment katsayıları tablosu ve eşdeğer çerçeve süreklilik koşulları esas alınmıştır.',
+            'Moment katsayıları TS 500 Çizelge 11.1’e atfedilen tablodan alınmıştır; tablo basılı standartla doğrulanmamıştır (UNVERIFIED).',
             'Minimum donatı oranı B420C çeliği için ρ_min = 0.0015 olarak uygulanmıştır.'
         ];
 
@@ -445,6 +464,7 @@ export class TwoWaySlabEngine {
             designLoadPdKPa: Math.round(Pd_kPa * 100) / 100,
             totalDeadLoadG_kPa: Math.round(totalG_kPa * 100) / 100,
             sectionInadequate,
+            momentTableProvenance: 'UNVERIFIED',
             shortSpanField,
             shortSpanSupport,
             longSpanField,

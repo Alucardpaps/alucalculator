@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { bendAllowance, outsideSetback } from '@/lib/calculations/sheetMetalBend';
 
 const materials = [
     { name: 'Steel (S235)', yield: 235, k: 0.33 },
@@ -34,18 +35,10 @@ export const useSheetMetalCalculator = () => {
         }
 
         // 2. Flat Pattern
-        const angleRad = (angle * Math.PI) / 180;
-        const rn = radius + K * thickness;
-        const BA = (angle * Math.PI / 180) * rn; // Arc Length of neutral axis
-
-        // Setback (Outer Setback - OSSB)
-        // Formula depends on how angle is defined. Assuming angle is the "Bend Angle" (deviation from flat)?
-        // No, industry usually uses "Included Angle" (e.g. 90deg part).
-        // If angle is 90 (Part), Bend Angle is 90.
-        // OSSB = (R + T) * tan((180 - Angle) / 2)
-        const bendAngle = 180 - angle;
-        const bendAngleRad = (bendAngle * Math.PI) / 180;
-        const OSSB = (radius + thickness) * Math.tan(bendAngleRad / 2);
+        // `angle` is the BEND angle θ (deviation from flat, 90° = right angle; included angle = 180° − θ),
+        // used for both BA and OSSB (previously OSSB used 180° − θ — inconsistent).
+        const BA = bendAllowance(angle, radius, K, thickness);
+        const OSSB = outsideSetback(angle, radius, thickness);
 
         const BD = 2 * OSSB - BA;
         const flatLength = flangeA + flangeB - BD;

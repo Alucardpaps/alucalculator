@@ -11,7 +11,8 @@ describe('ISO 6336 professional kernel', () => {
   });
 
   it('matches ISO 6336-3 YF table at 20T (≈2.80)', () => {
-    expect(toothFormFactorYF(20, 0)).toBeCloseTo(2.85, 1);
+    // Load at the tip (YFa), 30° tangent method; DIN 3990-3 / ISO 6336-3 chart value 2.80.
+    expect(toothFormFactorYF(20, 0)).toBeCloseTo(2.80, 2);
     expect(toothFormFactorYF(12, 0)).toBeGreaterThan(toothFormFactorYF(40, 0));
     expect(toothFormFactorYF(20, 0.4)).toBeLessThan(toothFormFactorYF(20, 0));
   });
@@ -40,8 +41,9 @@ describe('ISO 6336 professional kernel', () => {
     expect(mesh.sigmaF1).toBeGreaterThan(mesh.sigmaF2);
     expect(mesh.SF1).toBeGreaterThan(1);
     expect(mesh.SH).toBeGreaterThan(1);
-    expect(mesh.YF1).toBeGreaterThan(2.4);
-    expect(mesh.YF1).toBeLessThan(3.4);
+    // Method B (load at the outer point of single pair contact): YF < YFa, YS > YSa.
+    expect(mesh.YF1).toBeGreaterThan(1.3);
+    expect(mesh.YF1).toBeLessThan(toothFormFactorYF(20, 0));
   });
 
   it('grows pitch diameters with helix via mt = mn/cos β and adds Fa, εβ', () => {

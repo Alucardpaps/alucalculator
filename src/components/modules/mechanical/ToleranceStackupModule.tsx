@@ -176,7 +176,7 @@ export default function ToleranceStackupModule() {
                         <div className="mt-3 border-t border-[var(--line)] pt-3 text-[11px] leading-relaxed text-[var(--alu-dim)]">
                             <p className="flex items-start gap-2">
                                 <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--std)]" />
-                                <span><span className="text-[var(--ink)]">{tr('Source', 'Kaynak')}:</span> {solved.metadata.standardReference}</span>
+                                <span><span className="text-[var(--ink)]">{tr('Source', 'Kaynak')}:</span> <span lang="en">{solved.metadata.standardReference}</span></span>
                             </p>
                             <p className="mt-1">{tr('RSS assumes independent, centred, normally distributed dimensions (±3σ).', 'RSS; bağımsız, merkezlenmiş ve normal dağılımlı ölçüler (±3σ) varsayar.')}</p>
                         </div>

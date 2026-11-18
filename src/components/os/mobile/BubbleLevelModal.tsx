@@ -7,6 +7,7 @@ import type { FieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { getFieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
+import { hasSensorValue, NO_READING } from '@/lib/fieldSensors/readingDisplay';
 
 interface BubbleLevelModalProps {
     isOpen: boolean;
@@ -26,6 +27,7 @@ export function BubbleLevelModal({ isOpen, onClose, ft: propFt, debugMode = fals
     // Fallback manual slider state for desktop/testing
     const [isSimulated, setIsSimulated] = useState(false);
     const [sensorError, setSensorError] = useState(false);
+    const [gotReading, setGotReading] = useState(false);
 
     // Audio beep context for level indicator
     const lastVibeRef = useRef<number>(0);
@@ -98,6 +100,7 @@ export function BubbleLevelModal({ isOpen, onClose, ft: propFt, debugMode = fals
         const pitch = e.beta || 0;
         
         setTilt({ x: roll, y: pitch });
+        setGotReading(true);
         setSensorError(false);
         setIsSimulated(false);
     };
@@ -130,14 +133,18 @@ export function BubbleLevelModal({ isOpen, onClose, ft: propFt, debugMode = fals
     const currentX = Number((tilt.x - offsets.x).toFixed(1));
     const currentY = Number((tilt.y - offsets.y).toFixed(1));
 
+    // No tilt value and no "level" state without a real sensor event or an explicit simulation.
+    const showValues = hasSensorValue({ gotReading, simulated: isSimulated, error: sensorError });
+    const fmtTilt = (v: number) => (showValues ? (v > 0 ? `+${v}` : `${v}`) : NO_READING);
+
     // Check if level
     useEffect(() => {
-        const level = Math.abs(currentX) <= 0.4 && Math.abs(currentY) <= 0.4;
+        const level = showValues && Math.abs(currentX) <= 0.4 && Math.abs(currentY) <= 0.4;
         setIsLevel(level);
         if (level && isOpen) {
             playLevelFeedback();
         }
-    }, [currentX, currentY, isOpen]);
+    }, [currentX, currentY, isOpen, showValues]);
 
     // Calibrate / Tare active position
     const handleCalibrate = () => {
@@ -236,13 +243,13 @@ export function BubbleLevelModal({ isOpen, onClose, ft: propFt, debugMode = fals
 
                             {/* Numeric Angle Telemetry HUD */}
                             <div className="w-full grid grid-cols-2 gap-4">
-                                <div className={`p-4 rounded-2xl border text-center transition-colors ${Math.abs(currentX) <= 0.4 ? 'bg-emerald-500/5 border-emerald-500/20' : 'bg-slate-950/40 border-white/5'}`}>
+                                <div className={`p-4 rounded-2xl border text-center transition-colors ${showValues && Math.abs(currentX) <= 0.4 ? 'bg-emerald-500/5 border-emerald-500/20' : 'bg-slate-950/40 border-white/5'}`}>
                                     <span className="block text-[9px] font-mono font-bold text-slate-500 uppercase tracking-wider">{ft.xAxisRoll}</span>
-                                    <span className={`text-xl font-mono font-bold ${Math.abs(currentX) <= 0.4 ? 'text-emerald-400' : 'text-white'}`}>{currentX > 0 ? `+${currentX}` : currentX}°</span>
+                                    <span className={`text-xl font-mono font-bold ${showValues && Math.abs(currentX) <= 0.4 ? 'text-emerald-400' : 'text-white'}`}>{fmtTilt(currentX)}°</span>
                                 </div>
-                                <div className={`p-4 rounded-2xl border text-center transition-colors ${Math.abs(currentY) <= 0.4 ? 'bg-emerald-500/5 border-emerald-500/20' : 'bg-slate-950/40 border-white/5'}`}>
+                                <div className={`p-4 rounded-2xl border text-center transition-colors ${showValues && Math.abs(currentY) <= 0.4 ? 'bg-emerald-500/5 border-emerald-500/20' : 'bg-slate-950/40 border-white/5'}`}>
                                     <span className="block text-[9px] font-mono font-bold text-slate-500 uppercase tracking-wider">{ft.yAxisPitch}</span>
-                                    <span className={`text-xl font-mono font-bold ${Math.abs(currentY) <= 0.4 ? 'text-emerald-400' : 'text-white'}`}>{currentY > 0 ? `+${currentY}` : currentY}°</span>
+                                    <span className={`text-xl font-mono font-bold ${showValues && Math.abs(currentY) <= 0.4 ? 'text-emerald-400' : 'text-white'}`}>{fmtTilt(currentY)}°</span>
                                 </div>
                             </div>
                         </div>
@@ -265,6 +272,11 @@ export function BubbleLevelModal({ isOpen, onClose, ft: propFt, debugMode = fals
                                 </button>
                             </div>
 
+                            {!sensorError && !isSimulated && !gotReading && (
+                                <div role="status" className="p-3 border border-[var(--line)] text-[var(--muted)] rounded-xl text-[11px]">
+                                    {t12(language, 'Waiting for an orientation sensor reading. No tilt is shown until one arrives.', 'Yönelim sensöründen okuma bekleniyor. Okuma gelene kadar eğim gösterilmez.')}
+                                </div>
+                            )}
                             {sensorError && !isSimulated && (
                                 <div role="alert" className="p-3 border border-[var(--bad)] text-[var(--bad)] rounded-xl text-[11px]">
                                     {t12(language, 'No orientation sensor (missing sensor or permission denied). The tilt shown is not a measurement.', 'Yönelim sensörü yok (sensör yok veya izin reddedildi). Gösterilen eğim ölçüm değildir.')}

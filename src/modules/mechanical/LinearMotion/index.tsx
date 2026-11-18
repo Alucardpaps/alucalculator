@@ -115,8 +115,8 @@ export default function LinearMotionModule() {
                         { label: tr('Lead', 'Hatve (kurs)'), value: fmt(r.lead_mm), unit: 'mm' },
                         { label: tr('Lead angle', 'Helis açısı'), value: fmt(r.leadAngle_deg), unit: '°' },
                         { label: tr('Body shear stress', 'Gövde kayma gerilmesi'), value: fmt(r.bodyShearStress_mpa), unit: 'MPa' },
-                        { label: tr('Axial stress (− = compressive)', 'Eksenel gerilme (− = basma)'), value: fmt(r.axialStress_mpa), unit: 'MPa' },
-                        { label: tr('Thread bearing stress (− = compressive)', 'Diş yüzey basıncı (− = basma)'), value: fmt(r.threadBearingStress_mpa, 1), unit: 'MPa' },
+                        { label: tr('Axial stress (compressive)', 'Eksenel basma gerilmesi'), value: fmt(Math.abs(r.axialStress_mpa)), unit: 'MPa' },
+                        { label: tr('Thread bearing pressure (compressive)', 'Diş yüzey basıncı (basma)'), value: fmt(Math.abs(r.threadBearingStress_mpa), 1), unit: 'MPa' },
                         { label: tr('Thread root bending stress', 'Diş dibi eğilme gerilmesi'), value: fmt(r.threadRootBendingStress_mpa, 1), unit: 'MPa' },
                         { label: tr('Von Mises stress at thread root', 'Diş dibinde von Mises gerilmesi'), value: fmt(r.vonMisesStress_mpa, 1), unit: 'MPa' },
                     ],
@@ -298,7 +298,7 @@ export default function LinearMotionModule() {
                                 <p className="flex items-start gap-2">
                                     <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--std)]" />
                                     <span>
-                                        <span className="text-[var(--ink)]">{tr('Source', 'Kaynak')}:</span> {solved.metadata.standardReference}
+                                        <span className="text-[var(--ink)]">{tr('Source', 'Kaynak')}:</span> <span lang="en">{solved.metadata.standardReference}</span>
                                     </span>
                                 </p>
                                 <p className="mt-1 font-mono text-[10px] text-[var(--muted)]">

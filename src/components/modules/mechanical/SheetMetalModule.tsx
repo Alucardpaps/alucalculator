@@ -11,6 +11,7 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Plus, Trash2, RotateCcw, AlertTriangle, CheckCircle2, Info, ChevronRight, Box, Download, ExternalLink, SplitSquareVertical } from 'lucide-react';
+import { profileTurnRad, includedFromBend, din6935KFactor } from '@/lib/calculations/sheetMetalBend';
 import { useSheetMetalCalculator } from '@/hooks/useSheetMetalCalculator';
 import { useI18nStore } from '@/store/i18nStore';
 import { useOSStore } from '@/store/osStore';
@@ -128,8 +129,8 @@ function generateProfileSegments(
       ? (rBend + k * thickness) 
       : (rBend + thickness / 2);
       
-    const angleDeg = bend.angle;
-    const devAngleRad = ((180 - angleDeg) * Math.PI) / 180;
+    // θ is the bend angle (deviation from flat), the same angle the flat-pattern maths use.
+    const devAngleRad = profileTurnRad(bend.angle);
     
     const isUp = bend.direction !== 'down';
     const sweepDir = isUp ? 1 : -1;
@@ -299,7 +300,7 @@ function MultiBendGeometrySVG({
     bends.forEach(b => {
       const isUp = b.direction !== 'down';
       const sweepDir = isUp ? 1 : -1;
-      const devAngleRad = ((180 - b.angle) * Math.PI) / 180;
+      const devAngleRad = profileTurnRad(b.angle);
       currentAngle += sweepDir * devAngleRad;
       
       currentPos.x += b.flange * Math.cos(currentAngle);
@@ -1293,7 +1294,12 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
                     </button>
                   </div>
                   <div className="grid grid-cols-2 gap-2 mb-2">
-                    <NumInput label={s.angleTheta} unit="°" value={b.angle} onChange={v=>updateBend(b.id,{angle:v})} min={1} max={179} />
+                    <div>
+                      <NumInput label={s.angleTheta} unit="°" value={b.angle} onChange={v=>updateBend(b.id,{angle:v})} min={1} max={179} />
+                      <p className="mt-0.5 text-[9px] text-[var(--muted)] leading-tight">
+                        {t12(storeLang, 'Bend angle from flat (90° = right angle) · included', 'Düzden büküm açısı (90° = dik açı) · iç açı')} {formatEngineeringValue(includedFromBend(b.angle), 1, false)}°
+                      </p>
+                    </div>
                     <NumInput label={s.radiusR} unit="mm" value={b.radius} onChange={v=>updateBend(b.id,{radius:v})} />
                     <NumInput label={s.flangeLength} unit="mm" value={b.flange} onChange={v=>updateBend(b.id,{flange:v})} />
                     <div className="group">
@@ -1590,6 +1596,7 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
                   <div key={rt} className="text-center bg-[var(--bg-1)] rounded-lg p-2 border border-white/5">
                     <div className="text-[10px] text-slate-600 font-mono mb-0.5">R/t = {rt}</div>
                     <div className="text-sm font-black font-mono text-violet-400">{formatEngineeringValue(getK(rt, kTable), precision, false)}</div>
+                    <div className="text-[9px] font-mono text-[var(--muted)]" title="DIN 6935: k = 0.65 + 0.5·lg(r/s), K = k/2">DIN 6935: {formatEngineeringValue(din6935KFactor(rt, 1), precision, false)}</div>
                   </div>
                 ))}
               </div>

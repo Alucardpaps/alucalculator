@@ -23,13 +23,7 @@ import {
     calculateCarbonEquivalentSuite,
     calculateWeldingCostAndGas,
 } from '@/data/weldingData';
-import {
-    betaWFromFy,
-    directionalFilletCheck,
-    filletThroatMm,
-    filletThroatStresses,
-    simplifiedFilletFwRd,
-} from '@/data/mechanical/en1993Weld';
+import { computeFilletWeldDesign } from '@/data/mechanical/filletWeldDesign';
 import { ShapeType } from '@/utils/sectionProperties';
 import {
     Flame,
@@ -187,34 +181,28 @@ export function WeldingModule() {
         const filler = estimateFillerConsumption(jointType, legSize, length, thickness);
         const adjustedFillerWeightG = (filler.volume * activeBaseMetal.densityGcm3) / 1000;
 
-        // EN 1993-1-8 (Steel) & EN 1999-1-1 (Aluminum HAZ softening rho_haz)
-        const a_throat = filletThroatMm(legSize);
+        // Steel: EN 1993-1-8 (βw from the parent grade). Aluminium: EN 1999-1-1 §8.6.3 with the weld-metal
+        // strength fw (Table 8.8) directly and a HAZ check with ρu,haz — no βw (see filletWeldDesign.ts).
         const numWelds = jointType === 'doubleFillet' ? 2 : 1;
-        const Aw_en = a_throat * length * numWelds;
-        // EN 1993-1-8 Table 4.1: βw follows the parent steel grade (was keyed on electrode yield — audit fix).
-        const beta_w = betaWFromFy(activeBaseMetal.fyMPa);
-        const gamma_M2 = 1.25;
-        // Effective ultimate strength accounting for Aluminum HAZ softening (EN 1999-1-1 §8.6)
-        const effectiveFu = Math.min(
-            selectedElectrode.tensileStrength,
-            activeBaseMetal.fuMPa * activeBaseMetal.rhoHaz
-        );
-        const Fw_Rd_N = simplifiedFilletFwRd(Aw_en, effectiveFu, beta_w, gamma_M2);
-        const Fw_Rd_kN = Fw_Rd_N / 1000;
-
-        const throatStresses = filletThroatStresses({
+        const weld = computeFilletWeldDesign({
+            base: activeBaseMetal,
+            electrode: selectedElectrode,
+            legSize,
+            length,
+            numWelds,
             F_parallel: loadParallel,
             F_transverse: loadTransverse,
-            a: a_throat,
-            L: length,
-            n: numWelds,
         });
-        const enCheck = directionalFilletCheck({
-            ...throatStresses,
-            fu: effectiveFu,
-            beta_w,
-            gamma_M2,
-        });
+        const a_throat = weld.a;
+        const beta_w = weld.beta_w;
+        const Fw_Rd_N = weld.FwRdN;
+        const Fw_Rd_kN = Fw_Rd_N / 1000;
+        const throatStresses = weld.throatStresses;
+        const enCheck = { U: weld.U, sigma_w: weld.weldCheck.sigma_w, fw: weld.weldLimitMPa };
+        // Generic joint-efficiency check below: aluminium uses the HAZ-softened fu.
+        const effectiveFu = activeBaseMetal.family === 'aluminum'
+            ? activeBaseMetal.fuMPa * activeBaseMetal.rhoHaz
+            : Math.min(selectedElectrode.tensileStrength, activeBaseMetal.fuMPa);
 
         const jointStrength = joint.jointEfficiency * effectiveFu;
         const safetyFactor = stress > 0 ? jointStrength / stress : 999;
@@ -239,6 +227,7 @@ export function WeldingModule() {
             effectiveFu,
             throatStresses,
             enCheck,
+            weld,
             efficiency: method.efficiency,
         };
     }, [
@@ -726,31 +715,58 @@ export function WeldingModule() {
                             </div>
 
                             {/* Directional Stress Vector Breakdown Strip */}
-                            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-1 font-mono text-[11px]">
-                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 pt-1 font-mono text-[11px]">
+                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between gap-2">
                                     <span className="text-[var(--alu-dim)]">σ⊥ (Normal):</span>
-                                    <span className="font-bold text-[var(--ink)]">{results.throatStresses.sigma_perp.toFixed(1)} MPa</span>
+                                    <span className="shrink-0 whitespace-nowrap font-bold text-[var(--ink)]">{results.throatStresses.sigma_perp.toFixed(1)} MPa</span>
                                 </div>
-                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between">
+                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between gap-2">
                                     <span className="text-[var(--alu-dim)]">τ⊥ (Trans. Shear):</span>
-                                    <span className="font-bold text-[var(--ink)]">{results.throatStresses.tau_perp.toFixed(1)} MPa</span>
+                                    <span className="shrink-0 whitespace-nowrap font-bold text-[var(--ink)]">{results.throatStresses.tau_perp.toFixed(1)} MPa</span>
                                 </div>
-                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between">
+                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between gap-2">
                                     <span className="text-[var(--alu-dim)]">τ∥ (Long. Shear):</span>
-                                    <span className="font-bold text-[var(--ink)]">{results.throatStresses.tau_par.toFixed(1)} MPa</span>
+                                    <span className="shrink-0 whitespace-nowrap font-bold text-[var(--ink)]">{results.throatStresses.tau_par.toFixed(1)} MPa</span>
                                 </div>
-                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between" title="EN 1993-1-8 eq. 4.1: σw ≤ fu/(βw·γM2)">
+{results.weld.code === 'EN 1999-1-1' ? (
+                                <>
+                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between gap-2" title="EN 1999-1-1 eq. 8.30: √(σ⊥² + 3(τ⊥² + τ∥²)) ≤ fw/γMw">
+                                    <span className="text-[var(--alu-dim)]">{t12(language, 'σw limit = fw/γMw:', 'σw sınırı = fw/γMw:')}</span>
+                                    <span className="shrink-0 whitespace-nowrap font-bold text-[var(--cyan)]">{Number.isFinite(results.weld.weldLimitMPa) ? results.weld.weldLimitMPa.toFixed(1) : '—'} MPa</span>
+                                </div>
+                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between gap-2" title="Pure throat shear: fw/(√3·γMw)">
+                                    <span className="text-[var(--alu-dim)]">fw,d = fw/(√3·γMw):</span>
+                                    <span className="shrink-0 whitespace-nowrap font-bold text-[var(--cyan)]">{Number.isFinite(results.weld.shearStrengthMPa) ? results.weld.shearStrengthMPa.toFixed(1) : '—'} MPa</span>
+                                </div>
+                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between gap-2" title="EN 1999-1-1 Table 8.8 (value not yet checked against the printed standard)">
+                                    <span className="text-[var(--alu-dim)]">{t12(language, 'fw (weld metal, Table 8.8):', 'fw (kaynak metali, Tablo 8.8):')}</span>
+                                    <span className="shrink-0 whitespace-nowrap font-bold text-[var(--ink)]">{Number.isFinite(results.weld.strengthBasisMPa) ? results.weld.strengthBasisMPa.toFixed(0) : '—'} MPa</span>
+                                </div>
+                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between gap-2" title="EN 1999-1-1 §8.6.3.3: √(σ² + 3τ²) ≤ fu,haz/γMw at the fusion boundary">
+                                    <span className="text-[var(--alu-dim)]">{t12(language, 'HAZ: fu,haz/γMw · U:', 'ITAB: fu,haz/γMw · U:')}</span>
+                                    <span className="shrink-0 whitespace-nowrap font-bold text-[var(--ink)]">{results.weld.hazCheck ? `${results.weld.hazCheck.limit.toFixed(1)} MPa · ${(results.weld.hazCheck.U * 100).toFixed(1)}%` : '—'}</span>
+                                </div>
+                                </>
+                            ) : (
+                                <>
+                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between gap-2" title="EN 1993-1-8 eq. 4.1: σw ≤ fu/(βw·γM2)">
                                     <span className="text-[var(--alu-dim)]">{t12(language, 'σw limit = fu/(βw·γM2):', 'σw sınırı = fu/(βw·γM2):')}</span>
-                                    <span className="font-bold text-[var(--cyan)]">{results.enCheck.fw.toFixed(1)} MPa</span>
+                                    <span className="shrink-0 whitespace-nowrap font-bold text-[var(--cyan)]">{Number.isFinite(results.weld.weldLimitMPa) ? results.weld.weldLimitMPa.toFixed(1) : '—'} MPa</span>
                                 </div>
-                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between" title="EN 1993-1-8 eq. 4.4: fvw,d = fu/(√3·βw·γM2)">
-                                    <span className="text-[var(--alu-dim)]">fvw,d:</span>
-                                    <span className="font-bold text-[var(--cyan)]">{(results.enCheck.fw / Math.sqrt(3)).toFixed(1)} MPa</span>
+                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between gap-2" title="EN 1993-1-8 eq. 4.4: fvw,d = fu/(√3·βw·γM2)">
+                                    <span className="text-[var(--alu-dim)]">fvw,d = fu/(√3·βw·γM2):</span>
+                                    <span className="shrink-0 whitespace-nowrap font-bold text-[var(--cyan)]">{Number.isFinite(results.weld.shearStrengthMPa) ? results.weld.shearStrengthMPa.toFixed(1) : '—'} MPa</span>
                                 </div>
-                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between">
-                                    <span className="text-[var(--alu-dim)]">fu:</span>
-                                    <span className="font-bold text-[var(--ink)]">{results.effectiveFu.toFixed(0)} MPa</span>
+                                <div className="px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-0)] border border-[var(--line)] flex justify-between gap-2">
+                                    <span className="text-[var(--alu-dim)]">fu · βw:</span>
+                                    <span className="shrink-0 whitespace-nowrap font-bold text-[var(--ink)]">{results.weld.strengthBasisMPa.toFixed(0)} MPa · {results.weld.beta_w?.toFixed(2) ?? '—'}</span>
                                 </div>
+                                </>
+                            )}
+                            {results.weld.warnings.map((w: string) => (
+                                <div key={w} role="alert" lang="en" className="px-2.5 py-1.5 rounded-[2px] border border-[var(--warn)] text-[var(--warn)] text-[10px] col-span-full">{w}</div>
+                            ))}
+                            <div className="px-2.5 py-1.5 text-[9px] text-[var(--muted)] col-span-full" lang="en">{results.weld.source}</div>
                             </div>
                         </div>
 

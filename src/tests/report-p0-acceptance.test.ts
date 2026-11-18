@@ -3,6 +3,13 @@ import machiningMillingSchema from '@/calculators/schemas-v2/machining-milling';
 import { calculateBearingLifeL10h } from '@/utils/mathEngines/bearingLife';
 import { computeEquivalentLoadsAndWarnings } from '@/data/skfBearings';
 import { calculateIso6336Mesh } from '@/lib/iso6336';
+
+/** σHlim that gives SH = k: σH depends weakly on σHlim through the ISO 6336-1 running-in allowance yα, so iterate. */
+function sigmaHlimFor(k: number, input: Parameters<typeof calculateIso6336Mesh>[0]): number {
+    let lim = k * calculateIso6336Mesh(input).sigmaH;
+    for (let i = 0; i < 20; i++) lim = k * calculateIso6336Mesh({ ...input, sigmaHlim: lim }).sigmaH;
+    return lim;
+}
 import { computeBoltAssembly, getProofStress } from '@/lib/fastener/sharedEngine';
 import { getModuleMethod } from '@/data/moduleMethodology';
 import { APP_VERSION, APP_APK_VERSION } from '@/config/app';
@@ -127,25 +134,25 @@ describe('ALUCALC OS V4 Release Sign-Off & Engineering Integrity Suite', () => {
       const sigmaH = ref.sigmaH;
 
       // 1. SH = 1.10 -> Target NOT met, status marginal
-      const mesh110 = calculateIso6336Mesh({ ...baseMeshInput, sigmaHlim: 1.10 * sigmaH });
+      const mesh110 = calculateIso6336Mesh({ ...baseMeshInput, sigmaHlim: sigmaHlimFor(1.10, baseMeshInput) });
       expect(mesh110.SH).toBeCloseTo(1.10, 2);
       expect(mesh110.targetMet).toBe(false);
       expect(mesh110.status).toBe('marginal');
 
       // 2. SH = 1.19 -> Target NOT met
-      const mesh119 = calculateIso6336Mesh({ ...baseMeshInput, sigmaHlim: 1.19 * sigmaH });
+      const mesh119 = calculateIso6336Mesh({ ...baseMeshInput, sigmaHlim: sigmaHlimFor(1.19, baseMeshInput) });
       expect(mesh119.SH).toBeCloseTo(1.19, 2);
       expect(mesh119.targetMet).toBe(false);
       expect(mesh119.status).toBe('marginal');
 
       // 3. SH = 1.20 -> Target MET (SF >= 1.40) -> status safe
-      const mesh120 = calculateIso6336Mesh({ ...baseMeshInput, sigmaHlim: 1.20 * sigmaH });
+      const mesh120 = calculateIso6336Mesh({ ...baseMeshInput, sigmaHlim: sigmaHlimFor(1.20, baseMeshInput) });
       expect(mesh120.SH).toBeCloseTo(1.20, 2);
       expect(mesh120.targetMet).toBe(true);
       expect(mesh120.status).toBe('safe');
 
       // 4. SH = 1.21 -> Target MET -> status safe
-      const mesh121 = calculateIso6336Mesh({ ...baseMeshInput, sigmaHlim: 1.21 * sigmaH });
+      const mesh121 = calculateIso6336Mesh({ ...baseMeshInput, sigmaHlim: sigmaHlimFor(1.21, baseMeshInput) });
       expect(mesh121.SH).toBeCloseTo(1.21, 2);
       expect(mesh121.targetMet).toBe(true);
       expect(mesh121.status).toBe('safe');
