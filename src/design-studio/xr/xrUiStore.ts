@@ -44,6 +44,14 @@ interface XrUiState {
   section: SectionMode;
   /** Exploded view factor 0…1 (view only, parts are not moved). */
   explode: number;
+  /** Help / controls panel open. */
+  helpOpen: boolean;
+  /** Guided tour step (null = not running). */
+  tourStep: number | null;
+  /** Label of the palette sector under the pointer (hover hint). */
+  paletteHint: string;
+  /** Last calculator result shown on the wall screen. */
+  lastCalc: { title: string; lines: { text: string; warn?: boolean }[]; standards?: string[] } | null;
   /** Palette shown (controllers: Y button). */
   menuOpen: boolean;
   /** Palette page stack: [] = root, ['modules'], ['tools'], ['tools', 'add'], … */
@@ -81,6 +89,10 @@ interface XrUiState {
   clearMeasure: () => void;
   setSection: (m: SectionMode) => void;
   setExplode: (f: number) => void;
+  setHelp: (open: boolean) => void;
+  setTourStep: (step: number | null) => void;
+  setPaletteHint: (h: string) => void;
+  setLastCalc: (c: XrUiState['lastCalc']) => void;
   setMenuOpen: (o: boolean) => void;
   pushPalette: (page: string) => void;
   popPalette: () => void;
@@ -104,7 +116,8 @@ export const DRAFT_SCALES = [1, 2, 5, 10, 20, 50];
 
 export const useXrUiStore = create<XrUiState>()((set) => ({
   mode: 'hub',
-  scaleMode: 'walk',
+  // tabletop by default: the model is framed on the table; Walk 1:1 is a palette choice
+  scaleMode: 'table',
   tableZoom: 1,
   moveSnapMm: 5,
   angleSnapDeg: 15,
@@ -114,6 +127,10 @@ export const useXrUiStore = create<XrUiState>()((set) => ({
   anglePts: [],
   section: 'off',
   explode: 0,
+  helpOpen: false,
+  tourStep: null,
+  paletteHint: '',
+  lastCalc: null,
   menuOpen: true,
   palettePath: [],
   activeStationId: 'studio',
@@ -149,6 +166,10 @@ export const useXrUiStore = create<XrUiState>()((set) => ({
     ),
   clearMeasure: () => set({ measureA: null, measureB: null, anglePts: [] }),
   setSection: (section) => set({ section }),
+  setHelp: (helpOpen) => set({ helpOpen }),
+  setTourStep: (tourStep) => set({ tourStep }),
+  setLastCalc: (lastCalc) => set({ lastCalc }),
+  setPaletteHint: (paletteHint) => set((s) => (s.paletteHint === paletteHint ? s : { paletteHint })),
   setExplode: (explode) => set({ explode: Math.max(0, Math.min(1, explode)) }),
   setMenuOpen: (menuOpen) => set({ menuOpen }),
   pushPalette: (page) => set((s) => ({ palettePath: [...s.palettePath, page] })),

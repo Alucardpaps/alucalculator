@@ -146,7 +146,7 @@ export interface RoomLayout {
   /** Floor pad in front of the holo-table: stepping on it enters the 3D studio. */
   pad: { x: number; z: number };
   tv: { x: number; y: number; z: number; rotY: number; width: number };
-  laptop: { x: number; y: number; z: number; rotY: number };
+  laptop: { x: number; y: number; z: number; rotY: number; /** screen lean about its hinge (local X), rad */ tilt: number };
   radio: { x: number; y: number; z: number; rotY: number };
   /** Decorative workbenches along the side walls. */
   benches: { x: number; z: number; rotY: number; width: number }[];
@@ -157,16 +157,19 @@ export function roomLayout(): RoomLayout {
     minX: -6,
     maxX: 6,
     minZ: -6,
-    maxZ: 3.5,
+    maxZ: 4.0,
     height: 3.4,
     holo: { x: 0, z: -1.25, radius: 0.62, height: 0.92 },
     pad: { x: 0, z: -0.35 },
     tv: { x: -5.9, y: 1.75, z: -0.6, rotY: Math.PI / 2, width: 2.2 },
-    laptop: { x: 4.6, y: 0.86, z: 1.2, rotY: -Math.PI / 2 },
-    radio: { x: -4.6, y: 0.86, z: 1.6, rotY: Math.PI / 2 },
+    // workbenches along the front wall (behind the start point), facing the room (−Z); clear of the
+    // station arc (see src/tests/xrLayout.test.ts). Devices stand upright on the bench tops.
+    // y = bench top (0.82 + half the 0.05 top): devices rest on it
+    laptop: { x: 3.4, y: 0.845, z: 3.3, rotY: Math.PI, tilt: -0.28 },
+    radio: { x: -3.4, y: 0.845, z: 3.3, rotY: Math.PI },
     benches: [
-      { x: -4.6, z: 1.6, rotY: Math.PI / 2, width: 2.2 },
-      { x: 4.6, z: 1.2, rotY: -Math.PI / 2, width: 2.2 },
+      { x: -3.4, z: 3.3, rotY: Math.PI, width: 2.2 },
+      { x: 3.4, z: 3.3, rotY: Math.PI, width: 2.2 },
     ],
   };
 }

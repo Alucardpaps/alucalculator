@@ -25,6 +25,7 @@ import { stickSector } from './xrStations';
 import { useXrSettings } from './xrSettingsStore';
 import { pulseVignette, paletteGrip } from './xrComfort';
 import { SectionHandleAnchor } from './xrSection';
+import { QuickDock } from './XrDock';
 
 const noRaycast = () => null;
 
@@ -195,7 +196,7 @@ function GripPalette() {
     // above the controller, tilted toward the face
     <group position={[0, 0.07, -0.03]} rotation={[-0.75, 0, 0]} scale={uiScale}>
       <XrPalette model={model} highlight={highlight} radiusM={0.11} name="xr-grip-palette" />
-      <PaletteStatus position={[0, 0.15, 0]} />
+      <PaletteStatus position={[0, 0.15, 0]} crumbs={model.crumbs} />
     </group>
   );
 }
@@ -216,14 +217,21 @@ function OffHandController({ menuButton }: { menuButton: string }) {
       <XRSpace space="grip-space">
         <ControllerStub />
         {menuOpen && <GripPalette />}
+        {/* quick dock: always there, under the controller, facing you */}
+        <QuickDock position={[0, -0.035, 0.07]} rotation={[-1.0, 0, 0]} />
       </XRSpace>
     </>
   );
 }
 
 /** Main hand: ray, grab, turn (Locomotion) and undo. */
-function MainHandController({ undoButton }: { undoButton: string }) {
+function MainHandController({ undoButton, paletteButton }: { undoButton: string; paletteButton: string }) {
   usePressEdge(undoButton, () => useDesignStore.getState().undo());
+  // A (right) / X (left): show or hide the palette from the main hand too
+  usePressEdge(paletteButton, () => {
+    const s = useXrUiStore.getState();
+    s.setMenuOpen(!s.menuOpen);
+  });
   const sectionInHand = useXrUiStore((s) => s.section === 'hand');
   return (
     <>
@@ -238,10 +246,10 @@ function MainHandController({ undoButton }: { undoButton: string }) {
 
 export function LeftController() {
   const leftHanded = useXrSettings((s) => s.handedness === 'left');
-  return leftHanded ? <MainHandController undoButton="y-button" /> : <OffHandController menuButton="y-button" />;
+  return leftHanded ? <MainHandController undoButton="y-button" paletteButton="x-button" /> : <OffHandController menuButton="y-button" />;
 }
 
 export function RightController() {
   const leftHanded = useXrSettings((s) => s.handedness === 'left');
-  return leftHanded ? <OffHandController menuButton="b-button" /> : <MainHandController undoButton="b-button" />;
+  return leftHanded ? <OffHandController menuButton="b-button" /> : <MainHandController undoButton="b-button" paletteButton="a-button" />;
 }

@@ -203,3 +203,25 @@ export function summonPose(head: { x: number; y: number; z: number }, forward: {
   }
   return { x: head.x + fx * dist, z: head.z + fz * dist, y: Math.max(0.6, head.y - 0.55), rotY: Math.atan2(-fx, -fz) };
 }
+
+export const DESK_DEPTH_M = 0.55;
+export const HUB_ARC_RADIUS_M = 4.2;
+export const WALKWAY_M = 0.9;
+
+/**
+ * Hub arc spaced from the real desk widths: neighbouring desks keep a ≥ `walkway` gap measured at
+ * their INNER (front) edge, where tangent desks on an arc come closest. The set is centred straight
+ * ahead (−Z); every desk faces the centre. Heuristic layout rule, checked by src/tests/xrLayout.test.ts.
+ */
+export function hubArcLayout(widths: number[], radius = HUB_ARC_RADIUS_M, walkway = WALKWAY_M, depth = DESK_DEPTH_M): ArcSlot[] {
+  const n = widths.length;
+  if (n === 0) return [];
+  const rIn = radius - depth / 2;
+  const angles: number[] = [0];
+  for (let i = 1; i < n; i++) angles.push(angles[i - 1] + ((widths[i - 1] + widths[i]) / 2 + walkway) / rIn);
+  const mid = angles[n - 1] / 2;
+  return angles.map((a0) => {
+    const a = a0 - mid;
+    return { x: Math.sin(a) * radius, z: -Math.cos(a) * radius, rotY: -a };
+  });
+}

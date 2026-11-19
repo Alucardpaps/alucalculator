@@ -43,8 +43,10 @@ export const useXrSettings = create<XrSettingsState>()((set, get) => ({
     save(next);
   },
   reset: () => {
-    set({ ...DEFAULT_XR_SETTINGS });
-    save({ ...DEFAULT_XR_SETTINGS });
+    // a reset does not replay the first-visit tour
+    const next = { ...DEFAULT_XR_SETTINGS, tourSeen: get().tourSeen };
+    set(next);
+    save(next);
   },
   setPanelOpen: (panelOpen) => set({ panelOpen }),
 }));

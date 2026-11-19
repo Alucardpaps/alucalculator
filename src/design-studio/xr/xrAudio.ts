@@ -20,6 +20,25 @@ export function audioContext(): AudioContext | null {
   }
 }
 
+/**
+ * Creates / resumes the AudioContext inside a real tap (the "Enter VR" button), so positional audio
+ * can run later from in-VR presses. A one-sample silent buffer starts the output.
+ */
+export function unlockAudio() {
+  const ac = audioContext();
+  if (!ac) return;
+  try {
+    void ac.resume();
+    const b = ac.createBuffer(1, 1, 22050);
+    const s = ac.createBufferSource();
+    s.buffer = b;
+    s.connect(ac.destination);
+    s.start(0);
+  } catch {
+    /* audio is optional */
+  }
+}
+
 export interface PositionalSource {
   panner: PannerNode;
   gain: GainNode;

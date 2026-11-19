@@ -28,7 +28,12 @@ import { computeEntityBBox, spatialIndex } from '@/cad/geometry/SpatialIndex';
 import { loadAutoSaveFromIndexedDb } from '@/cad/persistence/cadIndexedDb';
 import { t12, t12f } from '@/locales/t12';
 import { DRAFT_SCALES, useXrUiStore } from './xrUiStore';
-import { XR_UI, XrPanel } from './XrCanvasUi';
+import { XR_UI, XrPanel, type XrPanelButton } from './XrCanvasUi';
+import { beginStroke, endStroke, moveStroke, uvToBoardLocal } from './xrDraftStroke';
+import type { XrIcon } from './xrIcons';
+import type { DraftTool } from './xrUiStore';
+
+const noRaycastFn = () => null;
 import { useDraftBridge, draftActions } from './xrDraftBridge';
 import {
   type BoardView,
@@ -179,6 +184,9 @@ export default function XrDraftBoard({ language }: { language: string }) {
   // auto-saved 2D document is loaded first (no undo step), then strokes are added to it.
   useEffect(() => {
     let alive = true;
+    // never block drawing for long: after 2 s the board accepts strokes even if the auto-save
+    // read has not answered (it then cannot overwrite anything either: the read only fills an empty store)
+    const giveUp = setTimeout(() => alive && setLoaded(true), 2000);
     (async () => {
       if (useCadStore.getState().entities.length === 0) {
         try {
@@ -193,11 +201,13 @@ export default function XrDraftBoard({ language }: { language: string }) {
         }
       }
       if (alive) {
+        clearTimeout(giveUp);
         setLoaded(true);
         fit();
       }
     })();
     return () => {
+      clearTimeout(giveUp);
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -326,7 +336,8 @@ export default function XrDraftBoard({ language }: { language: string }) {
       setPreview([]);
       return;
     }
-    stroke.current = { pointerId: e.pointerId, start: p, now: p };
+    stroke.current = beginStroke(tool, e.pointerId, p);
+    if (!stroke.current) return;
     useXrUiStore.getState().setGrabbing(true);
     (e.target as unknown as { setPointerCapture?: (id: number) => void })?.setPointerCapture?.(e.pointerId);
     setPreview(previewFor(p, p));
@@ -348,7 +359,7 @@ export default function XrDraftBoard({ language }: { language: string }) {
     e.stopPropagation();
     const p = pointAt(e);
     if (!p) return;
-    s.now = p;
+    stroke.current = moveStroke(s, e.pointerId, p);
     setPreview(previewFor(s.start, p));
   };
 
@@ -359,20 +370,15 @@ export default function XrDraftBoard({ language }: { language: string }) {
     stroke.current = null;
     useXrUiStore.getState().setGrabbing(false);
     (e.target as unknown as { releasePointerCapture?: (id: number) => void })?.releasePointerCapture?.(e.pointerId);
-    const a = s.start;
-    const b = pointAt(e) ?? s.now;
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const r = endStroke(tool, s, e.pointerId, pointAt(e) ?? undefined);
     setPreview([]);
-    if (len < 0.5) return; // a tap is not a stroke
+    if (!r) return; // a tap is not a stroke
     const cad = useCadStore.getState();
-    if (tool === 'line') cad.addEntity(createLineEntity(a, b, 'layer-0', ENTITY_COLOR));
-    else if (tool === 'circle') cad.addEntity(createCircleEntity(a, len, 'layer-0', ENTITY_COLOR));
-    else if (tool === 'rect') {
-      const w = Math.abs(b.x - a.x);
-      const h = Math.abs(b.y - a.y);
-      if (w > 0 && h > 0) cad.addEntity(createRectangleEntity({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, w, h, 'layer-0', ENTITY_COLOR));
-    } else if (tool === 'dim') {
-      const value = len;
+    if (r.kind === 'line') cad.addEntity(createLineEntity(r.a, r.b, 'layer-0', ENTITY_COLOR));
+    else if (r.kind === 'circle') cad.addEntity(createCircleEntity(r.c, r.r, 'layer-0', ENTITY_COLOR));
+    else if (r.kind === 'rect') cad.addEntity(createRectangleEntity(r.c, r.w, r.h, 'layer-0', ENTITY_COLOR));
+    else if (r.kind === 'dim') {
+      const { a, b, value } = r;
       const ent: CadEntity = {
         id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `ent_${Math.random().toString(36).slice(2, 9)}`,
         layerId: 'layer-0',
@@ -382,10 +388,33 @@ export default function XrDraftBoard({ language }: { language: string }) {
         geometry: { type: 'DIMENSION', start: a, end: b, textPoint: dimensionTextPoint(a, b, 6 * view.scale), value, text: `${value.toFixed(2)} mm`, offset: 6 * view.scale },
       } as CadEntity;
       cad.addEntity(ent);
-    } else if (tool === 'arc') {
-      setArcBase({ c: a, r: len, start: Math.atan2(b.y - a.y, b.x - a.x) });
+    } else if (r.kind === 'arc-base') {
+      setArcBase({ c: r.c, r: r.r, start: r.start });
     }
   };
+
+  // pen cursor: follows the ray / fingertip on the board
+  const cursor = useRef<THREE.Mesh>(null);
+  const moveCursor = (e: ThreeEvent<PointerEvent>) => {
+    const c = cursor.current;
+    if (!c || !e.uv) return;
+    const q = uvToBoardLocal(e.uv.x, e.uv.y, BOARD_W, BOARD_H);
+    c.position.set(q.x, q.y, 0.003);
+    c.visible = true;
+  };
+  const tools: [DraftTool, string, XrIcon][] = [
+    ['line', 'Line', 'draft'],
+    ['circle', 'Circle', 'material'],
+    ['arc', 'Arc', 'angle'],
+    ['rect', 'Rectangle', 'modules'],
+    ['dim', 'Dimension', 'measure'],
+    ['erase', 'Erase', 'delete'],
+  ];
+  const strip: XrPanelButton[] = [
+    ...tools.map(([id, label]) => ({ label: t12(language, label), active: tool === id, onSelect: () => useXrUiStore.getState().setDraftTool(id) })),
+    { label: t12(language, 'Undo'), onSelect: () => useDraftBridge.getState().undo() },
+    { label: t12(language, 'Fit'), onSelect: () => fit() },
+  ];
 
   const toolLabel: Record<string, string> = { line: 'Line', circle: 'Circle', arc: 'Arc', rect: 'Rectangle', dim: 'Dimension', erase: 'Erase' };
 
@@ -396,7 +425,13 @@ export default function XrDraftBoard({ language }: { language: string }) {
         geometry={geometry}
         pointerEventsType={{ deny: 'grab' }}
         onPointerDown={onDown}
-        onPointerMove={onMove}
+        onPointerMove={(e) => {
+          moveCursor(e);
+          onMove(e);
+        }}
+        onPointerLeave={() => {
+          if (cursor.current) cursor.current.visible = false;
+        }}
         onPointerUp={onUp}
         onPointerCancel={() => {
           stroke.current = null;
@@ -407,6 +442,12 @@ export default function XrDraftBoard({ language }: { language: string }) {
         <meshBasicMaterial map={texture} toneMapped={false} />
       </mesh>
       <primitive object={preview} />
+      <mesh ref={cursor} visible={false} raycast={noRaycastFn} renderOrder={6} name="xr-draft-cursor">
+        <ringGeometry args={[0.006, 0.011, 20]} />
+        <meshBasicMaterial color="#22d3ee" toneMapped={false} depthTest={false} />
+      </mesh>
+      {/* big tool strip on the board itself (also in the palette) */}
+      <XrPanel name="xr-draft-tools" widthM={BOARD_W} rowHeightM={0.05} cols={8} buttons={strip} position={[0, -BOARD_H / 2 - 0.05, 0.01]} />
       <XrPanel
         widthM={BOARD_W}
         rowHeightM={0.035}

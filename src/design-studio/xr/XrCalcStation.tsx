@@ -84,6 +84,15 @@ function CalcForm({ stationId, calcKey, language }: { stationId: string; calcKey
 
   const result = useMemo(() => (schema ? evaluateForm(schema, values) : null), [schema, values]);
   const back = () => useXrUiStore.getState().setCalcSelection(stationId, null);
+  // the wall screen shows the latest result
+  useEffect(() => {
+    if (!schema || !result) return;
+    useXrUiStore.getState().setLastCalc({
+      title: schema.metadata.title,
+      standards: (schema.metadata as { verifiedStandards?: string[] }).verifiedStandards?.slice(0, 3),
+      lines: result.outputs.slice(0, 5).map((o) => ({ text: `${o.label}: ${o.text}${o.unit && o.unit !== '-' ? ` ${o.unit}` : ''}`, warn: !!o.warn })),
+    });
+  }, [schema, result]);
 
   if (!verdict) return <XrPanel widthM={0.62} lines={[{ text: t12(language, 'Loading…'), tone: 'muted' }]} />;
   if (!verdict.ok || !schema || !result) {

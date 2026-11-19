@@ -38,6 +38,10 @@ export interface XrSettings {
   renderScale: number;
   /** Raise foveation automatically when the frame rate drops. */
   autoQuality: boolean;
+  /** Draw calls / triangles / fps line above the palette (off by default). */
+  showStats: boolean;
+  /** The guided tour has been shown once (it starts by itself on the first VR visit). */
+  tourSeen: boolean;
 }
 
 export const TURN_STEPS: TurnSetting[] = [15, 30, 45, 90, 0];
@@ -57,12 +61,15 @@ export const DEFAULT_XR_SETTINGS: XrSettings = {
   locomotion: 'teleport',
   moveSpeed: 1.5,
   vignette: true,
-  uiScale: 1,
+  // larger by default: readable at arm's length in the headset
+  uiScale: 1.2,
   refresh: 72,
   foveation: 1,
   msaa: true,
   renderScale: 1,
   autoQuality: true,
+  showStats: false,
+  tourSeen: false,
 };
 
 const pick = <T,>(v: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(v as T) ? (v as T) : fallback);
@@ -87,6 +94,8 @@ export function sanitizeSettings(raw: unknown): XrSettings {
     msaa: typeof r.msaa === 'boolean' ? r.msaa : d.msaa,
     renderScale: pick(r.renderScale, RENDER_SCALES, d.renderScale),
     autoQuality: typeof r.autoQuality === 'boolean' ? r.autoQuality : d.autoQuality,
+    showStats: typeof r.showStats === 'boolean' ? r.showStats : d.showStats,
+    tourSeen: typeof r.tourSeen === 'boolean' ? r.tourSeen : d.tourSeen,
   };
 }
 

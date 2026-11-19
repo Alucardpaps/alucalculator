@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { pressFeedback } from './xrFeedback';
+import { drawFrame } from './xrPanelStyle';
 
 export const XR_UI = {
   bg: '#12161c',
@@ -176,12 +177,8 @@ export function XrPanel({ widthM, title, lines = [], buttons = [], cols = 2, row
   const texture = usePanelTexture(
     L,
     (ctx) => {
-      ctx.fillStyle = XR_UI.bg;
-      roundRect(ctx, 0, 0, L.wPx, L.hPx, L.pad * 0.6);
-      ctx.fill();
-      ctx.strokeStyle = XR_UI.line;
-      ctx.lineWidth = Math.max(2, L.wPx * 0.004);
-      ctx.stroke();
+      // shared instrument look: gradient, thin bright edge, corner brackets
+      drawFrame(ctx, L.wPx, L.hPx, false, 0.012);
       ctx.textBaseline = 'middle';
       let y = L.pad;
       if (title) {
@@ -287,12 +284,7 @@ export function XrLabel({ lines, widthM = 0.22, rowHeightM = 0.028, position, bi
   const texture = usePanelTexture(
     L,
     (ctx) => {
-      ctx.fillStyle = XR_UI.bg;
-      roundRect(ctx, 0, 0, L.wPx, L.hPx, L.pad * 0.6);
-      ctx.fill();
-      ctx.strokeStyle = XR_UI.cyan;
-      ctx.lineWidth = Math.max(2, L.wPx * 0.006);
-      ctx.stroke();
+      drawFrame(ctx, L.wPx, L.hPx, true, 0.02);
       ctx.textBaseline = 'middle';
       let y = L.pad;
       for (const ln of lines) {

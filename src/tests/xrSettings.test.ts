@@ -20,7 +20,7 @@ describe('VR comfort settings', () => {
     const s = sanitizeSettings({ handedness: 'both', turn: 33, uiScale: 9, seatedOffsetM: 99, vignette: 'yes', refresh: 90, msaa: false });
     expect(s.handedness).toBe('right');
     expect(s.turn).toBe(30);
-    expect(s.uiScale).toBe(1);
+    expect(s.uiScale).toBe(DEFAULT_XR_SETTINGS.uiScale);
     expect(s.seatedOffsetM).toBe(1.2); // clamped
     expect(s.vignette).toBe(true);
     expect(s.refresh).toBe(90); // valid values survive

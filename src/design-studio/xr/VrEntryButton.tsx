@@ -12,8 +12,27 @@ import { Glasses, X } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12, t12f } from '@/locales/t12';
 import { isImmersiveVrSupported, isXrEmulatorRequested } from './xrCapability';
+import { describeXrError } from './xrSession';
+import { clearPendingBrowserUrl, hostOf, takePendingBrowserUrl } from './xrBrowserHandoff';
 
 type XrStudioComponent = ComponentType<{ emulate: boolean; onExit: () => void }>;
+
+/**
+ * The XR chunk is fetched in the background as soon as a headset is detected, so the button tap
+ * does not wait on the network (and the card appears at once).
+ */
+let studioPromise: Promise<XrStudioComponent> | null = null;
+let studioLoaded: XrStudioComponent | null = null;
+function loadXrStudio(): Promise<XrStudioComponent> {
+  studioPromise ??= import(/* webpackChunkName: "alucad-xr" */ './XrStudio').then(
+    (m) => (studioLoaded = m.default),
+    (e) => {
+      studioPromise = null; // allow a retry
+      throw e;
+    },
+  );
+  return studioPromise;
+}
 
 function isLocalHost(): boolean {
   if (typeof window === 'undefined') return false;
@@ -152,13 +171,17 @@ export function VrEntryButton({ onActiveChange }: { onActiveChange?: (active: bo
     if (isXrEmulatorRequested()) {
       setEmulate(true);
       setSupported(true);
+      void loadXrStudio().catch(() => undefined);
       return;
     }
     const check = () =>
       void isImmersiveVrSupported().then((ok) => {
         if (!alive) return;
         setSupported(ok);
-        if (ok) setHelp(false);
+        if (ok) {
+          setHelp(false);
+          void loadXrStudio().catch(() => undefined); // prefetch; a failure is shown on tap
+        }
       });
     check();
     // PC VR: a headset plugged in later
@@ -172,23 +195,42 @@ export function VrEntryButton({ onActiveChange }: { onActiveChange?: (active: bo
 
   const open = async () => {
     if (active || loading) return;
-    setLoading(true);
     setError('');
+    if (studioLoaded) {
+      const C = studioLoaded;
+      setStudio(() => C);
+      setActive(true);
+      onActiveChange?.(true);
+      return;
+    }
+    setLoading(true);
     try {
-      const m = await import(/* webpackChunkName: "alucad-xr" */ './XrStudio');
-      setStudio(() => m.default);
+      const C = await loadXrStudio();
+      setStudio(() => C);
       setActive(true);
       onActiveChange?.(true);
     } catch (err) {
-      setError((err as Error)?.message || String(err));
+      setError(describeXrError(err));
     } finally {
       setLoading(false);
     }
   };
 
+  const [handoff, setHandoff] = useState<string | null>(null);
+  const [fade, setFade] = useState<'off' | 'on' | 'out'>('off');
   const close = () => {
     setActive(false);
     onActiveChange?.(false);
+    // cover the switch back to the 2D studio (the desktop viewport is re-created) with a short fade
+    setFade('on');
+    requestAnimationFrame(() => requestAnimationFrame(() => setFade('out')));
+    setTimeout(() => setFade('off'), 700);
+    setHandoff(takePendingBrowserUrl());
+  };
+  const returnToVr = () => {
+    clearPendingBrowserUrl();
+    setHandoff(null);
+    void open();
   };
 
   const title = error
@@ -199,6 +241,49 @@ export function VrEntryButton({ onActiveChange }: { onActiveChange?: (active: bo
 
   return (
     <>
+      {fade !== 'off' && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-[300] bg-[var(--bg-0)] pointer-events-none"
+          style={{ opacity: fade === 'on' ? 1 : 0, transition: 'opacity 600ms ease-out' }}
+        />
+      )}
+      {handoff && !active && (
+        <div
+          role="status"
+          data-testid="vr-handoff-banner"
+          className="fixed top-3 left-1/2 z-[250] flex max-w-[calc(100vw-24px)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-[var(--radius-m)] border border-[var(--cyan)] bg-[var(--bg-1)] px-3 py-2 text-xs text-[var(--ink)] shadow-lg"
+        >
+          <span>{t12(language, 'VR is paused. Your work is kept.')}</span>
+          <a
+            href={handoff}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-bold focus-visible:[box-shadow:var(--focus-ring)]"
+          >
+            {t12f(language, 'Open {site}', undefined, { site: hostOf(handoff) })}
+          </a>
+          <button
+            type="button"
+            data-testid="vr-return"
+            onClick={returnToVr}
+            className="px-2 py-1 rounded-[var(--radius-s)] border border-[var(--cyan)] bg-[var(--bg-2)] font-bold cursor-pointer focus-visible:[box-shadow:var(--focus-ring)]"
+          >
+            {t12(language, 'Return to VR')}
+          </button>
+          <button
+            type="button"
+            aria-label={t12(language, 'Close')}
+            onClick={() => {
+              clearPendingBrowserUrl();
+              setHandoff(null);
+            }}
+            className="px-1 text-[var(--muted)] cursor-pointer focus-visible:[box-shadow:var(--focus-ring)]"
+          >
+            <X size={12} aria-hidden="true" />
+          </button>
+        </div>
+      )}
       <button
         type="button"
         data-testid="vr-entry-button"
@@ -221,6 +306,12 @@ export function VrEntryButton({ onActiveChange }: { onActiveChange?: (active: bo
         <Glasses size={12} aria-hidden="true" className={supported ? undefined : 'text-[var(--cyan)]'} />
         {loading ? t12(language, 'Loading VR…') : t12(language, 'VR')}
       </button>
+      {error && (
+        // visible (a tooltip cannot be read in a headset browser)
+        <span role="alert" data-testid="vr-entry-error" className="max-w-[260px] truncate font-mono text-[var(--bad)]" title={error}>
+          {t12f(language, 'Could not start VR: {msg}', undefined, { msg: error })}
+        </span>
+      )}
       {!supported && help && anchor && <VrHelpPopover language={language} anchor={anchor} onClose={() => setHelp(false)} />}
       {active && Studio && <Studio emulate={emulate} onExit={close} />}
     </>

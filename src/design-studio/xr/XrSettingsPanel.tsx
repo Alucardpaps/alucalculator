@@ -95,6 +95,7 @@ export function SettingsPanel() {
     ...row(t12(lang, 'Auto quality'), onOff(s.autoQuality), () => set({ autoQuality: !s.autoQuality })),
     ...row(`${t12(lang, 'Anti-aliasing (MSAA)')} *`, onOff(s.msaa), () => set({ msaa: !s.msaa })),
     ...row(`${t12(lang, 'Render scale')} *`, pct(s.renderScale), () => set({ renderScale: cycle(RENDER_SCALES, s.renderScale) })),
+    ...row(t12(lang, 'Performance stats'), onOff(s.showStats), () => set({ showStats: !s.showStats })),
     { label: t12(lang, 'Reset'), onSelect: () => s.reset() },
     { label: t12(lang, 'Close'), onSelect: () => s.setPanelOpen(false) },
   ];

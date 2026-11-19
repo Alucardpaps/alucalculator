@@ -54,9 +54,29 @@ import { useXrSettings } from './xrSettingsStore';
 import { originHeight } from './xrSettings';
 import { SECTION_PLANES, SectionPlane } from './xrSection';
 import { ScreenshotService } from './xrProject';
+import { EntryFade, makeLabFloorMaterial } from './XrLab';
+import { roomLayout } from './xrMedia';
 
 const DEG = Math.PI / 180;
 const SELECT_EMISSIVE = new THREE.Color('#1e3a8a');
+
+/** Base colours per material family (visual presets, Heuristic: tuned by eye like FAMILY_APPEARANCE). */
+const FAMILY_COLOR: Record<string, string> = {
+  steel: '#9aa2ab',
+  stainless: '#c4cad0',
+  aluminum: '#c9cdd2',
+  'cast-iron': '#5f6368',
+  titanium: '#8f9398',
+  'copper-brass': '#b98a4c',
+};
+
+/** Material colour, lightly tinted by the part colour so parts stay distinguishable; polymers / unknown keep the part colour. */
+export function materialColor(part: DesignPart): string {
+  const spec = resolvePartMaterial(part);
+  const base = spec.source === 'default' ? undefined : FAMILY_COLOR[spec.family];
+  if (!base) return part.color;
+  return '#' + new THREE.Color(base).lerp(new THREE.Color(part.color || base), 0.12).getHexString();
+}
 const NO_EMISSIVE = new THREE.Color('#000000');
 const noRaycast = () => null;
 
@@ -151,6 +171,8 @@ function XrPart({ part, selected, offsetCm = ZERO3, clip }: { part: DesignPart; 
   }, [ctx.partMeshes, part.id]);
 
   const look = appearanceFor(part);
+  // assigned material drives the colour (steel reads as steel, not as the UI colour it was given)
+  const partColor = useMemo(() => materialColor(part), [part]);
   const base = posePos(part);
   // exploded view: a view-only offset on top of the stored pose
   const position: Vec3 = [base[0] + offsetCm[0], base[1] + offsetCm[1], base[2] + offsetCm[2]];
@@ -255,7 +277,7 @@ function XrPart({ part, selected, offsetCm = ZERO3, clip }: { part: DesignPart; 
       onPointerCancel={(e) => finish(e, false)}
     >
       <meshStandardMaterial
-        color={part.color}
+        color={partColor}
         metalness={look.metalness}
         roughness={look.roughness}
         transparent={part.opacity !== undefined && part.opacity < 1}
@@ -301,7 +323,7 @@ function SelectionLabel() {
     const out: XrPanelLine[] = [
       { text: selected.name, bold: true, tone: 'cyan' },
       { text: `${t12(lang, 'Material')}: ${mat}` },
-      { text: `${t12(lang, 'Size')}: ${sizeMm ? sizeMm.map((v) => v.toFixed(1)).join(' × ') + ' mm' : '—'}` },
+      { text: `${t12(lang, 'Overall size')}: ${sizeMm ? sizeMm.map((v) => v.toFixed(1)).join(' × ') + ' mm' : '—'}` },
     ];
     if (live) out.push({ text: live, tone: 'warn' });
     return out;
@@ -310,6 +332,8 @@ function SelectionLabel() {
   const box = useMemo(() => new THREE.Box3(), []);
   const tmpQ = useMemo(() => new THREE.Quaternion(), []);
   const center = useMemo(() => new THREE.Vector3(), []);
+  const right = useMemo(() => new THREE.Vector3(), []);
+  const size = useMemo(() => new THREE.Vector3(), []);
   useFrame(() => {
     const label = labelRef.current;
     if (!label || !selected) return;
@@ -322,8 +346,14 @@ function SelectionLabel() {
     label.visible = true;
     box.copy(bb).applyMatrix4(mesh.matrixWorld);
     box.getCenter(center);
-    label.position.set(center.x, box.max.y + 0.09, center.z);
     camera.getWorldQuaternion(tmpQ);
+    // anchored to the part's right side as you look at it, at its centre height
+    right.set(1, 0, 0).applyQuaternion(tmpQ);
+    right.y = 0;
+    right.normalize();
+    box.getSize(size);
+    const half = 0.5 * Math.hypot(size.x, size.z);
+    label.position.copy(center).addScaledVector(right, half + 0.2);
     label.quaternion.copy(tmpQ);
   });
 
@@ -445,18 +475,11 @@ function AngleLayer({ t }: { t: ModelTransform }) {
 /** World floor (y = 0 = studio ground plane in walk mode), grid, and the measure target on the floor. */
 function Floor({ walk, visible = true }: { walk: boolean; visible?: boolean }) {
   const ctx = useXrScene();
-  const grid1 = useMemo(() => new THREE.GridHelper(40, 40, '#3a4452', '#2a323d'), []);
-  const grid01 = useMemo(() => {
-    const g = new THREE.GridHelper(6, 60, '#2a323d', '#232a33');
-    g.position.y = 0.0005;
-    return g;
+  const floorMat = useMemo(() => {
+    const L = roomLayout();
+    return makeLabFloorMaterial({ x: L.holo.x, z: L.holo.z });
   }, []);
-  useEffect(() => () => {
-    grid1.geometry.dispose();
-    (grid1.material as THREE.Material).dispose();
-    grid01.geometry.dispose();
-    (grid01.material as THREE.Material).dispose();
-  }, [grid1, grid01]);
+  useEffect(() => () => floorMat.dispose(), [floorMat]);
   return (
     <group name="xr-floor">
       <mesh
@@ -476,10 +499,13 @@ function Floor({ walk, visible = true }: { walk: boolean; visible?: boolean }) {
       >
         <planeGeometry args={[40, 40]} />
         {/* MR: the real floor shows through; the plane stays as an invisible measure target */}
-        <meshStandardMaterial color="#14181e" roughness={0.95} metalness={0} colorWrite={visible} depthWrite={visible} />
+        {visible ? (
+          // lab floor: polished base, glowing grid, pulse ring (one shader, replaces the grid helpers)
+          <primitive object={floorMat} attach="material" />
+        ) : (
+          <meshBasicMaterial colorWrite={false} depthWrite={false} />
+        )}
       </mesh>
-      {visible && <primitive object={grid1} raycast={noRaycast} />}
-      {visible && walk && <primitive object={grid01} raycast={noRaycast} />}
     </group>
   );
 }
@@ -612,6 +638,7 @@ export function XrWorld() {
       <PostureHeight />
       <QualityManager />
       <ComfortVignette />
+      <EntryFade />
       <ScreenshotService />
       <Floor walk={walk || !studio} visible={!passthrough} />
       <WorkshopRoom shell={!passthrough} hub={!studio} />

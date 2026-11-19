@@ -22,6 +22,7 @@ import { useXrUiStore } from './xrUiStore';
 import { XrPalette, PaletteStatus, usePaletteModel } from './XrPalette';
 import { useXrSettings } from './xrSettingsStore';
 import { SectionHandleAnchor } from './xrSection';
+import { QuickDock } from './XrDock';
 import { nextPinch, twoHandZoom } from './xrStations';
 
 const JOINTS: XRHandJoint[] = [
@@ -95,7 +96,7 @@ function PalmPalette() {
         // palette plane facing out of the palm, centred over the palm
         <group position={[0, -0.06, -0.07]} rotation={[Math.PI / 2, 0, 0]} scale={uiScale}>
           <XrPalette model={model} radiusM={0.11} name="xr-palm-palette" />
-          <PaletteStatus position={[0, 0.15, 0]} />
+          <PaletteStatus position={[0, 0.15, 0]} crumbs={model.crumbs} />
         </group>
       )}
     </XRSpace>
@@ -113,13 +114,25 @@ function MainHandExtras() {
   ) : null;
 }
 
+/** Off hand: palette on the palm, quick dock on the back of the wrist (+Y of the wrist joint). */
+function OffHandExtras() {
+  return (
+    <>
+      <PalmPalette />
+      <XRSpace space="wrist">
+        <QuickDock position={[0, 0.035, 0.05]} rotation={[-Math.PI / 2, 0, 0]} />
+      </XRSpace>
+    </>
+  );
+}
+
 export function LeftHand() {
   const offHand = useXrSettings((s) => s.handedness === 'right');
   return (
     <>
       <DefaultXRHand model={false} />
       <HandJoints />
-      {offHand ? <PalmPalette /> : <MainHandExtras />}
+      {offHand ? <OffHandExtras /> : <MainHandExtras />}
     </>
   );
 }
@@ -130,7 +143,7 @@ export function RightHand() {
     <>
       <DefaultXRHand model={false} />
       <HandJoints />
-      {offHand ? <PalmPalette /> : <MainHandExtras />}
+      {offHand ? <OffHandExtras /> : <MainHandExtras />}
     </>
   );
 }

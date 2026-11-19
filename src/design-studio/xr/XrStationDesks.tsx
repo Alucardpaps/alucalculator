@@ -15,8 +15,9 @@ import { t12, t12f } from '@/locales/t12';
 import { useXrScene } from './xrContext';
 import { useXrUiStore, type SummonedStation } from './xrUiStore';
 import { XrPanel, type XrPanelButton } from './XrCanvasUi';
-import { arcLayout, stationTotals, summonPose, type Station } from './xrStations';
+import { DESK_DEPTH_M, HUB_ARC_RADIUS_M, hubArcLayout, stationTotals, summonPose, type Station } from './xrStations';
 import { getStations } from './XrPalette';
+import { XrSign } from './XrSigns';
 import { roomLayout } from './xrMedia';
 import { XrCalcStation } from './XrCalcStation';
 
@@ -25,9 +26,13 @@ const XrDraftBoard = lazy(() => import(/* webpackChunkName: "alucad-xr-draft" */
 
 const noRaycast = () => null;
 const DESK_H = 0.78;
-const HUB_RADIUS = 3.2;
+const HUB_RADIUS = HUB_ARC_RADIUS_M;
+/** Desk width per station kind (also used by the hub layout). */
+export function deskWidth(st: Pick<Station, 'kind'>): number {
+  return st.kind === 'drafting' ? 1.3 : 0.9;
+}
 
-function Desk({ width = 0.9, depth = 0.55, height = DESK_H }: { width?: number; depth?: number; height?: number }) {
+function Desk({ width = 0.9, depth = DESK_DEPTH_M, height = DESK_H }: { width?: number; depth?: number; height?: number }) {
   return (
     <group>
       <mesh position={[0, height - 0.02, 0]} raycast={noRaycast}>
@@ -45,7 +50,9 @@ function Desk({ width = 0.9, depth = 0.55, height = DESK_H }: { width?: number; 
 function StationContent({ station, summoned }: { station: Station; summoned: boolean }) {
   const ctx = useXrScene();
   const lang = ctx.language;
-  const [boardOpen, setBoardOpen] = useState(summoned);
+  // the board is open by default: walking up to the table is enough to start drawing
+  const [boardOpen, setBoardOpen] = useState(true);
+  void summoned;
   if (station.kind === 'studio') {
     return (
       <XrPanel
@@ -72,7 +79,8 @@ function StationContent({ station, summoned }: { station: Station; summoned: boo
       );
     }
     return (
-      <group position={[0, DESK_H + 0.42, -0.05]} rotation={[-0.55, 0, 0]}>
+      // raised and leaned back ~26° so the board and its tool strip clear the desk and face a standing user
+      <group position={[0, DESK_H + 0.55, -0.05]} rotation={[-0.45, 0, 0]}>
         <Suspense fallback={<XrPanel widthM={0.6} lines={[{ text: t12(lang, 'Loading…'), tone: 'muted' }]} />}>
           <XrDraftBoard language={lang} />
         </Suspense>
@@ -118,12 +126,27 @@ function StationShell({ station, pose, summoned }: { station: Station; pose: { x
       // touching / pointing at a station makes its tools the palette's tools (event bubbles up, not stopped)
       onPointerDown={() => ui().setActiveStation(station.id)}
     >
-      <Desk width={station.kind === 'drafting' ? 1.3 : 0.9} />
+      <Desk width={deskWidth(station)} />
+      {station.kind !== 'studio' && (
+        <XrSign
+          name={`xr-sign:${station.id}`}
+          icon={station.kind === 'drafting' ? 'draft' : 'calc'}
+          title={t12(lang, station.label)}
+          desc={
+            station.kind === 'drafting'
+              ? t12(lang, 'Draw 2D lines, circles and dimensions with the ray or your finger')
+              : t12(lang, 'Pick a calculator, enter values, read the result and safety checks')
+          }
+          position={[0, DESK_H + (station.kind === 'drafting' ? 1.62 : 1.29), -0.25]}
+          widthM={0.6}
+        />
+      )}
       <XrPanel
         widthM={0.6}
         rowHeightM={0.034}
         cols={2}
-        position={[0, DESK_H + (station.kind === 'drafting' ? 1.0 : 0.95), -0.25]}
+        // drafting: above the raised board and its title
+        position={[0, DESK_H + (station.kind === 'drafting' ? 1.27 : 0.95), -0.25]}
         title={t12(lang, station.label)}
         lines={count ? [{ text: t12f(lang, '{n} tools', undefined, { n: count }), tone: 'muted' }] : []}
         buttons={header}
@@ -165,7 +188,8 @@ export function HubRoom() {
   const stations = getStations();
   const summoned = useXrUiStore((s) => s.summoned);
   const onArc = useMemo(() => stations.filter((st) => st.kind !== 'studio'), [stations]);
-  const slots = useMemo(() => arcLayout(onArc.length, HUB_RADIUS), [onArc.length]);
+  // spaced from the real desk widths with a walkway between desks (no overlaps)
+  const slots = useMemo(() => hubArcLayout(onArc.map((st) => deskWidth(st))), [onArc]);
   const totals = useMemo(() => stationTotals(stations), [stations]);
   const L = useMemo(() => roomLayout(), []);
   return (

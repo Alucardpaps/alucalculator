@@ -22,7 +22,10 @@ import { useXrScene } from './xrContext';
 import { useDevicesStore, type ScreenId } from './xrDevicesStore';
 import { XR_UI, XrPanel, type XrPanelButton, type XrPanelLine } from './XrCanvasUi';
 import { pressFeedback } from './xrFeedback';
-import { routePositional, setListener, type PositionalSource } from './xrAudio';
+import { XrSign } from './XrSigns';
+import { LaptopBrowser } from './XrLaptop';
+import { audioContext, routePositional, setListener, type PositionalSource } from './xrAudio';
+import { KNOWN_GOOD_STATIONS, startRadio } from './xrRadioPlay';
 import {
   RADIO_COUNTRIES,
   RADIO_GENRES,
@@ -111,7 +114,7 @@ function usePartSheet(canvas: HTMLCanvasElement, enabled: boolean, lang: string)
       }
       drawMessage(canvas, sel.name, [
         `${t12(lang, 'Material')}: ${spec.source === 'default' ? t12(lang, 'not assigned') : `${spec.designation} · ${spec.density} g/cm³`}`,
-        `${t12(lang, 'Size')}: ${size}`,
+        `${t12(lang, 'Overall size')}: ${size}`,
         `${t12(lang, 'Position')}: ${sel.position.x.toFixed(1)}, ${sel.position.y.toFixed(1)}, ${sel.position.z.toFixed(1)} mm`,
         `${t12(lang, 'Rotation')}: ${sel.rotation.x.toFixed(0)}°, ${sel.rotation.y.toFixed(0)}°, ${sel.rotation.z.toFixed(0)}°`,
         `${t12(lang, 'Holes')}: ${sel.holes?.length ?? 0}${sel.designStandard ? ` · ${sel.designStandard}` : ''}`,
@@ -398,35 +401,43 @@ function Radio({ position, rotation }: { position: [number, number, number]; rot
     players.plain.pause();
     set({ playing: false });
   };
-  const play = async (s: RadioStation) => {
-    stop();
+  // called directly from the press handler: startRadio() calls play() synchronously (xrRadioPlay)
+  const play = (s: RadioStation) => {
     set({ station: s, status: 'Connecting…', playing: false });
     routedSrc.current ??= routePositional(players.routed);
     routedSrc.current?.setVolume(radio.volume);
-    try {
-      players.routed.src = s.url;
-      await players.routed.play();
-      set({ playing: true, status: '', positional: !!routedSrc.current });
-      return;
-    } catch {
-      /* no CORS or not playable with CORS: try plain */
-    }
-    try {
-      players.plain.src = s.url;
-      players.plain.volume = radio.volume;
-      await players.plain.play();
-      set({ playing: true, status: 'Playing without positional sound (the stream does not allow it).', positional: false });
-    } catch {
-      set({ playing: false, status: 'This station could not be played.' });
-    }
+    const ac = audioContext();
+    void startRadio(s.url, {
+      routed: players.routed,
+      plain: players.plain,
+      positionalReady: () => !!routedSrc.current && ac?.state === 'running',
+      volume: radio.volume,
+    }).then((r) => {
+      if (useDevicesStore.getState().radio.station?.id !== s.id) return; // another station was picked meanwhile
+      if (r.mode === 'positional') set({ playing: true, status: '', positional: true });
+      else if (r.mode === 'plain') set({ playing: true, status: 'Playing without positional sound (the stream does not allow it).', positional: false });
+      else set({ playing: false, status: r.reason === 'insecure' ? 'This station only streams over http, which an https page cannot play.' : 'This station could not be played.' });
+    });
   };
   useEffect(() => {
     const onErr = () => useDevicesStore.getState().radio.playing && set({ playing: false, status: 'The stream stopped.' });
-    players.routed.addEventListener('error', onErr);
-    players.plain.addEventListener('error', onErr);
+    // buffering state while the stream stalls; cleared when audio flows again
+    const onWait = () => useDevicesStore.getState().radio.playing && set({ status: 'Buffering…' });
+    const onPlaying = () => {
+      const st = useDevicesStore.getState().radio.status;
+      if (st === 'Buffering…' || st === 'Connecting…') set({ status: '' });
+    };
+    for (const a of [players.routed, players.plain]) {
+      a.addEventListener('error', onErr);
+      a.addEventListener('waiting', onWait);
+      a.addEventListener('playing', onPlaying);
+    }
     return () => {
-      players.routed.removeEventListener('error', onErr);
-      players.plain.removeEventListener('error', onErr);
+      for (const a of [players.routed, players.plain]) {
+        a.removeEventListener('error', onErr);
+        a.removeEventListener('waiting', onWait);
+        a.removeEventListener('playing', onPlaying);
+      }
     };
   }, [players, set]);
 
@@ -467,18 +478,25 @@ function Radio({ position, rotation }: { position: [number, number, number]; rot
     { text: `${t12(lang, 'Volume')} ${Math.round(radio.volume * 100)}% · ${t12(lang, 'Source: radio-browser.info')}`, tone: 'muted' },
   ];
   const buttons: XrPanelButton[] = [
+    // tested stations first: one press plays
+    ...KNOWN_GOOD_STATIONS.map((k) => ({
+      label: `${radio.station?.id === k.id && radio.playing ? '▶ ' : ''}${k.name}`,
+      span: 4,
+      active: radio.station?.id === k.id,
+      onSelect: () => play({ ...k }),
+    })),
     ...RADIO_GENRES.map((g) => ({ label: g, active: preset === `g:${g}`, onSelect: () => void search({ tag: g }, `g:${g}`) })),
     ...RADIO_COUNTRIES.map((c) => ({ label: c, active: preset === `c:${c}`, onSelect: () => void search({ countrycode: c }, `c:${c}`) })),
     ...list.slice(pg * PER_PAGE, pg * PER_PAGE + PER_PAGE).map((s) => ({
       label: `${radio.station?.id === s.id && radio.playing ? '▶ ' : ''}${s.name}`,
       span: 4,
       active: radio.station?.id === s.id,
-      onSelect: () => void play(s),
+      onSelect: () => play(s),
     })),
     { label: '◀', disabled: pg === 0, span: 2, onSelect: () => setPage(pg - 1) },
     { label: `${pg + 1}/${pages}`, info: true, span: 2, tone: 'muted' },
     { label: '▶', disabled: pg >= pages - 1, span: 2, onSelect: () => setPage(pg + 1) },
-    { label: radio.playing ? t12(lang, 'Stop') : t12(lang, 'Play'), active: radio.playing, span: 2, disabled: !radio.station, onSelect: () => (radio.playing ? stop() : radio.station && void play(radio.station)) },
+    { label: radio.playing ? t12(lang, 'Stop') : t12(lang, 'Play'), active: radio.playing, span: 2, disabled: !radio.station, onSelect: () => (radio.playing ? stop() : radio.station && play(radio.station)) },
     { label: `${t12(lang, 'Volume')} −`, span: 2, onSelect: () => vol(-0.1) },
     { label: `${t12(lang, 'Volume')} +`, span: 2, onSelect: () => vol(0.1) },
     { label: isFav ? '★' : '☆', span: 1, disabled: !radio.station, onSelect: () => radio.station && useDevicesStore.getState().toggleFavourite(radio.station) },
@@ -520,8 +538,34 @@ export function RoomDevices() {
     <group name="xr-devices">
       <AudioListenerSync />
       <MediaScreen id="tv" title={t12(lang, 'TV')} width={L.tv.width} position={[L.tv.x + 0.06, L.tv.y, L.tv.z]} rotation={[0, L.tv.rotY, 0]} />
-      <MediaScreen id="laptop" title={t12(lang, 'Laptop')} width={0.42} laptop position={[L.laptop.x, L.laptop.y + 0.13, L.laptop.z]} rotation={[-0.15, L.laptop.rotY, 0]} />
+      {/* laptop = browser handoff device (video stays on the TV) */}
+      <LaptopBrowser position={[L.laptop.x, L.laptop.y, L.laptop.z]} rotY={L.laptop.rotY} tilt={L.laptop.tilt} />
       <Radio position={[L.radio.x, L.radio.y, L.radio.z]} rotation={[0, L.radio.rotY, 0]} />
+      <XrSign
+        name="xr-sign:tv"
+        icon="vr"
+        title={t12(lang, 'TV')}
+        desc={t12(lang, 'Plays your own video file or a direct video link')}
+        position={[L.tv.x + 0.08, L.tv.y + (L.tv.width * 9) / 32 + 0.2, L.tv.z]}
+        rotation={[0, L.tv.rotY, 0]}
+        widthM={0.9}
+      />
+      <XrSign
+        name="xr-sign:laptop"
+        icon="studio"
+        title={t12(lang, 'Laptop')}
+        desc={t12(lang, 'Opens web pages in Quest Browser; your VR work is kept')}
+        position={[L.laptop.x, L.laptop.y + 0.75, L.laptop.z]}
+        rotation={[0, L.laptop.rotY, 0]}
+      />
+      <XrSign
+        name="xr-sign:radio"
+        icon="button"
+        title={t12(lang, 'Radio')}
+        desc={t12(lang, 'Internet radio: pick a genre or a country')}
+        position={[L.radio.x, L.radio.y + 1.0, L.radio.z]}
+        rotation={[0, L.radio.rotY, 0]}
+      />
     </group>
   );
 }

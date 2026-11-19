@@ -30,7 +30,10 @@ import { WALK_SCALE, type ModelTransform } from './xrMath';
 import { useXrSettings } from './xrSettingsStore';
 import { pickRefreshRate } from './xrSettings';
 import { SettingsPanel } from './XrSettingsPanel';
+import { GuidedTour, HelpPanel } from './XrHelp';
 import { requestScreenshot, vrSaveProject } from './xrProject';
+import { unlockAudio } from './xrAudio';
+import { XR_SESSION_INIT, collectXrDiagnostics, describeXrError, formatXrDiagnostics, startXrSession } from './xrSession';
 
 type SessionMode = 'immersive-vr' | 'immersive-ar';
 
@@ -38,14 +41,11 @@ type SessionMode = 'immersive-vr' | 'immersive-ar';
 function MediaPickers({ language }: { language: string }) {
   const screens = useDevicesStore((s) => s.screens);
   const [urls, setUrls] = useState<Record<ScreenId, string>>({ tv: '', laptop: '' });
-  const rows: [ScreenId, string][] = [
-    ['tv', t12(language, 'TV')],
-    ['laptop', t12(language, 'Laptop')],
-  ];
+  const rows: [ScreenId, string][] = [['tv', t12(language, 'TV')]];
   return (
     <div className="space-y-2 border-t border-[var(--line)] pt-3">
       <p className="text-xs text-[var(--muted)]">
-        {t12(language, 'Optional: a video for the TV and the laptop in the room — your own file, or a direct https video link that allows embedding (CORS). YouTube and other streaming sites cannot be shown in VR.')}
+        {t12(language, 'Optional: a video for the TV in the room — your own file, or a direct https video link that allows embedding (CORS). YouTube and other streaming sites cannot be shown in VR.')}
       </p>
       {rows.map(([id, label]) => (
         <div key={id} className="flex flex-wrap items-center gap-2 text-xs">
@@ -109,6 +109,39 @@ async function installDevEmulator(): Promise<unknown> {
   return device;
 }
 
+/** Copies UA, VR/AR support, requested features and the last error, for support over the phone. */
+function DiagnosticsButton({ language, error }: { language: string; error: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'shown'>('idle');
+  const [text, setText] = useState('');
+  const run = async () => {
+    const t = formatXrDiagnostics(await collectXrDiagnostics(error));
+    setText(t);
+    try {
+      await navigator.clipboard.writeText(t);
+      setState('copied');
+    } catch {
+      setState('shown'); // clipboard blocked: show the text to copy by hand
+    }
+  };
+  return (
+    <div className="space-y-1">
+      <button
+        type="button"
+        data-testid="xr-copy-diagnostics"
+        onClick={() => void run()}
+        className="px-2 py-1 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] text-xs focus-visible:[box-shadow:var(--focus-ring)]"
+      >
+        {state === 'copied' ? t12(language, 'Copied') : t12(language, 'Copy diagnostics')}
+      </button>
+      {state !== 'idle' && (
+        <pre data-testid="xr-diagnostics" className="max-h-32 overflow-auto whitespace-pre-wrap rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] p-2 text-[10px] text-[var(--muted)] select-all">
+          {text}
+        </pre>
+      )}
+    </div>
+  );
+}
+
 /** Fires after <XR> has connected the store to the renderer (its effect runs after children's). */
 function ReadySignal({ onReady }: { onReady: () => void }) {
   useEffect(() => {
@@ -145,6 +178,8 @@ export default function XrStudio({ emulate, onExit }: { emulate: boolean; onExit
         frameBufferScaling: pickFrameBufferScaling,
         // only the features VR mode uses (no room scanning / anchors prompts on Quest)
         handTracking: true,
+        // exact features requested (see xrSession.ts): only local-floor required
+        customSessionInit: XR_SESSION_INIT as XRSessionInit,
         anchors: false,
         planeDetection: false,
         meshDetection: false,
@@ -164,17 +199,24 @@ export default function XrStudio({ emulate, onExit }: { emulate: boolean; onExit
   const partMeshes = useMemo(() => new Map<string, THREE.Mesh>(), []);
   const enter = useCallback(
     async (mode: SessionMode) => {
+      // requestSession must run inside the click (user activation): start it BEFORE any await
+      const pending =
+        emulate && !deviceRef.current
+          ? installDevEmulator().then((d) => {
+              deviceRef.current = d;
+              return startXrSession(store, mode);
+            })
+          : startXrSession(store, mode);
+      unlockAudio(); // same tap: lets the radio / TV use Web Audio later
       setError('');
       setPhase('entering');
       try {
-        if (emulate && !deviceRef.current) deviceRef.current = await installDevEmulator();
-        const session = await store.enterXR(mode);
-        if (!session) throw new Error('no session');
+        await pending;
         setXrMode(mode);
       } catch (err) {
         switching.current = false;
         setPhase('ready');
-        setError((err as Error)?.message || String(err));
+        setError(describeXrError(err));
       }
     },
     [store, emulate],
@@ -266,6 +308,8 @@ export default function XrStudio({ emulate, onExit }: { emulate: boolean; onExit
             <XrWorld />
             <AiPanel />
             <SettingsPanel />
+            <HelpPanel />
+            <GuidedTour />
             <ReadySignal onReady={onReady} />
           </XR>
         </XrSceneContext.Provider>
@@ -284,6 +328,7 @@ export default function XrStudio({ emulate, onExit }: { emulate: boolean; onExit
                 {t12f(language, 'Could not start VR: {msg}', undefined, { msg: error })}
               </p>
             )}
+            {error && <p className="text-xs text-[var(--ink)]">{t12(language, 'Tap Enter VR or Enter MR to try again. Your work is kept.')}</p>}
             <div className="flex gap-2">
               <button
                 type="button"
@@ -311,6 +356,7 @@ export default function XrStudio({ emulate, onExit }: { emulate: boolean; onExit
                 {t12(language, 'Close')}
               </button>
             </div>
+            <DiagnosticsButton language={language} error={error} />
             <MediaPickers language={language} />
           </div>
         </div>
