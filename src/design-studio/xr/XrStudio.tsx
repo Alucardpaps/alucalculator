@@ -250,6 +250,13 @@ export default function XrStudio({ emulate, onExit }: { emulate: boolean; onExit
     () =>
       store.subscribe((s, prev) => {
         if (s.session && !prev.session) {
+          // view-only states never carry over from an earlier visit (an old explode factor scattered the parts)
+          if (!switching.current) {
+            const ui = useXrUiStore.getState();
+            ui.setExplode(0);
+            ui.setSection('off');
+            ui.setTableZoom(1);
+          }
           switching.current = false;
           setFeedbackSession(s.session);
           setPhase('in-session');

@@ -7,7 +7,7 @@
  * model faces, not world positions.
  *
  * Methodology:
- *  - Face picking: region growing over edge-adjacent triangles; cylinder axis = eigenvector of
+ *  - Face picking: region growing over vertex-adjacent triangles (robust to T-junctions); cylinder axis = eigenvector of
  *    the smallest eigenvalue of Σ aᵢ·nᵢnᵢᵀ (normals of a cylinder are perpendicular to its axis),
  *    radius / centre by the algebraic (Kåsa) circle fit — Scientific Tier (least-squares
  *    primitive fitting, Kåsa 1976), regression-tested in src/tests/assembly-mates-motion.test.ts.
@@ -158,7 +158,7 @@ function triMesh(g: THREE.BufferGeometry): TriMesh {
   const raw = (k: number) => (index ? index.getX(k) : k);
   // weld coincident vertices so triangles of split-normal meshes still share edges
   const size = new THREE.Box3().setFromBufferAttribute(P as THREE.BufferAttribute).getSize(new THREE.Vector3()).length() || 1;
-  const q = size * 1e-6;
+  const q = size * 1e-5;
   const weld = new Map<string, number>();
   const pos: THREE.Vector3[] = [];
   const vid: number[] = new Array(P.count);
@@ -172,7 +172,9 @@ function triMesh(g: THREE.BufferGeometry): TriMesh {
   const tris: [number, number, number][] = [];
   const normals: THREE.Vector3[] = [];
   const areas: number[] = [];
-  const edges = new Map<string, number[]>();
+  // vertex → incident triangles: triangles are neighbours when they share a corner, so faces
+  // grow across the T-junctions boolean results carry (an edge split on one side only)
+  const byVertex: number[][] = pos.map(() => []);
   for (let t = 0; t < nTri; t++) {
     const tr: [number, number, number] = [vid[raw(3 * t)], vid[raw(3 * t + 1)], vid[raw(3 * t + 2)]];
     tris.push(tr);
@@ -180,24 +182,15 @@ function triMesh(g: THREE.BufferGeometry): TriMesh {
     const l = n.length();
     areas.push(l / 2);
     normals.push(l > 0 ? n.divideScalar(l) : n);
-    for (let k = 0; k < 3; k++) {
-      const a = tr[k], b = tr[(k + 1) % 3];
-      const key = a < b ? `${a}|${b}` : `${b}|${a}`;
-      const list = edges.get(key);
-      if (list) list.push(t); else edges.set(key, [t]);
-    }
+    for (let k = 0; k < 3; k++) byVertex[tr[k]].push(t);
   }
   const m: TriMesh = {
     tri: (i) => tris[i],
     pos, normals, areas,
     neighbours: (i) => {
-      const out: number[] = [];
-      const tr = tris[i];
-      for (let k = 0; k < 3; k++) {
-        const a = tr[k], b = tr[(k + 1) % 3];
-        for (const o of edges.get(a < b ? `${a}|${b}` : `${b}|${a}`) || []) if (o !== i) out.push(o);
-      }
-      return out;
+      const out = new Set<number>();
+      for (const v of tris[i]) for (const o of byVertex[v]) if (o !== i) out.add(o);
+      return [...out];
     },
   };
   meshCache.set(g, m);

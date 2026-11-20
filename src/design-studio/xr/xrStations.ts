@@ -184,7 +184,8 @@ export function nextPinch(pinching: boolean, distanceM: number, closeAt = 0.018,
 }
 
 /** Two-hand zoom factor from the start and current distance between the hands, clamped. */
-export function twoHandZoom(startDist: number, nowDist: number, startZoom: number, min = 0.2, max = 8): number {
+// max 2.5×: a tabletop model zoomed further would push through the table and floor
+export function twoHandZoom(startDist: number, nowDist: number, startZoom: number, min = 0.2, max = 2.5): number {
   if (!(startDist > 1e-4)) return startZoom;
   return Math.min(max, Math.max(min, startZoom * (nowDist / startDist)));
 }

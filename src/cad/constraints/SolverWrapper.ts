@@ -13,6 +13,11 @@ export class SolverWrapper {
     /** Last load error, shown to the user instead of failing silently. */
     public loadError: string | null = null;
 
+    /** The loaded GcsWrapper (shared by the 2D CAD and Part Studio sketches). */
+    get instance(): GcsLike | null {
+        return this.gcs;
+    }
+
     get ready(): boolean {
         return this.gcs !== null;
     }

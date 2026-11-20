@@ -15,6 +15,8 @@ type Solver = (parts: DesignPart[], mates: MateConstraint[], groundId?: string) 
 
 export const hasLimit = (m: MateConstraint): boolean => m.limitMin !== undefined || m.limitMax !== undefined;
 const isDriveKind = (m: MateConstraint) => m.kind === 'hinge' || m.kind === 'slider' || m.kind === 'screw';
+/** Concentric axial travel limits are clamped inside the solver's concentric step (no iteration needed). */
+const isSolverClamped = (m: MateConstraint) => m.kind === 'concentric';
 
 const clamp = (v: number, lo?: number, hi?: number) => Math.min(hi ?? Infinity, Math.max(lo ?? -Infinity, v));
 
@@ -43,7 +45,7 @@ const atBound = (m: MateConstraint, v: number): MateConstraint => {
 
 export function solveWithLimits(core: Solver, parts: DesignPart[], mates: MateConstraint[], groundId?: string): { parts: DesignPart[]; result: MateSolveResult; limitsHit: string[] } {
   const live = (m: MateConstraint) => m.active !== false && !m.suppressed;
-  const limited = mates.filter((m) => hasLimit(m) && live(m) && !isDriveKind(m));
+  const limited = mates.filter((m) => hasLimit(m) && live(m) && !isDriveKind(m) && !isSolverClamped(m));
   // drive clamping needs no iteration
   const base = mates.map((m) => (isDriveKind(m) && hasLimit(m) && m.drive !== undefined ? { ...m, drive: clamp(m.drive, m.limitMin, m.limitMax) } : m));
   if (!limited.length) {
@@ -64,7 +66,12 @@ export function solveWithLimits(core: Solver, parts: DesignPart[], mates: MateCo
     const list = base.flatMap((m) => {
       if (!limited.some((l) => l.id === m.id)) return [m];
       const v = pinned.get(m.id);
-      return v === undefined ? [] : [atBound(m, v)];
+      if (v !== undefined) return [atBound(m, v)];
+      // inside its range a plane–plane distance mate still keeps the faces parallel (only the gap is free)
+      if (m.kind === 'distance' && m.featureA.kind === 'planar-face' && m.featureB.kind === 'planar-face') {
+        return [{ ...m, kind: 'parallel' as const, flip: false, limitMin: undefined, limitMax: undefined }];
+      }
+      return [];
     });
     out = core(cur, list, groundId);
     let changed = false;

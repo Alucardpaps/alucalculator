@@ -5,6 +5,7 @@
  * Client-Side Parser with Automatic Normalization, Unit Scaling, and Mesh Reconstruction.
  */
 
+import { repairPartName, stepProductNames, decodeCadText } from './fileio/partNames';
 import * as THREE from 'three';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
@@ -637,6 +638,9 @@ function normalizeCADAssembly(
  */
 export async function loadCADFile(file: File): Promise<ImportResult> {
   const fileName = file.name;
+  // PRODUCT names read from the file itself (UTF-8, else Windows-1254) to repair mangled mesh names
+  let productNames: string[] | null = null;
+  const fileNames = (bytes: Uint8Array) => (productNames ??= /^(step|stp)$/i.test(fileName.split('.').pop() || '') ? stepProductNames(decodeCadText(bytes)) : []);
   const ext = fileName.split('.').pop()?.toLowerCase();
   const baseName = fileName.replace(/\.[^/.]+$/, '');
   // Imported files come in grounded (fixed in place, like the first component placed in an
@@ -716,7 +720,7 @@ export async function loadCADFile(file: File): Promise<ImportResult> {
                 colorHex = '#' + c.getHexString();
               }
 
-              const partName = mesh.name || (result.meshes.length === 1 ? baseName : `${baseName}_part_${meshIdx + 1}`);
+              const partName = (mesh.name && repairPartName(mesh.name, fileNames(fileBytes))) || (result.meshes.length === 1 ? baseName : `${baseName}_part_${meshIdx + 1}`);
               rawItems.push({ name: partName, geometry: geom, color: colorHex });
               meshIdx++;
             }
@@ -818,7 +822,7 @@ export async function loadCADFile(file: File): Promise<ImportResult> {
                 const c = new THREE.Color(mesh.color[0], mesh.color[1], mesh.color[2]);
                 colorHex = '#' + c.getHexString();
               }
-              const partName = mesh.name || (result.meshes.length === 1 ? baseName : `${baseName}_part_${meshIdx + 1}`);
+              const partName = (mesh.name && repairPartName(mesh.name, fileNames(fileBytes))) || (result.meshes.length === 1 ? baseName : `${baseName}_part_${meshIdx + 1}`);
               rawItems.push({ name: partName, geometry: geom, color: colorHex });
               meshIdx++;
             }

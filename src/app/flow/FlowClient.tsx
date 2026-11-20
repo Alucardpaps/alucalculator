@@ -108,7 +108,7 @@ export function FlowClient() {
         <div className="flex items-center gap-3 text-[10px] font-mono text-[var(--alu-dim)]">
           <span className="flex items-center gap-1 text-[var(--ok)]">
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--ok)] animate-pulse" />
-            <span>70+ DETERMINISTIC NODES</span>
+            <span>DETERMINISTIC NODES</span>
           </span>
           <span className="text-[var(--line)]">|</span>
           <span className="hidden sm:inline">ISO/DIN/EN FORMULA CITATIONS</span>

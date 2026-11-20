@@ -33,6 +33,10 @@ import type { MateFeature, MateKind } from './assembly/mateTypes';
 import { FOUR_PICK_MATES } from './assembly/mateTypes';
 import { detectMeshFeature, matchCatalogueFeature, liveFeature, featureRegion, featureToLocal, atHoleRim } from './assembly/mateGeometry';
 import { dragBlock } from './assembly/partDrag';
+import { constrainDrag } from './assembly/mateDof';
+import { solveAssemblyMates } from './assembly/mateSolver';
+import { useMateDragReadout, readoutForPart } from './assembly/mateDragReadout';
+import { MateDofBadge } from './assembly/MateDofBadge';
 import { resolveDraftFeature } from './designStore';
 import { useAssemblyToolsStore } from './assembly/tools/assemblyToolsStore';
 import { AssemblyToolsOverlay } from './assembly/tools/AssemblyToolsOverlay';
@@ -150,16 +154,33 @@ function usePartDrag(part: DesignPart, enabled: boolean) {
       ndc.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
       if (!ray.ray.intersectPlane(plane, hit)) return;
-      const d = hit.sub(start).multiplyScalar(10); // scene cm → mm
-      useDesignStore.getState().updateSelectedTransform({
-        position: { x: Math.round(startPos.x + d.x), y: Math.round(startPos.y + d.y), z: Math.round(startPos.z + d.z) },
+      let d = hit.sub(start).multiplyScalar(10); // scene cm → mm
+      const s0 = useDesignStore.getState();
+      const mated = (s0.mates || []).some((m) => m.active !== false && !m.suppressed && (m.partAId === part.id || m.partBId === part.id));
+      // mated part: only the directions its mates leave free (in-plane slide, axial travel, …)
+      if (mated) d = constrainDrag(s0.parts, s0.mates, part.id, d);
+      s0.updateSelectedTransform({
+        position: mated
+          ? { x: startPos.x + d.x, y: startPos.y + d.y, z: startPos.z + d.z }
+          : { x: Math.round(startPos.x + d.x), y: Math.round(startPos.y + d.y), z: Math.round(startPos.z + d.z) },
       });
+      if (mated) {
+        // re-solve live with the dragged part as the moving one: mates stay satisfied and range
+        // (limit) mates clamp it at their bounds
+        const sm = useDesignStore.getState();
+        const ground = sm.parts.find((p) => p.grounded || p.locked)?.id ?? sm.parts.find((p) => p.id !== part.id)?.id;
+        const res = solveAssemblyMates(sm.parts, sm.mates, ground);
+        useDesignStore.setState({ parts: res.parts, lastMateResult: res.result });
+        const s1 = useDesignStore.getState();
+        useMateDragReadout.getState().set(readoutForPart(s1.parts, s1.mates, part.id));
+      }
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       if (controls) controls.enabled = true;
       gl.domElement.style.cursor = '';
+      useMateDragReadout.getState().set(null);
       if (dragging) useDesignStore.getState().applyMates();
     };
     window.addEventListener('pointermove', move);
@@ -3909,6 +3930,7 @@ function GizmoTransformControls({ selectedPart }: { selectedPart: DesignPart }) 
 
 export function DesignViewport() {
   const { language } = useI18nStore();
+  const viewportCadMode = useDesignStore((s) => s.cadMode);
   const parts = useDesignStore((s) => s.parts);
   const selectedId = useDesignStore((s) => s.selectedId);
   const editingPartId = useDesignStore((s) => s.editingPartId);
@@ -4273,6 +4295,8 @@ export function DesignViewport() {
         <AssemblyToolsOverlay />
         <OrbitControls makeDefault enableDamping dampingFactor={0.05} enableRotate={true} enablePan={true} enableZoom={true} minDistance={0.1} maxDistance={3500} />
       </Canvas>
+
+      {viewportCadMode === 'assembly' && <MateDofBadge />}
 
       {/* ─── ON-SCREEN FLOATING SECTION VIEW CONTROLLER PILL ─── */}
       {sectionAxis !== 'NONE' && (

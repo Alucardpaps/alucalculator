@@ -22,6 +22,7 @@ import {
   PackageOpen, Shapes, Waves, FoldVertical, Route, Layers3, SquareStack,
   LayoutTemplate, Hexagon,
   SquareRoundCorner, TriangleRight, Columns3, SquareDashed, Axis3d, Crosshair, Merge, Split, Move, Scaling, Weight, Slice,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { springRateEN13906, lineChain, curveChain, sheetMetalFlatDxf, type ShellFace, type EdgeFlangeSpec } from './advancedFeatures';
 import { TEMPLATES, buildTemplate } from './templates';
@@ -41,8 +42,13 @@ import {
   type HoleType, type ThreadStandard, type SketchFeature, type Operation,
   ORIGIN_PLANES as PLANES,
 } from './features';
-import { deleteEntities, remainingDof, solveSketch, skId, type SkConstraint } from './sketch';
+import { deleteEntities, solveSketch } from './sketch';
+import { RELATIONS, applyRelation, validRelations, type RelationType } from './sketchRelations';
+import { useGcsForSketches } from './sketchGcs';
+import { solverWrapper } from '../constraints/SolverWrapper';
 import { detectProfiles } from './profiles';
+import { usePartDisplay } from './partDisplayStore';
+import { withTessQuality, setTessQuality, TESS_QUALITIES, type TessQuality } from './tessellation';
 import { DynamicBlockConfigurator } from '@/cad/components/DynamicBlockConfigurator';
 import { useDesignStore, customCADGeometries } from '@/design-studio/designStore';
 import { loadCADGeometry } from '@/design-studio/cadGeometryStorage';
@@ -64,11 +70,12 @@ export interface PartStudioProps {
 }
 
 
-function Btn({ icon, label, onClick, active, disabled, title, tone, kbd }: { icon: React.ReactNode; label?: string; onClick?: () => void; active?: boolean; disabled?: boolean; title?: string; tone?: 'ok' | 'bad' | 'accent'; kbd?: string }) {
+function Btn({ icon, label, onClick, active, disabled, title, tone, kbd, testId }: { icon: React.ReactNode; label?: string; onClick?: () => void; active?: boolean; disabled?: boolean; title?: string; tone?: 'ok' | 'bad' | 'accent'; kbd?: string; testId?: string }) {
   const toneCls = tone === 'ok' ? 'bg-[var(--ok)] text-[var(--accent-ink)] border-transparent' : tone === 'bad' ? 'text-[var(--bad)]' : tone === 'accent' ? 'bg-[var(--cyan)] text-[var(--accent-ink)] border-transparent' : '';
   return (
     <button
       type="button"
+      data-testid={testId}
       onClick={onClick}
       disabled={disabled}
       title={(title || label || '') + (kbd ? `  (${kbd})` : '')}
@@ -129,6 +136,7 @@ const Sep = () => <div className="mx-1 h-9 w-px shrink-0 bg-[var(--line)]" />;
 
 const ERR: Record<string, [string, string]> = {
   'no-profile': ['Kapalı profil yok', 'No closed profile'],
+  'mesh-open': ['Boolean işlemi kapalı bir katı vermedi — gövde değiştirilmedi; ölçüleri biraz değiştirin', 'The boolean did not give a closed solid — the body was left unchanged; adjust a size slightly'],
   'sketch-missing': ['Eskiz bulunamadı', 'Sketch missing'],
   'crosses-axis': ['Profil ekseni kesiyor', 'Profile crosses the axis'],
   axis: ['Eksen geçersiz', 'Invalid axis'],
@@ -173,6 +181,18 @@ const ERR: Record<string, [string, string]> = {
   'split-miss': ['Düzlem hiçbir gövdeyi kesmiyor', 'The plane does not cut any body'],
   'scale-factor': ['Ölçek katsayısı sıfırdan büyük olmalı', 'Scale factors must be greater than zero'],
 };
+
+/** Feature error code → message; `open-profile:<x>,<y>:<gap>` names the open end in sketch mm. */
+function errText(language: string, err: string): string {
+  if (err.startsWith('open-profile:')) {
+    const [, at, gap] = err.split(':');
+    const [x, y] = at.split(',');
+    return Number(gap) > 0
+      ? t12f(language, 'Profile is open: gap of {gap} mm at ({x}, {y}) — join the end points', 'Profil açık: ({x}, {y}) noktasında {gap} mm boşluk — uç noktaları birleştirin', { gap, x, y })
+      : t12f(language, 'Profile is open: loose end at ({x}, {y}) — close the contour', 'Profil açık: ({x}, {y}) noktasında serbest uç — konturu kapatın', { x, y });
+  }
+  return ERR[err] ? t12(language, ERR[err][1], ERR[err][0]) : err;
+}
 
 /** Labelled ribbon group (Features / Modify / Reference …). */
 function Group({ label, children }: { label: string; children: React.ReactNode }) {
@@ -253,7 +273,11 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
     }
   }, [st.baseGeometry, st.linkedPartId, doc, st]);
 
-  const regen = useMemo(() => regenerate(doc, undefined, baseGeometry), [doc, baseGeometry]);
+  const display = usePartDisplay();
+  const [showDisplay, setShowDisplay] = useState(false);
+  // the kernel reads the tessellation quality globally; keep it in step before rebuilding
+  setTessQuality(display.tessQuality);
+  const regen = useMemo(() => regenerate(doc, undefined, baseGeometry), [doc, baseGeometry, display.tessQuality]);
   // bodies as they are just before the feature being added / edited (body pickers)
   const bodiesBefore = useMemo(() => {
     if (mode !== 'feature' || !featureDraft) return regen.bodies;
@@ -293,6 +317,17 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
 
   const shownRegen = mode === 'feature' && preview ? preview.regen : regen;
 
+  // ── PlaneGCS (shared with the 2D CAD) solves sketches once loaded ──
+  useEffect(() => {
+    let alive = true;
+    solverWrapper.init().then(() => {
+      if (!alive || !solverWrapper.instance) return;
+      useGcsForSketches(solverWrapper.instance);
+      usePartStore.setState({ gcsReady: true });
+    });
+    return () => { alive = false; };
+  }, []);
+
   // ── keyboard ──
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -316,9 +351,11 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
         else if (k === 'd') s.setTool('dimension');
         else if (k === 's') s.setTool('select');
         else if (k === 'x') toggleConstructionSel();
-        else if (k === 'h') addRelation('horizontal');
-        else if (k === 'v') addRelation('vertical');
         else if (k === 'delete' || k === 'backspace') deleteSelection();
+        else {
+          const rel = RELATIONS.find((r) => r.key === k);
+          if (rel) addRelation(rel.type);
+        }
         return;
       }
       if (s.mode === 'feature') {
@@ -375,8 +412,10 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
         .map((e) => e.id);
       ents.push(...allBlockEnts);
     }
+    const cons = new Set(s.selection.filter((x) => x.startsWith('cn:')).map((x) => x.slice(3)));
+    if (cons.size) sk = { ...sk, constraints: sk.constraints.filter((c) => !cons.has(c.id)) };
     sk = deleteEntities(sk, ents);
-    s.commitDraft(sk, { solve: false });
+    s.commitDraft(sk, { solve: cons.size > 0 && ents.length === 0 });
     s.setSelection([]);
   }
   function toggleConstructionSel() {
@@ -404,24 +443,19 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
       }),
     }, { solve: false });
   }
-  function addRelation(type: 'horizontal' | 'vertical' | 'equal' | 'perpendicular' | 'parallel') {
+  function addRelation(type: RelationType) {
     const s = usePartStore.getState();
     if (!s.draft) return;
-    const ents = selEntities();
-    const lines = ents.filter((id) => s.draft!.entities.find((e) => e.id === id)?.type === 'line');
-    const add: SkConstraint[] = [];
-    if (type === 'horizontal' || type === 'vertical') {
-      for (const l of lines) {
-        if (s.draft.constraints.some((c) => (c.type === 'horizontal' || c.type === 'vertical') && c.line === l)) continue;
-        add.push({ id: skId(type[0].toUpperCase()), type, line: l });
-      }
-    } else {
-      const pool = type === 'equal' ? ents : lines;
-      if (pool.length < 2) { ping(t12(language, 'Select two items (Shift)', 'İki öğe seçin (Shift ile)')); return; }
-      for (let i = 1; i < pool.length; i++) add.push({ id: skId('R'), type, a: pool[0], b: pool[i] } as SkConstraint);
-    }
-    if (!add.length) { ping(t12(language, 'Select a line first', 'Önce bir çizgi seçin')); return; }
-    s.commitDraft({ ...s.draft, constraints: [...s.draft.constraints, ...add] });
+    const def = RELATIONS.find((r) => r.type === type)!;
+    const res = applyRelation(s.draft, s.selection, type);
+    if (!res.ok) { ping(`${t12(language, def.en, def.tr)}: ${t12(language, res.reason)}`); return; }
+    const solved = solveSketch(res.sketch);
+    if (!solved.converged) {
+      // keep the relation so the conflict is visible (red) and can be deleted, as in SolidWorks
+      s.commitDraft(res.sketch, { solve: false });
+      ping(t12(language, 'The relation conflicts with existing ones — shown in red; delete one of them', 'İlişki mevcut kısıtlarla çelişiyor — kırmızı gösterildi; birini silin'));
+    } else s.commitDraft(solved.sketch, { solve: false });
+    s.setSelection([]);
   }
   function finish() {
     const r = usePartStore.getState().finishSketch();
@@ -438,7 +472,9 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
   const totalVolume = regen.bodies.reduce((a, b) => a + volumeOf(b.geometry), 0);
   const downloadSTL = () => {
     if (!regen.bodies.length) return;
-    const blob = new Blob([toBinarySTL(regen.bodies.map((b) => b.geometry))], { type: 'model/stl' });
+    // export always rebuilds with the fine chordal tolerance, whatever the viewport uses
+    const fine = withTessQuality('fine', () => regenerate(doc, undefined, baseGeometry));
+    const blob = new Blob([toBinarySTL((fine.bodies.length ? fine : regen).bodies.map((b) => b.geometry))], { type: 'model/stl' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `${doc.name || 'part'}.stl`;
@@ -454,8 +490,12 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
   };
 
   const prof = useMemo(() => (draft ? detectProfiles(draft) : null), [draft]);
-  const dof = draft ? remainingDof(draft) : 0;
-  const solveState = draft ? solveSketch(draft, { iterations: 1 }) : null;
+  const gcsReady = usePartStore((x) => x.gcsReady);
+  const solveState = useMemo(() => (draft ? solveSketch(draft) : null), [draft, gcsReady]);
+  const sketchReport = solveState?.report ?? null;
+  const dof = sketchReport ? sketchReport.dof : 0;
+  const conflicting = sketchReport ? sketchReport.conflicting.length + sketchReport.unsatisfied.length : solveState && !solveState.converged ? 1 : 0;
+  const relationChoices = useMemo(() => (mode === 'sketch' && draft && st.selection.length ? validRelations(draft, st.selection) : []), [mode, draft, st.selection]);
 
   const sketches = doc.features.filter((f): f is SketchFeature => f.type === 'sketch');
 
@@ -525,7 +565,7 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
         )}
       </div>
       <Sep />
-      {toolBtn('dimension', <Ruler size={15} />, t12(language, 'Dimension', 'Ölçü'), 'D')}
+      {toolBtn('dimension', <Ruler size={15} />, t12(language, 'Smart Dimension', 'Akıllı Ölçü'), 'D')}
       <Btn icon={<Hexagon size={15} />} label={t12(language, 'Shapes', 'Şekiller')} active={showShapes} onClick={() => setShowShapes((v) => !v)} title={t12(language, 'Polygon, slot, gear, IPE, angle, T-slot, keyway', 'Çokgen, kanal, dişli, IPE, köşebent, T-kanal, kama yuvası')} />
       {dynBlockBtn}
       <Btn
@@ -540,11 +580,27 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
         }}
         title={t12(language, '2D Pattern: Linear or Circular Array', '2D Çoğaltma: Doğrusal veya Dairesel Dizi')}
       />
-      <Btn icon={<GripHorizontal size={15} />} label={t12(language, 'Horizontal', 'Yatay')} kbd="H" onClick={() => addRelation('horizontal')} />
-      <Btn icon={<GripVertical size={15} />} label={t12(language, 'Vertical', 'Dikey')} kbd="V" onClick={() => addRelation('vertical')} />
-      <Btn icon={<Equal size={15} />} label={t12(language, 'Equal', 'Eşit')} onClick={() => addRelation('equal')} />
-      <Btn icon={<span className="font-bold">⊥</span>} label={t12(language, 'Perp.', 'Dik')} onClick={() => addRelation('perpendicular')} />
-      <Btn icon={<span className="font-bold">∥</span>} label={t12(language, 'Parallel', 'Paralel')} onClick={() => addRelation('parallel')} />
+      <Sep />
+      {RELATIONS.map((r) => (
+        <Btn
+          key={r.type}
+          testId={`sketch-rel-${r.type}`}
+          icon={<span className="font-mono text-[13px] font-bold leading-none">{r.glyph}</span>}
+          label={t12(language, r.en, r.tr)}
+          kbd={r.key.toUpperCase()}
+          disabled={!!st.selection.length && !relationChoices.includes(r.type)}
+          onClick={() => addRelation(r.type)}
+          title={`${t12(language, r.en, r.tr)} (${r.key.toUpperCase()}) — ${t12(language, r.hint)}`}
+        />
+      ))}
+      <Btn
+        testId="sketch-auto-relations"
+        icon={<span className="font-mono text-[11px] font-bold leading-none">A⊙</span>}
+        label={t12(language, 'Auto relations', 'Otomatik ilişki')}
+        active={st.autoRelations}
+        onClick={() => st.setAutoRelations(!st.autoRelations)}
+        title={t12(language, 'Add horizontal / vertical / coincident / midpoint relations while drawing', 'Çizerken yatay / dikey / çakışık / orta nokta ilişkilerini ekle')}
+      />
       <Sep />
       <Btn icon={<Trash2 size={15} />} label={t12(language, 'Delete', 'Sil')} kbd="Del" onClick={deleteSelection} disabled={!st.selection.length} />
       <Btn icon={<Undo2 size={15} />} label={t12(language, 'Undo', 'Geri')} kbd="Ctrl+Z" onClick={st.undoSketch} disabled={!st.draftPast.length} />
@@ -621,6 +677,7 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
         <Btn icon={<span className="text-[11px] font-bold">T</span>} label={t12(language, 'Top', 'Üst')} onClick={() => st.requestView('top')} />
         <Btn icon={<span className="text-[11px] font-bold">R</span>} label={t12(language, 'Right', 'Sağ')} onClick={() => st.requestView('right')} />
         <Btn icon={<Maximize2 size={15} />} label={t12(language, 'Fit', 'Sığdır')} kbd="F" onClick={() => st.requestView('fit')} />
+        <Btn icon={<SlidersHorizontal size={15} />} label={t12(language, 'Display', 'Görüntü')} active={showDisplay} onClick={() => setShowDisplay((v) => !v)} title={t12(language, 'Display options: smooth shading and tessellation quality', 'Görüntü seçenekleri: yumuşak gölgeleme ve tessellation kalitesi')} />
       </Group>
       <div className="flex-1" />
       <Btn icon={<Download size={15} />} label="STL" onClick={downloadSTL} disabled={!regen.bodies.length} />
@@ -904,7 +961,7 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
             </button>
           </div>
 
-          {err && <div className="mt-2 flex items-center gap-1 text-[11px] text-[var(--bad)]"><AlertTriangle size={13} />{(ERR[err] ? t12(language, ERR[err][1], ERR[err][0]) : err)}</div>}
+          {err && <div className="mt-2 flex items-center gap-1 text-[11px] text-[var(--bad)]"><AlertTriangle size={13} />{errText(language, err)}</div>}
           {preview?.tool && <div className="mt-2 text-[11px] text-[var(--muted)]">{t12(language, 'Tool volume', 'Araç hacmi')}: {(volumeOf(preview.tool) / 1000).toFixed(2)} cm³</div>}
         </div>
       );
@@ -1036,7 +1093,7 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
             </button>
           </div>
 
-          {err && <div className="mt-2 flex items-center gap-1 text-[11px] text-[var(--bad)]"><AlertTriangle size={13} />{(ERR[err] ? t12(language, ERR[err][1], ERR[err][0]) : err)}</div>}
+          {err && <div className="mt-2 flex items-center gap-1 text-[11px] text-[var(--bad)]"><AlertTriangle size={13} />{errText(language, err)}</div>}
           {preview?.tool && <div className="mt-2 text-[11px] text-[var(--muted)]">{t12(language, 'Tool volume', 'Araç hacmi')}: {(volumeOf(preview.tool) / 1000).toFixed(2)} cm³</div>}
         </div>
       );
@@ -1139,7 +1196,7 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
             )}
           </div>
 
-          {err && <div className="mt-2 flex items-center gap-1 text-[11px] text-[var(--bad)]"><AlertTriangle size={13} />{(ERR[err] ? t12(language, ERR[err][1], ERR[err][0]) : err)}</div>}
+          {err && <div className="mt-2 flex items-center gap-1 text-[11px] text-[var(--bad)]"><AlertTriangle size={13} />{errText(language, err)}</div>}
           {preview?.tool && <div className="mt-2 text-[11px] text-[var(--muted)]">{t12(language, 'Tool volume', 'Araç hacmi')}: {(volumeOf(preview.tool) / 1000).toFixed(2)} cm³</div>}
         </div>
       );
@@ -1199,7 +1256,7 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
             </div>
           </div>
 
-          {err && <div className="mt-2 flex items-center gap-1 text-[11px] text-[var(--bad)]"><AlertTriangle size={13} />{(ERR[err] ? t12(language, ERR[err][1], ERR[err][0]) : err)}</div>}
+          {err && <div className="mt-2 flex items-center gap-1 text-[11px] text-[var(--bad)]"><AlertTriangle size={13} />{errText(language, err)}</div>}
           {preview?.tool && <div className="mt-2 text-[11px] text-[var(--muted)]">{t12(language, 'Tool volume', 'Araç hacmi')}: {(volumeOf(preview.tool) / 1000).toFixed(2)} cm³</div>}
         </div>
       );
@@ -1245,7 +1302,7 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
             </select>
           </div>
 
-          {err && <div className="mt-2 flex items-center gap-1 text-[11px] text-[var(--bad)]"><AlertTriangle size={13} />{(ERR[err] ? t12(language, ERR[err][1], ERR[err][0]) : err)}</div>}
+          {err && <div className="mt-2 flex items-center gap-1 text-[11px] text-[var(--bad)]"><AlertTriangle size={13} />{errText(language, err)}</div>}
           {preview?.tool && <div className="mt-2 text-[11px] text-[var(--muted)]">{t12(language, 'Tool volume', 'Araç hacmi')}: {(volumeOf(preview.tool) / 1000).toFixed(2)} cm³</div>}
         </div>
       );
@@ -2069,7 +2126,7 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
             </div>
           </div>
           {body}
-          {err && <div className="mt-2 flex items-center gap-1 text-[11px] text-[var(--bad)]"><AlertTriangle size={13} />{(ERR[err] ? t12(language, ERR[err][1], ERR[err][0]) : err)}</div>}
+          {err && <div className="mt-2 flex items-center gap-1 text-[11px] text-[var(--bad)]"><AlertTriangle size={13} />{errText(language, err)}</div>}
           {preview?.tool && <div className="mt-2 text-[11px] text-[var(--muted)]">{t12(language, 'Tool volume', 'Araç hacmi')}: {(volumeOf(preview.tool) / 1000).toFixed(2)} cm³</div>}
         </div>
       );
@@ -2245,7 +2302,7 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
             </div>
           )}
         </div>
-        {err && <div className="mt-2 flex items-center gap-1 text-[11px] text-[var(--bad)]"><AlertTriangle size={13} />{(ERR[err] ? t12(language, ERR[err][1], ERR[err][0]) : err)}</div>}
+        {err && <div className="mt-2 flex items-center gap-1 text-[11px] text-[var(--bad)]"><AlertTriangle size={13} />{errText(language, err)}</div>}
         {preview?.tool && <div className="mt-2 text-[11px] text-[var(--muted)]">{t12(language, 'Tool volume', 'Araç hacmi')}: {(volumeOf(preview.tool) / 1000).toFixed(2)} cm³</div>}
       </div>
     );
@@ -2367,7 +2424,7 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
         case 'trim': return t12(language, 'Click any line segment to trim between intersections', 'Budamak istediğiniz çizgiye veya taşkın uca tıklayın (kesişimler arasını budar)');
         case 'fillet': return t12(language, 'Click a corner vertex or two lines to create a fillet arc', 'Radius için köşe noktasına veya sırayla 2 çizgiye tıklayın (kavis açar)');
         case 'chamfer': return t12(language, 'Click a corner vertex or two lines to create a chamfer', 'Pah için köşe noktasına veya sırayla 2 çizgiye tıklayın (pah kırar)');
-        case 'dimension': return t12(language, 'Line: length · Circle: Ø · Arc: R · Two points: horizontal/vertical distance — type value, Enter', 'Çizgi: uzunluk · Daire: çap · Yay: yarıçap · İki nokta: yatay/dikey mesafe — değeri yazıp Enter');
+        case 'dimension': return t12(language, 'Smart Dimension: line → length · circle Ø · arc R · two lines → distance (parallel) or angle · point + line → distance · two points / circles → move the cursor for aligned / horizontal / vertical, then click empty space', 'Akıllı ölçü: çizgi → uzunluk · daire Ø · yay R · iki çizgi → mesafe (paralel) veya açı · nokta + çizgi → mesafe · iki nokta / daire → hizalı / yatay / dikey için imleci gezdirip boş yere tıklayın');
       }
     }
     return regen.bodies.length ? t12(language, 'Double-click in the tree to edit · Left: orbit · Right/middle: pan · Wheel: zoom', 'Ağaçta çift tık: düzenle · Sol tuş: döndür · Sağ/orta: kaydır · Tekerlek: yakınlaştır') : t12(language, 'Press “New sketch” (S) to start', 'Başlamak için “Yeni eskiz”e (S) basın');
@@ -2402,6 +2459,26 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
         {regions ? <Region region="left">{tree}</Region> : tree}
         <div className="relative min-w-0 flex-1">
           <PartViewport doc={doc} regen={shownRegen} previewTool={preview?.tool ?? null} isTr={isTr} />
+          {mode === 'sketch' && tool === 'select' && relationChoices.length > 0 && (
+            <div data-testid="sketch-add-relations" className="absolute left-1/2 top-2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] px-2 py-1 shadow-[var(--shadow-2)]">
+              <span className="mr-1 text-[10px] font-medium text-[var(--alu-dim)]">{t12(language, 'Add Relations', 'İlişki Ekle')}</span>
+              {relationChoices.map((type) => {
+                const r = RELATIONS.find((x) => x.type === type)!;
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    data-testid={`sketch-popup-${type}`}
+                    onClick={() => addRelation(type)}
+                    title={`${t12(language, r.en, r.tr)} (${r.key.toUpperCase()})`}
+                    className="flex items-center gap-1 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] px-1.5 py-0.5 text-[10px] text-[var(--ink)] hover:border-[var(--accent-line)] hover:bg-[var(--hover)] focus-visible:[box-shadow:var(--focus-ring)]"
+                  >
+                    <span className="font-mono font-bold">{r.glyph}</span>{t12(language, r.en, r.tr)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {regions ? (fdPanel ? <Region region="right"><div className="region-flat">{fdPanel}</div></Region> : null) : fdPanel}
           {mode === 'model' && (showTemplates || st.templateFace) && (() => {
             const def = TEMPLATES.find((t) => t.id === tplId) ?? TEMPLATES[0];
@@ -2577,6 +2654,32 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
               <label className="flex items-center gap-1.5 text-[var(--alu)]"><input type="checkbox" checked={st.section.flip} onChange={(e) => st.setSection({ flip: e.target.checked })} />{t12(language, 'Flip side', 'Ters taraf')}</label>
             </div>
           )}
+          {showDisplay && (
+            <div data-testid="part-display-options" className="absolute bottom-3 right-3 z-20 w-60 rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] p-2 text-[11px] text-[var(--ink)] shadow-xl">
+              <div className="mb-1.5 flex items-center justify-between font-semibold"><span className="flex items-center gap-1.5"><SlidersHorizontal size={14} className="text-[var(--cyan)]" />{t12(language, 'Display options', 'Görüntü seçenekleri')}</span>
+                <button type="button" onClick={() => setShowDisplay(false)} className="rounded-[var(--radius-s)] p-0.5 text-[var(--muted)] hover:bg-[var(--hover)]"><X size={13} /></button></div>
+              <label className="mb-1.5 flex items-center gap-1.5 text-[var(--alu)]">
+                <input type="checkbox" checked={display.smoothShading} onChange={(e) => display.setSmoothShading(e.target.checked)} />
+                {t12(language, 'Smooth shading', 'Yumuşak gölgeleme')}
+              </label>
+              <div className="mb-1 text-[var(--muted)]">{t12(language, 'Tessellation quality', 'Tessellation kalitesi')}</div>
+              <div role="radiogroup" className="grid grid-cols-3 gap-1">
+                {TESS_QUALITIES.map((q: TessQuality) => (
+                  <button
+                    key={q}
+                    type="button"
+                    role="radio"
+                    aria-checked={display.tessQuality === q}
+                    onClick={() => display.setTessQuality(q)}
+                    className={`rounded-[var(--radius-s)] border px-1 py-1 ${display.tessQuality === q ? 'border-[var(--cyan)] text-[var(--cyan)]' : 'border-[var(--line)] text-[var(--alu)] hover:bg-[var(--hover)]'}`}
+                  >
+                    {q === 'coarse' ? t12(language, 'Coarse quality', 'Kaba') : q === 'normal' ? t12(language, 'Normal quality', 'Normal') : t12(language, 'Fine quality', 'İnce')}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-1.5 text-[10px] text-[var(--muted)]">{t12(language, 'STL export always uses the fine tessellation.', 'STL dışa aktarımı her zaman ince tessellation kullanır.')}</div>
+            </div>
+          )}
           {mode === 'sketch' && hud.readout && (
             <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-1)] px-2 py-0.5 font-mono text-[12px] text-[var(--ink)]">{hud.readout}</div>
           )}
@@ -2609,8 +2712,14 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
           {mode === 'sketch' && hud.cursor && <span>u {hud.cursor.x.toFixed(2)} · v {hud.cursor.y.toFixed(2)} mm</span>}
           {mode === 'sketch' && hud.snap && <span className="text-[var(--ok)]">{hud.snap}</span>}
           {mode === 'sketch' && draft && (
-            <span className={solveState && !solveState.converged ? 'text-[var(--bad)]' : dof === 0 ? 'text-[var(--ok)]' : ''}>
-              {solveState && !solveState.converged ? t12(language, 'Over/conflicting constraints', 'Aşırı/çelişkili kısıt') : dof === 0 ? t12(language, 'Fully defined', 'Tam tanımlı') : `${dof} ${t12(language, 'DOF free', 'serbestlik')}`}
+            <span data-testid="sketch-status" data-state={conflicting ? 'conflict' : !sketchReport ? 'unknown' : draft.entities.length === 0 ? 'empty' : dof === 0 ? 'full' : 'under'} className={conflicting ? 'text-[var(--bad)]' : sketchReport && dof === 0 && draft.entities.length ? 'text-[var(--ok)]' : 'text-[var(--cyan)]'}>
+              {conflicting
+                ? `${t12(language, 'Conflicting constraints', 'Çelişen kısıtlar')} (${conflicting})`
+                : !sketchReport ? t12(language, 'Loading solver…', 'Çözücü yükleniyor…')
+                : draft.entities.length === 0 ? t12(language, 'Empty sketch', 'Boş eskiz')
+                : dof === 0 ? t12(language, 'Fully defined', 'Tam tanımlı')
+                : `${t12(language, 'Under-defined', 'Eksik tanımlı')} · ${dof} ${t12(language, 'DOF free', 'serbestlik')}`}
+              {sketchReport && sketchReport.redundant.length > 0 && ` · ${sketchReport.redundant.length} ${t12(language, 'redundant', 'gereksiz')}`}
             </span>
           )}
           {mode === 'sketch' && prof && (

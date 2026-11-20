@@ -16,6 +16,7 @@ import { ToolPropertyPanel } from './ToolPropertyPanel';
 import { CadMcpPanel } from './CadMcpPanel';
 import { SectionAnalysisPanel } from './SectionAnalysisPanel';
 import { SketchConstraintPanel } from './SketchConstraintPanel';
+import { CadRelationPopup } from './CadRelationPopup';
 import { SaveStatusIndicator } from './SaveStatusIndicator';
 import { autoSaveManager } from '../persistence/autoSaveManager';
 import { AegisFloatingWidget } from '@/components/copilot/AegisFloatingWidget';
@@ -1305,6 +1306,9 @@ export function AluCAD({
             className="absolute inset-0 z-10"
             onContextMenuOpen={(x, y) => setContextMenu({ x, y })}
           />
+
+          {/* SolidWorks-style Add Relations popup + Alt+key relation shortcuts */}
+          <CadRelationPopup />
 
           {/* Floating Selection Quick Action HUD (Appears when shapes are selected in SELECT mode) */}
           {selectedIds.length > 0 && !activeCommand && (

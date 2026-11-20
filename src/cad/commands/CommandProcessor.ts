@@ -357,7 +357,7 @@ export class CommandProcessor {
         const store = useCadStore.getState();
         switch (id) {
             case 'ERASE': {
-                const n = store.selectedIds.length;
+                const n = store.selectedIds.length + store.selectedConstraintIds.length;
                 if (n > 0) {
                     this.setActiveCommand(null);
                     store.deleteSelected();

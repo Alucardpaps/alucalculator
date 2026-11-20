@@ -65,6 +65,11 @@ export type EngineeringPortType =
     | 'temperature_c'
     | 'temperature_k'
     | 'effective_case_depth_mm'
+    | 'roughness_um'
+    | 'kinematic_viscosity_mm2_s'
+    | 'spring_rate_n_mm'
+    | 'coil_count'
+    | 'reliability_pct'
 
     // --- CHEMISTRY ---
     | 'molar_mass_g_mol'
@@ -105,6 +110,30 @@ export interface PortDefinition {
     type: EngineeringPortType;
     required?: boolean;
     defaultValue?: unknown;
+    /** Valid range for inline editing (same unit as the port). */
+    min?: number;
+    max?: number;
+    /** Allowed values for enum-like string ports (rendered as a select). */
+    options?: string[];
+    /** One-line help shown in the inspector / tooltip. */
+    hint?: string;
+}
+
+/** Methodology tier (AGENTS.md §6.1). */
+export type MethodologyTier = 'normative' | 'scientific' | 'heuristic';
+
+/**
+ * Pass/fail rule for check-type outputs (safety factor, utilisation).
+ * mode 'min': value ≥ pass → pass, ≥ warn → warn band, else fail.
+ * mode 'max': value ≤ pass → pass, ≤ warn → warn band, else fail.
+ */
+export interface NodeCheckRule {
+    outputId: string;
+    mode: 'min' | 'max';
+    pass: number;
+    warn?: number;
+    /** Input port whose value overrides `pass` (e.g. a user-set required SF). */
+    passFromInput?: string;
 }
 
 export interface ValidationResult {
@@ -131,6 +160,17 @@ export interface EngineeringNodeSchema<TInput = any, TOutput = any> {
     deterministic: boolean;
     isoStandard?: string;
     heavy?: boolean;
+    /** Methodology tier + citation (shown in inspector and report). */
+    tier?: MethodologyTier;
+    source?: string;
+    /** Human-readable formula summary (plain text, may use unicode). */
+    formula?: string;
+    /** Output shown large on the node face. Defaults to the first numeric output. */
+    keyOutput?: string;
+    /** Pass/fail colouring for check outputs. */
+    check?: NodeCheckRule;
+    /** Discipline group for the library (defaults from category / id). */
+    discipline?: string;
 
     inputs: PortDefinition[];
     outputs: PortDefinition[];

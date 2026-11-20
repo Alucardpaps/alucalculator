@@ -56,6 +56,20 @@ export interface MateDraft {
   angle?: number;
   ratio?: number;
   pitch?: number;
+  /** range (limit) mate: distance / concentric axial travel in mm, angle in degrees; undefined = fixed value */
+  limitMin?: number;
+  limitMax?: number;
+}
+
+/** Range of a mate draft is valid when min ≤ nominal ≤ max (each bound optional). */
+export function mateRangeError(d: Pick<MateDraft, 'kind' | 'offset' | 'angle' | 'limitMin' | 'limitMax'>): string | null {
+  const lo = d.limitMin, hi = d.limitMax;
+  if (lo === undefined && hi === undefined) return null;
+  if (lo !== undefined && hi !== undefined && lo > hi) return 'min > max';
+  if (d.kind === 'concentric') return null; // the axial position is free inside the range
+  const nominal = d.kind === 'angle' ? d.angle ?? 90 : d.offset;
+  if ((lo !== undefined && nominal < lo) || (hi !== undefined && nominal > hi)) return 'nominal outside range';
+  return null;
 }
 
 /** Picked feature of a draft side: the stored object, else the catalogue feature by id. */
@@ -1261,6 +1275,7 @@ export const useDesignStore = create<DesignState>()(
     const featB = resolveDraftFeature(partB, activeMateDraft.featureB, featureBId);
     if (!featA || !featB) return false;
     if (FOUR_PICK_MATES.includes(kind) && (!activeMateDraft.featureA2 || !activeMateDraft.featureB2)) return false;
+    if (mateRangeError(activeMateDraft)) return false;
 
     const mateId = `mate-${Date.now().toString(36)}-${++seq}`;
     const mateName = `${kind.toUpperCase()}: ${featA.name} ↔ ${featB.name}`;
@@ -1280,6 +1295,8 @@ export const useDesignStore = create<DesignState>()(
       angle: activeMateDraft.angle,
       ratio: activeMateDraft.ratio,
       pitch: activeMateDraft.pitch,
+      limitMin: activeMateDraft.limitMin,
+      limitMax: activeMateDraft.limitMax,
       active: true,
       suppressed: false,
     }, parts);

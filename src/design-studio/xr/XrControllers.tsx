@@ -15,6 +15,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createPortal, useFrame, useThree } from '@react-three/fiber';
 import { DefaultXRController, XRSpace, useXRInputSourceStateContext } from '@react-three/xr';
 import { useDesignStore } from '@/design-studio/designStore';
@@ -29,12 +30,32 @@ import { QuickDock } from './XrDock';
 
 const noRaycast = () => null;
 
+/**
+ * Simple controller visual (the real models come from a CDN and are disabled): a rounded grip
+ * handle tilted like a hand-held controller, a thin tracking ring with a cyan accent and a
+ * thumbstick nub. Two draw calls, geometry shared by both hands.
+ */
+const STUB = (() => {
+  const handle = new THREE.CapsuleGeometry(0.017, 0.07, 4, 12);
+  handle.rotateX(Math.PI / 2 - 0.45); // leaning forward like a grip
+  handle.translate(0, -0.02, 0.045);
+  const nub = new THREE.CylinderGeometry(0.007, 0.008, 0.012, 12);
+  nub.translate(0, 0.012, 0.01);
+  const body = mergeGeometries([handle.toNonIndexed(), nub.toNonIndexed()]);
+  handle.dispose();
+  nub.dispose();
+  const ring = new THREE.TorusGeometry(0.038, 0.004, 6, 32);
+  ring.rotateX(Math.PI / 2 - 0.3);
+  ring.translate(0, 0.008, -0.012);
+  return { body, ring, bodyMat: new THREE.MeshStandardMaterial({ color: '#1f252d', roughness: 0.55, metalness: 0.3 }), ringMat: new THREE.MeshBasicMaterial({ color: '#22d3ee', toneMapped: false }) };
+})();
+
 function ControllerStub() {
   return (
-    <mesh position={[0, -0.01, 0.04]} raycast={noRaycast}>
-      <boxGeometry args={[0.03, 0.03, 0.11]} />
-      <meshStandardMaterial color="#2a323d" roughness={0.6} metalness={0.2} />
-    </mesh>
+    <group raycast={noRaycast as never}>
+      <mesh geometry={STUB.body} material={STUB.bodyMat} raycast={noRaycast} />
+      <mesh geometry={STUB.ring} material={STUB.ringMat} raycast={noRaycast} />
+    </group>
   );
 }
 

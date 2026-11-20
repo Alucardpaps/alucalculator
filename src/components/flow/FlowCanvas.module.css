@@ -4,16 +4,126 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background-color: #05090e;
-    /* Deep space background */
+    background-color: var(--bg-0);
 }
 
 .flowCanvas {
     width: 100%;
     height: 100%;
-    background-color: transparent;
-    /* Let ReactFlow background handle it */
+    background-color: var(--bg-0);
 }
 
-/* Optional: Override ReactFlow controls or minimap if needed here, 
-   though Tailwind classes in the component are preferred for that. */
+/* ── Grid ─────────────────────────────────────────── */
+.flowCanvas :global(.react-flow__background) {
+    background-color: var(--bg-0);
+}
+.flowCanvas :global(.react-flow__background pattern circle) {
+    fill: var(--line);
+}
+
+/* ── Edges: tone from the source node (warning / failure propagation) ── */
+.flowCanvas :global(.react-flow__edge-path) {
+    stroke: var(--line-strong);
+    stroke-width: 1.6;
+}
+.flowCanvas :global(.react-flow__edge.tone-ok .react-flow__edge-path) {
+    stroke: color-mix(in oklab, var(--cyan) 70%, var(--line-strong));
+}
+.flowCanvas :global(.react-flow__edge.tone-warn .react-flow__edge-path) {
+    stroke: var(--warn);
+    stroke-dasharray: 6 4;
+}
+.flowCanvas :global(.react-flow__edge.tone-bad .react-flow__edge-path) {
+    stroke: var(--bad);
+    stroke-dasharray: 3 4;
+}
+.flowCanvas :global(.react-flow__edge.selected .react-flow__edge-path),
+.flowCanvas :global(.react-flow__edge:hover .react-flow__edge-path) {
+    stroke: var(--cyan);
+    stroke-width: 2.4;
+}
+.flowCanvas :global(.react-flow__connection-path) {
+    stroke: var(--cyan);
+    stroke-width: 2;
+    stroke-dasharray: 5 4;
+}
+
+/* Brief animated flow right after a recompute */
+.computing :global(.react-flow__edge.tone-ok .react-flow__edge-path),
+.computing :global(.react-flow__edge.tone-idle .react-flow__edge-path) {
+    stroke-dasharray: 6 5;
+    animation: flowDash 0.6s linear 1;
+}
+@keyframes flowDash {
+    from { stroke-dashoffset: 22; }
+    to { stroke-dashoffset: 0; }
+}
+
+/* ── Port compatibility while connecting ─────────── */
+.flowCanvas :global(.flow-port) {
+    transition: transform 120ms ease, opacity 120ms ease;
+}
+.flowCanvas :global(.flow-port:hover) {
+    transform: translate(0, -50%) scale(1.35);
+}
+.flowCanvas :global(.flow-port-match) {
+    transform: translate(0, -50%) scale(1.45);
+    box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 4px var(--cyan);
+}
+.flowCanvas :global(.flow-port-dim) {
+    opacity: 0.18;
+}
+
+/* ── Selection ─────────────────────────────────────── */
+.flowCanvas :global(.react-flow__node.selected .flow-node) {
+    box-shadow: var(--focus-ring);
+}
+.flowCanvas :global(.react-flow__selection),
+.flowCanvas :global(.react-flow__nodesselection-rect) {
+    background: var(--accent-soft);
+    border: 1px dashed var(--cyan);
+}
+.flowCanvas :global(.react-flow__node-group) {
+    background: transparent;
+    border: none;
+    padding: 0;
+    border-radius: var(--radius-l);
+}
+
+/* ── Controls & minimap on tokens ─────────────────── */
+.flowCanvas :global(.react-flow__controls) {
+    box-shadow: none;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    overflow: hidden;
+}
+.flowCanvas :global(.react-flow__controls-button) {
+    background: var(--bg-1);
+    border-bottom: 1px solid var(--line);
+    fill: var(--alu);
+}
+.flowCanvas :global(.react-flow__controls-button:hover) {
+    background: var(--hover);
+}
+.flowCanvas :global(.react-flow__minimap) {
+    background: var(--bg-1);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+}
+.flowCanvas :global(.react-flow__minimap-mask) {
+    fill: color-mix(in oklab, var(--bg-0) 75%, transparent);
+}
+.flowCanvas :global(.react-flow__minimap-node) {
+    fill: var(--line-strong);
+    stroke: none;
+}
+.flowCanvas :global(.react-flow__minimap-node.mm-pass) { fill: var(--ok); }
+.flowCanvas :global(.react-flow__minimap-node.mm-warn) { fill: var(--warn); }
+.flowCanvas :global(.react-flow__minimap-node.mm-fail) { fill: var(--bad); }
+.flowCanvas :global(.react-flow__minimap-node.mm-input) { fill: color-mix(in oklab, var(--warn) 60%, var(--line-strong)); }
+
+@media (prefers-reduced-motion: reduce) {
+    .computing :global(.react-flow__edge-path) {
+        animation: none;
+    }
+}

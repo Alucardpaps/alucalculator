@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, X, Layers, Sparkles, ArrowRight } from 'lucide-react';
 import {
-    ENGINEERING_TEMPLATES,
+    FLOW_GALLERY_TEMPLATES,
     TEMPLATE_CATEGORY_META,
     type FlowTemplate,
     type FlowTemplateCategory,
@@ -363,8 +363,8 @@ export const TemplateGalleryModal: React.FC<TemplateGalleryModalProps> = ({ isOp
 
     // Precompute category counts
     const categoryCounts = useMemo(() => {
-        const counts: Record<string, number> = { all: ENGINEERING_TEMPLATES.length };
-        for (const t of ENGINEERING_TEMPLATES) {
+        const counts: Record<string, number> = { all: FLOW_GALLERY_TEMPLATES.length };
+        for (const t of FLOW_GALLERY_TEMPLATES) {
             counts[t.category] = (counts[t.category] || 0) + 1;
         }
         return counts;
@@ -372,7 +372,7 @@ export const TemplateGalleryModal: React.FC<TemplateGalleryModalProps> = ({ isOp
 
     const filtered = useMemo(() => {
         const q = query.trim().toLowerCase();
-        return ENGINEERING_TEMPLATES.filter((t) => {
+        return FLOW_GALLERY_TEMPLATES.filter((t) => {
             if (category !== 'all' && t.category !== category) return false;
             if (!q) return true;
             const hay = [t.title, t.titleTr, t.description, t.descriptionTr, t.standard, ...(t.tags ?? [])]
@@ -408,7 +408,7 @@ export const TemplateGalleryModal: React.FC<TemplateGalleryModalProps> = ({ isOp
                             <div className="text-base font-bold tracking-tight text-slate-100 flex items-center gap-2">
                                 <span>Mühendislik Şablon Galerisi</span>
                                 <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-cyan-950 border border-cyan-500/40 text-cyan-300">
-                                    {ENGINEERING_TEMPLATES.length} Pipeline
+                                    {FLOW_GALLERY_TEMPLATES.length} Pipeline
                                 </span>
                             </div>
                             <div className="text-[11px] font-mono text-cyan-500/80 tracking-wide mt-0.5">
@@ -479,7 +479,7 @@ export const TemplateGalleryModal: React.FC<TemplateGalleryModalProps> = ({ isOp
 
                     <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 px-1">
                         <span>
-                            Gösterilen: <strong className="text-cyan-400 font-semibold">{filtered.length}</strong> / {ENGINEERING_TEMPLATES.length} pipeline
+                            Gösterilen: <strong className="text-cyan-400 font-semibold">{filtered.length}</strong> / {FLOW_GALLERY_TEMPLATES.length} pipeline
                         </span>
                         <span>Düğüm üzerine tıklayarak çalışma alanına aktarın</span>
                     </div>

@@ -21,8 +21,10 @@ import { outOfScope } from '@/design-studio/subAssemblyScope';
 import { roomLayout, type RoomLayout } from './xrMedia';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { planLod, sampleIndices } from './xrLod';
-import { AmbientParticles, HoloRings, LabClock, holoMaterial, makeColumnTexture, makeEmitterTexture, makeTableSideTexture } from './XrLab';
+import { AmbientParticles, HoloRings, LabClock, holoMaterial, makeColumnTexture, makeEmitterTexture } from './XrLab';
+import { ProjectorPedestal } from './XrFurniture';
 import { LiveWall } from './XrLabWall';
+import { SketchWall } from './XrSketchWall';
 import { XrLabel, type XrPanelLine } from './XrCanvasUi';
 import { useXrScene } from './xrContext';
 import { assemblyMassProperties } from '@/design-studio/assembly/tools/massProps';
@@ -312,25 +314,23 @@ function Hologram({ L }: { L: RoomLayout }) {
 }
 
 /** Central holo-table (the 3D studio station): base, glowing rim, emitter disc, light cone, hologram. */
-export function HoloTable({ L = roomLayout() }: { L?: RoomLayout }) {
+/** hologram: the hub's turning preview; off in the studio, where the real model stands on the table. */
+export function HoloTable({ L = roomLayout(), hologram = true }: { L?: RoomLayout; hologram?: boolean }) {
   const cone = useRef<THREE.MeshBasicMaterial>(null);
   useFrame((s) => {
     if (cone.current) cone.current.opacity = 0.16 + 0.05 * Math.sin(s.clock.elapsedTime * 1.7);
   });
   const { x, z, radius: r, height: h } = L.holo;
   const tex = useDisposable(() => {
-    const side = makeTableSideTexture();
-    side.repeat.set(1, 1);
     const emitter = makeEmitterTexture();
     const column = makeColumnTexture();
-    return { side, emitter, column, dispose: () => [side, emitter, column].forEach((t) => t.dispose()) };
+    return { emitter, column, dispose: () => [emitter, column].forEach((t) => t.dispose()) };
   });
   return (
     <group name="xr-holo-table">
-      <mesh position={[x, h / 2, z]} raycast={noRaycast}>
-        <cylinderGeometry args={[r * 0.82, r * 0.95, h, 40, 1, true]} />
-        <meshStandardMaterial map={tex.side} emissiveMap={tex.side} emissive="#7fe8ff" emissiveIntensity={0.9} roughness={0.45} metalness={0.6} />
-      </mesh>
+      <group position={[x, 0, z]}>
+        <ProjectorPedestal radius={r} height={h} />
+      </group>
       <mesh position={[x, h + 0.005, z]} rotation={[Math.PI / 2, 0, 0]} raycast={noRaycast}>
         <torusGeometry args={[r * 0.86, 0.012, 8, 64]} />
         <meshBasicMaterial color={COL.strip} toneMapped={false} />
@@ -344,7 +344,7 @@ export function HoloTable({ L = roomLayout() }: { L?: RoomLayout }) {
         <meshBasicMaterial ref={cone} color={COL.holo} alphaMap={tex.column} transparent opacity={0.08} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} toneMapped={false} />
       </mesh>
       <HoloRings x={x} y={h + 0.02} z={z} radius={r} />
-      <Hologram L={L} />
+      {hologram && <Hologram L={L} />}
     </group>
   );
 }
@@ -366,7 +366,10 @@ export function WorkshopRoom({ shell, hub }: { shell: boolean; hub: boolean }) {
         </>
       )}
       <Benches L={L} />
-      {hub && <HoloTable L={L} />}
+      {/* right wall: the big Sketch Pad board (same storage as /sketch-pad/) */}
+      <SketchWall />
+      {/* the holo-table is the work table in the studio too (model on it), the hologram only in the hub */}
+      <HoloTable L={L} hologram={hub} />
     </group>
   );
 }

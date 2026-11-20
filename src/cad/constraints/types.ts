@@ -1,6 +1,7 @@
 export type ConstraintType =
     | 'COINCIDENT'
     | 'PARALLEL'
+    | 'COLLINEAR'
     | 'PERPENDICULAR'
     | 'TANGENT'
     | 'HORIZONTAL'

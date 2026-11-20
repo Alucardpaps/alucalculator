@@ -46,7 +46,7 @@ export function QuickDock({ position, rotation }: { position: [number, number, n
     { label: t12(lang, 'Measure'), active: tool === 'measure', onSelect: () => ui().setTool('measure') },
     { label: t12(lang, 'Section'), active: section !== 'off', onSelect: () => ui().setSection(section === 'off' ? 'hand' : section === 'hand' ? 'fixed' : 'off') },
     { label: t12(lang, 'Undo'), onSelect: () => (drafting ? cad.undo() : useDesignStore.getState().undo()) },
-    { label: t12(lang, 'Redo'), onSelect: () => (drafting ? cad.redo() : useDesignStore.getState().redo()) },
+    { label: t12(lang, 'Redo', 'Yinele'), onSelect: () => (drafting ? cad.redo() : useDesignStore.getState().redo()) },
     { label: t12(lang, 'VR settings'), active: settingsOpen, onSelect: () => useXrSettings.getState().setPanelOpen(!useXrSettings.getState().panelOpen) },
     { label: t12(lang, 'Help'), active: helpOpen, onSelect: () => ui().setHelp(!ui().helpOpen) },
   ];

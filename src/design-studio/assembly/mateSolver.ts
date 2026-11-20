@@ -401,6 +401,15 @@ function solveOne(mate: MateConstraint, ref: DesignPart, target: DesignPart, swa
       translate([{ n: la.d, d: want - s }]);
     } else if (kind === 'slider') {
       if (mate.drive !== undefined) translate([{ n: la.d, d: sign * mate.drive - s }]);
+    } else if (hasLimit(mate)) {
+      // concentric with axial travel limits: free inside [limitMin, limitMax], clamped at the bounds.
+      // value = axis_A · (centre_B − centre_A), the same measure the DOF report and the UI show
+      const FA = swap ? fT() : fR(), FB = swap ? fR() : fT();
+      const lA = lineOf(FA)!, lB = lineOf(FB)!;
+      const v = lA.d.dot(lB.p.clone().sub(lA.p));
+      const c = Math.min(mate.limitMax ?? Infinity, Math.max(mate.limitMin ?? -Infinity, v));
+      const k = (swap ? -1 : 1) * lA.d.dot(la.d);
+      if (Math.abs(c - v) > 1e-9 && Math.abs(k) > 1e-9) translate([{ n: la.d, d: (c - v) / k }], false);
     } else {
       const hasAxialMate = all.some((m) => m.id !== mate.id && (m.kind === 'coincident' || m.kind === 'distance' || m.kind === 'tangent' || m.kind === 'width')
         && ((m.partAId === ref.id && m.partBId === target.id) || (m.partAId === target.id && m.partBId === ref.id)));

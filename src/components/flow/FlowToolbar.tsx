@@ -19,7 +19,7 @@ import { useFlowStore } from '@/store/flowStore';
 import { useReactFlow } from 'reactflow';
 import { TemplateGalleryModal } from './TemplateGalleryModal';
 import { AegisFlowAiModal } from './AegisFlowAiModal';
-import { ENGINEERING_TEMPLATES } from '@/flow/templates/engineeringTemplates';
+import { FLOW_GALLERY_TEMPLATES } from '@/flow/templates/engineeringTemplates';
 import { zipToBlob } from '@/export/zip/zip-builder';
 import { collectEngineeringBundle } from '@/export/zip/flow-bundle';
 import { useI18nStore } from '@/store/i18nStore';
@@ -54,6 +54,18 @@ export function FlowToolbar({
     const [galleryOpen, setGalleryOpen] = useState(false);
     const [aiFlowOpen, setAiFlowOpen] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
+
+    // Empty-state entry points on the canvas open these modals.
+    useEffect(() => {
+        const ai = () => setAiFlowOpen(true);
+        const tpl = () => setGalleryOpen(true);
+        window.addEventListener('flow:open-ai', ai);
+        window.addEventListener('flow:open-templates', tpl);
+        return () => {
+            window.removeEventListener('flow:open-ai', ai);
+            window.removeEventListener('flow:open-templates', tpl);
+        };
+    }, []);
 
     const run = useCallback(() => {
         executeGraph();
@@ -226,12 +238,12 @@ export function FlowToolbar({
                     type="button"
                     onClick={() => setGalleryOpen(true)}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-cyan-500/40 bg-cyan-950/30 text-cyan-200 text-[10px] font-bold tracking-wider hover:bg-cyan-900/40 hover:border-cyan-400 transition-all "
-                    title={t12(language, `${ENGINEERING_TEMPLATES.length} Industrial Engineering Templates`, `${ENGINEERING_TEMPLATES.length} Hazır Endüstriyel Mühendislik Şablonu`)}
+                    title={t12(language, `${FLOW_GALLERY_TEMPLATES.length} Industrial Engineering Templates`, `${FLOW_GALLERY_TEMPLATES.length} Hazır Endüstriyel Mühendislik Şablonu`)}
                 >
                     <Layers size={13} className="text-cyan-400" />
                     <span>{t12(language, 'Templates', 'Şablonlar')}</span>
                     <span className="text-[9px] font-mono bg-cyan-500/20 text-cyan-300 px-1.5 py-0.2 rounded-full font-bold">
-                        {ENGINEERING_TEMPLATES.length}
+                        {FLOW_GALLERY_TEMPLATES.length}
                     </span>
                 </button>
                 <TemplateGalleryModal

@@ -337,6 +337,13 @@ function mapConstraint(c: Constraint, ents: CadEntity[]): Prim[] | string {
         case 'PERPENDICULAR':
             if (n === 2 && isLine(a) && isLine(b)) return [sub('', { type: 'perpendicular_ll', l1_id: a.id, l2_id: b.id })];
             return 'Perpendicular needs two lines';
+        case 'COLLINEAR':
+            // both ends of line B on line A's carrier
+            if (n === 2 && isLine(a) && isLine(b)) return [
+                sub('', { type: 'point_on_line_pl', p_id: pid(b.id, 's'), l_id: a.id }),
+                sub('2', { type: 'point_on_line_pl', p_id: pid(b.id, 'e'), l_id: a.id }),
+            ];
+            return 'Collinear needs two lines';
         case 'TANGENT': {
             if (n !== 2) return 'Tangent needs a line or arc and a circle or arc';
             const [x, y] = isLine(b) ? [b, a] : [a, b];
@@ -711,6 +718,7 @@ export function constraintError(c: Constraint, byId: Map<string, CadEntity>): nu
         }
         case 'PARALLEL': return Math.abs(crossN(a, b));
         case 'PERPENDICULAR': return Math.abs(dotN(a, b));
+        case 'COLLINEAR': return Math.max(pointLineDistance(G(b).start, G(a).start, G(a).end), pointLineDistance(G(b).end, G(a).start, G(a).end));
         case 'TANGENT': {
             const [x, y] = isLine(b) ? [b, a] : [a, b];
             if (isLine(x)) return Math.abs(pointLineDistance(G(y).center, G(x).start, G(x).end) - G(y).radius);

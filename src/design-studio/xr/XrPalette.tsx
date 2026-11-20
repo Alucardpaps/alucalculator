@@ -123,7 +123,7 @@ export function usePaletteModel(): PaletteModel {
       },
       {
         icon: 'redo',
-        label: t12(lang, 'Redo'),
+        label: t12(lang, 'Redo', 'Yinele'),
         disabled: drafting ? !cad.canRedo : !canRedo3d,
         onSelect: () => (drafting ? cad.redo() : ds().redo()),
       },

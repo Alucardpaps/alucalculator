@@ -109,6 +109,7 @@ export function CadCanvas({ className, onContextMenuOpen }: CadCanvasProps) {
         selectEntitiesInRect,
         constraints,
         sketchReport,
+        selectedConstraintIds,
         units,
         updateDynamicBlock,
         moveEntities,
@@ -230,12 +231,12 @@ export function CadCanvas({ className, onContextMenuOpen }: CadCanvasProps) {
                 type: c.type,
                 entityIds: c.entityIds,
                 value: reference ? (sketchReport?.measured[c.id] ?? c.value) : c.value,
-                state: bad.has(c.id) ? 'conflict' as const : redundant.has(c.id) ? 'redundant' as const : reference ? 'reference' as const : 'ok' as const,
+                state: selectedConstraintIds.includes(c.id) ? 'selected' as const : bad.has(c.id) ? 'conflict' as const : redundant.has(c.id) ? 'redundant' as const : reference ? 'reference' as const : 'ok' as const,
             }];
         });
 
         pipelineRef.current.setConstraintGlyphs(glyphs);
-    }, [constraints, entities, sketchReport]);
+    }, [constraints, entities, sketchReport, selectedConstraintIds]);
 
     // ─────────────────────────────────────────────────────────────
     // MOUSE HANDLERS
@@ -443,6 +444,28 @@ export function CadCanvas({ className, onContextMenuOpen }: CadCanvasProps) {
 
         if (e.button === 0) {
             const worldPoint = currentSnap ? currentSnap.point : screenToWorld(screenPoint, viewport);
+
+            if (!activeCommand && constraints.length) {
+                // relation / dimension glyph picked → select it (Delete removes it)
+                const byId = new Map(entities.map(en => [en.id, en]));
+                let hit: string | null = null;
+                for (const c of constraints) {
+                    if (!c.active) continue;
+                    const anchor = constraintAnchor(c, byId);
+                    if (!anchor) continue;
+                    const sp = worldToScreen(anchor, viewport);
+                    const dimensional = DIMENSIONAL_TYPES.includes(c.type);
+                    // geometric glyphs sit ~6–16 px right/below the anchor; dimension labels start 14 px right
+                    const dx = screenPoint.x - (sp.x + (dimensional ? 34 : 10));
+                    const dy = screenPoint.y - (sp.y + (dimensional ? 0 : 4));
+                    if (Math.abs(dx) < (dimensional ? 22 : 9) && Math.abs(dy) < 9) { hit = c.id; break; }
+                }
+                if (hit) {
+                    useCadStore.getState().selectConstraint(hit, e.shiftKey || e.ctrlKey || e.metaKey);
+                    return;
+                }
+                if (selectedConstraintIds.length) useCadStore.getState().selectConstraint(null);
+            }
 
             if (!activeCommand) {
                 // Interactive dynamic grip click / drag detection

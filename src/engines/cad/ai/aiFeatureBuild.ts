@@ -9,6 +9,7 @@ import type * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Vector3 } from 'three';
 import { regenerate, volumeOf, featureEdges, type PartDoc } from '@/cad/part/features';
+import { smoothShade } from '@/cad/part/meshQuality';
 import { chainFromPick } from '@/cad/part/dressFeatures';
 import type { AiCadIssue } from './aiCadSchema';
 import { featurePartToPartDoc, type AiFeaturePart } from './aiFeaturePart';
@@ -82,11 +83,8 @@ export function buildFeaturePart(part: AiFeaturePart): { build: FeatureBuild | n
   if (result.bodies.length > 1) {
     issues.push({ severity: 'warning', code: 'multiple-bodies', path: 'features', message: `the part fell apart into ${result.bodies.length} separate bodies (a cut goes through a thin wall); check pocket and bore sizes` });
   }
-  const geoms = result.bodies.map((b) => {
-    const g = b.geometry.clone();
-    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
-    return g.index ? g.toNonIndexed() : g;
-  });
+  // display copy with crease-angle normals (30°): round faces shade smooth, edges stay sharp
+  const geoms = result.bodies.map((b) => smoothShade(b.geometry, 30).clone());
   const geometryMm = (geoms.length > 1 ? mergeGeometries(geoms, false) : geoms[0]) as THREE.BufferGeometry;
   const volumeMm3 = result.bodies.reduce((s, b) => s + Math.abs(volumeOf(b.geometry)), 0);
   return { build: { partDoc, geometryMm, volumeMm3, bodies: result.bodies.length }, issues };

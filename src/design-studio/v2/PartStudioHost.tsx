@@ -11,6 +11,8 @@ import { PartStudio } from '@/cad/part/PartStudio';
 import { usePartStore } from '@/cad/part/partStore';
 import { useDesignStore, customCADGeometries } from '@/design-studio/designStore';
 import { saveCADGeometry } from '@/design-studio/cadGeometryStorage';
+import { smoothShade } from '@/cad/part/meshQuality';
+import { SMOOTH_CREASE_DEG } from '@/cad/part/partDisplayStore';
 
 export function PartStudioHost({ onClose }: { onClose: () => void }) {
   return (
@@ -18,16 +20,12 @@ export function PartStudioHost({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       embedded
       onSendBodies={(bodies, partName) => {
-        const geoms = bodies.map((b) => {
-          const g = b.geometry.clone();
-          for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
-          return g.index ? g.toNonIndexed() : g;
-        });
+        // crease-angle normals: cylinders shade round in the assembly, sharp edges stay sharp
+        const geoms = bodies.map((b) => smoothShade(b.geometry, SMOOTH_CREASE_DEG).clone());
         const merged = (geoms.length > 1 ? mergeGeometries(geoms, false) : geoms[0]) as THREE.BufferGeometry;
         merged.computeBoundingBox();
         const size = merged.boundingBox!.getSize(new THREE.Vector3());
         const scene = merged.clone().scale(0.1, 0.1, 0.1);
-        scene.computeVertexNormals();
         scene.computeBoundingBox();
         scene.computeBoundingSphere();
 

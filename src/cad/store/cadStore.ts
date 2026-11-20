@@ -83,6 +83,9 @@ interface CadStore {
     convertToConstrainedLines: (ids: string[]) => number;
     /** Result of the last sketch solve: DOF, conflicts, measured dimension values. */
     sketchReport: SketchSolveReport | null;
+    /** Constraints picked on the canvas (their glyphs); Delete removes them. */
+    selectedConstraintIds: string[];
+    selectConstraint: (id: string | null, additive?: boolean) => void;
 
     // ─────────────────────────────────────────────────────────────
     // BODIES (Multibody)
@@ -411,6 +414,12 @@ export const useCadStore = create<CadStore>((set, get) => ({
     },
 
     sketchReport: null,
+    selectedConstraintIds: [],
+    selectConstraint: (id, additive = false) => set(state => ({
+        selectedConstraintIds: id === null ? [] : additive
+            ? (state.selectedConstraintIds.includes(id) ? state.selectedConstraintIds.filter(x => x !== id) : [...state.selectedConstraintIds, id])
+            : [id],
+    })),
 
     solveConstraints: () => {
         const { entities, constraints } = get();
@@ -843,7 +852,14 @@ export const useCadStore = create<CadStore>((set, get) => ({
     }),
 
     deleteSelected: () => {
-        const { entities, selectedIds } = get();
+        const { entities, selectedIds, selectedConstraintIds } = get();
+        if (selectedConstraintIds.length) {
+            // relation / dimension glyphs picked on the canvas
+            get().pushHistory('Delete constraints');
+            const drop = new Set(selectedConstraintIds);
+            set(state => ({ constraints: state.constraints.filter(c => !drop.has(c.id)), selectedConstraintIds: [] }));
+            if (selectedIds.length === 0) return;
+        }
         if (selectedIds.length === 0) return;
         get().pushHistory('Delete selected');
         const remaining = entities.filter(e => !selectedIds.includes(e.id));

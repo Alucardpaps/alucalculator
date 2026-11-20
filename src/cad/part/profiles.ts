@@ -10,6 +10,7 @@
  * Pure geometry, units mm.
  */
 import { type Sketch, type SkEntity, sampleEntity } from './sketch';
+import { segmentsPerTurn } from './tessellation';
 
 export interface Pt { x: number; y: number }
 
@@ -25,7 +26,16 @@ export interface ProfileResult {
   auto: ProfileRegion[];
   /** open (dangling) edge count — shown as a warning */
   openEdges: number;
+  /** gaps closed automatically (endpoints within AUTO_CLOSE_TOL of each other) */
+  autoClosed: number;
+  /** open ends left after auto-close: each dangling endpoint and its nearest other open end */
+  gaps: ProfileGap[];
 }
+
+export interface ProfileGap { a: Pt; b: Pt | null; distance: number }
+
+/** Open ends closer than this (mm) are bridged by a straight segment: a drawing slip, not intent. */
+export const AUTO_CLOSE_TOL = 0.25;
 
 export function signedArea(poly: Pt[]): number {
   let a = 0;
@@ -145,11 +155,13 @@ export function detectProfiles(s: Sketch): ProfileResult {
   let segCounter = 0;
   for (const e of solid) {
     if (e.type === 'circle') {
-      circles.push(dedupe(sampleEntity(s, e, 96)));
+      circles.push(dedupe(sampleEntity(s, e, segmentsPerTurn(e.r))));
       circleKeys.push(`c:${e.id}`);
       continue;
     }
-    const pts = sampleEntity(s, e as SkEntity, 32);
+    // arcs follow the same chordal tolerance as circles (radius from centre to start point)
+    const arcR = e.type === 'arc' && s.points[e.c] && s.points[e.p1] ? ptDist(s.points[e.c], s.points[e.p1]) : 0;
+    const pts = sampleEntity(s, e as SkEntity, arcR > 0 ? segmentsPerTurn(arcR) : 32);
     if (pts.length < 2) continue;
     for (let i = 0; i < pts.length - 1; i++) {
       const p1 = pts[i];
@@ -263,6 +275,38 @@ export function detectProfiles(s: Sketch): ProfileResult {
 
   // Remove degenerate zero-length edges (where aId === bId)
   const validEdges = atomicEdges.filter((e) => e.aId !== e.bId);
+
+  // Auto-close: pair up open ends (degree-1 nodes) that sit within AUTO_CLOSE_TOL of each other
+  const nodeOf = (id: string) => nodes[parseInt(id.slice(2), 10)];
+  const openEnds = () => {
+    const deg = new Map<string, number>();
+    for (const e of validEdges) { deg.set(e.aId, (deg.get(e.aId) || 0) + 1); deg.set(e.bId, (deg.get(e.bId) || 0) + 1); }
+    return [...deg].filter(([, d]) => d === 1).map(([id]) => id);
+  };
+  let autoClosed = 0;
+  {
+    const ends = openEnds();
+    const used = new Set<string>();
+    const pairs: { a: string; b: string; d: number }[] = [];
+    for (let i = 0; i < ends.length; i++) for (let j = i + 1; j < ends.length; j++) {
+      const d = ptDist(nodeOf(ends[i]), nodeOf(ends[j]));
+      if (d <= AUTO_CLOSE_TOL) pairs.push({ a: ends[i], b: ends[j], d });
+    }
+    pairs.sort((p, q) => p.d - q.d);
+    for (const pr of pairs) {
+      if (used.has(pr.a) || used.has(pr.b)) continue;
+      used.add(pr.a); used.add(pr.b);
+      const A = nodeOf(pr.a), B = nodeOf(pr.b);
+      validEdges.push({ id: `ae_gap_${++atomicCounter}`, aPt: A, bPt: B, aId: pr.a, bId: pr.b, pts: [{ ...A }, { ...B }], entityId: 'gap' });
+      autoClosed++;
+    }
+  }
+  const gaps: ProfileGap[] = openEnds().map((id, _i, all) => {
+    const a = nodeOf(id);
+    let b: Pt | null = null, distance = Infinity;
+    for (const o of all) if (o !== id) { const d = ptDist(a, nodeOf(o)); if (d < distance) { distance = d; b = nodeOf(o); } }
+    return { a: { ...a }, b: b ? { ...b } : null, distance: b ? distance : 0 };
+  });
 
   // Prune dangling edges (degree 1) iteratively
   let openEdges = 0;
@@ -379,7 +423,7 @@ export function detectProfiles(s: Sketch): ProfileResult {
     auto.push(...regions);
   }
 
-  return { regions, auto, openEdges };
+  return { regions, auto, openEdges, autoClosed, gaps };
 }
 
 function sameLoop(a: Pt[], b: Pt[]) {

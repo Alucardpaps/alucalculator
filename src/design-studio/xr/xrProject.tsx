@@ -83,7 +83,7 @@ export async function vrOpenPending(): Promise<VrResult> {
 export const SHOT_W = 1600;
 export const SHOT_H = 1000;
 
-type ShotRequest = { resolve: (name: string) => void; reject: (e: unknown) => void };
+type ShotRequest = { resolve: (name: string) => void; reject: (e: unknown) => void; deliver?: (blob: Blob) => void };
 let request: ShotRequest | null = null;
 
 /** Asks the next frame for a screenshot; resolves with the downloaded file name. */
@@ -91,6 +91,14 @@ export function requestScreenshot(): Promise<string> {
   return new Promise((resolve, reject) => {
     if (request) return reject(new Error('busy'));
     request = { resolve, reject };
+  });
+}
+
+/** Same screenshot, but handed back as a PNG Blob instead of being downloaded (pin it to the sketch wall). */
+export function requestScreenshotBlob(): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    if (request) return reject(new Error('busy'));
+    request = { resolve: () => {}, reject, deliver: resolve };
   });
 }
 
@@ -136,8 +144,11 @@ export function ScreenshotService() {
       const name = `alucad-vr-${stamp()}.png`;
       canvas.toBlob((blob) => {
         if (!blob) return req.reject(new Error('encode failed'));
-        download(blob, name);
-        req.resolve(name);
+        if (req.deliver) req.deliver(blob);
+        else {
+          download(blob, name);
+          req.resolve(name);
+        }
       }, 'image/png');
     } catch (e) {
       req.reject(e);

@@ -683,7 +683,7 @@ export interface OverlayState {
         entityIds: string[];
         value?: number;
         /** ok | conflict (conflicting / unsatisfied / unsupported) | redundant | reference (driven dimension) */
-        state?: 'ok' | 'conflict' | 'redundant' | 'reference';
+        state?: 'ok' | 'conflict' | 'redundant' | 'reference' | 'selected';
     }>;
     sketchState: 'under-defined' | 'fully-defined' | 'over-defined';
     previewEntity: CadEntity | null;
@@ -1116,7 +1116,7 @@ class OverlayLayer extends RenderLayer {
 
             const isGeo = !['DISTANCE', 'ANGLE', 'RADIUS', 'DIAMETER'].includes(type);
             const pal = canvasPalette();
-            ctx.fillStyle = glyph.state === 'conflict' ? pal.constraintBad
+            ctx.fillStyle = glyph.state === 'selected' ? pal.selection : glyph.state === 'conflict' ? pal.constraintBad
                 : glyph.state === 'redundant' || glyph.state === 'reference' ? pal.constraintSoft
                 : isGeo ? pal.constraintGeo : pal.constraintDim;
             ctx.strokeStyle = ctx.fillStyle;

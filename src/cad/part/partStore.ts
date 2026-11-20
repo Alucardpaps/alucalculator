@@ -67,6 +67,10 @@ interface PartState {
   tool: SketchTool;
   construction: boolean;
   centerline: boolean;
+  /** add horizontal / vertical / coincident / midpoint relations while drawing */
+  autoRelations: boolean;
+  /** true once PlaneGCS solves the sketches (status, DOF, conflicts) */
+  gcsReady: boolean;
   setCenterline: (c: boolean) => void;
   gridStep: number;
   filletRadius: number;
@@ -113,6 +117,7 @@ interface PartState {
   redoSketch: () => void;
   setTool: (t: SketchTool) => void;
   setConstruction: (v: boolean) => void;
+  setAutoRelations: (v: boolean) => void;
   setGridStep: (n: number) => void;
   setSelection: (ids: string[]) => void;
 
@@ -169,6 +174,8 @@ export const usePartStore = create<PartState>((set, get) => ({
   tool: 'line',
   construction: false,
   centerline: false,
+  autoRelations: true,
+  gcsReady: false,
   setCenterline: (centerline) => set({ centerline }),
   gridStep: 5,
   filletRadius: 10,
@@ -286,6 +293,7 @@ export const usePartStore = create<PartState>((set, get) => ({
   },
   setTool: (tool) => set({ tool }),
   setConstruction: (construction) => set({ construction }),
+  setAutoRelations: (autoRelations) => set({ autoRelations }),
   setGridStep: (gridStep) => set({ gridStep }),
   setSelection: (selection) => set({ selection }),
 

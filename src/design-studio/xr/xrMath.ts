@@ -269,3 +269,35 @@ export function explodeOffsets(centres: { id: string; p: Vec3 }[], factor: numbe
   });
   return out;
 }
+
+export interface FramingItem {
+  /** Local geometry bounding box, scene units (cm). */
+  min: Vec3;
+  max: Vec3;
+  pose: PartPose;
+  scale?: Vec3;
+}
+
+/**
+ * Assembly bounds in scene units from the parts' own data (local geometry box + stored pose +
+ * scale), independent of render state: the 8 box corners of every part are transformed with the
+ * same pose matrix the parts are drawn with (partPoseToMatrix) and unioned. Null for no parts.
+ */
+export function partsBounds(items: FramingItem[]): SceneBounds | null {
+  if (!items.length) return null;
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  const m = new THREE.Matrix4();
+  const s = new THREE.Matrix4();
+  for (const it of items) {
+    partPoseToMatrix(it.pose, m);
+    const sc = it.scale ?? [1, 1, 1];
+    m.multiply(s.makeScale(sc[0], sc[1], sc[2]));
+    for (let i = 0; i < 8; i++) {
+      v.set(i & 1 ? it.max[0] : it.min[0], i & 2 ? it.max[1] : it.min[1], i & 4 ? it.max[2] : it.min[2]).applyMatrix4(m);
+      box.expandByPoint(v);
+    }
+  }
+  if (box.isEmpty()) return null;
+  return { min: [box.min.x, box.min.y, box.min.z], max: [box.max.x, box.max.y, box.max.z] };
+}

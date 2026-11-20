@@ -28,7 +28,7 @@ import {
   Wrench,
   Triangle,
 } from 'lucide-react';
-import { useDesignStore } from './designStore';
+import { useDesignStore, mateRangeError } from './designStore';
 import { FOUR_PICK_MATES } from './assembly/mateTypes';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
@@ -105,6 +105,10 @@ export function AssemblyMateModal() {
   if (!isMateModalOpen || !activeMateDraft) return null;
 
   const currentKind = activeMateDraft.kind;
+  const rangeErr = mateRangeError(activeMateDraft);
+  const rangeCapable = currentKind === 'distance' || currentKind === 'angle' || currentKind === 'concentric';
+  const rangeMode = activeMateDraft.limitMin !== undefined || activeMateDraft.limitMax !== undefined;
+  const rangeUnit = currentKind === 'angle' ? '°' : 'mm';
 
   const mateTypes: {
     kind: MateKind;
@@ -611,6 +615,87 @@ export function AssemblyMateModal() {
                 <span className="text-[8px] text-[var(--alu-dim)] font-bold">mm</span>
               </div>
             </div>
+
+            {rangeCapable && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[8.5px] font-bold text-[var(--alu-dim)] uppercase">
+                    {t12(language, 'Value:', 'Değer:')}
+                  </span>
+                  <div className="flex items-center gap-1 bg-[var(--bg-2)] p-0.5 rounded border border-[var(--line)]">
+                    <button
+                      type="button"
+                      onClick={() => updateMateDraft({ limitMin: undefined, limitMax: undefined })}
+                      className={`px-1.5 py-0.5 rounded text-[8px] font-bold transition-all ${
+                        !rangeMode
+                          ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
+                          : 'text-[var(--alu-dim)] hover:text-white'
+                      }`}
+                    >
+                      {t12(language, 'Fixed value', 'Sabit değer')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateMateDraft(
+                          currentKind === 'distance'
+                            ? { limitMin: 0, limitMax: Math.max(10, activeMateDraft.offset) }
+                            : currentKind === 'angle'
+                              ? { limitMin: 0, limitMax: activeMateDraft.angle ?? 90 }
+                              : { limitMin: 0, limitMax: 10 },
+                        )
+                      }
+                      className={`px-1.5 py-0.5 rounded text-[8px] font-bold transition-all ${
+                        rangeMode
+                          ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
+                          : 'text-[var(--alu-dim)] hover:text-white'
+                      }`}
+                    >
+                      {t12(language, 'Range (min–max)', 'Aralık (min–maks)')}
+                    </button>
+                  </div>
+                </div>
+
+                {rangeMode && (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1">
+                        <span className="text-[8.5px] font-bold text-[var(--alu-dim)] uppercase">{t12(language, 'Min', 'Min')}</span>
+                        <input
+                          type="number"
+                          value={activeMateDraft.limitMin ?? ''}
+                          onChange={(e) => updateMateDraft({ limitMin: e.target.value === '' ? undefined : parseFloat(e.target.value) })}
+                          className="w-16 bg-[var(--bg-2)] border border-[var(--line)] rounded px-1.5 py-0.5 text-[9px] text-white text-right outline-none focus:border-[var(--cyan)]"
+                        />
+                        <span className="text-[8px] text-[var(--alu-dim)] font-bold">{rangeUnit}</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <span className="text-[8.5px] font-bold text-[var(--alu-dim)] uppercase">{t12(language, 'Max', 'Maks')}</span>
+                        <input
+                          type="number"
+                          value={activeMateDraft.limitMax ?? ''}
+                          onChange={(e) => updateMateDraft({ limitMax: e.target.value === '' ? undefined : parseFloat(e.target.value) })}
+                          className="w-16 bg-[var(--bg-2)] border border-[var(--line)] rounded px-1.5 py-0.5 text-[9px] text-white text-right outline-none focus:border-[var(--cyan)]"
+                        />
+                        <span className="text-[8px] text-[var(--alu-dim)] font-bold">{rangeUnit}</span>
+                      </div>
+                    </div>
+                    <p className="text-[8px] text-[var(--muted)] leading-snug">
+                      {currentKind === 'concentric'
+                        ? t12(language, 'Axial travel along the shared axis; free inside the range.', 'Ortak eksen boyunca eksenel hareket; aralık içinde serbest.')
+                        : t12(language, 'Nominal value is the offset/angle above; the part is free inside the range and stops at the bounds.', 'Nominal değer yukarıdaki mesafe/açıdır; parça aralık içinde serbest, sınırlarda durur.')}
+                    </p>
+                    {rangeErr && (
+                      <p className="text-[8px] text-[var(--bad)] leading-snug">
+                        {rangeErr === 'min > max'
+                          ? t12(language, 'Min must not exceed max', 'Min, maks değerini aşmamalı')
+                          : t12(language, 'Nominal value must lie inside the range', 'Nominal değer aralığın içinde olmalı')}
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -628,7 +713,7 @@ export function AssemblyMateModal() {
         <button
           type="button"
           onClick={handleApply}
-          disabled={!partA || !partB}
+          disabled={!partA || !partB || !!rangeErr}
           className="px-3 py-1 rounded-[var(--radius-s)] bg-[var(--ok)] hover:bg-[var(--ok)] disabled:opacity-40 disabled:pointer-events-none text-black font-black text-[9px] flex items-center gap-1.5 shadow-md transition cursor-pointer active:scale-95"
         >
           <Check size={12} />

@@ -13,7 +13,8 @@
 
 import React, { useMemo, useState } from 'react';
 import { useCadStore, useDOFCount, useConstraintStatus } from '../store/cadStore';
-import { buildConstraint, CONSTRAINT_HINTS } from '../constraints/constraintBuilder';
+import { buildConstraint, buildSmartDimension, CONSTRAINT_HINTS } from '../constraints/constraintBuilder';
+import { applyToSelection, RELATION_SHORTCUTS, type ApplyKind } from '../constraints/applyToSelection';
 import { DIMENSIONAL_TYPES, type ConstraintType } from '../constraints/types';
 import { isReferenceDimension } from '../constraints/sketchSolver';
 import { useI18nStore } from '@/store/i18nStore';
@@ -25,13 +26,14 @@ const TOOLS: { type: ConstraintType; glyph: string; en: string; tr: string }[] =
     { type: 'HORIZONTAL', glyph: '—', en: 'Horizontal', tr: 'Yatay' },
     { type: 'VERTICAL', glyph: '|', en: 'Vertical', tr: 'Dikey' },
     { type: 'PARALLEL', glyph: '∥', en: 'Parallel', tr: 'Paralel' },
+    { type: 'COLLINEAR', glyph: '⋯', en: 'Collinear', tr: 'Eşdoğrusal' },
     { type: 'PERPENDICULAR', glyph: '⊥', en: 'Perpendicular', tr: 'Dik' },
     { type: 'TANGENT', glyph: '◡', en: 'Tangent', tr: 'Teğet' },
     { type: 'EQUAL_LENGTH', glyph: '=', en: 'Equal', tr: 'Eşit' },
     { type: 'CONCENTRIC', glyph: '◎', en: 'Concentric', tr: 'Eş merkezli' },
-    { type: 'MIDPOINT', glyph: '⋯', en: 'Midpoint', tr: 'Orta nokta' },
+    { type: 'MIDPOINT', glyph: '⋈', en: 'Midpoint', tr: 'Orta nokta' },
     { type: 'SYMMETRIC', glyph: '⇹', en: 'Symmetric', tr: 'Simetrik' },
-    { type: 'FIXED', glyph: '⏚', en: 'Fixed', tr: 'Sabit' },
+    { type: 'FIXED', glyph: '⏚', en: 'Fix', tr: 'Sabit' },
     { type: 'DISTANCE', glyph: '↔', en: 'Distance', tr: 'Mesafe' },
     { type: 'ANGLE', glyph: '∠', en: 'Angle', tr: 'Açı' },
     { type: 'RADIUS', glyph: 'R', en: 'Radius', tr: 'Yarıçap' },
@@ -56,7 +58,7 @@ export function SketchConstraintPanel() {
     const byId = useMemo(() => new Map(entities.map((e) => [e.id, e])), [entities]);
     // keep selection order (selectedIds is ordered by picking)
     const selected = useMemo(() => selectedIds.map((id) => byId.get(id)).filter(Boolean) as NonNullable<ReturnType<typeof byId.get>>[], [selectedIds, byId]);
-    const convertible = selected.some((e) => e.geometry.type === 'RECTANGLE' || e.geometry.type === 'POLYLINE');
+    const convertible = selected.some((e) => e.geometry.type === 'RECTANGLE' || e.geometry.type === 'POLYLINE' || e.geometry.type === 'HEXAGON');
 
     const problems = useMemo(() => {
         const m = new Map<string, string>();
@@ -67,15 +69,11 @@ export function SketchConstraintPanel() {
         return m;
     }, [report]);
 
-    const apply = (type: ConstraintType) => {
-        const res = buildConstraint(type, selected, { driving: reference ? false : undefined, existing: constraints });
-        if (!res.ok) {
-            setMessage(res.reason);
-            return;
-        }
-        setMessage(null);
-        useCadStore.getState().addConstraints([...(res.extra ?? []), res.constraint]);
+    const apply = (kind: ApplyKind) => {
+        const out = applyToSelection(kind, { reference });
+        setMessage(out.message ?? null);
     };
+    const shortcutOf = (type: ConstraintType) => RELATION_SHORTCUTS.find((r) => r.type === type)?.key;
 
     const select = (ids: string[]) => {
         const st = useCadStore.getState();
@@ -117,9 +115,20 @@ export function SketchConstraintPanel() {
                         {L('Reference dimension', 'Referans ölçü')}
                     </label>
                 </div>
-                <div className="grid grid-cols-5 gap-1">
+                <button
+                    type="button"
+                    data-testid="cad-constraint-smart"
+                    onClick={() => apply('SMART_DIMENSION')}
+                    disabled={!convertible && !buildSmartDimension(selected, { existing: constraints }).ok}
+                    title={L('Smart Dimension: line → length · circle Ø · arc R · two lines → distance (parallel) or angle · point + line → distance · two circles → centre distance', 'Akıllı ölçü: çizgi → uzunluk · daire Ø · yay R · iki çizgi → mesafe (paralel) veya açı · nokta + çizgi → mesafe · iki daire → merkez mesafesi')}
+                    className="flex items-center justify-center gap-1.5 rounded-[var(--radius-s)] border border-[var(--accent-line)] bg-[var(--accent-soft)] py-1.5 text-[10.5px] font-medium text-[var(--ink)] hover:bg-[var(--hover)] focus-visible:[box-shadow:var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                    <span className="font-mono">↔∠⌀</span>{L('Smart Dimension', 'Akıllı Ölçü')}
+                </button>
+                <div className="grid grid-cols-4 gap-1">
                     {TOOLS.map((t) => {
-                        const ok = buildConstraint(t.type, selected, { existing: constraints }).ok;
+                        const ok = convertible || buildConstraint(t.type, selected, { existing: constraints }).ok;
+                        const key = shortcutOf(t.type);
                         return (
                             <button
                                 key={t.type}
@@ -127,7 +136,7 @@ export function SketchConstraintPanel() {
                                 data-testid={`cad-constraint-${t.type.toLowerCase()}`}
                                 onClick={() => apply(t.type)}
                                 disabled={!ok}
-                                title={`${L(t.en, t.tr)} — ${L(CONSTRAINT_HINTS[t.type])}`}
+                                title={`${L(t.en, t.tr)}${key ? ` (Alt+${key.toUpperCase()})` : ''} — ${L(CONSTRAINT_HINTS[t.type])}`}
                                 aria-label={L(t.en, t.tr)}
                                 className="flex flex-col items-center gap-0.5 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] py-1.5 text-[var(--ink)] transition-colors hover:border-[var(--accent-line)] hover:bg-[var(--hover)] focus-visible:[box-shadow:var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-35"
                             >

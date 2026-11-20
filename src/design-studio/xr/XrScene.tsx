@@ -33,6 +33,8 @@ import {
   angleDeg,
   explodeOffsets,
   formatMm,
+  partsBounds,
+  type FramingItem,
   grabMatrix,
   matrixToPartPose,
   measureMm,
@@ -511,19 +513,6 @@ function Floor({ walk, visible = true }: { walk: boolean; visible?: boolean }) {
 }
 
 /** Virtual table under the tabletop model. */
-function Table({ t, bounds }: { t: ModelTransform; bounds: SceneBounds | null }) {
-  const w = bounds ? Math.max(0.5, (bounds.max[0] - bounds.min[0]) * t.scale + 0.25) : 0.8;
-  const d = bounds ? Math.max(0.4, (bounds.max[2] - bounds.min[2]) * t.scale + 0.25) : 0.6;
-  const cx = bounds ? ((bounds.min[0] + bounds.max[0]) / 2) * t.scale + t.position[0] : 0;
-  const cz = bounds ? ((bounds.min[2] + bounds.max[2]) / 2) * t.scale + t.position[2] : -0.7;
-  const top = bounds ? bounds.min[1] * t.scale + t.position[1] : 0.8;
-  return (
-    <mesh position={[cx, top / 2 - 0.001, cz]} raycast={noRaycast}>
-      <boxGeometry args={[w, top, d]} />
-      <meshStandardMaterial color="#2a323d" roughness={0.8} metalness={0.1} />
-    </mesh>
-  );
-}
 
 /** Render stats (draw calls / triangles for the whole stereo frame, fps), published twice a second. */
 function StatsProbe() {
@@ -543,22 +532,6 @@ function StatsProbe() {
   return null;
 }
 
-function computeSceneBounds(meshes: Map<string, THREE.Mesh>, sceneGroup: THREE.Group | null): SceneBounds | null {
-  if (!sceneGroup || meshes.size === 0) return null;
-  sceneGroup.updateWorldMatrix(true, true);
-  const inv = sceneGroup.matrixWorld.clone().invert();
-  const box = new THREE.Box3();
-  const tmp = new THREE.Box3();
-  const m = new THREE.Matrix4();
-  meshes.forEach((mesh) => {
-    const bb = mesh.geometry.boundingBox;
-    if (!bb) return;
-    m.multiplyMatrices(inv, mesh.matrixWorld);
-    box.union(tmp.copy(bb).applyMatrix4(m));
-  });
-  if (box.isEmpty()) return null;
-  return { min: [box.min.x, box.min.y, box.min.z], max: [box.max.x, box.max.y, box.max.z] };
-}
 
 /** Floor spot ~1.2 m in front of the viewer, in studio mm (for newly added parts); null in tabletop mode. */
 export function spotInFrontMm(camera: THREE.Camera, t: ModelTransform, walk: boolean): { x: number; z: number } | null {
@@ -599,14 +572,41 @@ export function XrWorld() {
     else gl.setClearColor('#161a20', 1);
   }, [gl, passthrough]);
 
-  // bounds are frozen when tabletop is switched on, so moving a part does not shift the model
+  // Tabletop framing from the parts' own data (local geometry box + stored pose, see partsBounds):
+  // recomputed when the parts change, but not while a part is held (the model would shift under
+  // the hand); retried for a few frames until every visible part's mesh has its geometry box.
+  const grabbing = useXrUiStore((s) => s.grabbing);
   useEffect(() => {
-    if (scaleMode !== 'table' || !studio) return;
-    const id = requestAnimationFrame(() => setBounds(computeSceneBounds(ctx.partMeshes, ctx.sceneRef.current)));
+    if (scaleMode !== 'table' || !studio || grabbing) return;
+    let tries = 0;
+    let id = 0;
+    const attempt = () => {
+      const items: FramingItem[] = [];
+      let missing = 0;
+      for (const p of parts) {
+        const bb = ctx.partMeshes.get(p.id)?.geometry.boundingBox;
+        if (!bb) {
+          missing++;
+          continue;
+        }
+        items.push({ min: [bb.min.x, bb.min.y, bb.min.z], max: [bb.max.x, bb.max.y, bb.max.z], pose: p, scale: [p.scale.x, p.scale.y, p.scale.z] });
+      }
+      if (missing && tries++ < 30) {
+        id = requestAnimationFrame(attempt);
+        return;
+      }
+      setBounds(partsBounds(items));
+    };
+    id = requestAnimationFrame(attempt);
     return () => cancelAnimationFrame(id);
-  }, [scaleMode, studio, ctx.partMeshes, ctx.sceneRef]);
+  }, [scaleMode, studio, grabbing, parts, ctx.partMeshes]);
 
-  const t = useMemo(() => modelTransform(scaleMode, walk ? null : bounds, { zoom: tableZoom }), [scaleMode, walk, bounds, tableZoom]);
+  // tabletop = on the holo-table: centred on it, resting on its emitter top, fitted to its disc
+  const holo = useMemo(() => roomLayout().holo, []);
+  const t = useMemo(
+    () => modelTransform(scaleMode, walk ? null : bounds, { zoom: tableZoom, heightM: holo.height + 0.012, distanceM: -holo.z, sizeM: holo.radius * 1.45 }),
+    [scaleMode, walk, bounds, tableZoom, holo],
+  );
   ctx.xformRef.current = t;
 
   // start a step behind the front of the assembly, facing it (−Z); tabletop: stand at the table
@@ -621,13 +621,15 @@ export function XrWorld() {
     const y = originHeight(useXrSettings.getState()); // seated offset
     if (studio && walk) o.position.set(0, y, startZ);
     else if (!studio) o.position.set(0, y, 0.9);
-    else o.position.set(0, y, 0);
+    else o.position.set(holo.x, y, holo.z + 0.95); // tabletop: standing in front of the holo-table
     o.rotation.set(0, 0, 0);
-  }, [studio, walk, startZ, ctx.originRef]);
+  }, [studio, walk, startZ, ctx.originRef, holo]);
 
   return (
     <>
       {!passthrough && <color attach="background" args={['#161a20']} />}
+      {/* depth: far walls fade slightly into the room tone (VR only, no draw calls) */}
+      {!passthrough && <fog attach="fog" args={['#121821', 7, 16]} />}
       <ambientLight intensity={0.5} />
       <hemisphereLight args={['#dfe8ff', '#2b2f36', 0.55]} />
       <directionalLight position={[3, 6, 2]} intensity={1.1} />
@@ -645,8 +647,9 @@ export function XrWorld() {
       <RoomDevices />
       {studio ? (
         <>
-          {!walk && <Table t={t} bounds={bounds} />}
-          <group name="xr-model" position={t.position} scale={t.scale}>
+          {/* tabletop: the model stands on the holo-table (XrRoom), no separate table box */}
+          {/* tabletop: hidden until framed (never shown 1:1 at table height) */}
+          <group name="xr-model" position={t.position} scale={t.scale} visible={walk || !!bounds || parts.length === 0}>
             <group ref={ctx.sceneRef} name="xr-scene">
               {parts.map((p) => (
                 <XrPart key={p.id} part={p} selected={p.id === selectedId} offsetCm={offsets[p.id]} clip={section !== 'off'} />

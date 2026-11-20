@@ -377,8 +377,10 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
       if (activeSolid.featurePart) {
         // binary STL of the solid the feature kernel actually built (mm)
         const solid = activeSolid;
-        void import('@/cad/part/features').then(({ toBinarySTL }) => {
-          const blob = new Blob([toBinarySTL([solid.featurePart!.geometryMm])], { type: 'model/stl' });
+        void Promise.all([import('@/cad/part/features'), import('@/cad/part/tessellation')]).then(([{ toBinarySTL, regenerate }, { withTessQuality }]) => {
+          // export rebuilds the feature tree with the fine chordal tolerance
+          const fine = withTessQuality('fine', () => regenerate(solid.featurePart!.partDoc)).bodies.map((b) => b.geometry);
+          const blob = new Blob([toBinarySTL(fine.length ? fine : [solid.featurePart!.geometryMm])], { type: 'model/stl' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;

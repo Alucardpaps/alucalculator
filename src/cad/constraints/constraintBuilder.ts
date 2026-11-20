@@ -8,7 +8,7 @@
  */
 import type { CadEntity, Point } from '../kernel/types';
 import { createLineEntity } from '../kernel/types';
-import { rectangleCorners } from '../kernel/shapes';
+import { polygonVertices, rectangleCorners } from '../kernel/shapes';
 import type { Constraint, ConstraintType, PointRef } from './types';
 import { fixedParamsFor, measureConstraint, pointOf, SKETCH_TYPES } from './sketchSolver';
 
@@ -70,6 +70,7 @@ export const CONSTRAINT_HINTS: Record<ConstraintType, string> = {
     HORIZONTAL: 'Select one line or two points',
     VERTICAL: 'Select one line or two points',
     PARALLEL: 'Select two lines',
+    COLLINEAR: 'Select two lines',
     PERPENDICULAR: 'Select two lines',
     TANGENT: 'Select a line or arc and a circle or arc',
     EQUAL_LENGTH: 'Select two lines or two circles / arcs',
@@ -132,6 +133,7 @@ export function buildConstraint(type: ConstraintType, selected: CadEntity[], opt
             return fail();
         case 'PARALLEL':
         case 'PERPENDICULAR':
+        case 'COLLINEAR':
         case 'ANGLE':
             if (n !== 2 || !isLine(a) || !isLine(b)) return fail();
             if (type === 'ANGLE') return withValue(make(ids), selected, opts);
@@ -253,6 +255,10 @@ export function toConstrainedLines(e: CadEntity): { lines: CadEntity[]; constrai
     } else if (g.type === 'POLYLINE' && Array.isArray(g.vertices) && g.vertices.length >= 2) {
         pts = g.vertices;
         closed = Boolean(g.closed) && pts.length > 2;
+    } else if (g.type === 'HEXAGON') {
+        // regular polygon (HEXAGON is also the N-sided POLYGON)
+        pts = polygonVertices(g);
+        closed = true;
     } else {
         return null;
     }
@@ -283,5 +289,33 @@ export function toConstrainedLines(e: CadEntity): { lines: CadEntity[]; constrai
             c('PARALLEL', [lines[1].id, lines[3].id]);
         }
     }
+    if (g.type === 'HEXAGON') {
+        // equal sides keep the polygon equilateral; angles stay free until dimensioned
+        for (let i = 1; i < segs; i++) c('EQUAL_LENGTH', [lines[0].id, lines[i].id]);
+    }
     return { lines, constraints };
+}
+
+/**
+ * Smart Dimension (SolidWorks-style) for the 2D CAD: picks the dimension type from the
+ * selection — line → length; circle → Ø; arc → R; two lines → distance when parallel,
+ * angle otherwise; point / centre + line → perpendicular distance; two points / centres →
+ * aligned distance.
+ */
+export function buildSmartDimension(selected: CadEntity[], opts: BuildOptions = {}): BuildResult {
+    const [a, b] = selected;
+    if (selected.length === 1) {
+        if (isLine(a)) return buildConstraint('DISTANCE', selected, opts);
+        if (kind(a) === 'CIRCLE') return buildConstraint('DIAMETER', selected, opts);
+        if (kind(a) === 'ARC') return buildConstraint('RADIUS', selected, opts);
+    }
+    if (selected.length === 2) {
+        if (isLine(a) && isLine(b)) {
+            const da = lineDir(a), db = lineDir(b);
+            const parallel = Math.abs(da.x * db.y - da.y * db.x) <= 0.02;
+            return buildConstraint(parallel ? 'DISTANCE' : 'ANGLE', selected, opts);
+        }
+        return buildConstraint('DISTANCE', selected, opts);
+    }
+    return { ok: false, reason: 'Select one line / circle / arc, or two entities' };
 }

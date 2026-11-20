@@ -80,7 +80,7 @@ describe('arc layout and palette math', () => {
     expect(nextPinch(true, 0.025)).toBe(true); // stays closed through jitter
     expect(nextPinch(true, 0.04)).toBe(false);
     expect(twoHandZoom(0.2, 0.4, 1)).toBe(2);
-    expect(twoHandZoom(0.2, 4, 1)).toBe(8);
+    expect(twoHandZoom(0.2, 4, 1)).toBe(2.5); // capped: a tabletop model must not push through table and floor
     expect(twoHandZoom(0, 0.4, 1.5)).toBe(1.5);
   });
 

@@ -25,8 +25,9 @@ describe('Dragging parts in an assembly', () => {
     expect(dragBlock(ctx([part('a', { grounded: true })]), 'a')).toBe('fixed');
     expect(dragBlock(ctx([part('a', { locked: true })]), 'a')).toBe('fixed');
   });
-  it('keeps mated parts in place; suppressed or inactive mates do not hold', () => {
-    expect(dragBlock(ctx([part('a'), part('b')], [mate('a', 'b')]), 'b')).toBe('mated');
+  it('a face-coincident mate leaves the in-plane slide (draggable); a lock holds; suppressed or inactive mates do not hold', () => {
+    expect(dragBlock(ctx([part('a'), part('b')], [mate('a', 'b')]), 'b')).toBeNull();
+    expect(dragBlock(ctx([part('a'), part('b')], [mate('a', 'b', { kind: 'lock' })]), 'b')).toBe('mated');
     expect(dragBlock(ctx([part('a'), part('b')], [mate('a', 'b', { suppressed: true })]), 'b')).toBeNull();
     expect(dragBlock(ctx([part('a'), part('b')], [mate('a', 'b', { active: false })]), 'b')).toBeNull();
   });
@@ -39,7 +40,7 @@ describe('Dragging parts in an assembly', () => {
   });
   it('inside Weld Studio each member moves on its own', () => {
     const parts = [part('w1', { subAssemblyId: 'W' }), part('w2', { subAssemblyId: 'W' })];
-    const c = ctx(parts, [mate('w1', 'w2')], { subAssemblies: [{ id: 'W', weldment: true }], editingWeldmentId: 'W' });
+    const c = ctx(parts, [mate('w1', 'w2', { kind: 'lock' })], { subAssemblies: [{ id: 'W', weldment: true }], editingWeldmentId: 'W' });
     expect(dragBlock(c, 'w1')).toBe('mated');
     expect(dragBlock(ctx(parts, [], { subAssemblies: [{ id: 'W', weldment: true }], editingWeldmentId: 'W' }), 'w1')).toBeNull();
   });

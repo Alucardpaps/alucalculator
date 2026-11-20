@@ -2,22 +2,37 @@
 
 /**
  * Calculator station: the module list of one registry group, and a generic 3D form for the
- * schema-driven (CalculatorSchemaV2) calculators: steppers / option cyclers for the inputs, the
- * schema engine's outputs with units, its warnings and its cited standards. No per-calculator 3D UI.
- * Entries without a renderable schema say so and point to the desktop — no fake panel.
+ * schema-driven (CalculatorSchemaV2) calculators: grouped inputs with units, ±1× / ±10× steppers and a
+ * numeric keypad, a result card (big key numbers, engine-reported pass / warn colour, warnings, cited
+ * standards, optional chart) and a small parametric model of the subject on the desk. No per-calculator
+ * 3D UI. Entries without a renderable schema say so and point to the desktop — no fake panel.
  */
 
 import { useEffect, useMemo, useState } from 'react';
 import { CALCULATOR_REGISTRY_V2 } from '@/calculators/registry-v2';
-import type { CalculatorSchemaV2 } from '@/types/calculator-schema-v2';
+import type { CalculatorSchemaV2, SchemaInputField } from '@/types/calculator-schema-v2';
 import { t12, t12f } from '@/locales/t12';
 import { useXrUiStore } from './xrUiStore';
 import { XrPanel, type XrPanelButton, type XrPanelLine } from './XrCanvasUi';
 import type { Station } from './xrStations';
-import { clampToField, defaultValues, evaluateForm, fieldKind, renderability, stepFor, visibleInputs, type Renderability } from './xrCalcForm';
+import { clampToField, defaultValues, engineResult, evaluateForm, fieldKind, renderability, stepFor, visibleInputs, type Renderability } from './xrCalcForm';
+import { flattenRows, groupTitle, keypadPress, paginateRows, parseKeypadValue, type KeypadKey } from './xrKeypad';
+import { CalcVisual, XrCalcResultPanel } from './xrCalcVisuals';
 
 const PER_PAGE = 8;
-const INPUTS_PER_PAGE = 9;
+/** Grid-row budget of one inputs page: a field costs 2 rows (label + controls), a group header 1. */
+const INPUT_ROWS_PER_PAGE = 10;
+/** The station content group is leaned back by this much (XrStationDesks) — the desk visual undoes it to stand level. */
+const STATION_TILT = 0.3;
+/** The desk top sits this far below the station group's origin (XrStationDesks: DESK_H + 0.4). */
+const DESK_BELOW = 0.4;
+/** How far in front of the panels (toward the user) the desk model stands. */
+const VISUAL_FRONT = 0.18;
+const KEY_ROWS: KeypadKey[][] = [
+  ['7', '8', '9', '⌫'],
+  ['4', '5', '6', 'C'],
+  ['1', '2', '3', '±'],
+];
 
 function CalcList({ station, language }: { station: Station; language: string }) {
   const [page, setPage] = useState(0);
@@ -57,8 +72,10 @@ function CalcForm({ stationId, calcKey, language }: { stationId: string; calcKey
   const [verdict, setVerdict] = useState<Renderability | null>(null);
   const [values, setValues] = useState<Record<string, number | string | boolean>>({});
   const [page, setPage] = useState(0);
+  const [pad, setPad] = useState<{ key: string; buffer: string } | null>(null);
   useEffect(() => {
     let alive = true;
+    setPad(null);
     const entry = CALCULATOR_REGISTRY_V2[calcKey];
     if (!entry) {
       setVerdict({ ok: false, reason: 'not-v2' });
@@ -83,6 +100,7 @@ function CalcForm({ stationId, calcKey, language }: { stationId: string; calcKey
   }, [calcKey]);
 
   const result = useMemo(() => (schema ? evaluateForm(schema, values) : null), [schema, values]);
+  const raw = useMemo(() => (schema ? engineResult(schema, values) : null), [schema, values]);
   const back = () => useXrUiStore.getState().setCalcSelection(stationId, null);
   // the wall screen shows the latest result
   useEffect(() => {
@@ -111,49 +129,96 @@ function CalcForm({ stationId, calcKey, language }: { stationId: string; calcKey
   }
 
   const inputs = visibleInputs(schema, values);
-  const pages = Math.max(1, Math.ceil(inputs.length / INPUTS_PER_PAGE));
-  const pg = Math.min(page, pages - 1);
-  const set = (k: string, v: number | string | boolean) => setValues((s) => ({ ...s, [k]: v }));
+  const pages = paginateRows(flattenRows(inputs), INPUT_ROWS_PER_PAGE);
+  const pg = Math.min(page, pages.length - 1);
+  const set = (k: string, v: number | string | boolean) => setValues((st) => ({ ...st, [k]: v }));
+  const unitText = (f: SchemaInputField) => (f.unit && f.unit !== '-' ? ` [${f.unit}]` : '');
   const rows: XrPanelButton[] = [];
-  for (const f of inputs.slice(pg * INPUTS_PER_PAGE, pg * INPUTS_PER_PAGE + INPUTS_PER_PAGE)) {
+  for (const r of pages[pg]) {
+    if (r.kind === 'header') {
+      rows.push({ label: t12(language, groupTitle(r.group)), info: true, span: 8, tone: 'muted' });
+      continue;
+    }
+    const f = r.field!;
     const kind = fieldKind(f);
-    const label = `${t12(language, f.label)}${f.unit && f.unit !== '-' ? ` [${f.unit}]` : ''}`;
-    rows.push({ label, info: true, span: 3 });
+    rows.push({ label: `${t12(language, f.label)}${unitText(f)}`, info: true, span: 8 });
     if (kind === 'option') {
       const opts = f.options!;
       const i = Math.max(0, opts.findIndex((o) => o.value === values[f.key]));
-      rows.push({ label: '◀', onSelect: () => set(f.key, opts[(i - 1 + opts.length) % opts.length].value) });
-      rows.push({ label: String(opts[i]?.label ?? values[f.key]), info: true, tone: 'cyan' });
-      rows.push({ label: '▶', onSelect: () => set(f.key, opts[(i + 1) % opts.length].value) });
+      rows.push({ label: '◀', span: 2, onSelect: () => set(f.key, opts[(i - 1 + opts.length) % opts.length].value) });
+      rows.push({ label: String(opts[i]?.label ?? values[f.key]), info: true, tone: 'cyan', span: 4 });
+      rows.push({ label: '▶', span: 2, onSelect: () => set(f.key, opts[(i + 1) % opts.length].value) });
     } else if (kind === 'boolean') {
-      rows.push({ label: values[f.key] ? '✓' : '✗', span: 3, active: !!values[f.key], onSelect: () => set(f.key, !values[f.key]) });
+      rows.push({ label: values[f.key] ? '✓' : '✗', span: 8, active: !!values[f.key], onSelect: () => set(f.key, !values[f.key]) });
     } else {
       const v = Number(values[f.key] ?? 0);
       const st = stepFor(f, v);
+      rows.push({ label: '−10×', onSelect: () => set(f.key, clampToField(f, v - st * 10)) });
       rows.push({ label: '−', onSelect: () => set(f.key, clampToField(f, v - st)) });
-      rows.push({ label: Number(v.toPrecision(6)).toString(), info: true, tone: 'cyan' });
+      // pressing the value opens the numeric keypad
+      rows.push({ label: Number(v.toPrecision(6)).toString(), span: 4, active: pad?.key === f.key, onSelect: () => setPad({ key: f.key, buffer: '' }) });
       rows.push({ label: '+', onSelect: () => set(f.key, clampToField(f, v + st)) });
+      rows.push({ label: '+10×', onSelect: () => set(f.key, clampToField(f, v + st * 10)) });
     }
   }
   rows.push({ label: t12(language, 'Back'), span: 2, onSelect: back });
   rows.push({ label: t12(language, 'Reset'), span: 2, onSelect: () => setValues(defaultValues(schema)) });
-  if (pages > 1) {
-    rows.push({ label: `◀ ${pg + 1}/${pages}`, disabled: pg === 0, onSelect: () => setPage(pg - 1) });
-    rows.push({ label: '▶', disabled: pg >= pages - 1, onSelect: () => setPage(pg + 1) });
-  } else rows.push({ label: '', info: true, span: 2 });
+  if (pages.length > 1) {
+    rows.push({ label: `◀ ${pg + 1}/${pages.length}`, span: 2, disabled: pg === 0, onSelect: () => setPage(pg - 1) });
+    rows.push({ label: '▶', span: 2, disabled: pg >= pages.length - 1, onSelect: () => setPage(pg + 1) });
+  } else rows.push({ label: '', info: true, span: 4 });
 
-  const out: XrPanelLine[] = [
-    ...result.outputs.map((o) => ({ text: `${t12(language, o.label)}: ${o.text}${o.unit && o.unit !== '-' ? ` ${o.unit}` : ''}`, tone: o.warn ? ('warn' as const) : ('ink' as const) })),
-    ...result.warnings.slice(0, 4).map((w) => ({ text: `⚠ ${w}`, tone: 'warn' as const })),
-    {
-      text: `${t12(language, 'Standards')}: ${schema.metadata.verifiedStandards.join(', ') || '—'} · ${t12(language, 'engine')}: ${schema.id} v${schema.metadata.version}`,
-      tone: 'muted',
-    },
-  ];
+  // numeric keypad, shown in place of the inputs panel
+  const padField = pad ? inputs.find((f) => f.key === pad.key) : undefined;
+  const padRange = { min: padField?.validation?.min, max: padField?.validation?.max };
+  const confirmPad = () => {
+    if (!pad || !padField) return;
+    const n = parseKeypadValue(pad.buffer, padRange);
+    if (n === null) return;
+    set(pad.key, n);
+    setPad(null);
+  };
+  const press = (k: KeypadKey) => pad && setPad({ key: pad.key, buffer: keypadPress(pad.buffer, k) });
+  const keypad =
+    pad && padField ? (
+      <XrPanel
+        name="xr-calc-keypad"
+        widthM={0.34}
+        rowHeightM={0.05}
+        cols={4}
+        title={`${t12(language, padField.label)}${unitText(padField)}`}
+        lines={[
+          { text: pad.buffer === '' ? t12(language, 'Type a value') : pad.buffer, tone: 'cyan', bold: true },
+          {
+            text: [padRange.min !== undefined ? `min ${padRange.min}` : '', padRange.max !== undefined ? `max ${padRange.max}` : ''].filter(Boolean).join(' · ') || t12(language, 'No limits'),
+            tone: 'muted',
+          },
+        ]}
+        buttons={[
+          ...KEY_ROWS.flat().map((k) => ({ label: k, onSelect: () => press(k) })),
+          { label: '0', span: 2, onSelect: () => press('0') },
+          { label: '.', onSelect: () => press('.') },
+          { label: '', info: true },
+          { label: t12(language, 'Cancel'), span: 2, onSelect: () => setPad(null) },
+          { label: 'OK', span: 2, active: true, disabled: parseKeypadValue(pad.buffer) === null, onSelect: confirmPad },
+        ]}
+        position={[-0.33, 0.08, 0.01]}
+      />
+    ) : null;
+
+  // The desk model stands level on the desk top, in front of the panels: counter-rotate the tilted station group
+  const wz = VISUAL_FRONT;
+  const wy = -DESK_BELOW;
+  const c = Math.cos(STATION_TILT);
+  const sn = Math.sin(STATION_TILT);
+  const deskPos: [number, number, number] = [0, wy * c - wz * sn, wy * sn + wz * c];
   return (
     <group>
-      <XrPanel name="xr-calc-form" widthM={0.62} rowHeightM={0.032} cols={6} title={schema.metadata.title} buttons={rows} position={[-0.33, 0, 0]} />
-      <XrPanel name="xr-calc-result" widthM={0.5} rowHeightM={0.03} title={t12(language, 'Results')} lines={out} position={[0.27, 0.05, 0.01]} />
+      {keypad ?? <XrPanel name="xr-calc-form" widthM={0.56} rowHeightM={0.036} cols={8} title={schema.metadata.title} buttons={rows} position={[-0.33, 0.08, 0]} />}
+      <XrCalcResultPanel schema={schema} result={result} raw={raw} language={language} calcKey={calcKey} values={values} widthM={0.5} position={[0.33, 0.1, 0.01]} />
+      <group position={deskPos} rotation={[STATION_TILT, 0, 0]}>
+        <CalcVisual calcKey={calcKey} schema={schema} values={values} outputs={result.outputs} />
+      </group>
     </group>
   );
 }

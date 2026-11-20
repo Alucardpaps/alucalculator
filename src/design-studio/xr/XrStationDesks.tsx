@@ -20,6 +20,7 @@ import { getStations } from './XrPalette';
 import { XrSign } from './XrSigns';
 import { roomLayout } from './xrMedia';
 import { XrCalcStation } from './XrCalcStation';
+import { Workbench } from './XrFurniture';
 
 // the 2D CAD kernel loads only when a drafting board is opened
 const XrDraftBoard = lazy(() => import(/* webpackChunkName: "alucad-xr-draft" */ './XrDraftBoard'));
@@ -30,21 +31,6 @@ const HUB_RADIUS = HUB_ARC_RADIUS_M;
 /** Desk width per station kind (also used by the hub layout). */
 export function deskWidth(st: Pick<Station, 'kind'>): number {
   return st.kind === 'drafting' ? 1.3 : 0.9;
-}
-
-function Desk({ width = 0.9, depth = DESK_DEPTH_M, height = DESK_H }: { width?: number; depth?: number; height?: number }) {
-  return (
-    <group>
-      <mesh position={[0, height - 0.02, 0]} raycast={noRaycast}>
-        <boxGeometry args={[width, 0.04, depth]} />
-        <meshStandardMaterial color="#2a323d" roughness={0.7} metalness={0.15} />
-      </mesh>
-      <mesh position={[0, (height - 0.04) / 2, -depth / 2 + 0.04]} raycast={noRaycast}>
-        <boxGeometry args={[width * 0.9, height - 0.04, 0.03]} />
-        <meshStandardMaterial color="#1c222b" roughness={0.8} metalness={0.1} />
-      </mesh>
-    </group>
-  );
 }
 
 function StationContent({ station, summoned }: { station: Station; summoned: boolean }) {
@@ -126,7 +112,7 @@ function StationShell({ station, pose, summoned }: { station: Station; pose: { x
       // touching / pointing at a station makes its tools the palette's tools (event bubbles up, not stopped)
       onPointerDown={() => ui().setActiveStation(station.id)}
     >
-      <Desk width={deskWidth(station)} />
+      <Workbench width={deskWidth(station)} depth={DESK_DEPTH_M} height={DESK_H} kind={station.kind} />
       {station.kind !== 'studio' && (
         <XrSign
           name={`xr-sign:${station.id}`}

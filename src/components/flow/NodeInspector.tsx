@@ -27,6 +27,7 @@ import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 import { getSchema } from '@/flow/nodes/Registry';
 import { PORT_UNITS } from '@/flow/core/ports';
+import { evaluateCheck } from '@/flow/core/nodeInsight';
 import type { EngineeringNodeData } from '@/store/flowStore';
 import { dxfToSvgPreview } from '@/viewers/dxf-preview';
 import { getModuleLinkInfo } from '@/flow/core/moduleLinks';
@@ -243,6 +244,35 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({ onClose }) => {
                     {schema.description}
                 </div>
 
+                {/* Method: standard, tier, source, formula, check */}
+                {(schema.formula || schema.tier || schema.source) && (
+                    <div className="space-y-1.5 rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] p-2.5">
+                        <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--alu-dim)]">{t12(language, 'Method', 'Yöntem')}</span>
+                            {schema.isoStandard && <span className="font-mono text-[10px] text-[var(--ink)]">{schema.isoStandard}</span>}
+                            {schema.tier && (
+                                <span className="ml-auto rounded-[var(--radius-s)] border border-[var(--line-strong)] px-1.5 font-mono text-[9.5px] text-[var(--alu)]">
+                                    {schema.tier === 'normative' ? t12(language, 'Normative tier', 'Normatif seviye') : schema.tier === 'scientific' ? t12(language, 'Scientific tier', 'Bilimsel seviye') : t12(language, 'Heuristic tier', 'Sezgisel seviye')}
+                                </span>
+                            )}
+                        </div>
+                        {schema.formula && <div className="whitespace-pre-wrap font-mono text-[10.5px] leading-relaxed text-[var(--ink)]">{schema.formula.split(' · ').join('\n')}</div>}
+                        {schema.source && <div className="text-[10px] leading-snug text-[var(--muted)]">{schema.source}</div>}
+                        {(() => {
+                            const c = evaluateCheck(schema, data as unknown as Record<string, unknown>, outputs);
+                            if (!c) return null;
+                            const tone = c.state === 'pass' ? 'var(--ok)' : c.state === 'warn' ? 'var(--warn)' : 'var(--bad)';
+                            return (
+                                <div className="flex items-center gap-2 rounded-[var(--radius-s)] border px-2 py-1 font-mono text-[11px]" style={{ borderColor: tone, color: tone }}>
+                                    {c.state === 'pass' ? t12(language, 'PASS', 'GEÇER') : c.state === 'warn' ? t12(language, 'LOW', 'SINIRDA') : t12(language, 'FAIL', 'KALIR')}
+                                    <span className="text-[var(--ink)]">{c.outputId} = {Number(c.value.toPrecision(4))}</span>
+                                    <span className="text-[var(--muted)]">{schema.check?.mode === 'max' ? '≤' : '≥'} {c.limit}</span>
+                                </div>
+                            );
+                        })()}
+                    </div>
+                )}
+
                 {/* Live Engineering Blueprint Visualizer */}
                 <div className="bg-[var(--bg-1)] border border-cyan-500/30 rounded-lg overflow-hidden shadow-[0_4px_16px_rgba(0,0,0,0.5)]">
                     <div className="p-2.5 bg-[var(--bg-2)] border-b border-cyan-950/60 flex items-center justify-between">
@@ -395,7 +425,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({ onClose }) => {
                 {/* Inputs Section */}
                 <div className="space-y-1.5">
                     <div className="text-[10px] font-mono text-cyan-400 uppercase tracking-wider font-bold">
-                        Giriş Portları ({schema.inputs.length})
+                        {t12(language, 'Inputs', 'Girdiler')} ({schema.inputs.length})
                     </div>
                     <div className="space-y-1">
                         {schema.inputs.map((input) => {
@@ -418,11 +448,25 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({ onClose }) => {
                                     {isConnected ? (
                                         <div className="flex items-center gap-1 text-[9px] font-mono text-cyan-400 bg-cyan-950/40 border border-cyan-900/40 px-1.5 py-0.5 rounded">
                                             <Link2 size={9} />
-                                            BAĞLI
+                                            {t12(language, 'linked', 'bağlı')}
                                         </div>
+                                    ) : input.options ? (
+                                        <select
+                                            value={String(currentValue)}
+                                            onChange={(e) => {
+                                                const n = Number(e.target.value);
+                                                updateNodeData(selectedNode.id, { [input.id]: input.type === 'string' || !Number.isFinite(n) ? e.target.value : n } as any);
+                                            }}
+                                            className="max-w-[130px] rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-3)] px-1 py-0.5 font-mono text-[10px] text-[var(--ink)] outline-none"
+                                        >
+                                            {input.options.map((o) => <option key={o} value={o}>{o}</option>)}
+                                        </select>
                                     ) : (
                                         <input
                                             type={input.type === 'string' ? 'text' : 'number'}
+                                            min={input.min}
+                                            max={input.max}
+                                            title={input.min !== undefined || input.max !== undefined ? `[${input.min ?? '−∞'} … ${input.max ?? '∞'}]${input.hint ? ` — ${input.hint}` : ''}` : input.hint}
                                             value={currentValue}
                                             onChange={(e) => {
                                                 const val = input.type === 'string' ? e.target.value : parseFloat(e.target.value);
@@ -442,7 +486,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({ onClose }) => {
                 <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                         <span className="text-[10px] font-mono text-emerald-400 uppercase tracking-wider font-bold">
-                            Hesaplanan Çıktılar ({schema.outputs.length})
+                            {t12(language, 'Results', 'Sonuçlar')} ({schema.outputs.length})
                         </span>
                         <button
                             type="button"
@@ -515,7 +559,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({ onClose }) => {
                 {(errors.length > 0 || warnings.length > 0) && (
                     <div className="space-y-1.5">
                         <div className="text-[10px] font-mono text-slate-400 uppercase tracking-wider font-bold">
-                            Doğrulama & Standart Kontrolleri
+                            {t12(language, 'Errors & warnings', 'Hatalar & uyarılar')}
                         </div>
                         {errors.map((err, i) => (
                             <div

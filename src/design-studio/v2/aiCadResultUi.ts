@@ -41,8 +41,9 @@ export function featureHoleCount(source: Record<string, unknown>): number {
 
 /** Kernel solid in scene units (mm → mm/10, as PartStudioHost does). */
 function sceneGeometry(fp: FeatureData) {
+  // uniform scale keeps the kernel's crease-angle normals valid; recomputing would facet them
   const g = fp.geometryMm.clone().scale(0.1, 0.1, 0.1);
-  g.computeVertexNormals();
+  if (!g.getAttribute('normal')) g.computeVertexNormals();
   g.computeBoundingBox();
   g.computeBoundingSphere();
   return g;

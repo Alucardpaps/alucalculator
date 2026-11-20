@@ -13,6 +13,8 @@ import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUti
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg';
 import { type Sketch, emptySketch } from './sketch';
 import { detectProfiles, type ProfileRegion } from './profiles';
+import { cleanSolid, checkManifold, isClosedEnough } from './meshQuality';
+import { segmentsPerTurn } from './tessellation';
 import {
   shellSolid, solvePlanes, loftSolid, coilSolid, coilValidation, sheetMetalBody, lineChain, curveChain, sweepSolid, sweepRows, gridMesh, gridArea, thickenGrid, loftRows, type SurfaceGrid,
   SHELL_FACE_DIRS, type ShellFace, type ShellOpenPlane, type SheetMetalBend, type HemSpec, type EdgeFlangeSpec, type FlatBendLine,
@@ -880,7 +882,8 @@ export function revolveAxis(sk: Sketch, axis: string): { p: { x: number; y: numb
 function revolvePolygon(poly: { r: number; t: number }[], angleDeg: number): THREE.BufferGeometry {
   const full = angleDeg >= 359.999;
   const ang = (Math.min(360, Math.max(0.1, angleDeg)) * Math.PI) / 180;
-  const S = Math.max(8, Math.ceil((ang / (2 * Math.PI)) * 96));
+  const rMax = poly.reduce((m, q) => Math.max(m, Math.abs(q.r)), 0);
+  const S = Math.max(8, Math.ceil((ang / (2 * Math.PI)) * segmentsPerTurn(rMax)));
   const pos: number[] = [];
   const P = (r: number, t: number, phi: number) => [r * Math.sin(phi), t, r * Math.cos(phi)];
   const n = poly.length;
@@ -954,11 +957,60 @@ function makeEvaluator() {
 const boxOf = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox!.clone(); };
 const triCount = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.getAttribute('position').count) / 3;
 
+/** Closed-mesh flag per solid, so the manifold census runs once per geometry. */
+const closedCache = new WeakMap<THREE.BufferGeometry, boolean>();
+export function isWatertight(g: THREE.BufferGeometry): boolean {
+  let v = closedCache.get(g);
+  if (v === undefined) { v = isClosedEnough(checkManifold(g), g); closedCache.set(g, v); }
+  return v;
+}
+
+type CsgOp = typeof ADDITION | typeof SUBTRACTION | typeof INTERSECTION;
+
+/**
+ * Boolean with a manifold guarantee. The BVH result is welded, its T-junctions split and
+ * slivers dropped (cleanSolid); if edges are still open — typically exactly coincident faces —
+ * the tool is retried nudged by ±1 µm about its centre. Returns the cleaned solid (or null for
+ * an empty result) and `open` = true when an opening larger than the crack limit is left.
+ */
+export function checkedBoolean(evaluator: Evaluator, a: THREE.BufferGeometry, b: THREE.BufferGeometry, op: CsgOp): { geometry: THREE.BufferGeometry | null; open: boolean } {
+  const run = (tool: THREE.BufferGeometry) => (evaluator.evaluate(new Brush(a), new Brush(tool), op) as Brush).geometry;
+  const raw = run(b);
+  if (triCount(raw) === 0) return { geometry: null, open: false };
+  let best = cleanSolid(raw);
+  if (!isClosedEnough(best.report, best.geometry)) {
+    for (const eps of [1e-3, -1e-3]) {
+      const raw2 = run(growTool(b, eps));
+      if (!triCount(raw2)) continue;
+      const c = cleanSolid(raw2);
+      if (c.report.openLength < best.report.openLength) best = c;
+      if (isClosedEnough(best.report, best.geometry)) break;
+    }
+  }
+  const geometry = normalise(best.geometry);
+  const closed = isClosedEnough(best.report, geometry);
+  closedCache.set(geometry, closed);
+  return { geometry, open: !closed };
+}
+
 export function selectRegions(sk: Sketch, keys: string[]): ProfileRegion[] {
   const prof = detectProfiles(sk);
   if (!keys.length) return prof.auto.length > 0 ? prof.auto : prof.regions;
   const set = new Set(keys);
   return [...prof.regions, ...prof.auto].filter((r, i, arr) => set.has(r.key) && arr.findIndex((x) => x.key === r.key) === i);
+}
+
+/**
+ * Why a sketch has no closed profile. With open ends left the error names the widest gap
+ * as `open-profile:<x>,<y>:<gap>` (sketch mm) so the UI can point at it; else 'no-profile'.
+ */
+export function profileError(sk: Sketch): string {
+  const g = detectProfiles(sk).gaps;
+  if (!g.length) return 'no-profile';
+  // the open end whose nearest partner is farthest is the one the user has to fix
+  const worst = g.reduce((m, x) => (x.distance > m.distance ? x : m), g[0]);
+  const r = (v: number) => Math.round(v * 100) / 100;
+  return `open-profile:${r(worst.a.x)},${r(worst.a.y)}:${worst.b ? r(worst.distance) : 0}`;
 }
 
 // ───────────────────────────── hole & thread tool builders ─────────────────────────────
@@ -972,67 +1024,44 @@ export function selectRegions(sk: Sketch, keys: string[]): ProfileRegion[] {
 export function generateHoleTool(f: HoleFeature): THREE.BufferGeometry | null {
   const depth = Math.max(0.5, f.isThroughAll ? 1000 : f.depth);
   const pad = 1.0; // 1mm extension above face for clean CSG puncture
-  const pieces: THREE.BufferGeometry[] = [];
-  const rotZ = new THREE.Matrix4().makeRotationX(Math.PI / 2);
-  const segments = 32;
-  const dirSign = f.direction === 'normal' ? 1 : -1;
-
-  const makeCyl = (rTop: number, rBot: number, zStart: number, zEnd: number, cx: number, cy: number) => {
-    const H = Math.max(0.01, Math.abs(zEnd - zStart));
-    const zMid = (zStart + zEnd) / 2;
-    const g = new THREE.CylinderGeometry(rTop, rBot, H, segments);
-    g.applyMatrix4(rotZ);
-    g.translate(cx, cy, zMid);
-    return g;
-  };
-
+  const s = f.direction === 'normal' ? 1 : -1; // drilling direction along the plane normal
+  const r = f.diameter / 2;
+  // half-section (radius, axial position) from the entry side down to the hole bottom; the
+  // tool is ONE closed solid of revolution, never overlapping cylinders merged as a soup
+  const prof: { r: number; z: number }[] = [];
   if (f.holeType === 'counterbore') {
     const cboreD = Math.max(f.diameter + 0.2, f.cboreDiameter ?? (f.diameter * 1.6));
     const cboreH = Math.min(depth - 0.1, Math.max(0.5, f.cboreDepth ?? (f.diameter * 0.8)));
-
-    // Counterbore pocket
-    const zStart1 = dirSign === -1 ? pad : -pad;
-    const zEnd1 = dirSign === -1 ? -cboreH : cboreH;
-    pieces.push(makeCyl(cboreD / 2, cboreD / 2, zStart1, zEnd1, f.center.x, f.center.y));
-
-    // Pilot drill hole
-    const zStart2 = zEnd1;
-    const zEnd2 = dirSign === -1 ? -depth : depth;
-    pieces.push(makeCyl(f.diameter / 2, f.diameter / 2, zStart2, zEnd2, f.center.x, f.center.y));
+    prof.push({ r: cboreD / 2, z: -pad }, { r: cboreD / 2, z: cboreH }, { r, z: cboreH }, { r, z: depth });
   } else if (f.holeType === 'countersink') {
     const csinkD = Math.max(f.diameter + 0.2, f.csinkDiameter ?? (f.diameter * 2.0));
     const angleRad = ((f.csinkAngle ?? 90) * Math.PI) / 180;
     const csinkH = Math.min(depth - 0.1, Math.max(0.5, (csinkD - f.diameter) / (2 * Math.tan(angleRad / 2))));
-
-    // Conical sink
-    const zStart1 = dirSign === -1 ? pad : -pad;
-    const zEnd1 = dirSign === -1 ? -csinkH : csinkH;
-    const rTop = dirSign === -1 ? csinkD / 2 : f.diameter / 2;
-    const rBot = dirSign === -1 ? f.diameter / 2 : csinkD / 2;
-    pieces.push(makeCyl(rTop, rBot, zStart1, zEnd1, f.center.x, f.center.y));
-
-    // Pilot drill hole
-    const zStart2 = zEnd1;
-    const zEnd2 = dirSign === -1 ? -depth : depth;
-    pieces.push(makeCyl(f.diameter / 2, f.diameter / 2, zStart2, zEnd2, f.center.x, f.center.y));
+    // the cone continues straight up through the pad so the rim lands exactly on the face
+    const rPad = csinkD / 2 + pad * Math.tan(angleRad / 2);
+    prof.push({ r: rPad, z: -pad }, { r: csinkD / 2, z: 0 }, { r, z: csinkH }, { r, z: depth });
   } else {
-    // Simple or Tapped hole cylinder
-    const zStart = dirSign === -1 ? pad : -pad;
-    const zEnd = dirSign === -1 ? -depth : depth;
-    pieces.push(makeCyl(f.diameter / 2, f.diameter / 2, zStart, zEnd, f.center.x, f.center.y));
+    prof.push({ r, z: -pad }, { r, z: depth });
   }
-
-  let merged: THREE.BufferGeometry | null = null;
-  if (pieces.length === 1) {
-    merged = pieces[0];
-  } else {
-    merged = BufferGeometryUtils.mergeGeometries(pieces, false);
+  const segs = segmentsPerTurn(Math.max(...prof.map((q) => q.r)));
+  const at = (q: { r: number; z: number }, phi: number) => new THREE.Vector3(f.center.x + q.r * Math.cos(phi), f.center.y + q.r * Math.sin(phi), s * q.z);
+  const pos: number[] = [];
+  const push = (...v: THREE.Vector3[]) => { for (const p of v) pos.push(p.x, p.y, p.z); };
+  const top = prof[0], bot = prof[prof.length - 1];
+  const axisTop = new THREE.Vector3(f.center.x, f.center.y, s * top.z), axisBot = new THREE.Vector3(f.center.x, f.center.y, s * bot.z);
+  for (let j = 0; j < segs; j++) {
+    const f0 = (2 * Math.PI * j) / segs, f1 = (2 * Math.PI * (j + 1)) / segs;
+    push(axisTop, at(top, f1), at(top, f0)); // entry cap
+    push(axisBot, at(bot, f0), at(bot, f1)); // bottom cap
+    for (let i = 0; i < prof.length - 1; i++) {
+      const A = prof[i], B = prof[i + 1];
+      push(at(A, f0), at(A, f1), at(B, f1), at(A, f0), at(B, f1), at(B, f0));
+    }
   }
-  if (!merged) return null;
-
-  const basis = planeBasis(f.plane);
-  merged.applyMatrix4(basis.matrix);
-  return normalise(merged);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.applyMatrix4(planeBasis(f.plane).matrix);
+  return normalise(g);
 }
 
 /**
@@ -1052,7 +1081,7 @@ export function generateThreadTool(f: ThreadFeature): THREE.BufferGeometry | nul
 
   // Internal thread tap bore
   const r = (f.isInternal ? d : Math.max(0.5, d - 1.0825 * f.pitch)) / 2;
-  const g = new THREE.CylinderGeometry(r, r, H, 32);
+  const g = new THREE.CylinderGeometry(r, r, H, segmentsPerTurn(r));
   g.applyMatrix4(rotZ);
   g.translate(f.center.x, f.center.y, zMid);
 
@@ -1091,18 +1120,34 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
       if (!touched.length) { bodies.push({ id: `body-${++bodySeq}`, name: `Body ${bodySeq}`, geometry: tool, featureId: fid }); return; }
       // dense bodies only: the CSG blow-up needs many triangles and a 1 µm step shows up as a seam edge
       const dense = touched.reduce((n, b) => n + triCount(b.geometry), 0) > GROW_TOOL_MIN_TRIS;
-      let acc = new Brush(dense ? growTool(tool) : tool);
-      for (const b of touched) acc = evaluator.evaluate(acc, new Brush(b.geometry), ADDITION) as Brush;
-      touched[0].geometry = normalise(acc.geometry);
+      let acc: THREE.BufferGeometry | null = dense ? growTool(tool) : tool;
+      const closedIn = touched.every((b) => isWatertight(b.geometry));
+      let open = false;
+      for (const b of touched) {
+        if (!acc) break;
+        const r = checkedBoolean(evaluator, acc, b.geometry, ADDITION);
+        acc = r.geometry; open = r.open;
+      }
+      if (!acc) { errors[fid] = 'empty'; return; }
+      if (open && closedIn) { errors[fid] = 'mesh-open'; return; }
+      touched[0].geometry = acc;
       for (const b of touched.slice(1)) bodies.splice(bodies.indexOf(b), 1);
       return;
     }
     if (!touched.length) { errors[fid] = 'no-intersection'; return; }
-    for (const b of touched) {
-      const res = evaluator.evaluate(new Brush(b.geometry), new Brush(tool), op === 'cut' ? SUBTRACTION : INTERSECTION) as Brush;
-      if (triCount(res.geometry) === 0) bodies.splice(bodies.indexOf(b), 1);
-      else b.geometry = normalise(res.geometry);
-    }
+    for (const b of touched) bodyBoolean(fid, b, tool, op === 'cut' ? SUBTRACTION : INTERSECTION);
+  };
+  /**
+   * body ∘ tool with the manifold check: an empty result removes the body; a result with open
+   * edges from a closed input is refused (the body stays as it was) and reported as a feature
+   * error instead of handing a broken solid to the viewport and to later features.
+   */
+  const bodyBoolean = (fid: string, b: Body, tool: THREE.BufferGeometry, op: CsgOp) => {
+    const closedIn = isWatertight(b.geometry);
+    const r = checkedBoolean(evaluator, b.geometry, tool, op);
+    if (!r.geometry) { const i = bodies.indexOf(b); if (i >= 0) bodies.splice(i, 1); return; }
+    if (r.open && closedIn) { errors[fid] = 'mesh-open'; return; }
+    b.geometry = r.geometry;
   };
   const sketches = new Map<string, SketchFeature>();
   const last = upToIndex ?? doc.features.length - 1;
@@ -1177,10 +1222,13 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
       if (!main || toolBodies.length !== f.toolBodyIds.filter((id) => id !== f.mainBodyId).length) { errors[f.id] = 'body-missing'; return; }
       if (!toolBodies.length) { errors[f.id] = 'combine-tools'; return; }
       const op = f.op === 'add' ? ADDITION : f.op === 'subtract' ? SUBTRACTION : INTERSECTION;
-      let acc = new Brush(main.geometry);
-      for (const t of toolBodies) acc = evaluator.evaluate(acc, new Brush(t.geometry), op) as Brush;
-      if (triCount(acc.geometry) === 0) { errors[f.id] = 'combine-empty'; return; }
-      main.geometry = normalise(acc.geometry);
+      const closedIn = isWatertight(main.geometry) && toolBodies.every((t) => isWatertight(t.geometry));
+      let acc: THREE.BufferGeometry | null = main.geometry;
+      let open = false;
+      for (const t of toolBodies) { if (!acc) break; const r = checkedBoolean(evaluator, acc, t.geometry, op); acc = r.geometry; open = r.open; }
+      if (!acc) { errors[f.id] = 'combine-empty'; return; }
+      if (open && closedIn) { errors[f.id] = 'mesh-open'; return; }
+      main.geometry = acc;
       tools[f.id] = toolBodies.length === 1 ? toolBodies[0].geometry : normalise(BufferGeometryUtils.mergeGeometries(toolBodies.map((t) => t.geometry), false)!);
       for (const t of toolBodies) bodies.splice(bodies.indexOf(t), 1);
       return;
@@ -1271,8 +1319,7 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
       if (jobs.length) tools[f.id] = jobs.length === 1 ? jobs[0].tool : normalise(BufferGeometryUtils.mergeGeometries(jobs.map((j) => j.tool), false)!);
       for (const j of jobs) {
         if (!bodies.includes(j.body)) continue;
-        const res = evaluator.evaluate(new Brush(j.body.geometry), new Brush(j.tool), j.convex ? SUBTRACTION : ADDITION) as Brush;
-        if (triCount(res.geometry) > 0) j.body.geometry = normalise(weldVertices(res.geometry));
+        bodyBoolean(f.id, j.body, j.tool, j.convex ? SUBTRACTION : ADDITION);
       }
       return;
     }
@@ -1531,11 +1578,7 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
       const tb = boxOf(tool);
       const touched = bodies.filter((b) => boxOf(b.geometry).intersectsBox(tb));
       if (!touched.length) { errors[f.id] = 'no-intersection'; return; }
-      for (const b of touched) {
-        const res = evaluator.evaluate(new Brush(b.geometry), new Brush(tool), SUBTRACTION) as Brush;
-        if (triCount(res.geometry) === 0) bodies.splice(bodies.indexOf(b), 1);
-        else b.geometry = normalise(res.geometry);
-      }
+      for (const b of touched) bodyBoolean(f.id, b, tool, SUBTRACTION);
       return;
     }
 
@@ -1547,11 +1590,7 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
       const tb = boxOf(tool);
       const touched = bodies.filter((b) => boxOf(b.geometry).intersectsBox(tb));
       if (!touched.length) { errors[f.id] = 'no-intersection'; return; }
-      for (const b of touched) {
-        const res = evaluator.evaluate(new Brush(b.geometry), new Brush(tool), SUBTRACTION) as Brush;
-        if (triCount(res.geometry) === 0) bodies.splice(bodies.indexOf(b), 1);
-        else b.geometry = normalise(res.geometry);
-      }
+      for (const b of touched) bodyBoolean(f.id, b, tool, SUBTRACTION);
       return;
     }
 
@@ -1584,12 +1623,7 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
       const tb = boxOf(combined);
       const touched = bodies.filter((b) => boxOf(b.geometry).intersectsBox(tb));
       if (!touched.length) { errors[f.id] = 'no-intersection'; return; }
-      for (const b of touched) {
-        const op = isCut ? SUBTRACTION : ADDITION;
-        const res = evaluator.evaluate(new Brush(b.geometry), new Brush(combined), op) as Brush;
-        if (triCount(res.geometry) === 0) bodies.splice(bodies.indexOf(b), 1);
-        else b.geometry = normalise(res.geometry);
-      }
+      for (const b of touched) bodyBoolean(f.id, b, combined, isCut ? SUBTRACTION : ADDITION);
       return;
     }
 
@@ -1619,12 +1653,7 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
       const tb = boxOf(combined);
       const touched = bodies.filter((b) => boxOf(b.geometry).intersectsBox(tb));
       if (!touched.length) { errors[f.id] = 'no-intersection'; return; }
-      for (const b of touched) {
-        const op = isCut ? SUBTRACTION : ADDITION;
-        const res = evaluator.evaluate(new Brush(b.geometry), new Brush(combined), op) as Brush;
-        if (triCount(res.geometry) === 0) bodies.splice(bodies.indexOf(b), 1);
-        else b.geometry = normalise(res.geometry);
-      }
+      for (const b of touched) bodyBoolean(f.id, b, combined, isCut ? SUBTRACTION : ADDITION);
       return;
     }
 
@@ -1643,19 +1672,14 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
       const tb = boxOf(mirrorTool);
       const touched = bodies.filter((b) => boxOf(b.geometry).intersectsBox(tb));
       if (!touched.length) { errors[f.id] = 'no-intersection'; return; }
-      for (const b of touched) {
-        const op = isCut ? SUBTRACTION : ADDITION;
-        const res = evaluator.evaluate(new Brush(b.geometry), new Brush(mirrorTool), op) as Brush;
-        if (triCount(res.geometry) === 0) bodies.splice(bodies.indexOf(b), 1);
-        else b.geometry = normalise(res.geometry);
-      }
+      for (const b of touched) bodyBoolean(f.id, b, mirrorTool, isCut ? SUBTRACTION : ADDITION);
       return;
     }
 
     const sf = sketches.get(f.sketchId);
     if (!sf) { errors[f.id] = 'sketch-missing'; return; }
     const regions = selectRegions(sf.sketch, f.regionKeys);
-    if (!regions.length) { errors[f.id] = 'no-profile'; return; }
+    if (!regions.length) { errors[f.id] = profileError(sf.sketch); return; }
 
     let tool: THREE.BufferGeometry | null = null;
     // pad cut tools so their caps never coincide with body faces (see extrudeRegions)

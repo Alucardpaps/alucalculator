@@ -8,7 +8,7 @@
  * this file only adapts input/output, verified by src/tests/xrCalcForm.test.ts over every registry schema.
  */
 
-import { createValidatedValue, type ValidatedEngineeringValue } from '@/types/engineering';
+import { createValidatedValue, type CalculationResult, type ValidatedEngineeringValue } from '@/types/engineering';
 import { isSchemaV2, type CalculatorSchemaV2, type SchemaInputField } from '@/types/calculator-schema-v2';
 
 export type FieldKind = 'number' | 'option' | 'boolean' | 'unsupported';
@@ -103,6 +103,15 @@ export function evaluateForm(schema: CalculatorSchemaV2, values: Record<string, 
     return { ok: true, outputs, warnings: (r?.warnings ?? []).map((w) => w.message) };
   } catch (err) {
     return { ok: false, outputs: [], warnings: [], error: (err as Error)?.message || String(err) };
+  }
+}
+
+/** The schema engine's raw result (typed values, severities, arrays) for visuals; null when the engine throws. */
+export function engineResult(schema: CalculatorSchemaV2, values: Record<string, number | string | boolean>): CalculationResult | null {
+  try {
+    return schema.calculationEngine(validated(schema, values)) ?? null;
+  } catch {
+    return null;
   }
 }
 
