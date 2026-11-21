@@ -79,7 +79,7 @@ describe('Sheet layout', () => {
     expect(tableY).toBeGreaterThan(0);
     expect(Math.min(...xs)).toBeGreaterThan(1188 - 20 - 520);
     expect(Math.max(...xs)).toBeLessThan(1188 - 20);
-    expect(tableX).toBe(1188 - 20 - 460);
+    expect(tableX).toBeCloseTo(1188 - 28.3 - 460, 1); // ISO 5457 10 mm frame margin
   });
 });
 

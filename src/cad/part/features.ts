@@ -501,6 +501,8 @@ export interface PartDoc {
   name: string;
   features: Feature[];
   linkedPartId?: string;
+  /** Render material of the part's bodies (rendering/materials/renderMaterialLibrary.ts). */
+  appearance?: import('@/design-studio/rendering/materials/renderMaterialLibrary').PartAppearance;
 }
 
 export interface Body {

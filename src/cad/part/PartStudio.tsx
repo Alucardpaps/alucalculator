@@ -22,7 +22,7 @@ import {
   PackageOpen, Shapes, Waves, FoldVertical, Route, Layers3, SquareStack,
   LayoutTemplate, Hexagon,
   SquareRoundCorner, TriangleRight, Columns3, SquareDashed, Axis3d, Crosshair, Merge, Split, Move, Scaling, Weight, Slice,
-  SlidersHorizontal,
+  SlidersHorizontal, Aperture,
 } from 'lucide-react';
 import { springRateEN13906, lineChain, curveChain, sheetMetalFlatDxf, type ShellFace, type EdgeFlangeSpec } from './advancedFeatures';
 import { TEMPLATES, buildTemplate } from './templates';
@@ -55,8 +55,12 @@ import { loadCADGeometry } from '@/design-studio/cadGeometryStorage';
 import { prepareStudioGeometry, resolvePartGeometry } from './partDocBridge';
 import { createCustomGeometry } from '@/design-studio/geometryFactory';
 import { ISO_METRIC_HOLES } from '@/design-studio/holeStandards';
+import { useRealism } from '@/design-studio/rendering/realism/realismStore';
+import { RENDER_MATERIALS, RENDER_MATERIAL_GROUPS, getRenderMaterial } from '@/design-studio/rendering/materials/renderMaterialLibrary';
 
 const PartViewport = dynamic(() => import('./PartViewport').then((m) => m.PartViewport), { ssr: false });
+// path-traced render view (standalone /part-studio; inside the 3D studio the host mounts its own)
+const RenderStudio = dynamic(() => import('@/design-studio/rendering/render/RenderStudio'), { ssr: false });
 
 export interface PartStudioProps {
   /** close button (when embedded in the 3D studio) */
@@ -275,6 +279,8 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
 
   const display = usePartDisplay();
   const [showDisplay, setShowDisplay] = useState(false);
+  const realismLive = useRealism((s) => s.live.enabled);
+  const renderViewOpen = useRealism((s) => s.renderOpen);
   // the kernel reads the tessellation quality globally; keep it in step before rebuilding
   setTessQuality(display.tessQuality);
   const regen = useMemo(() => regenerate(doc, undefined, baseGeometry), [doc, baseGeometry, display.tessQuality]);
@@ -680,6 +686,8 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
         <Btn icon={<SlidersHorizontal size={15} />} label={t12(language, 'Display', 'Görüntü')} active={showDisplay} onClick={() => setShowDisplay((v) => !v)} title={t12(language, 'Display options: smooth shading and tessellation quality', 'Görüntü seçenekleri: yumuşak gölgeleme ve tessellation kalitesi')} />
       </Group>
       <div className="flex-1" />
+      <Btn icon={<Sparkles size={15} />} label={t12(language, 'Realistic', 'Gerçekçi')} active={realismLive} onClick={() => useRealism.getState().setLive({ enabled: !realismLive })} title={t12(language, 'Realistic preview: materials, studio reflections, tone mapping, AO and contact shadows', 'Gerçekçi önizleme: malzemeler, stüdyo yansımaları, ton eşleme, AO ve temas gölgeleri')} />
+      <Btn icon={<Aperture size={15} />} label={t12(language, 'Render', 'Render')} onClick={() => useRealism.getState().openRender('part')} disabled={!regen.bodies.length} title={t12(language, 'Path-traced render with PNG export', 'PNG dışa aktarımlı ışın izlemeli render')} />
       <Btn icon={<Download size={15} />} label="STL" onClick={downloadSTL} disabled={!regen.bodies.length} />
       {onSendBodies && (
         <Btn
@@ -2654,6 +2662,7 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
               <label className="flex items-center gap-1.5 text-[var(--alu)]"><input type="checkbox" checked={st.section.flip} onChange={(e) => st.setSection({ flip: e.target.checked })} />{t12(language, 'Flip side', 'Ters taraf')}</label>
             </div>
           )}
+          {!embedded && renderViewOpen && <RenderStudio />}
           {showDisplay && (
             <div data-testid="part-display-options" className="absolute bottom-3 right-3 z-20 w-60 rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] p-2 text-[11px] text-[var(--ink)] shadow-xl">
               <div className="mb-1.5 flex items-center justify-between font-semibold"><span className="flex items-center gap-1.5"><SlidersHorizontal size={14} className="text-[var(--cyan)]" />{t12(language, 'Display options', 'Görüntü seçenekleri')}</span>
@@ -2678,6 +2687,34 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
                 ))}
               </div>
               <div className="mt-1.5 text-[10px] text-[var(--muted)]">{t12(language, 'STL export always uses the fine tessellation.', 'STL dışa aktarımı her zaman ince tessellation kullanır.')}</div>
+              {/* render material of the bodies (saved with the part document) */}
+              <div className="mb-1 mt-2 text-[var(--muted)]">{t12(language, 'Body material (appearance)', 'Gövde malzemesi (görünüm)')}</div>
+              <select
+                data-testid="part-appearance-select"
+                value={doc.appearance?.materialId ?? ''}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  const next = { ...doc };
+                  if (id) next.appearance = { materialId: id, ...(doc.appearance?.tint ? { tint: doc.appearance.tint } : {}) };
+                  else delete next.appearance;
+                  st.setDoc(next);
+                  if (id && !realismLive) useRealism.getState().setLive({ enabled: true });
+                }}
+                className="w-full rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] px-1.5 py-1 text-[11px]"
+              >
+                <option value="">{t12(language, 'Automatic (from mass material)', 'Otomatik (kütle malzemesinden)')}</option>
+                {RENDER_MATERIAL_GROUPS.map((g) => (
+                  <optgroup key={g.id} label={language === 'tr' ? g.nameTr : t12(language, g.name)}>
+                    {RENDER_MATERIALS.filter((m) => m.group === g.id).map((m) => <option key={m.id} value={m.id}>{language === 'tr' ? m.nameTr : t12(language, m.name)}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+              {getRenderMaterial(doc.appearance?.materialId)?.tintable && (
+                <label className="mt-1.5 flex items-center gap-1.5 text-[var(--alu)]">
+                  <input type="color" value={doc.appearance?.tint ?? '#2f5f9e'} onChange={(e) => st.setDoc({ ...doc, appearance: { materialId: doc.appearance!.materialId, tint: e.target.value } })} />
+                  {t12(language, 'Colour', 'Renk')}
+                </label>
+              )}
             </div>
           )}
           {mode === 'sketch' && hud.readout && (

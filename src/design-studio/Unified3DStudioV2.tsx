@@ -128,6 +128,9 @@ import { SheetMetalStudioModal } from '@/design-studio/SheetMetalStudioModal';
 import { StudioRegionsContext, type StudioRegionEls } from '@/design-studio/v2/studioRegions';
 import { ModeSwitchBar, MODE_META, type Crumb } from '@/design-studio/v2/ModeSwitchBar';
 import { useAegisCadHost } from '@/store/aegisStore';
+import { useRealism } from './rendering/realism/realismStore';
+import { RealismControls } from './rendering/realism/RealismControls';
+import { PartAppearancePanel } from './rendering/materials/PartAppearancePanel';
 import {
   consumePendingSheetMetalForStudio,
   savePendingSheetMetalForCalculator,
@@ -140,6 +143,7 @@ const PartStudioHost = dynamic(() => import('./v2/PartStudioHost').then((m) => m
 const FreeformHost = dynamic(() => import('./v2/FreeformHost').then((m) => m.FreeformHost), { ssr: false });
 const WeldStudioHost = dynamic(() => import('./weldments/WeldStudioHost').then((m) => m.WeldStudioHost), { ssr: false });
 const SubAssemblyStudio = dynamic(() => import('./SubAssemblyStudio').then((m) => m.SubAssemblyStudio), { ssr: false });
+const RenderStudio = dynamic(() => import('./rendering/render/RenderStudio'), { ssr: false });
 const DesignViewport = dynamic(
   () => import('@/design-studio/DesignViewport').then((m) => m.DesignViewport || m.default),
   {
@@ -193,6 +197,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
   const [leftOpen, setLeftOpenRaw] = useState<boolean>(true);
   // immersive VR open: the desktop canvas is unmounted so the headset gets the whole GPU
   const [vrActive, setVrActive] = useState(false);
+  const renderViewOpen = useRealism((s) => s.renderOpen);
   const [rightOpen, setRightOpenRaw] = useState<boolean>(true);
   // panel collapsed state is shared by every mode and survives F5
   const persistPanel = (key: string, v: boolean) => { try { window.localStorage.setItem(key, v ? '1' : '0'); } catch { /* storage unavailable */ } };
@@ -246,7 +251,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (window.innerWidth >= 1024) {
+    if (window.innerWidth >= 1200) {
       setLeftOpenRaw(true);
       setRightOpenRaw(true);
     } else if (window.innerWidth >= 768) {
@@ -260,7 +265,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
       const lo = window.localStorage.getItem('alucad-3d-left-open');
       const ro = window.localStorage.getItem('alucad-3d-right-open');
       if (lo !== null && window.innerWidth >= 768) setLeftOpenRaw(lo === '1');
-      if (ro !== null && window.innerWidth >= 1024) setRightOpenRaw(ro === '1');
+      if (ro !== null && window.innerWidth >= 1200) setRightOpenRaw(ro === '1');
     } catch { /* storage unavailable */ }
     const params = new URLSearchParams(window.location.search);
     const wb = params.get('wb') as V2WorkbenchId;
@@ -325,7 +330,9 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
 
   // Automatically open right inspector when a part is selected
   useEffect(() => {
-    if (selectedId) {
+    // Auto-open the inspector on selection only where it does not cover the canvas (≥1200 px);
+    // on phones/tablets the bottom bar toggles it.
+    if (selectedId && typeof window !== 'undefined' && window.innerWidth >= 1200) {
       setRightOpenRaw(true);
     }
   }, [selectedId]);
@@ -1157,9 +1164,9 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
         data-testid="mode-ribbon"
         data-mode={activeMode}
         style={{ borderBottomColor: MODE_META[activeMode].accent }}
-        className="relative flex flex-nowrap whitespace-nowrap items-center justify-between gap-x-3 px-3 py-1 min-h-[38px] border-b-2 bg-[var(--bg-0)] z-30 shrink-0 text-[10px]"
+        className="relative flex flex-wrap whitespace-nowrap items-center justify-between gap-x-3 gap-y-1 px-3 py-1 min-h-[38px] border-b-2 bg-[var(--bg-0)] z-30 shrink-0 text-[10px]"
       >
-        <div className={`flex flex-nowrap items-center gap-x-3 min-w-0 flex-1 ${activeMode === 'assembly' || activeMode === 'weld' ? '' : 'overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'}`}>
+        <div className={`flex items-center gap-x-3 min-w-0 flex-1 basis-[min(100%,48rem)] ${activeMode === 'assembly' || activeMode === 'weld' ? 'flex-wrap gap-y-1' : 'flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'}`}>
           {/* first cell: mode name + icon */}
           <div className="flex items-center gap-1.5 pr-3 border-r border-[var(--line)] font-bold text-[11px]" style={{ color: MODE_META[activeMode].accent }}>
             {React.createElement(MODE_META[activeMode].icon, { size: 14 })}
@@ -1255,7 +1262,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
         </div>
 
         {/* Right: labelled AI group. Full labels from 1100px up; below that icons only (tooltips + aria-labels carry the meaning). */}
-        <div data-testid="ai-action-group" role="group" aria-label={t12(language, 'AI actions', 'AI işlemleri')} className="flex items-center gap-1.5 shrink-0 pl-3 border-l border-[var(--line)]">
+        <div data-testid="ai-action-group" role="group" aria-label={t12(language, 'AI actions', 'AI işlemleri')} className="ml-auto flex items-center gap-1.5 shrink-0 pl-3 border-l border-[var(--line)]">
           <span className="text-[9px] font-bold text-[var(--alu-dim)] whitespace-nowrap">{t12(language, 'AI', 'AI')}</span>
           <div className="relative hidden min-[1100px]:block w-[190px] min-[1500px]:w-[280px] shrink-0">
             <Wand2 size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--cyan)]" />
@@ -1644,6 +1651,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
           <div className="absolute bottom-3 right-3 z-20 flex flex-wrap items-center gap-1.5 p-1.5 rounded-[var(--radius-s)] bg-[var(--bg-0)]/95 border border-[var(--line)] text-[9.5px] shadow-lg">
             {/* enters VR on a headset, otherwise opens a short help popover */}
             <VrEntryButton onActiveChange={setVrActive} />
+            <RealismControls target={partStudioOpen || isPartStudioOpenStore ? 'part' : 'assembly'} />
             <div className="flex items-center gap-1">
               <button
                 onClick={() => triggerCameraView('iso')}
@@ -1724,6 +1732,8 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
           </div>
         </main>
         </StudioRegionsContext.Provider>
+        {/* on-demand path-traced render view (loads the path tracer only when opened) */}
+        {renderViewOpen && <RenderStudio />}
 
         {/* Toggle Right Drawer Button */}
         <button
@@ -1892,6 +1902,9 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                           </option>
                         ))}
                       </select>
+
+                      {/* Render material (appearance) per part / face */}
+                      <PartAppearancePanel part={selected} />
 
                       {/* Quick Color Swatches & CoG Toggle */}
                       <div className="flex items-center justify-between pt-1">

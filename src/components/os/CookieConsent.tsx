@@ -45,6 +45,7 @@ export const CookieConsent: React.FC = () => {
   return (
     <div
       role="dialog"
+      data-cookie-banner
       aria-label={t12(language, 'Cookies & ads', 'Çerezler ve reklamlar')}
       className="fixed bottom-20 right-4 z-[10001] max-w-sm sm:right-6 lg:bottom-6"
     >

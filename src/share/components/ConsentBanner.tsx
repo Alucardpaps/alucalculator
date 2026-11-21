@@ -60,7 +60,7 @@ export const ConsentBanner: React.FC = () => {
   if (!isVisible) return null;
 
   return (
-    <div className="fixed bottom-2 left-2 right-2 sm:bottom-4 sm:left-4 sm:right-4 md:left-auto md:right-4 z-50 max-w-lg bg-[var(--bg-1)] border border-[var(--line-strong)] rounded-[var(--radius-m)] shadow-2xl p-3 sm:p-4 md:p-5 text-[var(--ink)] animate-in slide-in-from-bottom-3 duration-300 max-h-[88vh] overflow-y-auto">
+    <div data-consent-privacy className="fixed bottom-2 left-2 right-2 sm:bottom-4 sm:left-4 sm:right-4 md:left-auto md:right-4 z-50 max-w-lg bg-[var(--bg-1)] border border-[var(--line-strong)] rounded-[var(--radius-m)] shadow-2xl p-3 sm:p-4 md:p-5 text-[var(--ink)] animate-in slide-in-from-bottom-3 duration-300 max-h-[88vh] overflow-y-auto">
       <div className="flex items-start space-x-2.5 sm:space-x-3">
         <div className="p-1.5 sm:p-2 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--cyan-dim)] text-[var(--cyan)] shrink-0 hidden xs:block">
           <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -108,25 +108,25 @@ export const ConsentBanner: React.FC = () => {
             </label>
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:justify-end sm:gap-2 pt-2 border-t border-[var(--line)]">
+          <div className="flex flex-wrap items-stretch justify-end gap-1.5 sm:items-center sm:gap-2 pt-2 border-t border-[var(--line)]">
             <button
               type="button"
               onClick={handleRejectAll}
-              className="px-2 sm:px-3 py-1.5 rounded-[var(--radius-s)] text-[11px] sm:text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)] bg-[var(--bg-2)] border border-[var(--line)] hover:border-[var(--line-strong)] transition cursor-pointer text-center truncate"
+              className="px-2 sm:px-3 py-1.5 rounded-[var(--radius-s)] text-[11px] sm:text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)] bg-[var(--bg-2)] border border-[var(--line)] hover:border-[var(--line-strong)] transition cursor-pointer text-center leading-tight flex-1 sm:flex-none min-h-9"
             >
               {t12(language, 'Reject All', 'Tümünü reddet')}
             </button>
             <button
               type="button"
               onClick={handleAcceptSelected}
-              className="px-2 sm:px-3 py-1.5 rounded-[var(--radius-s)] text-[11px] sm:text-xs font-semibold text-[var(--alu)] bg-[var(--bg-3)] hover:bg-[var(--bg-2)] border border-[var(--line-strong)] transition cursor-pointer text-center truncate"
+              className="px-2 sm:px-3 py-1.5 rounded-[var(--radius-s)] text-[11px] sm:text-xs font-semibold text-[var(--alu)] bg-[var(--bg-3)] hover:bg-[var(--bg-2)] border border-[var(--line-strong)] transition cursor-pointer text-center leading-tight flex-1 sm:flex-none min-h-9"
             >
               {t12(language, 'Save Choices', 'Seçimleri kaydet')}
             </button>
             <button
               type="button"
               onClick={handleAcceptAll}
-              className="px-2 sm:px-3.5 py-1.5 rounded-[var(--radius-s)] text-[11px] sm:text-xs font-bold text-[var(--accent-ink)] bg-[var(--cyan)] hover:bg-[var(--cyan)] transition shadow cursor-pointer font-mono uppercase text-center truncate"
+              className="px-2 sm:px-3.5 py-1.5 rounded-[var(--radius-s)] text-[11px] sm:text-xs font-bold text-[var(--accent-ink)] bg-[var(--cyan)] hover:bg-[var(--cyan)] transition shadow cursor-pointer font-mono uppercase text-center leading-tight flex-1 sm:flex-none min-h-9"
             >
               {t12(language, 'Accept All', 'Tümünü kabul et')}
             </button>

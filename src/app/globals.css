@@ -197,6 +197,33 @@ html {
   }
 }
 
+/* ── Legibility floor ──
+   ~6000 call sites use text-[8px]/[9px]/[10px]. On 1366×768 / 1600×900 monitors (≈20") that is unreadable.
+   Unlayered rules win over Tailwind's @layer utilities, so one place raises the floor site-wide.
+   Scales with the user's --font-scale preference. */
+.text-\[8px\] { font-size: calc(10px * var(--font-scale, 1)); }
+.text-\[9px\] { font-size: calc(10.5px * var(--font-scale, 1)); }
+.text-\[10px\] { font-size: calc(11px * var(--font-scale, 1)); }
+
+/* Two consent dialogs never stack on top of each other: the cookie/ads one waits for the privacy one. */
+body:has([data-consent-privacy]) [data-cookie-banner] { display: none; }
+
+/* Touch targets on coarse pointers (phones/tablets) */
+@media (pointer: coarse) and (max-width: 1024px) {
+  button:not(.touch-compact),
+  select,
+  [role="tab"],
+  [role="menuitem"],
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+    min-height: 36px;
+  }
+}
+
+/* Tables never push the page wider than the viewport */
+@media (max-width: 768px) {
+  body { overflow-x: clip; }
+}
+
 html,
 body {
   @apply h-full w-full;

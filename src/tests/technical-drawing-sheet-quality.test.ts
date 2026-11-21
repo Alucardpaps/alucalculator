@@ -28,7 +28,7 @@ function boxPart(id: string, name: string, w: number, h: number, d: number, pos 
 /** Visible (solid) edge lines inside one view group of the SVG. */
 function lineCoords(svg: string): Array<[number, number, number, number]> {
   const out: Array<[number, number, number, number]> = [];
-  const re = /<line x1="(-?[\d.]+)" y1="(-?[\d.]+)" x2="(-?[\d.]+)" y2="(-?[\d.]+)" stroke="[^"]+" stroke-width="(0\.8|1\.05)" stroke-linecap="round" \/>/g;
+  const re = /<line x1="(-?[\d.]+)" y1="(-?[\d.]+)" x2="(-?[\d.]+)" y2="(-?[\d.]+)" stroke="[^"]+" stroke-width="(0\.8|1\.05|0\.99|1\.41)" stroke-linecap="round" \/>/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(svg))) out.push([+m[1], +m[2], +m[3], +m[4]]);
   return out;

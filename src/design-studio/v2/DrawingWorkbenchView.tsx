@@ -29,18 +29,16 @@ import {
   Wand2,
   Edit3,
   Info,
+  SlidersHorizontal,
+  Plus,
 } from 'lucide-react';
 
-const SHEET_DIMENSIONS: Record<'A4' | 'A3' | 'A2', { w: number; h: number }> = {
-  A4: { w: 840, h: 594 },
-  A3: { w: 1188, h: 840 },
-  A2: { w: 1680, h: 1188 },
-};
 import { useI18nStore } from '@/store/i18nStore';
 import { t12, t12f } from '@/locales/t12';
 import { useDesignStore, type DesignPart } from '@/design-studio/designStore';
 import {
   generateTechnicalDrawingSVG,
+  sheetMassProperties,
   generateBatchDrawingsHTML,
   formatDrawingScale,
   type DrawingSheetConfig,
@@ -52,7 +50,6 @@ import {
   generateDeterministicDrawingDetails,
   type AiDrawingDetailingResult,
 } from '@/design-studio/aiDrawingCopilot';
-import { calculateAssemblyMassProperties } from '@/design-studio/materialsEngine';
 import { resolvePartMaterial, defaultProcessSpec } from '@/design-studio/partMaterial';
 import { downloadFile } from '@/design-studio/exporter';
 import { extractPartManufacturingSpec } from '@/design-studio/drawingManufacturingDims';
@@ -62,6 +59,9 @@ import { DrawingEditPanel, type DrawingEditMode } from './DrawingEditPanel';
 import { weldsFromBeads, buildDimensionPlanPrompt, validateDimensionPlan, rulesPlan, type SheetOverrides } from '@/design-studio/drawingAnnotations';
 import { askCopilot } from '@/lib/ai/copilotEngine';
 import { Slot } from './studioRegions';
+import { DrawingToolbarMenu } from './DrawingToolbarMenu';
+import { sheetGeometry, type SheetSize, type SheetOrientation, type RevisionRow } from '@/design-studio/drawing/sheetFrame';
+import { sheetSvgToDxf } from '@/design-studio/drawing/sheetSvgToDxf';
 import {
   useReportBranding,
   peekDocumentNumber,
@@ -82,6 +82,12 @@ const AluCAD = dynamic(() => import('@/cad/components/AluCAD').then((m) => m.Alu
   ),
 });
 
+/** Revision rows with content only (blank rows are not printed). */
+function cleanRevisions(rows: RevisionRow[] | undefined): RevisionRow[] | undefined {
+  const r = (rows || []).filter((x) => x.rev.trim() || x.description.trim());
+  return r.length ? r : undefined;
+}
+
 interface DrawingWorkbenchViewProps {
   onClose: () => void;
 }
@@ -96,7 +102,10 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
 
   // Blueprint Controls
   const [targetPartId, setTargetPartId] = useState<string>('all');
-  const [sheetSize, setSheetSize] = useState<'A4' | 'A3' | 'A2'>('A3');
+  const [sheetSize, setSheetSize] = useState<SheetSize>('A3');
+  const [orientation, setOrientation] = useState<SheetOrientation>('landscape');
+  const [viewOrientation, setViewOrientation] = useState<'auto' | 'model'>('auto');
+  const [showSheetOpts, setShowSheetOpts] = useState(false);
   const [projection, setProjection] = useState<'first-angle' | 'third-angle'>('first-angle');
   const [colorTheme, setColorTheme] = useState<DrawingColorTheme>('blueprint');
   const [templateStyle, setTemplateStyle] = useState<DrawingTemplateStyle>('iso7200');
@@ -156,7 +165,8 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
     panY: 0,
   });
 
-  const { w: sheetW, h: sheetH } = SHEET_DIMENSIONS[sheetSize];
+  const geo = useMemo(() => sheetGeometry(sheetSize, orientation), [sheetSize, orientation]);
+  const { W: sheetW, H: sheetH } = geo;
 
   // Auto-fit sheet to container screen with generous margin
   const fitToScreen = useCallback(() => {
@@ -212,7 +222,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
       fitToScreen();
     }, 60);
     return () => clearTimeout(timer);
-  }, [fitToScreen, sheetSize, viewMode]);
+  }, [fitToScreen, sheetSize, orientation, viewMode]);
 
   // Re-fit on container resize
   useEffect(() => {
@@ -404,7 +414,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
   }, [parts, targetPartId]);
 
   // Mass of what is actually on the sheet (a single-part drawing used to show the whole assembly mass).
-  const massProps = useMemo(() => calculateAssemblyMassProperties(activeParts), [activeParts]);
+  const massProps = useMemo(() => sheetMassProperties(activeParts), [activeParts]);
 
   const isSinglePartSheet = targetPartId !== 'all' || parts.length === 1;
   const resolvedMaterial = useMemo(
@@ -449,6 +459,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
       ...sheetTitleBlockConfig(allSheetDetails[key], titleDefaultsFor(single ? sheetParts[0] : null)),
       drawingNumber: brand.assigned[key] || undefined,
       overrides: sheetOverrides(allSheetDetails[key]),
+      revisions: cleanRevisions(allSheetDetails[key]?.revisions),
     };
   }, [allSheetDetails, projectName, language, brand]);
 
@@ -471,6 +482,9 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
     if (parts.length === 0) return '';
     const config: Partial<DrawingSheetConfig> = {
       sheetSize,
+      orientation,
+      viewOrientation,
+      revisions: cleanRevisions(sheetDetails?.revisions),
       projection,
       scale: drawingScale,
       projectName: projectName || 'ALUCALC_PROJECT',
@@ -500,6 +514,8 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
     parts,
     targetPartId,
     sheetSize,
+    orientation,
+    viewOrientation,
     projection,
     drawingScale,
     projectName,
@@ -762,13 +778,13 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
   /** Every sheet (assembly + each part) with its own details and drawing number, one print job. */
   const handleBatchPdf = () => {
     const common: Partial<DrawingSheetConfig> = {
-      sheetSize, projection, projectName: projectName || 'ALUCALC_PROJECT', templateStyle, colorTheme, lang: language,
+      sheetSize, orientation, viewOrientation, projection, projectName: projectName || 'ALUCALC_PROJECT', templateStyle, colorTheme, lang: language,
       date: new Date().toISOString().split('T')[0],
     };
     const sheets: Parameters<typeof generateBatchDrawingsHTML>[0] = [];
     if (parts.length > 1) {
       sheets.push({
-        target: parts, massProps: calculateAssemblyMassProperties(parts),
+        target: parts, massProps: sheetMassProperties(parts),
         config: { ...common, ...sheetConfigFor('all', parts), partName: 'ASSEMBLY', showBomTable: true },
       });
     }
@@ -777,7 +793,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
         ...common, ...sheetConfigFor(p.id, [p]), partName: p.name || 'PART',
         showSectionView: (p.holes?.length ?? 0) > 0 || (p.cuts?.length ?? 0) > 0 || ['gear-blank', 'tube', 'pulley', 'bearing-race'].includes(p.kind) || undefined,
       };
-      const massProps = calculateAssemblyMassProperties([p]);
+      const massProps = sheetMassProperties([p]);
       sheets.push({ target: [p], massProps, config });
       // sheet-metal part whose flat pattern went to sheet 2/2: print that sheet right after it
       if (isSheetMetalPart(p)) {
@@ -802,26 +818,76 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
     ping(t12(language, 'Technical Drawing SVG exported', 'Teknik Resim SVG olarak indirildi'));
   };
 
+  /** Regenerates the current sheet with paper (classic) colours for DXF and print. */
+  const buildPaperSvg = (): string => {
+    const config: Partial<DrawingSheetConfig> = {
+      sheetSize, orientation, viewOrientation,
+      revisions: cleanRevisions(sheetDetails?.revisions),
+      projection, scale: drawingScale,
+      projectName: projectName || 'ALUCALC_PROJECT',
+      partName: targetPartId === 'all' ? (parts.length > 1 ? 'ASSEMBLY' : parts[0]?.name || 'PART') : activeParts[0]?.name || 'PART',
+      ...sheetTitleBlockConfig(sheetDetails, titleDefaultsFor(isSinglePartSheet ? activeParts[0] : null)),
+      drawingNumber,
+      showSectionView: hasInternalFeatures || undefined,
+      overrides: effectiveOverrides,
+      sheetRole: sheetPage === 2 ? 'flat' : undefined,
+      date: new Date().toISOString().split('T')[0],
+      templateStyle,
+      colorTheme: 'classic',
+      lang: language,
+      showBomTable: targetPartId === 'all' && parts.length > 1,
+      showBalloons: showBalloons && targetPartId === 'all' && parts.length > 1,
+    };
+    try { return generateTechnicalDrawingSVG(activeParts, massProps, config); } catch (err) { console.error('Paper SVG generation failed:', err); return ''; }
+  };
+
+  const handleDownloadDXF = () => {
+    const svg = buildPaperSvg();
+    if (!svg) return;
+    try {
+      const result = sheetSvgToDxf(svg);
+      downloadFile(result.dxf, drawingNumber.replace(/[\\/:*?"<>|\s]+/g, '_') + '.dxf', 'application/dxf');
+      const base = t12(language, 'Technical Drawing DXF exported', 'Teknik Resim DXF olarak indirildi');
+      ping(result.warnings.length
+        ? base + ' — ' + t12f(language, '{n} warnings', '{n} uyarı', { n: result.warnings.length })
+        : base);
+    } catch (err) {
+      console.error('DXF export failed:', err);
+      ping(t12(language, 'DXF export failed', 'DXF dışa aktarma başarısız'));
+    }
+  };
+
+  /** Half-section toggle (ISO 128-44); keeps the current cutting-plane offset. */
+  const toggleHalfSection = () => {
+    const autoOffset = Number(drawingSvgString.match(/data-section-offset="(-?[\d.]+)"/)?.[1] || 0);
+    updateOverrides((o) => {
+      const cur = o.section ?? { offset: autoOffset };
+      return { ...o, section: { ...cur, half: !cur.half } };
+    });
+  };
+
+  const updateRevisions = (fn: (rows: RevisionRow[]) => RevisionRow[]) =>
+    setSheetDetails(sheetKey, { revisions: fn(sheetDetails?.revisions || []) });
+
   const handlePrint = () => {
-    if (!drawingSvgString) return;
+    const paperSvg = buildPaperSvg();
+    if (!paperSvg) return;
+    const { paperW, paperH } = geo;
     const printWindow = window.open('', '_blank');
     if (printWindow) {
       printWindow.document.write(`
         <!DOCTYPE html>
         <html>
           <head>
-            <title>${drawingNumber} - ${projectName}</title>
+            <title>${drawingNumber} - ${projectName} (${t12(language, 'Print at 100 % / Actual size for true scale', '%100 / Gerçek boyut ile yazdırın (ölçek doğru olur)')})</title>
             <style>
-              body { margin: 0; padding: 0; display: flex; justify-content: center; align-items: center; background: white; }
-              svg { width: 100vw; height: 100vh; }
-              @media print {
-                body { margin: 0; }
-                svg { width: 100%; height: 100%; }
-              }
+              @page { size: ${paperW}mm ${paperH}mm; margin: 0 }
+              html, body { margin: 0; padding: 0; background: white; }
+              svg { width: ${paperW}mm !important; height: ${paperH}mm !important; display: block; }
             </style>
           </head>
           <body>
-            ${drawingSvgString}
+            ${paperSvg}
             <script>
               window.onload = function() { window.print(); window.close(); }
             </script>
@@ -833,18 +899,18 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
   };
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--bg-0)] text-slate-200 select-none font-mono">
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--bg-0)] text-[var(--ink)] select-none font-mono">
       {/* ─── WORKBENCH SUB-HEADER BAR ─── */}
-      <Slot region="ribbon" className="flex h-10 items-center justify-between border-b border-[var(--line)] bg-[var(--bg-1)] px-3 shrink-0 z-30" hostedClassName="region-ribbon-flat flex shrink-0 flex-nowrap items-center gap-2">
-        {/* Left: Mode Switcher */}
-        <div className="flex items-center gap-2 min-w-0">
+      <Slot region="ribbon" className="flex min-h-10 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-[var(--line)] bg-[var(--bg-1)] px-3 py-1 shrink-0 z-30" hostedClassName="region-ribbon-flat flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        {/* Left: mode switch + primary sheet controls (wraps, never clips) */}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <div className="flex items-center gap-1.5 p-0.5 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)]">
             <button
               onClick={() => setViewMode('blueprint')}
               className={`flex items-center gap-1 px-2.5 py-1 rounded-[var(--radius-s)] text-[10px] font-bold transition-all cursor-pointer ${
                 viewMode === 'blueprint'
                   ? 'bg-[var(--cyan)] text-[var(--accent-ink)] shadow-sm'
-                  : 'text-[var(--alu-dim)] hover:text-white'
+                  : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
               }`}
             >
               <FileText size={12} />
@@ -855,24 +921,21 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
               onClick={() => setViewMode('cad2d')}
               className={`flex items-center gap-1 px-2.5 py-1 rounded-[var(--radius-s)] text-[10px] font-bold transition-all cursor-pointer ${
                 viewMode === 'cad2d'
-                  ? 'bg-[var(--cyan)] text-black shadow-sm'
-                  : 'text-[var(--alu-dim)] hover:text-white'
+                  ? 'bg-[var(--cyan)] text-[var(--accent-ink)] shadow-sm'
+                  : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
               }`}
             >
               <Pencil size={12} />
               <span>{t12(language, '2D ALUCAD DRAFTING', '2D PARAMETRİK ÇİZİM')}</span>
             </button>
           </div>
-        </div>
 
-        {/* Center: Blueprint Specific Controls */}
-        {viewMode === 'blueprint' && (
-          <div className="hidden md:flex items-center gap-2">
+        {viewMode === 'blueprint' && (<>
             {/* Target Selector */}
             <select
               value={targetPartId}
               onChange={(e) => setTargetPartId(e.target.value)}
-              className="bg-[var(--bg-0)] border border-[var(--line)] rounded-[var(--radius-s)] px-2 py-1 text-[10px] text-white font-bold outline-none cursor-pointer"
+              className="bg-[var(--bg-0)] border border-[var(--line)] rounded-[var(--radius-s)] px-2 py-1 text-[10px] text-[var(--ink)] font-bold outline-none cursor-pointer"
             >
               <option value="all">🏢 {t12f(language, 'Full Assembly ({n})', 'Tüm Montaj ({n} Parça)', { n: parts.length })}</option>
               {parts.map((p, idx) => (
@@ -884,12 +947,12 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
 
             {/* Sheet Size */}
             <div className="flex items-center bg-[var(--bg-0)] border border-[var(--line)] rounded-[var(--radius-s)] p-0.5">
-              {(['A4', 'A3', 'A2'] as const).map((sz) => (
+              {(['A4', 'A3', 'A2', 'A1', 'A0'] as const).map((sz) => (
                 <button
                   key={sz}
                   onClick={() => setSheetSize(sz)}
                   className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold ${
-                    sheetSize === sz ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'text-slate-400 hover:text-white'
+                    sheetSize === sz ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'text-[var(--muted)] hover:text-[var(--ink)]'
                   }`}
                 >
                   {sz}
@@ -897,46 +960,9 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
               ))}
             </div>
 
-            {/* Projection Angle */}
-            <div className="flex items-center bg-[var(--bg-0)] border border-[var(--line)] rounded-[var(--radius-s)] p-0.5">
-              <button
-                onClick={() => setProjection('first-angle')}
-                className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                  projection === 'first-angle' ? 'bg-[var(--cyan)] text-black' : 'text-slate-400 hover:text-white'
-                }`}
-                title="1st Angle Projection (ISO / European Standard)"
-              >
-                {t12(language, '1st angle (ISO)', '1. Açı (ISO)')}
-              </button>
-              <button
-                onClick={() => setProjection('third-angle')}
-                className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                  projection === 'third-angle' ? 'bg-[var(--cyan)] text-black' : 'text-slate-400 hover:text-white'
-                }`}
-                title="3rd Angle Projection (ASME / US Standard)"
-              >
-                {t12(language, '3rd angle (ASME)', '3. Açı (ASME)')}
-              </button>
-            </div>
-
-            {/* Theme */}
-            <div className="flex items-center bg-[var(--bg-0)] border border-[var(--line)] rounded-[var(--radius-s)] p-0.5">
-              {(['blueprint', 'classic', 'dark'] as const).map((th) => (
-                <button
-                  key={th}
-                  onClick={() => setColorTheme(th)}
-                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold capitalize ${
-                    colorTheme === th ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {th === 'blueprint' ? 'Mavi' : th === 'classic' ? 'Beyaz' : 'Koyu'}
-                </button>
-              ))}
-            </div>
-
             {/* View Projection Scale */}
             <div className="flex items-center bg-[var(--bg-0)] border border-[var(--line)] rounded-[var(--radius-s)] px-1.5 py-0.5 gap-1">
-              <span className="text-[9px] text-slate-400 font-bold">{t12(language, 'Scale:', 'Ölçek:')}</span>
+              <span className="text-[9px] text-[var(--muted)] font-bold">{t12(language, 'Scale:', 'Ölçek:')}</span>
               <select
                 value={drawingScale}
                 onChange={(e) => setDrawingScale(Number(e.target.value))}
@@ -951,6 +977,80 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
               </select>
             </div>
 
+            {/* Sheet setup menu: orientation + projection */}
+            <DrawingToolbarMenu
+              ariaLabel={t12(language, 'Sheet setup: orientation and projection', 'Pafta düzeni: yön ve izdüşüm')}
+              label={t12(language, 'Layout', 'Düzen')}
+              icon={<SlidersHorizontal size={11} />}
+              width={300}
+            >
+            {/* Orientation */}
+            <div className="flex items-center bg-[var(--bg-0)] border border-[var(--line)] rounded-[var(--radius-s)] p-0.5">
+              {(['landscape', 'portrait'] as const).map((o) => (
+                <button
+                  key={o}
+                  type="button"
+                  onClick={() => setOrientation(o)}
+                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold cursor-pointer ${orientation === o ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'text-[var(--muted)] hover:text-[var(--ink)]'}`}
+                >
+                  {o === 'landscape' ? t12(language, 'Landscape', 'Yatay') : t12(language, 'Portrait', 'Dikey')}
+                </button>
+              ))}
+            </div>
+
+            {/* Projection Angle */}
+            <div className="flex items-center bg-[var(--bg-0)] border border-[var(--line)] rounded-[var(--radius-s)] p-0.5">
+              <button
+                onClick={() => setProjection('first-angle')}
+                className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                  projection === 'first-angle' ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                }`}
+                title="1st Angle Projection (ISO / European Standard)"
+              >
+                {t12(language, '1st angle (ISO)', '1. Açı (ISO)')}
+              </button>
+              <button
+                onClick={() => setProjection('third-angle')}
+                className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                  projection === 'third-angle' ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                }`}
+                title="3rd Angle Projection (ASME / US Standard)"
+              >
+                {t12(language, '3rd angle (ASME)', '3. Açı (ASME)')}
+              </button>
+            </div>
+
+            </DrawingToolbarMenu>
+
+            {/* Appearance menu: colour theme */}
+            <DrawingToolbarMenu
+              ariaLabel={t12(language, 'Appearance: drawing colour theme', 'Görünüm: resim renk teması')}
+              label={t12(language, 'Appearance', 'Görünüm')}
+              width={220}
+            >
+            {/* Theme */}
+            <div className="flex items-center bg-[var(--bg-0)] border border-[var(--line)] rounded-[var(--radius-s)] p-0.5">
+              {(['blueprint', 'classic', 'dark'] as const).map((th) => (
+                <button
+                  key={th}
+                  onClick={() => setColorTheme(th)}
+                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold capitalize ${
+                    colorTheme === th ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  {th === 'blueprint' ? 'Mavi' : th === 'classic' ? 'Beyaz' : 'Koyu'}
+                </button>
+              ))}
+            </div>
+
+            </DrawingToolbarMenu>
+
+            {/* Document menu: drawing number */}
+            <DrawingToolbarMenu
+              ariaLabel={t12(language, 'Document: drawing number', 'Doküman: resim numarası')}
+              label={t12(language, 'Drawing no.', 'Resim no.')}
+              width={340}
+            >
             {/* Drawing number (Settings → Reports & branding numbering template) */}
             <div className="flex items-center bg-[var(--bg-0)] border border-[var(--line)] rounded-[var(--radius-s)] px-1.5 py-0.5 gap-1">
               <span className="text-[9px] text-[var(--muted)] font-bold">{t12(language, 'No:', 'Resim No:')}</span>
@@ -989,18 +1089,19 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
                 </button>
               )}
             </div>
-          </div>
-        )}
+            </DrawingToolbarMenu>
+        </>)}
+        </div>
 
-        {/* Right: Actions & Close */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        {/* Right: view, edit, AI and export (wraps, never clips) */}
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
           {viewMode === 'blueprint' && (
             <>
               {/* Zoom & Fit controls */}
               <div className="flex items-center bg-[var(--bg-0)] border border-[var(--line)] rounded-[var(--radius-s)] p-0.5 mr-1 gap-0.5">
                 <button
                   onClick={handleZoomOut}
-                  className="p-1 text-slate-400 hover:text-white rounded hover:bg-white/5 cursor-pointer"
+                  className="p-1 text-[var(--muted)] hover:text-[var(--ink)] rounded hover:bg-white/5 cursor-pointer"
                   title={t12(language, 'Zoom Out', 'Uzaklaş (-)')}
                 >
                   <ZoomOut size={12} />
@@ -1014,21 +1115,21 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
                 </button>
                 <button
                   onClick={handleZoomIn}
-                  className="p-1 text-slate-400 hover:text-white rounded hover:bg-white/5 cursor-pointer"
+                  className="p-1 text-[var(--muted)] hover:text-[var(--ink)] rounded hover:bg-white/5 cursor-pointer"
                   title={t12(language, 'Zoom In', 'Yakınlaş (+)')}
                 >
                   <ZoomIn size={12} />
                 </button>
                 <button
                   onClick={fitToScreen}
-                  className="p-1 text-slate-400 hover:text-[var(--cyan)] rounded hover:bg-white/5 cursor-pointer"
+                  className="p-1 text-[var(--muted)] hover:text-[var(--cyan)] rounded hover:bg-white/5 cursor-pointer"
                   title={t12(language, 'Fit to Screen (Double Click Canvas)', 'Ekrana Sığdır (Çift Tık)')}
                 >
                   <Maximize2 size={12} />
                 </button>
                 <button
                   onClick={setActualSize}
-                  className="px-1 text-[9px] text-slate-400 hover:text-white rounded hover:bg-white/5 font-bold cursor-pointer"
+                  className="px-1 text-[9px] text-[var(--muted)] hover:text-[var(--ink)] rounded hover:bg-white/5 font-bold cursor-pointer"
                   title={t12(language, '1:1 Actual Size', '1:1 Gerçek Boyut')}
                 >
                   1:1
@@ -1042,14 +1143,25 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
                   className={`px-2 py-1 rounded-[var(--radius-s)] border text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition-all ${
                     showBalloons
                       ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300'
-                      : 'bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border-[var(--line)] text-slate-400'
+                      : 'bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border-[var(--line)] text-[var(--muted)]'
                   }`}
                   title={t12(language, 'Toggle BOM Item Balloons on Isometric View', 'İzometrik Görünüşte Parça Poz Numarası Balonlarını Aç/Kapat')}
                 >
-                  <Tag size={11} className={showBalloons ? 'text-cyan-400' : 'text-slate-400'} />
+                  <Tag size={11} className={showBalloons ? 'text-cyan-400' : 'text-[var(--muted)]'} />
                   <span>{showBalloons ? t12(language, 'Balloons: ON', 'Balonlar: Açık') : t12(language, 'Balloons: OFF', 'Balonlar: Kapalı')}</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => setShowSheetOpts((v) => !v)}
+                aria-expanded={showSheetOpts}
+                className={`px-2 py-1 rounded-[var(--radius-s)] border text-[9.5px] font-bold flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)] ${showSheetOpts ? 'border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--ink)]' : 'border-[var(--line)] bg-[var(--bg-2)] text-[var(--alu)]'}`}
+                title={t12(language, 'Sheet options: section, view orientation, revisions', 'Pafta seçenekleri: kesit, görünüş yönü, revizyonlar')}
+              >
+                <SlidersHorizontal size={11} />
+                <span>{t12(language, 'Sheet', 'Pafta')}</span>
+              </button>
 
               <button
                 type="button"
@@ -1088,43 +1200,116 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
                 <span>{isAiLoading ? t12(language, 'AI Analyzing...', 'AI Analiz Ediyor...') : t12(language, '✨ AI AUTO-DETAIL', '✨ AI AKILLI TEKNİK RESİM')}</span>
               </button>
 
-              <button
-                onClick={handleDownloadSVG}
-                className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-white text-[9.5px] font-bold flex items-center gap-1 cursor-pointer"
-                title="Download Technical Drawing SVG"
-              >
-                <Download size={11} className="text-purple-400" />
-                <span>SVG</span>
-              </button>
+
 
               <button
                 onClick={handlePrint}
-                className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-white text-[9.5px] font-bold flex items-center gap-1 cursor-pointer"
-                title="Print or Save as PDF"
+                className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-[var(--ink)] text-[9.5px] font-bold flex items-center gap-1 cursor-pointer"
+                title={t12(language, 'Print or save as PDF — print at 100 % / Actual size for true scale', 'Yazdır veya PDF kaydet — doğru ölçek için %100 / Gerçek boyut')}
               >
                 <Printer size={11} className="text-cyan-400" />
                 <span>PDF</span>
               </button>
 
+              <DrawingToolbarMenu
+                ariaLabel={t12(language, 'More export formats', 'Diğer dışa aktarma biçimleri')}
+                label={t12(language, 'Export', 'Dışa aktar')}
+                icon={<Download size={11} className="text-[var(--cyan)]" />}
+                closeOnAction
+                width={190}
+              >
+              <button
+                onClick={handleDownloadSVG}
+                className="w-full justify-start px-2 py-1.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-[var(--ink)] text-[9.5px] font-bold flex items-center gap-1 cursor-pointer"
+                title="Download Technical Drawing SVG"
+              >
+                <Download size={11} className="text-purple-400" />
+                <span>SVG</span>
+              </button>
+              <button
+                onClick={handleDownloadDXF}
+                className="w-full justify-start px-2 py-1.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-[var(--ink)] text-[9.5px] font-bold flex items-center gap-1 cursor-pointer"
+                title={t12(language, 'Download DXF (ISO 128 layers, paper mm 1:1)', 'DXF indir (ISO 128 katmanları, kağıt mm 1:1)')}
+              >
+                <Download size={11} className="text-[var(--cyan)]" />
+                <span>DXF</span>
+              </button>
               {parts.length > 1 && (
                 <button
                   onClick={handleBatchPdf}
-                  className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-[var(--ink)] text-[9.5px] font-bold flex items-center gap-1 cursor-pointer"
+                  className="w-full justify-start px-2 py-1.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-[var(--ink)] text-[9.5px] font-bold flex items-center gap-1 cursor-pointer"
                   title={t12(language, 'All sheets (assembly + every part) with their own details, one PDF', 'Tüm paftalar (montaj + her parça) kendi detaylarıyla, tek PDF')}
                 >
                   <Printer size={11} className="text-[var(--cyan)]" />
                   <span>{t12(language, 'All sheets', 'Tüm paftalar')}</span>
                 </button>
               )}
+              </DrawingToolbarMenu>
             </>
           )}
 
         </div>
       </Slot>
 
+      {/* Sheet options: half section, view orientation, revisions */}
+      {viewMode === 'blueprint' && showSheetOpts && (
+        <div className="absolute right-3 top-12 z-40 flex max-h-[70vh] w-[min(380px,calc(100%-24px))] flex-col gap-3 overflow-y-auto rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] p-3 text-[10px] text-[var(--ink)] shadow-2xl">
+          <div className="flex items-center justify-between">
+            <span className="font-bold uppercase tracking-wider text-[var(--muted)]">{t12(language, 'Sheet options', 'Pafta seçenekleri')}</span>
+            <button type="button" onClick={() => setShowSheetOpts(false)} className="cursor-pointer rounded p-0.5 text-[var(--muted)] hover:text-[var(--ink)]" aria-label={t12(language, 'Close', 'Kapat')}>
+              <X size={13} />
+            </button>
+          </div>
+
+          <label className="flex cursor-pointer items-center justify-between gap-2">
+            <span title={t12(language, 'ISO 128-44: one half of a symmetric view in section, the other half as a view', 'ISO 128-44: simetrik görünüşün yarısı kesit, yarısı görünüş')}>
+              {t12(language, 'Half section', 'Yarım kesit')}
+            </span>
+            <input type="checkbox" className="accent-[var(--cyan)]" checked={!!overrides.section?.half} onChange={toggleHalfSection} />
+          </label>
+
+          <label className="flex items-center justify-between gap-2">
+            <span>{t12(language, 'View orientation', 'Görünüş yönü')}</span>
+            <select
+              value={viewOrientation}
+              onChange={(e) => setViewOrientation(e.target.value as 'auto' | 'model')}
+              className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-1.5 py-1 text-[var(--ink)] font-mono text-[9.5px] outline-none focus:border-[var(--cyan)] min-w-0 cursor-pointer"
+            >
+              <option value="auto">{t12(language, 'Auto (shaft horizontal)', 'Otomatik (mil yatay)')}</option>
+              <option value="model">{t12(language, 'As modelled', 'Modellendiği gibi')}</option>
+            </select>
+          </label>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between">
+              <span className="font-bold">{t12(language, 'Revisions', 'Revizyonlar')}</span>
+              <button
+                type="button"
+                onClick={() => updateRevisions((r) => [...r, { rev: String.fromCharCode(65 + Math.min(r.length, 25)), date: new Date().toISOString().split('T')[0], description: '', by: '' }])}
+                className="flex cursor-pointer items-center gap-1 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] px-1.5 py-0.5 font-bold hover:bg-[var(--bg-3)]"
+              >
+                <Plus size={10} />
+                <span>{t12(language, 'Add revision', 'Revizyon ekle')}</span>
+              </button>
+            </div>
+            {(sheetDetails?.revisions || []).map((r, i) => (
+              <div key={i} className="grid grid-cols-[34px_86px_1fr_44px_20px] items-center gap-1">
+                <input value={r.rev} aria-label="Rev" onChange={(e) => updateRevisions((rows) => rows.map((x, j) => (j === i ? { ...x, rev: e.target.value } : x)))} className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-1.5 py-1 text-[var(--ink)] font-mono text-[9.5px] outline-none focus:border-[var(--cyan)] min-w-0" />
+                <input value={r.date} aria-label={t12(language, 'Date', 'Tarih')} onChange={(e) => updateRevisions((rows) => rows.map((x, j) => (j === i ? { ...x, date: e.target.value } : x)))} className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-1.5 py-1 text-[var(--ink)] font-mono text-[9.5px] outline-none focus:border-[var(--cyan)] min-w-0" />
+                <input value={r.description} placeholder={t12(language, 'Description', 'Açıklama')} aria-label={t12(language, 'Description', 'Açıklama')} onChange={(e) => updateRevisions((rows) => rows.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)))} className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-1.5 py-1 text-[var(--ink)] font-mono text-[9.5px] outline-none focus:border-[var(--cyan)] min-w-0" />
+                <input value={r.by ?? ''} placeholder={t12(language, 'By', 'Yapan')} aria-label={t12(language, 'By', 'Yapan')} onChange={(e) => updateRevisions((rows) => rows.map((x, j) => (j === i ? { ...x, by: e.target.value } : x)))} className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-1.5 py-1 text-[var(--ink)] font-mono text-[9.5px] outline-none focus:border-[var(--cyan)] min-w-0" />
+                <button type="button" onClick={() => updateRevisions((rows) => rows.filter((_, j) => j !== i))} className="cursor-pointer text-[var(--muted)] hover:text-[var(--warn)]" aria-label={t12(language, 'Remove', 'Kaldır')}>
+                  <X size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Toast Alert */}
       {toastMsg && (
-        <div className="absolute top-12 left-1/2 -translate-x-1/2 z-50 px-4 py-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] text-black font-bold text-xs shadow-2xl flex items-center gap-2 animate-in fade-in">
+        <div className="absolute top-12 left-1/2 -translate-x-1/2 z-50 px-4 py-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-bold text-xs shadow-2xl flex items-center gap-2 animate-in fade-in">
           <Check size={14} />
           <span>{toastMsg}</span>
         </div>
@@ -1166,7 +1351,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
             }`}
           >
             {parts.length === 0 ? (
-              <div className="flex h-full w-full items-center justify-center text-center text-slate-500 text-xs">
+              <div className="flex h-full w-full items-center justify-center text-center text-[var(--muted)] text-xs">
                 {t12(language, 'No 3D parts to generate drawing from.', 'Teknik resim oluşturmak için sahnede en az 1 parça olmalıdır.')}
               </div>
             ) : (
@@ -1189,10 +1374,10 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
             )}
 
             {/* Floating Navigation HUD at bottom right */}
-            <div className="absolute bottom-3 right-3 z-20 flex items-center gap-1.5 bg-[var(--bg-1)]/90 border border-[var(--line)] px-2 py-1 rounded-[var(--radius-s)] text-[10px] text-slate-300 shadow-2xl">
+            <div className="absolute bottom-3 right-3 z-20 flex items-center gap-1.5 bg-[var(--bg-1)]/90 border border-[var(--line)] px-2 py-1 rounded-[var(--radius-s)] text-[10px] text-[var(--ink)] shadow-2xl">
               <button
                 onClick={handleZoomOut}
-                className="p-1 hover:text-white hover:bg-white/10 rounded cursor-pointer"
+                className="p-1 hover:text-[var(--ink)] hover:bg-white/10 rounded cursor-pointer"
                 title={t12(language, 'Zoom Out', 'Uzaklaş (-)')}
               >
                 <ZoomOut size={13} />
@@ -1208,7 +1393,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
 
               <button
                 onClick={handleZoomIn}
-                className="p-1 hover:text-white hover:bg-white/10 rounded cursor-pointer"
+                className="p-1 hover:text-[var(--ink)] hover:bg-white/10 rounded cursor-pointer"
                 title={t12(language, 'Zoom In', 'Yakınlaş (+)')}
               >
                 <ZoomIn size={13} />
@@ -1218,7 +1403,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
 
               <button
                 onClick={fitToScreen}
-                className="p-1 hover:text-white hover:bg-white/10 rounded flex items-center gap-1 text-[9.5px] font-bold cursor-pointer"
+                className="p-1 hover:text-[var(--ink)] hover:bg-white/10 rounded flex items-center gap-1 text-[9.5px] font-bold cursor-pointer"
                 title={t12(language, 'Fit to Screen (Double Click Canvas)', 'Ekrana Sığdır (Çift Tık)')}
               >
                 <Maximize2 size={12} />
@@ -1227,7 +1412,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
 
               <button
                 onClick={fitToWidth}
-                className="p-1 hover:text-white hover:bg-white/10 rounded text-[9.5px] font-bold cursor-pointer"
+                className="p-1 hover:text-[var(--ink)] hover:bg-white/10 rounded text-[9.5px] font-bold cursor-pointer"
                 title={t12(language, 'Fit to Width', 'Genişliğe Sığdır')}
               >
                 {t12(language, 'Width', 'Genişlik')}
@@ -1235,7 +1420,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
 
               <button
                 onClick={setActualSize}
-                className="p-1 hover:text-white hover:bg-white/10 rounded text-[9.5px] font-bold cursor-pointer"
+                className="p-1 hover:text-[var(--ink)] hover:bg-white/10 rounded text-[9.5px] font-bold cursor-pointer"
                 title={t12(language, '1:1 Actual Size', '1:1 Boyut')}
               >
                 1:1
@@ -1243,7 +1428,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
             </div>
 
             {/* Quick helper badge at bottom left */}
-            <div className="hidden md:flex absolute bottom-3 left-3 z-10 items-center gap-2 px-2.5 py-1 rounded-[var(--radius-s)] bg-black/70 border border-white/10 text-[9.5px] text-slate-300 pointer-events-none">
+            <div className="hidden md:flex absolute bottom-3 left-3 z-10 items-center gap-2 px-2.5 py-1 rounded-[var(--radius-s)] bg-black/70 border border-white/10 text-[9.5px] text-[var(--ink)] pointer-events-none">
               <span className="text-[var(--cyan)] font-bold">💡 {t12(language, 'Tip:', 'İpucu:')}</span>
               <span>{t12(language, 'Mouse wheel to zoom • Drag to pan • Double-click to fit', 'Tekerlek ile Yakınlaş • Sürükle: Kaydır • Çift Tık: Sığdır')}</span>
             </div>
@@ -1265,7 +1450,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
                   <Sparkles size={16} />
                 </div>
                 <div>
-                  <h3 className="text-xs font-bold text-white tracking-wide">
+                  <h3 className="text-xs font-bold text-[var(--ink)] tracking-wide">
                     {t12(language, 'AI TECHNICAL DRAWING & MANUFACTURING SPECIFICATION', 'YAPAY ZEKA TEKNİK RESİM VE İMALAT DETAYLANDIRMASI')}
                   </h3>
                   <p className="text-[10px] text-cyan-400 font-medium">
@@ -1275,7 +1460,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
               </div>
               <button
                 onClick={() => setShowAiModal(false)}
-                className="p-1 rounded text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                className="p-1 rounded text-[var(--muted)] hover:text-[var(--ink)] hover:bg-white/10 cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -1284,14 +1469,14 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
             {/* Target & Rationale Badge */}
             <div className="flex flex-col gap-1.5 rounded-[var(--radius-s)] bg-[var(--bg-0)] p-2.5 border border-[var(--line)]">
               <div className="flex items-center justify-between text-[10px]">
-                <span className="font-bold text-slate-300">
-                  🎯 {t12(language, 'Target Component:', 'Hedef Parça:')} <span className="text-white">{aiDetails.partName}</span>
+                <span className="font-bold text-[var(--ink)]">
+                  🎯 {t12(language, 'Target Component:', 'Hedef Parça:')} <span className="text-[var(--ink)]">{aiDetails.partName}</span>
                 </span>
                 <span className="px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-[9px] font-bold">
                   {aiDetails.isAssembly ? t12(language, 'Assembly Mode', 'Montaj Modu') : t12(language, 'Single Part Mode', 'Tek Parça Modu')}
                 </span>
               </div>
-              <p className="text-[9.5px] text-slate-400 italic">
+              <p className="text-[9.5px] text-[var(--muted)] italic">
                 &ldquo;{aiDetails.engineeringRationale}&rdquo;
               </p>
             </div>
@@ -1300,66 +1485,66 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[10.5px]">
               {/* Material */}
               <div className="flex flex-col gap-1">
-                <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                <label className="text-[9px] font-bold text-[var(--muted)] uppercase tracking-wider">
                   {t12(language, 'Material (ISO / DIN / EN)', 'Malzeme (Standart Tanım)')}
                 </label>
                 <input
                   type="text"
                   value={aiDetails.materialName}
                   onChange={(e) => setAiDetails({ ...aiDetails, materialName: e.target.value })}
-                  className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-2.5 py-1.5 text-white font-mono text-[10px] outline-none focus:border-cyan-400"
+                  className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-2.5 py-1.5 text-[var(--ink)] font-mono text-[10px] outline-none focus:border-cyan-400"
                 />
               </div>
 
               {/* Heat Treatment */}
               <div className="flex flex-col gap-1">
-                <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                <label className="text-[9px] font-bold text-[var(--muted)] uppercase tracking-wider">
                   {t12(language, 'Heat Treatment & Hardness', 'Isıl İşlem & Sertlik Değeri')}
                 </label>
                 <input
                   type="text"
                   value={aiDetails.heatTreatment}
                   onChange={(e) => setAiDetails({ ...aiDetails, heatTreatment: e.target.value })}
-                  className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-2.5 py-1.5 text-white font-mono text-[10px] outline-none focus:border-cyan-400"
+                  className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-2.5 py-1.5 text-[var(--ink)] font-mono text-[10px] outline-none focus:border-cyan-400"
                 />
               </div>
 
               {/* Surface Finish */}
               <div className="flex flex-col gap-1">
-                <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                <label className="text-[9px] font-bold text-[var(--muted)] uppercase tracking-wider">
                   {t12(language, 'Surface Roughness (ISO 1302)', 'Yüzey Hassaslığı (Pürüzlülük)')}
                 </label>
                 <input
                   type="text"
                   value={aiDetails.surfaceFinish}
                   onChange={(e) => setAiDetails({ ...aiDetails, surfaceFinish: e.target.value })}
-                  className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-2.5 py-1.5 text-white font-mono text-[10px] outline-none focus:border-cyan-400"
+                  className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-2.5 py-1.5 text-[var(--ink)] font-mono text-[10px] outline-none focus:border-cyan-400"
                 />
               </div>
 
               {/* Tolerances */}
               <div className="flex flex-col gap-1">
-                <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                <label className="text-[9px] font-bold text-[var(--muted)] uppercase tracking-wider">
                   {t12(language, 'General & Fit Tolerances', 'Genel ve Boyut Toleransları')}
                 </label>
                 <input
                   type="text"
                   value={aiDetails.tolerance}
                   onChange={(e) => setAiDetails({ ...aiDetails, tolerance: e.target.value })}
-                  className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-2.5 py-1.5 text-white font-mono text-[10px] outline-none focus:border-cyan-400"
+                  className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-2.5 py-1.5 text-[var(--ink)] font-mono text-[10px] outline-none focus:border-cyan-400"
                 />
               </div>
 
               {/* Surface Treatment */}
               <div className="flex flex-col gap-1 md:col-span-2">
-                <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                <label className="text-[9px] font-bold text-[var(--muted)] uppercase tracking-wider">
                   {t12(language, 'Surface Protection / Coating', 'Yüzey Koruma / Kaplama')}
                 </label>
                 <input
                   type="text"
                   value={aiDetails.surfaceTreatment}
                   onChange={(e) => setAiDetails({ ...aiDetails, surfaceTreatment: e.target.value })}
-                  className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-2.5 py-1.5 text-white font-mono text-[10px] outline-none focus:border-cyan-400"
+                  className="rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] px-2.5 py-1.5 text-[var(--ink)] font-mono text-[10px] outline-none focus:border-cyan-400"
                 />
               </div>
             </div>
@@ -1367,13 +1552,13 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
             {/* Critical Dimensions Readout */}
             {aiDetails.criticalDimensions.length > 0 && (
               <div className="flex flex-col gap-1.5 rounded-[var(--radius-s)] bg-[var(--bg-0)] p-2.5 border border-[var(--line)]">
-                <span className="text-[9px] font-bold text-slate-400 uppercase">
+                <span className="text-[9px] font-bold text-[var(--muted)] uppercase">
                   📏 {t12(language, 'Auto-Calculated Functional Dimensions & Fits:', 'Otomatik Alınan Ölçüler ve Alıştırmalar:')}
                 </span>
                 <div className="flex flex-wrap gap-2 text-[10px]">
                   {aiDetails.criticalDimensions.map((dim, i) => (
                     <div key={i} className="px-2 py-1 rounded bg-[var(--bg-2)] border border-[var(--line)] flex items-center gap-1.5">
-                      <span className="text-slate-400">{dim.label}:</span>
+                      <span className="text-[var(--muted)]">{dim.label}:</span>
                       <span className="text-cyan-300 font-bold">{dim.value}</span>
                       {dim.fit && <span className="text-amber-400 font-bold text-[9px]">({dim.fit})</span>}
                     </div>
@@ -1384,14 +1569,14 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
 
             {/* Manufacturing Notes List */}
             <div className="flex flex-col gap-1.5">
-              <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+              <label className="text-[9px] font-bold text-[var(--muted)] uppercase tracking-wider">
                 📝 {t12(language, 'Standard Manufacturing Notes (Antet Notları):', 'Standart İmalat ve Kontrol Notları:')}
               </label>
               <textarea
                 rows={4}
                 value={aiDetails.manufacturingNotes.join('\n')}
                 onChange={(e) => setAiDetails({ ...aiDetails, manufacturingNotes: e.target.value.split('\n') })}
-                className="w-full rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] p-2 text-white font-mono text-[9.5px] outline-none focus:border-cyan-400 resize-none leading-relaxed"
+                className="w-full rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] p-2 text-[var(--ink)] font-mono text-[9.5px] outline-none focus:border-cyan-400 resize-none leading-relaxed"
               />
             </div>
 
@@ -1401,7 +1586,7 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
                 type="button"
                 onClick={() => handleOpenAiModal(true)}
                 disabled={isAiLoading}
-                className="px-2.5 py-1.5 rounded-[var(--radius-s)] bg-white/5 hover:bg-white/10 border border-[var(--line)] text-slate-300 text-[10px] font-bold flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-[var(--radius-s)] bg-white/5 hover:bg-white/10 border border-[var(--line)] text-[var(--ink)] text-[10px] font-bold flex items-center gap-1.5 cursor-pointer"
                 title="Use connected LLM Copilot for contextual reasoning"
               >
                 <Wand2 size={12} className="text-cyan-400" />
@@ -1422,14 +1607,14 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
                 <button
                   type="button"
                   onClick={() => setShowAiModal(false)}
-                  className="px-3 py-1.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-slate-300 text-[10px] font-bold cursor-pointer"
+                  className="px-3 py-1.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-[var(--ink)] text-[10px] font-bold cursor-pointer"
                 >
                   {t12(language, 'Cancel', 'İptal')}
                 </button>
                 <button
                   type="button"
                   onClick={handleApplyAiDetails}
-                  className="px-4 py-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:opacity-90 text-black text-[10px] font-bold flex items-center gap-1.5 cursor-pointer shadow-md"
+                  className="px-4 py-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:opacity-90 text-[var(--accent-ink)] text-[10px] font-bold flex items-center gap-1.5 cursor-pointer shadow-md"
                 >
                   <Check size={12} />
                   <span>{t12(language, 'Apply to 2D Drawing', 'Antete ve Çizime Uygula')}</span>

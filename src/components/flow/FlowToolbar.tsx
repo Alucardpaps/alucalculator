@@ -148,9 +148,9 @@ export function FlowToolbar({
     };
 
     return (
-        <header className="w-full h-13 bg-[var(--bg-1)] border-b border-[var(--line)] px-4 py-2 flex items-center justify-between shrink-0 select-none z-20 shadow-[0_4px_24px_rgba(0,0,0,0.5)]">
+        <header className="w-full h-13 bg-[var(--bg-1)] border-b border-[var(--line)] px-4 py-2 flex items-center justify-between gap-3 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden shrink-0 select-none z-20 shadow-[0_4px_24px_rgba(0,0,0,0.5)]">
             {/* Left: Brand Identity & Telemetry */}
-            <div className="flex items-center gap-3">
+            <div className="flex shrink-0 items-center gap-3">
                 <div className="flex items-center gap-2">
                     <div className="w-7 h-7 rounded-lg bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-cyan-400 ">
                         <Zap size={14} className="fill-cyan-400/30" />
@@ -186,7 +186,7 @@ export function FlowToolbar({
             </div>
 
             {/* Center: Execution & Pipeline Controls */}
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
                 {/* Run Action */}
                 <button
                     type="button"

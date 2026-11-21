@@ -20,6 +20,7 @@ import type { FastenerSheetInput } from '@/lib/fastener/fastenerSheetNotes';
  */
 import type { PartManufacturingSpec, MfgCallout, V3 } from './drawingManufacturingDims';
 import { iso286Limits, formatLimits, fmtMm, type FitCode } from './drawingManufacturingDims';
+import type { ModelDim } from './drawing/modelDims';
 
 /* ── Section plane (ISO 128-3) ───────────────────────────────────────────────────────────── */
 
@@ -29,6 +30,8 @@ export interface SectionPlane {
   offset: number;
   /** true when the user moved it; auto choice never replaces a manual plane */
   manual?: boolean;
+  /** ISO 128-44 half section: one half of the symmetric view in section, the other as a view */
+  half?: boolean;
 }
 
 /**
@@ -120,7 +123,49 @@ export interface HeatTreatment {
   opsBefore: string[];
 }
 
+/** ISO 1101 geometrical characteristics (form, orientation, location, run-out). */
+export type GdtCharacteristic =
+  | 'straightness' | 'flatness' | 'circularity' | 'cylindricity'
+  | 'profile-line' | 'profile-surface'
+  | 'parallelism' | 'perpendicularity' | 'angularity'
+  | 'position' | 'concentricity' | 'symmetry'
+  | 'circular-runout' | 'total-runout';
+
+/** ISO 1101 feature control frame placed on the sheet (sheet units), with an optional leader target. */
+export interface GdtFrame {
+  id: string;
+  characteristic: GdtCharacteristic;
+  /** tolerance value, mm */
+  tolerance: number;
+  /** Ø before the value: cylindrical tolerance zone (axes, positions) */
+  diameterZone?: boolean;
+  /** material condition modifier on the tolerance (ISO 2692): Ⓜ / Ⓛ */
+  modifier?: 'M' | 'L';
+  /** datum references in order of precedence, e.g. ['A', 'B', 'C'] (letters, optional "(M)") */
+  datums: string[];
+  x: number;
+  y: number;
+  /** leader end point (sheet units); none = frame stands alone / attached to a dimension */
+  tx?: number;
+  ty?: number;
+}
+
+/** ISO 5459 datum feature indicator: letter in a square, triangle on the feature. */
+export interface DatumFeature {
+  id: string;
+  letter: string;
+  x: number;
+  y: number;
+  /** triangle position (sheet units) */
+  tx?: number;
+  ty?: number;
+}
+
 export interface ManufacturingAnnotations {
+  /** ISO 1101 feature control frames */
+  gdt?: GdtFrame[];
+  /** ISO 5459 datum features */
+  datums?: DatumFeature[];
   surfaces: SurfaceTexture[];
   welds: WeldAnnotation[];
   /** true once the user edited the welds; until then they follow the Weld Studio beads */
@@ -191,6 +236,8 @@ export interface SheetOverrides {
   annotations: ManufacturingAnnotations;
   section?: SectionPlane;
   plan?: DimensionPlan;
+  /** associative manual dimensions: model references, re-measured on every regeneration (drawing/modelDims.ts) */
+  modelDims?: ModelDim[];
   /** sheet-metal parts: where the flat pattern view + bend table go (auto = second sheet only when sheet 1 is full) */
   sheetMetal?: { flatOn?: 'auto' | 'first' | 'second' };
   /** fastener / taper-thread part sent to the sheet: callout, thread representation, taper notes and the stored calculation snapshot */

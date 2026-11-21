@@ -98,7 +98,7 @@ export function WorkbenchHeader({
   return (
     <header className="flex flex-col shrink-0 border-b border-[var(--line)] bg-[var(--bg-1)] z-40 select-none font-mono text-[11px]">
       {/* Top Tier: Title, Project Name, Workbench Selector, Quick Actions */}
-      <div className="flex h-11 items-center justify-between px-3 gap-2 border-b border-white/5">
+      <div className="flex min-h-11 flex-wrap items-center justify-between px-3 gap-x-2 gap-y-1 py-0.5 border-b border-white/5">
         {/* Brand & Project Info (never squeezed: overlapping text was the result) */}
         <div className="flex items-center gap-2 shrink-0">
           <div className="flex items-center gap-1.5 px-2 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)]/15 border border-[var(--cyan)]/40 text-[var(--cyan)] font-bold text-xs shrink-0">

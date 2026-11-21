@@ -20,6 +20,10 @@ import { detectMeshFeature } from './assembly/mateGeometry';
 import { calculateInvoluteGearSpecs } from '@/engines/math/gear-involute-factory';
 import { calculateSheetMetalAnalysis, type SheetMetalSpec } from './sheetMetalEngine';
 import { t12, t12f } from '@/locales/t12';
+import { axisFeaturesOf } from './drawing/featureAxes';
+import { keywayFor } from '@/cad/part/sketchHelpers';
+import { analyzeRevolvedMesh } from './drawing/meshRevolve';
+import { revolvedSpec } from './drawing/revolvedDims';
 
 export type V3 = [number, number, number];
 export type FitCode = 'h6' | 'h9' | 'h11' | 'H7' | 'N9' | 'P9' | 'JS9';
@@ -356,14 +360,18 @@ export function extractPartManufacturingSpec(part: DesignPart, lang: string = 'e
   const feat = extractFeatureDimensions(part, lang, box, geometry);
   dims.push(...feat.dims);
   notes.push(...feat.notes);
-  if (archetype === 'general' && feat.source !== 'none') archetype = 'plate';
+  if (feat.archetype) archetype = feat.archetype;
+  else if (archetype === 'general' && feat.source !== 'none') archetype = 'plate';
 
-  return { archetype, dims, ordinates: feat.ordinates, callouts: feat.callouts, source: feat.source, table, notes };
+  return { archetype, dims, ordinates: feat.ordinates, callouts: feat.callouts, source: feat.source, table: table ?? feat.table, notes };
 }
 
 /* ── Feature dimensions for prismatic, Part Studio and imported parts ─────────────────────────── */
 
 interface FeatureResult {
+  /** body of revolution measured on the mesh: archetype and data table (gears) */
+  archetype?: PartManufacturingSpec['archetype'];
+  table?: PartManufacturingSpec['table'];
   dims: MfgDim[];
   ordinates: MfgOrdinate[];
   callouts: MfgCallout[];
@@ -506,6 +514,92 @@ interface PsFeature {
   radius?: number;
 }
 
+const sub3 = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const norm3 = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+/**
+ * DIN 6885-1 shaft keyway from a Part Studio cut: a profile on a plane across the shaft axis, offset
+ * radially from it and reaching the surface. Dimensions per DIN 6885-1 practice: width b with the N9
+ * groove tolerance (ISO 286-2), groove bottom from the opposite side d − t1 with 0/−Δt1, keyway length
+ * and its position from the shaft end. The keyway row of the shaft diameter is cross-checked.
+ */
+function keywayDims(
+  f: PsFeature,
+  sk: Required<Pick<PsFeature, 'plane' | 'sketch'>>,
+  R: number,
+  shaftAxis: V3,
+  shaftStart: V3,
+  L: (en: string, tr: string) => string,
+): { dims: MfgDim[]; note: string } | null {
+  const pl = sk.plane;
+  const n = norm3(pl.normal), x = norm3(pl.xDir);
+  const y = norm3([n[1] * x[2] - n[2] * x[1], n[2] * x[0] - n[0] * x[2], n[0] * x[1] - n[1] * x[0]]);
+  if (Math.abs(dot(n, shaftAxis)) < 0.9998) return null;
+  const ents = sk.sketch.entities.filter((e) => !e.construction && !e.centerline);
+  if (ents.some((e) => e.type === 'circle')) return null;
+  const rel = sub3(shaftStart, pl.origin);
+  const cu = dot(rel, x), cv = dot(rel, y);
+  const pts = ents.filter((e) => e.type === 'line' || e.type === 'arc')
+    .flatMap((e) => [e.p1, e.p2]).map((id) => (id ? sk.sketch.points[id] : undefined))
+    .filter((q): q is { x: number; y: number } => !!q).map((q) => [q.x - cu, q.y - cv] as [number, number]);
+  if (pts.length < 3) return null;
+  const mc = pts.reduce((m, q) => [m[0] + q[0] / pts.length, m[1] + q[1] / pts.length], [0, 0]);
+  const mcl = Math.hypot(mc[0], mc[1]);
+  if (mcl < R * 0.3) return null;
+  const rd: [number, number] = [mc[0] / mcl, mc[1] / mcl], wd: [number, number] = [-rd[1], rd[0]];
+  const rad = pts.map((q) => q[0] * rd[0] + q[1] * rd[1]), wid = pts.map((q) => q[0] * wd[0] + q[1] * wd[1]);
+  const bottom = Math.min(...rad), top = Math.max(...rad);
+  const b = Math.max(...wid) - Math.min(...wid);
+  if (!(bottom > 0 && bottom < R && top >= R - 0.01 && b < R * 1.2)) return null;
+  const t1 = R - bottom;
+  const r3 = norm3(add(mul(x, rd[0]), mul(y, rd[1]))), w3 = norm3(add(mul(x, wd[0]), mul(y, wd[1])));
+  const ax = norm3(shaftAxis);
+  const dist = Number(f.distance || 0);
+  const dirSign = (f as { direction?: string }).direction === 'reverse' ? -1 : 1;
+  const sOff = dot(sub3(pl.origin, shaftStart), ax);
+  const sEnd = sOff + dirSign * dot(n, ax) * dist;
+  const t0 = Math.max(0, Math.min(sOff, sEnd)), tE = Math.max(sOff, sEnd);
+  const tm = (t0 + tE) / 2;
+  const P = (t: number, rho: number, w: number): V3 => add(shaftStart, add(mul(ax, t), add(mul(r3, rho), mul(w3, w))));
+  const d = 2 * R;
+  const n9 = iso286Limits(b, 'N9');
+  const dt = keyDepthTol(b);
+  const row = keywayFor(d);
+  const fid = f.id;
+  const dims: MfgDim[] = [
+    {
+      id: `ps-${fid}-key-b`, label: `${fmtMm(r1(b))} N9`, tol: formatLimits(n9.upper, n9.lower), value: b,
+      feature: L('Keyway width (shaft)', 'Kama kanalı genişliği (mil)'), standard: 'DIN 6885-1 / ISO 286-2', ra: 'Ra 3.2',
+      variants: [
+        { a: P(t0, R, -b / 2), b: P(t0, R, b / 2), side: neg(ax) },
+        { a: P(tm, R, -b / 2), b: P(tm, R, b / 2), side: r3 },
+      ],
+    },
+    {
+      id: `ps-${fid}-key-t1`, label: fmtMm(r1(d - t1)), tol: `0/−${dt}`, value: d - t1,
+      feature: `${L('Keyway depth', 'Kama kanalı derinliği')} t1 = ${fmtMm(r1(t1))}`, standard: 'DIN 6885-1',
+      variants: [
+        { a: P(t0, -R, 0), b: P(t0, bottom, 0), side: neg(ax) },
+        { a: P(tE, -R, 0), b: P(tE, bottom, 0), side: ax },
+        { a: P(tm, -R, 0), b: P(tm, bottom, 0), side: w3 },
+      ],
+    },
+    {
+      id: `ps-${fid}-key-l`, label: fmtMm(r1(tE - t0)), value: tE - t0, feature: L('Keyway length', 'Kama kanalı boyu'), standard: 'ISO 129-1',
+      variants: [{ a: P(t0, R, 0), b: P(tE, R, 0), side: r3 }, { a: P(t0, R, b / 2), b: P(tE, R, b / 2), side: w3 }],
+    },
+  ];
+  if (t0 > 0.05) {
+    dims.push({
+      id: `ps-${fid}-key-pos`, label: fmtMm(r1(t0)), value: t0, feature: L('Keyway position', 'Kama kanalı konumu'), standard: 'ISO 129-1',
+      variants: [{ a: P(0, R, 0), b: P(t0, R, 0), side: r3 }],
+    });
+  }
+  const rowOk = row && Math.abs(row.b - b) < 0.05 && Math.abs(row.t1 - t1) < 0.05;
+  const note = `${L('Keyway', 'Kama kanalı')} DIN 6885-1 A ${fmtMm(r1(b))}×${fmtMm(r1(t1))}${row ? (rowOk ? ` (row d ${fmtMm(d)})` : ` — DIN 6885-1 row for Ø${fmtMm(d)} is ${row.b}×${row.t1}`) : ''}, ${L('groove width', 'kanal genişliği')} N9, t1 +${dt}.`;
+  return { dims, note };
+}
+
 function extractFeatureDimensions(part: DesignPart, lang: string, box?: LocalBox, geometry?: THREE.BufferGeometry): FeatureResult {
   const L = (en: string, tr: string) => t12(lang, en, tr);
   const res: FeatureResult = { dims: [], ordinates: [], callouts: [], notes: [], source: 'none' };
@@ -583,7 +677,41 @@ function extractFeatureDimensions(part: DesignPart, lang: string, box?: LocalBox
     };
     let hCount = 0, cCount = 0;
     const fillets: number[] = [], chamfers: number[] = [];
+    // Exact feature axes (holes incl. sketch points and patterns, the shaft blank): drawing/featureAxes.ts
+    const boxExtent = (s0: V3, a: V3) => {
+      if (!box) return 0;
+      let t = Infinity;
+      for (let i = 0; i < 3; i++) {
+        if (Math.abs(a[i]) < 1e-9) continue;
+        const lim = a[i] > 0 ? box.max[i] : box.min[i];
+        t = Math.min(t, (lim - s0[i]) / a[i]);
+      }
+      return Number.isFinite(t) && t > 0 ? t : 0;
+    };
+    const axisGroups = axisFeaturesOf(doc as { features?: unknown[] }, boxExtent);
+    const shaft = axisGroups.find((g) => g.kind === 'shaft' && g.r > 0 && axisAligned(g.instances[0].axis));
+    const shaftAxis = shaft ? axisAligned(shaft.instances[0].axis)! : null;
+    if (shaft && shaftAxis) {
+      // ISO 129-1: shaft diameter with the Ø symbol, seen in a view along which the axis lies in the plane
+      const s0 = shaft.instances[0];
+      const d = 2 * shaft.r, R = shaft.r, len = s0.length;
+      const radial: V3[] = [X, Y, Z].filter((u) => Math.abs(dot(u, shaftAxis)) < 0.01);
+      const end = add(s0.start, mul(s0.axis, len));
+      res.dims.push({
+        id: `ps-shaft-d`, label: `Ø${fmtMm(r1(d))}`, value: d, feature: L('Shaft diameter', 'Mil çapı'), standard: 'ISO 129-1', hint: shaftAxis,
+        variants: radial.flatMap((u) => [
+          { a: add(end, mul(u, -R)), b: add(end, mul(u, R)), side: s0.axis },
+          { a: add(s0.start, mul(u, -R)), b: add(s0.start, mul(u, R)), side: neg(s0.axis) },
+        ]),
+      });
+    }
     for (const f of features) {
+      if (f.type === 'extrude' && f.operation === 'cut' && f.sketchId && shaft && shaftAxis) {
+        // DIN 6885-1 keyway: a cut profile on a plane across the shaft axis, offset from the axis
+        const sk = sketches.get(f.sketchId);
+        const kw = sk?.plane && sk.sketch ? keywayDims(f, sk as Required<Pick<PsFeature, 'plane' | 'sketch'>>, shaft.r, shaftAxis, shaft.instances[0].start, L) : null;
+        if (kw) { res.dims.push(...kw.dims); res.notes.push(kw.note); continue; }
+      }
       if (f.type === 'extrude' && f.operation === 'cut' && f.sketchId) {
         const sk = sketches.get(f.sketchId);
         if (!sk?.plane || !sk.sketch) continue;
@@ -613,34 +741,85 @@ function extractFeatureDimensions(part: DesignPart, lang: string, box?: LocalBox
             res.dims.push(...rectDims(`ps-${f.id}`, name, c, fr, u1 - u0, v1 - v0, 'ISO 129-1', `ps-${f.id}-depth`));
             addPos(`ps-${fr.n.join('')}`, fr, c, `C${++cCount}`);
           }
-          res.callouts.push({ id: `ps-${f.id}-depth`, feature: name, normal: b.n, at: [c], r: 0, lines: [depth] });
+          // ISO 129-1: corner radii of the profile ("4× R4"), stated once with the pocket depth
+          const radii = ents.filter((e) => e.type === 'arc' && e.c && e.p1 && pts[e.c] && pts[e.p1])
+            .map((e) => r1(Math.hypot(pts[e.p1!].x - pts[e.c!].x, pts[e.p1!].y - pts[e.c!].y)));
+          const rLine = radii.length && radii.every((r) => r === radii[0]) ? `${radii.length > 1 ? `${radii.length}× ` : ''}R${fmtMm(radii[0])}` : '';
+          res.callouts.push({ id: `ps-${f.id}-depth`, feature: name, normal: b.n, at: [c], r: 0, lines: rLine ? [depth, rLine] : [depth] });
         }
       } else if (f.type === 'hole' && f.plane) {
         const b = basis(f.plane);
         const fr = frameOf(b);
-        const at = toLocal(b, f.center?.x ?? 0, f.center?.y ?? 0);
         const type = f.holeType || 'simple';
         const lines = holeCalloutLines(lang, {
           type, size: f.standardSize || 'Custom', diameter: f.diameter, depth: Number(f.depth || 0), through: !!f.isThroughAll, pitch: f.threadPitch,
           cbore: f.cboreDiameter ? [f.cboreDiameter, f.cboreDepth || 0] : undefined,
           csink: f.csinkDiameter ? [f.csinkDiameter, f.csinkAngle || 90] : undefined,
         });
-        pushGrouped(res.callouts, `ps-hole-${type}-${f.standardSize}-${f.diameter}-${f.isThroughAll ? 'T' : f.depth}-${b.n.join(',')}`,
-          { feature: L('Hole', 'Delik'), normal: b.n, r: (f.diameter || 6) / 2, lines }, at);
-        if (fr) addPos(`ps-${fr.n.join('')}`, fr, at, `H${++hCount}`);
+        // every drilled position (linked sketch points, patterns, mirrors) — not only the hole centre
+        const g = axisGroups.find((x) => x.featureId === f.id);
+        const ats: V3[] = g ? g.instances.map((i) => i.start) : [toLocal(b, f.center?.x ?? 0, f.center?.y ?? 0)];
+        const key = `ps-hole-${type}-${f.standardSize}-${f.diameter}-${f.isThroughAll ? 'T' : f.depth}-${b.n.join(',')}`;
+        for (const at of ats) {
+          pushGrouped(res.callouts, key, { feature: L('Hole', 'Delik'), normal: b.n, r: (f.diameter || 6) / 2, lines }, at);
+          if (fr) addPos(`ps-${fr.n.join('')}`, fr, at, `H${++hCount}`);
+        }
+        if (g?.pcd) {
+          const co = res.callouts.find((x) => x.id === key);
+          if (co) co.lines = [...co.lines, t12f(lang, 'on PCD Ø{d}', 'Ø{d} bölüm dairesinde', { d: fmtMm(r1(g.pcd.d)) })];
+        }
       } else if (f.type === 'fillet' && f.radius) {
-        (f.kind === 'chamfer' ? chamfers : fillets).push(Number(f.radius));
+        const chain = (f as unknown as { edges?: Array<{ pts: V3[] }> }).edges;
+        const r = Number(f.radius);
+        (f.kind === 'chamfer' ? chamfers : fillets).push(r);
+        // ISO 129-1 radius "R8" / 45° chamfer "5 × 45°" at the edge, read in the view along the edge
+        for (const [ci, ch] of (chain || []).entries()) {
+          const a = ch.pts?.[0], bq = ch.pts?.[ch.pts.length - 1];
+          if (!a || !bq || ch.pts.length !== 2) continue;
+          const dir = axisAligned(norm3(sub3(bq, a)));
+          if (!dir || !box) continue;
+          const mid = mul(add(a, bq), 0.5);
+          // the rounded / bevelled corner lies between the sharp edge and the part centre
+          const cen = mul(add(box.min, box.max), 0.5);
+          let inward = sub3(cen, mid);
+          inward = sub3(inward, mul(dir, dot(inward, dir)));
+          const sgn = (v: number) => (Math.abs(v) < 1e-6 ? 0 : Math.sign(v));
+          const bis = norm3(inward.map(sgn) as V3);
+          const onFace = add(mid, mul(bis, f.kind === 'chamfer' ? r / Math.SQRT2 : r * (Math.SQRT2 - 1)));
+          res.callouts.push({
+            id: `ps-${f.id}-${ci}`, feature: f.kind === 'chamfer' ? L('Chamfer', 'Pah') : L('Fillet', 'Radyus'), normal: dir, at: [onFace], r: 0,
+            lines: [f.kind === 'chamfer' ? `${fmtMm(r1(r))} × 45°` : `R${fmtMm(r1(r))}`],
+          });
+        }
       }
     }
     const uniq = (a: number[]) => [...new Set(a.map(r1))].map(fmtMm).join(', ');
-    if (fillets.length) res.notes.push(t12f(lang, 'Fillets R{r} (Part Studio).', 'Radyuslar R{r} (Part Studio).', { r: uniq(fillets) }));
-    if (chamfers.length) res.notes.push(t12f(lang, 'Chamfers {c}×45° (ISO 13715).', 'Pahlar {c}×45° (ISO 13715).', { c: uniq(chamfers) }));
+    const placedEdges = res.callouts.some((c) => c.id.startsWith('ps-') && /^(R|\d.* × 45°)/.test(c.lines[0] || ''));
+    if (fillets.length && !placedEdges) res.notes.push(t12f(lang, 'Fillets R{r} (Part Studio).', 'Radyuslar R{r} (Part Studio).', { r: uniq(fillets) }));
+    if (chamfers.length && !placedEdges) res.notes.push(t12f(lang, 'Chamfers {c}×45° (ISO 13715).', 'Pahlar {c}×45° (ISO 13715).', { c: uniq(chamfers) }));
     if (res.callouts.length || res.dims.length || fillets.length || chamfers.length) res.source = 'part-studio';
   }
 
   // 3. Imported / custom meshes without history: detect cylinders (bores and bosses) on the mesh.
   // Sheet-metal parts: bends are cylinders too, and holes are dimensioned from the engine data in
   // the flat pattern view (drawingFlatView.ts) — no mesh measurement.
+  // 3a. Body of revolution without history (rings, washers, shafts, flanges, gears from STEP):
+  // datum = the axis; diameters, widths, edge breaks, PCD hole patterns, gear data (drawing/revolvedDims.ts).
+  if (res.source === 'none' && !isSheet && geometry && (part.kind === 'imported-model' || part.customGeometry)) {
+    const info = analyzeRevolvedMesh(geometry, String(part.name || ''));
+    if (info) {
+      const rv = revolvedSpec(info, lang);
+      res.dims.push(...rv.dims);
+      res.callouts.push(...rv.callouts);
+      res.ordinates.push(...rv.ordinates);
+      res.notes.push(...rv.notes, L('Sizes measured on the imported mesh (fitted circles); verify against the source model.',
+        'Ölçüler içe aktarılan mesh üzerinde ölçüldü (uydurulmuş daireler); kaynak modelle doğrulayın.'));
+      res.table = rv.table;
+      res.archetype = rv.archetype === 'general' ? undefined : rv.archetype;
+      res.source = 'mesh';
+      return res;
+    }
+  }
   if (res.source === 'none' && !isSheet && geometry && (part.kind === 'imported-model' || part.customGeometry)) {
     const found = scanMeshCylinders(geometry, part.id);
     let bosses = 0, bores = 0;

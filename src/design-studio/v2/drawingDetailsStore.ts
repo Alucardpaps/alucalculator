@@ -9,6 +9,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { AiDrawingDetailingResult } from '@/design-studio/aiDrawingCopilot';
 import type { DrawingSheetConfig } from '@/design-studio/technicalDrawingGenerator';
+import type { RevisionRow } from '@/design-studio/drawing/sheetFrame';
 import { emptyOverrides, type SheetOverrides } from '@/design-studio/drawingAnnotations';
 
 export interface DrawingSheetDetails {
@@ -24,6 +25,8 @@ export interface DrawingSheetDetails {
   ai?: AiDrawingDetailingResult;
   /** Manual dimension edits, added dimensions / notes, annotations, section plane, dimension plan. */
   overrides?: SheetOverrides;
+  /** Revision history printed above the title block (ISO 7200). */
+  revisions?: RevisionRow[];
   updatedAt?: number;
 }
 

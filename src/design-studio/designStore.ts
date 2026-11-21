@@ -482,6 +482,8 @@ export interface DesignPart {
   manufacturingFormulas?: ManufacturingFormula[];
   designStandard?: string;
   partDoc?: any;
+  /** Render material per part / face (rendering/materials/renderMaterialLibrary.ts). Appearance only. */
+  appearance?: import('./rendering/materials/renderMaterialLibrary').PartAppearance;
 }
 
 export interface GearPairConfig {

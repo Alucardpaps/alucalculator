@@ -10,7 +10,9 @@ import { MousePointer2, Ruler, StickyNote, X, Trash2, RotateCcw, Plus, Sparkles,
 import { t12 } from '@/locales/t12';
 import {
   ISO_4063_PROCESSES, type SheetOverrides, type DimOverride, type SurfaceTexture, type WeldAnnotation, type WeldType,
+  type GdtFrame, type GdtCharacteristic, type DatumFeature,
 } from '@/design-studio/drawingAnnotations';
+import { GDT_INFO, validateGdtFrame } from '@/design-studio/drawing/gdt';
 
 export type DrawingEditMode = 'off' | 'select' | 'dim' | 'note';
 
@@ -36,6 +38,14 @@ const input = 'w-full rounded-[var(--radius-s)] border border-[var(--line)] bg-[
 const btn = 'inline-flex items-center gap-1 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] px-2 py-1 text-[10.5px] text-[var(--alu)] hover:text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)]';
 const label = 'block text-[10px] font-medium text-[var(--alu-dim)]';
 const section = 'space-y-2 border-t border-[var(--line)] pt-3';
+const GDT_ORDER = Object.keys(GDT_INFO) as GdtCharacteristic[];
+const GDT_TR: Record<GdtCharacteristic, string> = {
+  straightness: 'Doğrusallık', flatness: 'Düzlemsellik', circularity: 'Dairesellik', cylindricity: 'Silindiriklik',
+  'profile-line': 'Çizgi profili', 'profile-surface': 'Yüzey profili', parallelism: 'Paralellik', perpendicularity: 'Diklik',
+  angularity: 'Eğimlilik', position: 'Konum', concentricity: 'Eş merkezlilik', symmetry: 'Simetri',
+  'circular-runout': 'Dairesel salgı', 'total-runout': 'Toplam salgı',
+};
+const numVal = (v: string) => (v === '' || !Number.isFinite(Number(v)) ? undefined : Number(v));
 const uid = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 export function DrawingEditPanel(p: Props) {
@@ -52,7 +62,11 @@ export function DrawingEditPanel(p: Props) {
   const setAnn = (patch: Partial<SheetOverrides['annotations']>) => p.update((s) => ({ ...s, annotations: { ...s.annotations, ...patch } }));
   const setSurface = (id: string, patch: Partial<SurfaceTexture>) => setAnn({ surfaces: ann.surfaces.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
   const setWeld = (id: string, patch: Partial<WeldAnnotation>) => setAnn({ welds: ann.welds.map((x) => (x.id === id ? { ...x, ...patch } : x)), weldsCustom: true });
-  const ht = ann.heatTreatment ?? { process: '', opsBefore: [] };
+  const gdtList = ann.gdt ?? [];
+  const datumList = ann.datums ?? [];
+  const setGdt = (id: string, patch: Partial<GdtFrame>) => setAnn({ gdt: gdtList.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+  const setDatum = (id: string, patch: Partial<DatumFeature>) => setAnn({ datums: datumList.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+  const ht = ann.heatTreatment ??{ process: '', opsBefore: [] };
 
   const modes: Array<[DrawingEditMode, React.ReactNode, string]> = [
     ['select', <MousePointer2 key="s" size={12} />, tr('Select / drag', 'Seç / sürükle')],
@@ -244,6 +258,87 @@ export function DrawingEditPanel(p: Props) {
               <span className="inline-flex items-center gap-1"><input type="checkbox" className="accent-[var(--cyan)]" checked={!!w.bothSides} onChange={(e) => setWeld(w.id, { bothSides: e.target.checked })} />{tr('both sides', 'iki taraf')}</span>
               <span className="inline-flex items-center gap-1"><input type="checkbox" className="accent-[var(--cyan)]" checked={!!w.fieldWeld} onChange={(e) => setWeld(w.id, { fieldWeld: e.target.checked })} />{tr('site weld', 'şantiye')}</span>
             </label>
+          </div>
+        ))}
+      </div>
+
+      <div className={section}>
+        <div className="flex items-center justify-between">
+          <span className={label}>{tr('Geometric tolerances (ISO 1101)', 'Geometrik toleranslar (ISO 1101)')}</span>
+          <button type="button" className={btn} onClick={() => setAnn({ gdt: [...gdtList, { id: uid('g'), characteristic: 'flatness', tolerance: 0.05, datums: [], x: 400, y: 300 }] })}>
+            <Plus size={11} />{tr('Add', 'Ekle')}
+          </button>
+        </div>
+        {gdtList.map((g) => {
+          const info = GDT_INFO[g.characteristic];
+          const problems = validateGdtFrame(g);
+          return (
+            <div key={g.id} className="grid grid-cols-[1fr_1fr_auto] gap-1 items-center">
+              <select className={`${input} col-span-2`} value={g.characteristic}
+                onChange={(e) => {
+                  const c = e.target.value as GdtCharacteristic;
+                  setGdt(g.id, { characteristic: c, ...(GDT_INFO[c].diameterAllowed ? {} : { diameterZone: undefined }) });
+                }}>
+                {GDT_ORDER.map((c) => <option key={c} value={c}>{tr(GDT_INFO[c].label, GDT_TR[c])}</option>)}
+              </select>
+              <button type="button" className={btn} aria-label={tr('Delete', 'Sil')} onClick={() => setAnn({ gdt: gdtList.filter((x) => x.id !== g.id) })}><Trash2 size={11} /></button>
+              <input type="number" step={0.01} min={0} className={input} value={g.tolerance} aria-label={tr('Tolerance, mm', 'Tolerans, mm')}
+                onChange={(e) => setGdt(g.id, { tolerance: Number(e.target.value) })} />
+              <select className={input} value={g.modifier ?? ''} aria-label={tr('Modifier', 'Değiştirici')}
+                onChange={(e) => setGdt(g.id, { modifier: (e.target.value || undefined) as GdtFrame['modifier'] })}>
+                <option value="">—</option>
+                <option value="M">M</option>
+                <option value="L">L</option>
+              </select>
+              <label className="inline-flex items-center gap-1 text-[10px] text-[var(--alu)]">
+                <input type="checkbox" className="accent-[var(--cyan)]" checked={!!g.diameterZone} disabled={!info.diameterAllowed}
+                  onChange={(e) => setGdt(g.id, { diameterZone: e.target.checked || undefined })} />{tr('Ø zone', 'Ø bölge')}
+              </label>
+              <div className="col-span-3 grid grid-cols-3 gap-1" aria-label={tr('Datum letters (up to 3)', 'Datum harfleri (en fazla 3)')}>
+                {[0, 1, 2].map((i) => (
+                  <input key={i} className={input} maxLength={4} value={g.datums[i] ?? ''} placeholder={`${tr('Datum', 'Datum')} ${i + 1}`}
+                    onChange={(e) => {
+                      const arr = [0, 1, 2].map((k) => (k === i ? e.target.value.toUpperCase() : g.datums[k] ?? ''));
+                      while (arr.length && arr[arr.length - 1] === '') arr.pop();
+                      setGdt(g.id, { datums: arr });
+                    }} />
+                ))}
+              </div>
+              <span className="text-[10px] text-[var(--muted)]">{tr('Frame position x / y', 'Çerçeve konumu x / y')}</span>
+              <input type="number" className={input} value={g.x} onChange={(e) => setGdt(g.id, { x: Number(e.target.value) || 0 })} />
+              <input type="number" className={input} value={g.y} onChange={(e) => setGdt(g.id, { y: Number(e.target.value) || 0 })} />
+              <span className="text-[10px] text-[var(--muted)]">{tr('Leader target x / y', 'Gösterge ucu x / y')}</span>
+              <input type="number" className={input} value={g.tx ?? ''} onChange={(e) => setGdt(g.id, { tx: numVal(e.target.value) })} />
+              <input type="number" className={input} value={g.ty ?? ''} onChange={(e) => setGdt(g.id, { ty: numVal(e.target.value) })} />
+              {problems.map((m) => <p key={m} className="col-span-3 text-[10px] text-[var(--warn)]">{m}</p>)}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className={section}>
+        <div className="flex items-center justify-between">
+          <span className={label}>{tr('Datum features (ISO 5459)', 'Datum özellikleri (ISO 5459)')}</span>
+          <button type="button" className={btn} onClick={() => {
+            const used = new Set(datumList.map((d) => d.letter));
+            const letter = 'ABCDEFGHJKLMNPQRSTUVWXYZ'.split('').find((c) => !used.has(c)) ?? 'A';
+            setAnn({ datums: [...datumList, { id: uid('d'), letter, x: 400, y: 340 }] });
+          }}>
+            <Plus size={11} />{tr('Add', 'Ekle')}
+          </button>
+        </div>
+        {datumList.map((d) => (
+          <div key={d.id} className="grid grid-cols-[1fr_1fr_1fr] gap-1 items-center">
+            <input className={input} maxLength={2} value={d.letter} aria-label={tr('Letter', 'Harf')}
+              onChange={(e) => setDatum(d.id, { letter: e.target.value.toUpperCase() })} />
+            <input type="number" className={input} value={d.x} aria-label="x" onChange={(e) => setDatum(d.id, { x: Number(e.target.value) || 0 })} />
+            <input type="number" className={input} value={d.y} aria-label="y" onChange={(e) => setDatum(d.id, { y: Number(e.target.value) || 0 })} />
+            <span className="text-[10px] text-[var(--muted)]">{tr('Triangle x / y', 'Üçgen x / y')}</span>
+            <input type="number" className={input} value={d.tx ?? ''} onChange={(e) => setDatum(d.id, { tx: numVal(e.target.value) })} />
+            <div className="flex gap-1">
+              <input type="number" className={input} value={d.ty ?? ''} onChange={(e) => setDatum(d.id, { ty: numVal(e.target.value) })} />
+              <button type="button" className={btn} aria-label={tr('Delete', 'Sil')} onClick={() => setAnn({ datums: datumList.filter((x) => x.id !== d.id) })}><Trash2 size={11} /></button>
+            </div>
           </div>
         ))}
       </div>

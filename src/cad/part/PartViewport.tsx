@@ -37,6 +37,10 @@ import { usePartDisplay, SMOOTH_CREASE_DEG } from './partDisplayStore';
 import { create } from 'zustand';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
+import { useRealism } from '@/design-studio/rendering/realism/realismStore';
+import { LiveRealism, RenderSourceRegistrar } from '@/design-studio/rendering/realism/LiveRealism';
+import { partRenderMaterials } from '@/design-studio/rendering/materials/buildRenderMaterial';
+import { partStudioPart } from '@/design-studio/rendering/materials/renderMaterialLibrary';
 
 // ───────────────────────────── HUD (cursor readout, shared with the shell) ─────────────────────────────
 
@@ -151,13 +155,25 @@ function Bodies({ regen, colors, ghost, pickable, onPickFace, onHover, clip }: {
   // display copy with crease-angle normals (cached per kernel geometry); edges and picking
   // keep using the kernel solid
   const shaded = useMemo(() => regen.bodies.map((b) => (smooth ? smoothShade(b.geometry, SMOOTH_CREASE_DEG) : b.geometry)), [regen.bodies, smooth]);
+  // realistic preview: the body's render material (doc.appearance, else the mass-properties material's family look)
+  const realistic = useRealism((s) => s.live.enabled) && !ghost;
+  const appearance = usePartStore((s) => s.doc.appearance);
+  const docName = usePartStore((s) => s.doc.name);
+  const massMat = usePartStore((s) => s.materialId);
+  const real = useMemo(
+    () => (realistic ? shaded.map((g) => partRenderMaterials(g, partStudioPart({ name: docName, appearance }, massMat), 1, { bump: true, clippingPlanes: planes.length ? planes : null, side: clip ? THREE.FrontSide : THREE.DoubleSide })) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [realistic, shaded, appearance, docName, massMat, clip],
+  );
   return (
     <>
       {regen.bodies.map((b, bi) => (
         <group key={b.id}>
           <mesh
-            geometry={shaded[bi] ?? b.geometry}
-            userData={{ isBody: true }}
+            key={real ? `pbr-${bi}` : `std-${bi}`}
+            geometry={real?.[bi]?.geometry ?? shaded[bi] ?? b.geometry}
+            {...(real?.[bi] ? { material: real[bi].material } : {})}
+            userData={{ isBody: true, renderBody: true, renderBodyId: 'body' }}
             onPointerMove={pickable ? (e) => { e.stopPropagation(); if (onHover) onHover(e.ray.clone()); else setHover(b.id); } : undefined}
             onPointerOut={pickable ? () => { setHover(null); onHover?.(null); } : undefined}
             onClick={pickable ? (e) => {
@@ -166,19 +182,21 @@ function Bodies({ regen, colors, ghost, pickable, onPickFace, onHover, clip }: {
               onPickFace(e.point.clone(), e.face.normal.clone(), e.ray.clone());
             } : undefined}
           >
-            <meshStandardMaterial
-              color={pickable && hover === b.id ? colors.accent : colors.body}
-              metalness={0.25}
-              roughness={0.55}
-              transparent={ghost}
-              opacity={ghost ? 0.28 : 1}
-              depthWrite={!ghost}
-              polygonOffset
-              polygonOffsetFactor={1}
-              polygonOffsetUnits={1}
-              side={clip ? THREE.FrontSide : THREE.DoubleSide}
-              clippingPlanes={planes}
-            />
+            {!real?.[bi] && (
+              <meshStandardMaterial
+                color={pickable && hover === b.id ? colors.accent : colors.body}
+                metalness={0.25}
+                roughness={0.55}
+                transparent={ghost}
+                opacity={ghost ? 0.28 : 1}
+                depthWrite={!ghost}
+                polygonOffset
+                polygonOffsetFactor={1}
+                polygonOffsetUnits={1}
+                side={clip ? THREE.FrontSide : THREE.DoubleSide}
+                clippingPlanes={planes}
+              />
+            )}
           </mesh>
           {/* section view: the inside seen through the cut reads as a solid cap */}
           {clip && (
@@ -1383,6 +1401,7 @@ export interface PartViewportProps {
 }
 
 export function PartViewport({ doc, regen, previewTool, isTr }: PartViewportProps) {
+  const renderViewOpen = useRealism((s) => s.renderOpen);
   const language = useI18nStore((s) => s.language);
   const colors = usePartColors();
   const mode = usePartStore((s) => s.mode);
@@ -1461,6 +1480,7 @@ export function PartViewport({ doc, regen, previewTool, isTr }: PartViewportProp
       orthographic
       camera={{ position: [1200, 1000, 1200], zoom: 2.5, near: 1, far: 8000 }}
       dpr={[1, 2]}
+      frameloop={renderViewOpen ? 'never' : 'always'}
       onContextMenu={(e) => e.preventDefault()}
       style={{ background: colors.bg, cursor: mode === 'sketch' && tool !== 'select' ? 'crosshair' : (mode === 'pickPlane' || facePick) ? 'pointer' : 'default' }}
       gl={{ antialias: true, preserveDrawingBuffer: true }}
@@ -1470,6 +1490,8 @@ export function PartViewport({ doc, regen, previewTool, isTr }: PartViewportProp
       <hemisphereLight args={['#ffffff', '#444444', 0.5]} />
       <directionalLight position={[300, 500, 400]} intensity={1.1} />
       <directionalLight position={[-400, -200, -300]} intensity={0.35} />
+      <LiveRealism />
+      <RenderSourceRegistrar kind="part" unitToMm={1} getPart={() => { const st = usePartStore.getState(); return partStudioPart(st.doc, st.materialId); }} />
 
       <OrbitControls makeDefault enableDamping={false} mouseButtons={mouseButtons} zoomToCursor />
       <CameraRig regen={regen} sketchPlane={sketchFeature?.plane ?? null} />

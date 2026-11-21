@@ -81,6 +81,7 @@ function InstancedGroup({ parts, renderMode, clippingPlanes, onSelectPart }: Ins
         <instancedMesh
             ref={meshRef}
             args={[geom, material, parts.length]}
+            userData={{ renderInstancePartIds: parts.map((p) => p.id) }}
             castShadow={parts.length < 500}
             receiveShadow={parts.length < 500}
             onPointerDown={(e) => {

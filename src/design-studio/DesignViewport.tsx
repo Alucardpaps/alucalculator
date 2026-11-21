@@ -261,6 +261,12 @@ import { outOfScope } from './subAssemblyScope';
 import { useViewportLook } from './rendering/viewportTheme';
 import { appearanceFor } from './rendering/materialAppearance';
 import { ViewportEnvironment } from './rendering/ViewportEnvironment';
+import { useRealism } from './rendering/realism/realismStore';
+import { LiveRealism, RenderSourceRegistrar } from './rendering/realism/LiveRealism';
+import { partRenderMaterials, sourceTriangle } from './rendering/materials/buildRenderMaterial';
+import { withBoxUVs } from './rendering/materials/proceduralTextures';
+import { triangleNormal } from './rendering/materials/faceRegions';
+import { faceAppearancePatch } from './rendering/materials/renderMaterialLibrary';
 
 /**
  * Headless camera dispatcher inside R3F Canvas to manipulate OrbitControls and perspective camera
@@ -741,6 +747,16 @@ function SolidMesh({
 
   const displayGeom = isFeaActive && feaColoredGeom ? feaColoredGeom : geom;
 
+  // realistic preview: physically based render materials per part / face (cached geometry + materials)
+  const liveRealistic = useRealism((s) => s.live.enabled);
+  const realMats = useMemo(
+    () => (liveRealistic && renderMode === 'solid' && !isFeaActive && displayGeom
+      ? partRenderMaterials(displayGeom, part, 10, { bump: true, clippingPlanes: clippingPlanes ?? null, opacity: part.opacity, side: THREE.DoubleSide })
+      : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [liveRealistic, renderMode, isFeaActive, displayGeom, part.appearance, part.materialId, part.name, part.kind, part.color, part.opacity, clippingPlanes],
+  );
+
   // Real-Time 3D CAM CNC Toolpath Outline around part
   const camToolpathGeom = useMemo(() => {
     if (!geom || !isCamActive) return null;
@@ -1042,8 +1058,11 @@ function SolidMesh({
 
       {/* ─── MAIN SOLID VISIBLE MESH ─── */}
       <mesh
+        key={realMats ? 'pbr' : 'std'}
         ref={meshRef}
-        geometry={displayGeom}
+        geometry={realMats ? realMats.geometry : displayGeom}
+        {...(realMats ? { material: realMats.material } : {})}
+        userData={{ renderPartId: part.id }}
         position={finalPos}
         rotation={rot}
         scale={scale}
@@ -1075,6 +1094,20 @@ function SolidMesh({
         onClick={(e) => {
           if (isSketchMode) return;
           const storeState = useDesignStore.getState();
+
+          // ─── FACE PAINT: assign the chosen render material to the clicked face ───
+          const facePaint = useRealism.getState().facePaint;
+          if (facePaint && tool !== 'mate' && e.faceIndex != null && meshRef.current) {
+            e.stopPropagation();
+            const base = withBoxUVs(displayGeom, 10);
+            const seedTri = sourceTriangle(meshRef.current.geometry, e.faceIndex);
+            const n = triangleNormal(base, seedTri);
+            if (n) {
+              storeState.updatePart(part.id, faceAppearancePatch(part, { seedTri, seedNormal: n, materialId: facePaint.materialId, ...(facePaint.tint ? { tint: facePaint.tint } : {}) }) as never);
+              select(part.id);
+            }
+            return;
+          }
 
           // ─── WELD FACE PICK: weld between two faces the user picks (Weld Studio) ───
           if (storeState.weldPick && tool !== 'mate') {
@@ -1402,7 +1435,7 @@ function SolidMesh({
           }
         }}
       >
-        {renderMode === 'wire' ? (
+        {!realMats && (renderMode === 'wire' ? (
           <meshBasicMaterial 
             color={color} 
             wireframe 
@@ -1466,7 +1499,7 @@ function SolidMesh({
             clipShadows
             vertexColors={isFeaActive}
           />
-        )}
+        ))}
 
         {/* Edge Highlights (also outline the part under the cursor while mating) */}
         {(showCadEdges || renderMode === 'edges' || isSelected || ((tool === 'mate' || weldPicking) && mateHover)) && (
@@ -3939,6 +3972,8 @@ export function DesignViewport() {
   const setTool = useDesignStore((s) => s.setTool);
   const activeMateDraft = useDesignStore((s) => s.activeMateDraft);
   const renderMode = useDesignStore((s) => s.renderMode);
+  const realisticLive = useRealism((s) => s.live.enabled);
+  const renderViewOpen = useRealism((s) => s.renderOpen);
   const studioMode = useDesignStore((s) => s.studioMode);
   const showGrid = useDesignStore((s) => s.showGrid);
   const bg = useDesignStore((s) => s.backgroundPreset);
@@ -4182,6 +4217,8 @@ export function DesignViewport() {
     >
       <Canvas
         shadows={parts.length > 250 ? false : { type: THREE.PCFShadowMap }}
+        // the Render view owns the GPU while open: stop redrawing the interactive viewport behind it
+        frameloop={renderViewOpen ? 'never' : 'always'}
         camera={{ position: isSketchMode ? [0, 22, 0.001] : [12, 10, 14], fov: 40, near: 0.1, far: 12000 }}
         gl={{
           powerPreference: 'high-performance',
@@ -4197,8 +4234,10 @@ export function DesignViewport() {
         <directionalLight position={[30, 45, 25]} intensity={lightIntensity} castShadow={parts.length < 250} shadow-camera-left={-150} shadow-camera-right={150} shadow-camera-top={150} shadow-camera-bottom={-150} shadow-camera-far={3000} />
         <directionalLight position={[-30, -15, -25]} intensity={lightIntensity * 0.4} />
         <hemisphereLight args={['#9bbdff', look.hemiGround, 0.45]} />
-        {/* Local image-based lighting (procedural room, no downloaded HDR) so metals read as metals */}
-        <ViewportEnvironment />
+        {/* Local image-based lighting (procedural room, no downloaded HDR) so metals read as metals;
+            the realistic preview swaps in the procedural studio HDRI, tone mapping, AO and contact shadows */}
+        {realisticLive ? <LiveRealism /> : <ViewportEnvironment />}
+        <RenderSourceRegistrar kind="assembly" unitToMm={10} getPart={(id) => useDesignStore.getState().parts.find((p) => p.id === id)} />
 
         {/* Dynamic Camera Dispatcher for Context Menu Presets */}
         <CameraDispatcher dispatcherRef={cameraDispatcherRef} parts={parts} />

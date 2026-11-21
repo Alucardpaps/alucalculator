@@ -152,8 +152,10 @@ describe('CAD Geometry Persistence & Large Assembly Performance Suite', () => {
         showSectionView: true,
       });
 
-      expect(svg).toContain('id="isoHatch45"');
-      expect(svg).toContain('fill="url(#isoHatch45)"');
+      // Section caps are hatched with explicit narrow lines per part (ISO 128-50; survives DXF export),
+      // not with an SVG pattern fill: drawing/sectionCut.ts + technicalDrawingGenerator.ts.
+      expect(svg).toMatch(/<g class="hatch" data-hatch-angle="(45|135)"[^>]*><line /);
+      expect(svg).toContain('class="section-outline"');
     });
 
     it('should correctly render item find balloons and BOM table on A2 sheet', () => {

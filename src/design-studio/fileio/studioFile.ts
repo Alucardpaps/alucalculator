@@ -26,6 +26,7 @@ import type { DesignPart, SubAssembly } from '../designStore';
 import type { MateConstraint } from '../assembly/mateTypes';
 import type { WeldBead } from '../weldments/weldmentTypes';
 import { serializeGeometry, reconstructGeometry } from '../cadGeometryStorage';
+import { sanitizeAppearance } from '../rendering/materials/renderMaterialLibrary';
 
 export const STUDIO_FILE_FORMAT = 'alucad-studio-3d';
 export const STUDIO_FILE_VERSION = 1;
@@ -342,6 +343,12 @@ function checkParts(parts: unknown, where: string): asserts parts is DesignPart[
     }
     if (seen.has(p.id)) throw new StudioFileError('corrupt', `${where}: duplicate part id ${p.id}.`);
     seen.add(p.id);
+    // render appearance is optional; a malformed one is dropped instead of failing the file
+    if ('appearance' in p) {
+      const a = sanitizeAppearance(p.appearance);
+      if (a) p.appearance = a;
+      else delete p.appearance;
+    }
   }
 }
 

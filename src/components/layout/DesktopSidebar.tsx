@@ -204,7 +204,8 @@ export function DesktopSidebar({ topOffsetClass }: { topOffsetClass?: string }) 
       if (saved !== null) {
         setCollapsed(saved === 'true');
       } else {
-        setCollapsed(false);
+        // No saved choice: on ≤20" screens (<1500 px wide) start collapsed so the tool gets the room.
+        setCollapsed(window.innerWidth < 1500);
       }
     } catch {}
   }, []);
