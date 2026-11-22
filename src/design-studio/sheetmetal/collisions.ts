@@ -14,6 +14,8 @@
  *  - Fix, in order, each step one feature value, reported from → to, applied as one undo step:
  *     1. a flange shorter than its own bend setback (two bends on top of each other):
  *        length raised to the setback sum + clearance;
+ *     1b. two coplanar flanges colliding at a corner: a corner join of the chosen shape (miter by
+ *        default, overlap or open corner — see SmJoin in model.ts), gap 2 × clearance;
  *     2. a colliding flange on the tip of another flange (box lid lips): the end of its width
  *        interval next to the collision is pulled back — an automatic corner gap — by the
  *        smallest amount that clears it, plus the clearance (at most half the width);
@@ -22,7 +24,7 @@
  *     what is still left is returned as `remaining`.
  */
 import { classifyPoint, type Poly, type V2 } from './geom2d';
-import { flangeOf, foldPoint, locateFlat, regenerate, updateFeature, type SmFlange, type SmModel, type SmResult } from './model';
+import { cornerPairs, flangeOf, foldPoint, locateFlat, regenerate, updateFeature, type SmFlange, type SmJoin, type SmModel, type SmResult } from './model';
 
 export interface SmCollision {
   /** feature ids, 'base' for the base flange; a precedes b in the feature order */
@@ -104,7 +106,14 @@ export function foldCollisions(model: SmModel, res: SmResult = regenerate(model)
           const gap = Math.abs(dn) - t / 2;
           if (gap >= clr) continue;
           const foot = { x: sp.f.x + vdot(l, sp.tS), y: sp.f.y + vdot(l, sp.tW) };
+          // the foot must lie on the same feature as p (not in a gap, relief, hole or on a neighbour in the flat)
           if (!onSheet(foot)) continue;
+          const fl = locateFlat(model, res, foot);
+          if ((fl.face === 'flange' ? fl.flangeId! : 'base') !== sp.r) continue;
+          // the tangent-plane step must land where the sheet really is (not across a bend into the arc)
+          const fm = mid(foot).P;
+          const tgt: Vec = [sp.P[0] + l[0], sp.P[1] + l[1], sp.P[2] + l[2]];
+          if (Math.hypot(fm[0] - tgt[0], fm[1] - tgt[1], fm[2] - tgt[2]) > Math.max(0.05, 0.25 * h)) continue;
           const swap = (order.get(sp.r) ?? 0) > (order.get(sq.r) ?? 0);
           const [ra, rb] = swap ? [sq.r, sp.r] : [sp.r, sq.r];
           if (ra === rb) continue;
@@ -135,7 +144,10 @@ export function collisionsOf(model: SmModel): SmCollision[] {
 /* ───────────────────────────── fix ───────────────────────────── */
 
 export type SmFixParam = 'length' | 'start' | 'end';
-export interface SmFixChange { featureId: string; name: string; param: SmFixParam; from: number | null; to: number }
+export type SmFixChange =
+  | { featureId: string; name: string; param: SmFixParam; from: number | null; to: number }
+  /** corner join set between two flanges (name = "A / B") */
+  | { featureId: string; name: string; param: 'join'; from: SmJoin['kind'] | null; to: SmJoin['kind'] };
 export interface SmFixResult { model: SmModel; changes: SmFixChange[]; remaining: SmCollision[] }
 
 const ITER = 12;
@@ -150,7 +162,11 @@ function minLength(model: SmModel, res: SmResult, id: string): number {
   return el.calc.ossb + (kids.length ? Math.max(...kids.map((k) => k.calc.ossb)) : 0);
 }
 
-export function fixFoldCollisions(input: SmModel): SmFixResult {
+/**
+ * `joinKind`: shape tried first where two coplanar flanges collide at a corner (miter, overlap
+ * or open corner, see SmJoin); null skips corner joins and goes straight to corner gaps / lengths.
+ */
+export function fixFoldCollisions(input: SmModel, joinKind: SmJoin['kind'] | null = 'miter'): SmFixResult {
   let model = input;
   const clr = smClearance(model);
   const changes: SmFixChange[] = [];
@@ -179,6 +195,21 @@ export function fixFoldCollisions(input: SmModel): SmFixResult {
     const res = regenerate(model);
     const targets = [col.b, col.a].filter((id) => id !== 'base' && flangeOf(model, id));
     let fixed = false;
+    // 1b · two flanges meeting at a corner in one plane: corner join of the chosen shape
+    const existing = (model.joins ?? []).find((j) => (j.a === col.a && j.b === col.b) || (j.a === col.b && j.b === col.a));
+    if (joinKind && !existing && col.a !== 'base') {
+      const pair = cornerPairs(model, res).find((p) => (p.a === col.a && p.b === col.b) || (p.a === col.b && p.b === col.a));
+      if (pair) {
+        const trial: SmModel = { ...model, joins: [...(model.joins ?? []), { ...pair, kind: joinKind, gap: ceil2(2 * clr) }] };
+        const tr = regenerate(trial);
+        if (!tr.warnings.some((w) => w.code === 'bad-join') && pairClear(trial, col.a, col.b)) {
+          changes.push({ featureId: pair.b, name: `${flangeOf(model, pair.a)?.name} / ${flangeOf(model, pair.b)?.name}`, param: 'join', from: null, to: joinKind });
+          model = trial;
+          tried.clear();
+          continue;
+        }
+      }
+    }
     for (const id of targets) {
       const f = flangeOf(model, id)!;
       const other = id === col.b ? col.a : col.b;

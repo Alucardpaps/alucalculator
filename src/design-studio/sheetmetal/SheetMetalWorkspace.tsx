@@ -26,6 +26,7 @@ import {
 import { convertibleParts, insertOrUpdateSheetPart, listSheetParts, modelWithPartDocCuts, openSheetPartInPartStudio, sheetModelOf } from './smAssembly';
 import { useSmStore, type SmTool } from './smStore';
 import { smClearance } from './collisions';
+import { cornerPairs, setCornerJoins, type SmJoin } from './model';
 import { runCollisionFix } from './smActions';
 import { useFoldCollisions } from './useFoldCollisions';
 import type { V2 } from './geom2d';
@@ -528,10 +529,28 @@ function CollisionPanel({ model, res, T }: { model: SmModel; res: ReturnType<typ
   const shortStraight = res.warnings.some((w) => w.code === 'short-straight');
   const name = (id: string) => (id === 'base' ? T('Base flange', 'Taban flanşı') : model.features.find((f) => f.id === id)?.name ?? id);
   const paramLabel = (p: 'length' | 'start' | 'end') => (p === 'length' ? T('Length (outside) mm', 'Boy (dış) mm') : p === 'start' ? T('Start offset mm', 'Başlangıç ofseti mm') : T('End offset mm', 'Bitiş ofseti mm'));
+  const joinKind = useSmStore((s) => s.joinKind);
+  const pairs = useMemo(() => cornerPairs(model, res), [model, res]);
+  const joinLabel = (k: SmJoin['kind'] | null) => (k === 'miter' ? T('Miter (diagonal seam)', 'Gönye (köşegen dikiş)') : k === 'overlap' ? T('Overlap', 'Bindirme') : k === 'open' ? T('Open corner', 'Açık köşe') : T('None', 'Yok'));
+  const current = model.joins?.length ? model.joins[0].kind : null;
   const shownLog = log && (log.model === model || !log.changes.length) ? log : null;
   return (
     <div className="space-y-1 rounded border border-[var(--line)] p-2" data-testid="sm-collisions">
-      <div className={lbl}>{T('Collision check', 'Çakışma kontrolü')}</div>
+      <div className={lbl}>{T('Corner join', 'Köşe birleşimi')}</div>
+      <div className="grid grid-cols-2 gap-1" data-testid="sm-join-kinds">
+        {(['miter', 'overlap', 'open', null] as const).map((k) => (
+          <button key={k ?? 'none'} type="button" className={joinKind === k ? btnOn : btnCls} onClick={() => useSmStore.getState().set({ joinKind: k })} data-testid={`sm-join-${k ?? 'none'}`}>{joinLabel(k)}</button>
+        ))}
+      </div>
+      <JoinSketch kind={joinKind} />
+      <button type="button" className={btnCls} disabled={!pairs.length && !model.joins?.length} data-testid="sm-join-apply"
+        onClick={() => useSmStore.getState().commit(setCornerJoins(model, joinKind, Math.ceil(2 * smClearance(model) * 100) / 100))}>
+        {T('Apply to all corners', 'Tüm köşelere uygula')} ({pairs.length})
+      </button>
+      <div className="text-[10px] text-[var(--muted)]">
+        {pairs.length ? `${T('Corners found', 'Bulunan köşe')}: ${pairs.length} · ${T('Current', 'Şu an')}: ${joinLabel(current)}` : T('No two flanges meet at a corner in one plane.', 'Aynı düzlemde köşede buluşan iki flanş yok.')}
+      </div>
+      <div className={`${lbl} pt-1`}>{T('Collision check', 'Çakışma kontrolü')}</div>
       {col.length === 0 && !shortStraight && <div className="text-[11px] text-[var(--ok)]">{T('No collisions (clearance {c} mm).', 'Çakışma yok (emniyet aralığı {c} mm).').replace('{c}', smClearance(model).toFixed(2))}</div>}
       {col.map((c, i) => (
         <div key={i} className="cursor-pointer text-[10px] text-[var(--bad)]" onClick={() => useSmStore.getState().select(c.b === 'base' ? c.a : c.b)}>
@@ -544,7 +563,11 @@ function CollisionPanel({ model, res, T }: { model: SmModel; res: ReturnType<typ
       {shownLog && (
         <div className="space-y-0.5 border-t border-[var(--line)] pt-1 font-mono text-[10px]" data-testid="sm-fix-log">
           {shownLog.changes.map((c, i) => (
-            <div key={i} className="text-[var(--cyan)]">{c.name} · {paramLabel(c.param)}: {c.from === null ? '—' : c.from.toFixed(2)} → {c.to.toFixed(2)}</div>
+            <div key={i} className="text-[var(--cyan)]">
+              {c.param === 'join'
+                ? `${c.name} · ${T('Corner join', 'Köşe birleşimi')}: ${joinLabel(c.from)} → ${joinLabel(c.to)}`
+                : `${c.name} · ${paramLabel(c.param)}: ${c.from === null ? '—' : c.from.toFixed(2)} → ${c.to.toFixed(2)}`}
+            </div>
           ))}
           {!shownLog.changes.length && <div className="text-[var(--muted)]">{T('Nothing could be changed automatically.', 'Otomatik değiştirilebilecek bir şey bulunamadı.')}</div>}
           {shownLog.remaining.length > 0 && <div className="text-[var(--warn)]">{T('{n} collision(s) need a manual change.', '{n} çakışma için elle değişiklik gerekiyor.').replace('{n}', String(shownLog.remaining.length))}</div>}
@@ -552,6 +575,21 @@ function CollisionPanel({ model, res, T }: { model: SmModel; res: ReturnType<typ
         </div>
       )}
     </div>
+  );
+}
+
+/** Top-view sketch of the chosen corner join (two lips at a box corner), drawn with theme tokens. */
+function JoinSketch({ kind }: { kind: SmJoin['kind'] | null }) {
+  // box corner at (20, 20), walls along +x and +y, outward lips 0…20 beyond them
+  const lipA = kind === 'miter' ? 'M20,20 L60,20 L60,0 L0,0 Z' : kind === 'overlap' ? 'M0,0 L60,0 L60,20 L0,20 Z' : 'M20,0 L60,0 L60,20 L20,20 Z';
+  const lipB = kind === 'miter' ? 'M20,20 L20,60 L0,60 L0,0 Z' : kind === 'overlap' ? 'M0,22 L20,22 L20,60 L0,60 Z' : 'M0,20 L20,20 L20,60 L0,60 Z';
+  return (
+    <svg viewBox="-4 -4 68 68" className="h-14 w-14" aria-hidden data-testid="sm-join-sketch">
+      <rect x="20" y="20" width="40" height="40" fill="none" stroke="var(--line)" strokeDasharray="2 2" />
+      <path d={lipA} fill="var(--bg-3)" stroke="var(--cyan)" strokeWidth="1.2" />
+      <path d={lipB} fill="var(--bg-3)" stroke="var(--alu)" strokeWidth="1.2" />
+      {kind === 'miter' && <line x1="0" y1="0" x2="20" y2="20" stroke="var(--ink)" strokeWidth="0.8" />}
+    </svg>
   );
 }
 

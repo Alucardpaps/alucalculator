@@ -20,7 +20,7 @@ export function runCollisionFix(): void {
   window.setTimeout(() => {
     const s2 = useSmStore.getState();
     if (!s2.model) { s2.set({ fixBusy: false }); return; }
-    const fx = fixFoldCollisions(s2.model);
+    const fx = fixFoldCollisions(s2.model, s2.joinKind);
     if (fx.changes.length) s2.commit(fx.model);
     useSmStore.getState().set({ fixLog: fx, fixBusy: false });
   }, 30);

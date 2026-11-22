@@ -6,7 +6,7 @@
  * whole drag is a single undo step.
  */
 import { create } from 'zustand';
-import type { SmModel } from './model';
+import type { SmJoin, SmModel } from './model';
 import type { SmFixResult } from './collisions';
 
 export type SmTool = 'select' | 'flange' | 'hole' | 'slot' | 'rect';
@@ -27,6 +27,8 @@ interface State {
   /** last "Fix collisions" run (shown while its model is the current one) */
   fixLog: SmFixResult | null;
   fixBusy: boolean;
+  /** corner-join shape used by Fix collisions and Apply to all corners (null = none) */
+  joinKind: SmJoin['kind'] | null;
   setModel: (m: SmModel | null, opts?: { keepHistory?: boolean }) => void;
   /** discrete edit: pushes history */
   commit: (m: SmModel) => void;
@@ -57,6 +59,7 @@ export const useSmStore = create<State>((set, get) => ({
   editingPartId: null,
   fixLog: null,
   fixBusy: false,
+  joinKind: 'miter',
   setModel: (m, opts) => set({ model: m, ...(opts?.keepHistory ? {} : { past: [], future: [] }), selectedId: null }),
   commit: (m) => { const cur = get().model; set({ model: m, past: cur ? [...get().past, cur].slice(-LIMIT) : get().past, future: [] }); },
   begin: () => { const cur = get().model; if (cur) set({ past: [...get().past, cur].slice(-LIMIT), future: [] }); },

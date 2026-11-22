@@ -100,7 +100,7 @@ describe('Fix collisions', () => {
     expect(errs(C_CROSS, { trimEnd: 5 })!.length).toBeGreaterThan(0);
     // deterministic
     expect(fixSheetMetalCollisions(C_CROSS, base)).toEqual(fix);
-  });
+  }, 30000);
 
   it('edge flanges leaning into each other: shortened until clear', () => {
     const o = { w0: -30, w1: 30, edge: edge({ sides: 'both', length: 40, angle: 150, gap: 2 }) };

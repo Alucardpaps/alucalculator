@@ -41,9 +41,9 @@ describe('folded-part collision check', () => {
 });
 
 describe('Fix collisions', () => {
-  it('box lips: automatic corner gaps, lengths kept, clear after', () => {
+  it('box lips without corner joins: automatic corner gaps, lengths kept, clear after', () => {
     const m = box(15);
-    const fx = fixFoldCollisions(m);
+    const fx = fixFoldCollisions(m, null);
     expect(fx.remaining).toEqual([]);
     expect(foldCollisions(fx.model)).toEqual([]);
     expect(fx.changes.length).toBe(4);
@@ -57,11 +57,11 @@ describe('Fix collisions', () => {
       expect(el.hi - el.lo).toBeGreaterThanOrEqual((parentEl.hi - parentEl.lo) / 2 - 0.02);
     }
     // deterministic
-    expect(fixFoldCollisions(m).changes).toEqual(fx.changes);
+    expect(fixFoldCollisions(m, null).changes).toEqual(fx.changes);
   }, 60000);
 
   it('lips too long for the box: shortened until clear', () => {
-    const fx = fixFoldCollisions(box(40));
+    const fx = fixFoldCollisions(box(40), null);
     expect(fx.remaining).toEqual([]);
     expect(fx.changes.some((c) => c.param === 'length' && c.to < 40)).toBe(true);
   }, 60000);

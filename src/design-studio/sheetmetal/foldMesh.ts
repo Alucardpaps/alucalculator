@@ -13,7 +13,7 @@
  * Pure arrays (no React / DOM). Units: mm, world axes (x, height, −flat y).
  */
 import * as THREE from 'three';
-import { foldPoint, type SmElement, type SmModel, type SmResult } from './model';
+import { elementPoly, foldPoint, straightPoly, type SmElement, type SmModel, type SmResult } from './model';
 import { area2, ccw, classifyPoint, distToSegment, polyOp, subtractAll, type Poly, type V2 } from './geom2d';
 
 export interface FoldedMesh {
@@ -64,8 +64,9 @@ export function buildFoldedMesh(model: SmModel, res: SmResult, maxEdge = 2): Fol
       cells.push(ccw([framePt(el, b0, x0), framePt(el, b1, x0), framePt(el, b1, x1), framePt(el, b0, x1)]));
     }
     const end = Math.max(el.endX, el.ex + 0.01);
-    if (end - el.ex > 1e-6) straights.push(ccw([framePt(el, el.lo, el.ex), framePt(el, el.hi, el.ex), framePt(el, el.hi, end), framePt(el, el.lo, end)]));
-    quads.push({ poly: ccw([framePt(el, el.lo, el.sx), framePt(el, el.hi, el.sx), framePt(el, el.hi, end), framePt(el, el.lo, end)]), bb: bboxOf([framePt(el, el.lo, el.sx), framePt(el, el.hi, el.sx), framePt(el, el.hi, end), framePt(el, el.lo, end)]) });
+    if (end - el.ex > 1e-6) straights.push(straightPoly(el, end));
+    const qp = elementPoly(el, end);
+    quads.push({ poly: qp, bb: bboxOf(qp) });
   }
 
   // outline / opening edges (for the cheap "does this cell touch a boundary" test and wall detection)

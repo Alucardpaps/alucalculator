@@ -87,12 +87,28 @@ export interface SmCut {
 
 export type SmFeature = SmFlange | SmCut;
 
+/**
+ * Corner join of two coplanar flanges that meet at a corner (e.g. the lips of a box rim):
+ *  - miter: both run to the corner diagonal (bisector of their root lines), `gap` apart;
+ *  - overlap: `a` covers the corner square, `b` stops `gap` short of it;
+ *  - open: neither covers the corner square (open corner, `gap` clearance).
+ */
+export interface SmJoin {
+  a: string;
+  b: string;
+  kind: 'miter' | 'overlap' | 'open';
+  /** clearance across the seam, mm */
+  gap: number;
+}
+
 export interface SmModel {
   version: number;
   name: string;
   settings: SmSettings;
   base: { contour: V2[] };
   features: SmFeature[];
+  /** corner joins between flanges (see SmJoin) */
+  joins?: SmJoin[];
 }
 
 export function newModel(contour: V2[], settings: Partial<SmSettings> = {}, name = 'Sheet metal'): SmModel {
@@ -134,7 +150,7 @@ export function bendCalc(s: SmSettings, f: Pick<SmFlange, 'angle' | 'radius'>): 
 
 /* ───────────────────────────── regeneration ───────────────────────────── */
 
-export type WarnCode = 'min-radius' | 'min-flange' | 'hole-near-bend' | 'overlap' | 'bad-edge' | 'short-straight';
+export type WarnCode = 'min-radius' | 'min-flange' | 'hole-near-bend' | 'overlap' | 'bad-edge' | 'short-straight' | 'bad-join';
 export interface SmWarning { code: WarnCode; featureId: string; severity: 'warning' | 'error'; messageEn: string; messageTr: string }
 
 /** One bend + the straight that follows it, in the flat pattern. */
@@ -155,6 +171,40 @@ export interface SmElement {
   direction: 'up' | 'down';
   /** parent element id or null for base flanges; chain index */
   chainIndex: number;
+  /** corner-join cuts of the straight (x ≥ ex): width limit b = c0 + c1·(x − ex) at the lo / hi end */
+  cutLo?: { c0: number; c1: number };
+  cutHi?: { c0: number; c1: number };
+}
+
+/** Width interval of an element at flat x (corner-join cuts apply to the straight only). */
+export function bRange(el: SmElement, x: number): [number, number] {
+  if (x < el.ex - 1e-9) return [el.lo, el.hi];
+  const u = x - el.ex;
+  return [el.cutLo ? el.cutLo.c0 + el.cutLo.c1 * u : el.lo, el.cutHi ? el.cutHi.c0 + el.cutHi.c1 * u : el.hi];
+}
+
+/** bRange that, right at the start of the straight, accepts both the bend width and the cut width. */
+export function bRangeAt(el: SmElement, x: number): [number, number] {
+  if (Math.abs(x - el.ex) > 1e-5 || (!el.cutLo && !el.cutHi)) return bRange(el, x);
+  const [l, h] = bRange(el, el.ex);
+  return [Math.min(l, el.lo), Math.max(h, el.hi)];
+}
+
+/** Flat polygon of the straight of an element (x from ex to `end`), with corner-join cuts. */
+export function straightPoly(el: SmElement, end: number): V2[] {
+  const [l0, h0] = bRange(el, el.ex), [l1, h1] = bRange(el, end);
+  return ccw([framePt(el.frame, l0, el.ex), framePt(el.frame, h0, el.ex), framePt(el.frame, h1, end), framePt(el.frame, l1, end)]);
+}
+
+/** Flat polygon of bend zone + straight of an element. */
+export function elementPoly(el: SmElement, end: number): V2[] {
+  const [l0, h0] = bRange(el, el.ex), [l1, h1] = bRange(el, end);
+  const pts = [framePt(el.frame, el.lo, el.sx), framePt(el.frame, el.hi, el.sx), framePt(el.frame, el.hi, el.ex)];
+  if (Math.abs(h0 - el.hi) > 1e-6) pts.push(framePt(el.frame, h0, el.ex));
+  pts.push(framePt(el.frame, h1, end), framePt(el.frame, l1, end));
+  if (Math.abs(l0 - el.lo) > 1e-6) pts.push(framePt(el.frame, l0, el.ex));
+  pts.push(framePt(el.frame, el.lo, el.ex));
+  return ccw(pts);
 }
 
 export interface SmBendLine { flangeId: string; p0: V2; p1: V2; direction: 'up' | 'down'; angle: number; radius: number; ba: number; k: number; bd: number }
@@ -279,11 +329,11 @@ export function regenerate(model: SmModel): SmResult {
     if (straight < -1e-6) warnings.push({ code: 'short-straight', featureId: el.flangeId, severity: 'warning', messageEn: `${flangeOf(model, el.flangeId)?.name}: the flange is shorter than its own bend setback; increase the length.`, messageTr: `${flangeOf(model, el.flangeId)?.name}: flanş kendi büküm payından kısa; boyu artırın.` });
   }
 
+  // corner joins (miter / overlap / open) between coplanar flanges
+  applyJoins(model, elements, s, warnings);
+
   // flat regions
-  const quads: Poly[] = elements.map((el) => {
-    const x1 = Math.max(el.endX, el.ex + 0.01);
-    return [framePt(el.frame, el.lo, el.sx), framePt(el.frame, el.hi, el.sx), framePt(el.frame, el.hi, x1), framePt(el.frame, el.lo, x1)];
-  }).map((q) => ccw(q));
+  const quads: Poly[] = elements.map((el) => elementPoly(el, Math.max(el.endX, el.ex + 0.01)));
 
   // relief notches next to partial flanges (base flanges)
   const notches: Poly[] = [];
@@ -366,7 +416,8 @@ export function regenerate(model: SmModel): SmResult {
   for (const el of elements) {
     const hasChild = elements.some((k) => { const kf = flangeOf(model, k.flangeId); return kf?.parent.kind === 'flange' && kf.parent.id === el.flangeId; });
     if (hasChild) continue;
-    edges.push({ id: `tip:${el.flangeId}`, kind: 'flange-tip', flangeId: el.flangeId, a: framePt(el.frame, el.lo, el.endX), b: framePt(el.frame, el.hi, el.endX), len: el.hi - el.lo, t: el.frame.t, n: el.frame.n });
+    const [tl, th] = bRange(el, el.endX);
+    edges.push({ id: `tip:${el.flangeId}`, kind: 'flange-tip', flangeId: el.flangeId, a: framePt(el.frame, tl, el.endX), b: framePt(el.frame, th, el.endX), len: th - tl, t: el.frame.t, n: el.frame.n });
   }
 
   // warnings
@@ -399,9 +450,11 @@ export function regenerate(model: SmModel): SmResult {
       }
     }
   }
+  const joined = new Set((model.joins ?? []).flatMap((j) => [`${j.a}|${j.b}`, `${j.b}|${j.a}`]));
   for (let i = 0; i < quads.length; i++) for (let j = i + 1; j < quads.length; j++) {
     const a = elements[i], b = elements[j];
     if (a.rootId === b.rootId && a.chainIndex !== b.chainIndex) continue;
+    if (joined.has(`${a.flangeId}|${b.flangeId}`)) continue;
     const inter = Math.abs(area2(quads[i])) - polyOp(quads[i], quads[j], 'diff').reduce((s2, p) => s2 + Math.abs(area2(p)), 0);
     if (inter > 0.5) {
       warnings.push({ code: 'overlap', featureId: b.flangeId, severity: 'error',
@@ -415,6 +468,139 @@ export function regenerate(model: SmModel): SmResult {
     ? { x0: Math.min(...all.map((p) => p.x)), y0: Math.min(...all.map((p) => p.y)), x1: Math.max(...all.map((p) => p.x)), y1: Math.max(...all.map((p) => p.y)) }
     : { x0: 0, y0: 0, x1: 1, y1: 1 };
   return { outline, cutLoops, bendLines, slits, elements, warnings, edges, bounds, settings: s };
+}
+
+/* ───────────────────────────── corner joins ───────────────────────────── */
+
+type V3 = [number, number, number];
+const d3 = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const s3 = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const n3 = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const x3 = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+/** Folded straight of an element as a plane frame: point(b, x) = O + (b − bRef)·tA + (x − ex)·vA (mid-surface). */
+export interface StraightFrame { el: SmElement; O: V3; t: V3; v: V3; n: V3; bRef: number; depth: number }
+
+function straightFrame(model: SmModel, pres: SmResult, el: SmElement, bRef: number): StraightFrame | null {
+  const depth = el.endX - el.ex;
+  if (depth < 0.05) return null;
+  const mid = (b: number, x: number): V3 => {
+    const a = foldPoint(model, pres, framePt(el.frame, b, x), 0), c = foldPoint(model, pres, framePt(el.frame, b, x), 1);
+    return [(a.x + c.x) / 2, (a.y + c.y) / 2, (a.z + c.z) / 2];
+  };
+  const bm = (el.lo + el.hi) / 2, xm = el.ex + depth / 2, h = Math.min(1, depth / 4, (el.hi - el.lo) / 4);
+  const P = mid(bm, xm);
+  const t = n3(s3(mid(bm + h, xm), P)), v = n3(s3(mid(bm, xm + h), P));
+  const O: V3 = [P[0] + t[0] * (bRef - bm) - v[0] * (xm - el.ex), P[1] + t[1] * (bRef - bm) - v[1] * (xm - el.ex), P[2] + t[2] * (bRef - bm) - v[2] * (xm - el.ex)];
+  return { el, O, t, v, n: n3(x3(t, v)), bRef, depth };
+}
+
+/**
+ * Geometry of a corner between two flanges whose straights are coplanar: f_A / f_B are the signed
+ * distances (in their common plane) from each flange's root line (start of its straight), the
+ * corner square is {f_A ≥ 0, f_B ≥ 0}. Returns null when they are not coplanar or parallel.
+ * Heuristic Tier (plane geometry of the folded mid-surfaces).
+ */
+export function cornerGeometry(model: SmModel, pres: SmResult, A: SmElement, B: SmElement, t: number) {
+  const fa = straightFrame(model, pres, A, A.lo), fb = straightFrame(model, pres, B, B.lo);
+  if (!fa || !fb) return null;
+  if (Math.abs(d3(fa.n, fb.n)) < 0.999) return null;
+  if (Math.abs(d3(s3(fb.O, fa.O), fa.n)) > t / 2) return null;
+  if (Math.abs(d3(fa.t, fb.t)) > 0.98) return null;
+  const fA = (P: V3) => d3(s3(P, fa.O), fa.v), fB = (P: V3) => d3(s3(P, fb.O), fb.v);
+  const at = (f: StraightFrame, b: number): V3 => [f.O[0] + f.t[0] * (b - f.bRef), f.O[1] + f.t[1] * (b - f.bRef), f.O[2] + f.t[2] * (b - f.bRef)];
+  // the end of each flange nearer the other's root line is the corner end
+  const endA: 'lo' | 'hi' = Math.abs(fB(at(fa, A.lo))) < Math.abs(fB(at(fa, A.hi))) ? 'lo' : 'hi';
+  const endB: 'lo' | 'hi' = Math.abs(fA(at(fb, B.lo))) < Math.abs(fA(at(fb, B.hi))) ? 'lo' : 'hi';
+  const nearA = Math.abs(fB(at(fa, endA === 'lo' ? A.lo : A.hi))), nearB = Math.abs(fA(at(fb, endB === 'lo' ? B.lo : B.hi)));
+  // interior of each flange lies towards +f of the other (inward lips) or −f (outward lips)
+  const inA = Math.sign(fB(at(fa, (A.lo + A.hi) / 2))), inB = Math.sign(fA(at(fb, (B.lo + B.hi) / 2)));
+  return { fa, fb, fA, fB, endA, endB, nearA, nearB, inA, inB, angle: Math.acos(Math.max(-1, Math.min(1, -d3(fa.v, fb.v)))) };
+}
+
+/** Line b = c0 + c1·(x − ex) on flange f where the linear function k·P + k0 = 0. */
+function cutLine(f: StraightFrame, k: V3, k0: number): { c0: number; c1: number } | null {
+  const kt = d3(f.t, k);
+  if (Math.abs(kt) < 1e-6) return null;
+  return { c0: f.bRef - (d3(f.O, k) + k0) / kt, c1: -d3(f.v, k) / kt };
+}
+
+function applyJoins(model: SmModel, elements: SmElement[], s: SmSettings, warnings: SmWarning[]) {
+  const joins = model.joins ?? [];
+  if (!joins.length) return;
+  const t = Math.max(0.1, s.thickness);
+  const pres = { elements, settings: s } as unknown as SmResult;
+  const geo = joins.map((j) => {
+    const A = elements.find((e) => e.flangeId === j.a), B = elements.find((e) => e.flangeId === j.b);
+    return { j, A, B, g: A && B ? cornerGeometry(model, pres, A, B, t) : null };
+  });
+  for (const { j, A, B, g } of geo) {
+    if (!A || !B) continue;
+    if (!g) {
+      warnings.push({ code: 'bad-join', featureId: j.b, severity: 'warning', messageEn: `${flangeOf(model, j.a)?.name} / ${flangeOf(model, j.b)?.name}: the corner join needs two flanges in one plane; it was skipped.`, messageTr: `${flangeOf(model, j.a)?.name} / ${flangeOf(model, j.b)?.name}: köşe birleşimi aynı düzlemde iki flanş gerektirir; atlandı.` });
+      continue;
+    }
+    const gap = Math.max(0, j.gap);
+    const { fa, fb } = g;
+    // f_X(P) = v_X·P − v_X·O_X ; lines on flange Y through f_X = value
+    const setCut = (el: SmElement, end: 'lo' | 'hi', c: { c0: number; c1: number } | null) => { if (c) { if (end === 'lo') el.cutLo = c; else el.cutHi = c; } };
+    const along = (onF: StraightFrame, other: StraightFrame, value: number) => cutLine(onF, other.v, -d3(other.O, other.v) - value);
+    // extent of the corner square along each root line: the other flange's straight depth
+    if (j.kind === 'miter') {
+      // seam on the bisector f_A = f_B, shifted so the faces are gap apart (|f_A − f_B| = gap·sin(θ/2)
+      // per side). Inward flanges keep the triangle next to their own root (own depth smaller),
+      // outward flanges the one beyond it (own depth larger).
+      const k: V3 = s3(fa.v, fb.v);
+      const off = gap * Math.sin(g.angle / 2);
+      const sA = g.inA > 0 ? -1 : 1, sB = g.inB > 0 ? -1 : 1;
+      // A: f_A − f_B = sA·off ; B: f_B − f_A = sB·off
+      setCut(A, g.endA, cutLine(fa, k, -d3(fa.O, fa.v) + d3(fb.O, fb.v) - sA * off));
+      setCut(B, g.endB, cutLine(fb, [-k[0], -k[1], -k[2]], d3(fa.O, fa.v) - d3(fb.O, fb.v) - sB * off));
+    } else if (j.kind === 'overlap') {
+      // a owns the corner square; b stops short of it
+      if (g.inA < 0) setCut(A, g.endA, along(fa, fb, fb.depth));
+      setCut(B, g.endB, along(fb, fa, g.inB > 0 ? fa.depth + gap : -gap));
+    } else {
+      // open corner: both stop short of the corner square
+      setCut(A, g.endA, along(fa, fb, g.inA > 0 ? fb.depth + gap / 2 : -gap / 2));
+      setCut(B, g.endB, along(fb, fa, g.inB > 0 ? fa.depth + gap / 2 : -gap / 2));
+    }
+    for (const el of [A, B]) {
+      const [l, h] = bRange(el, el.ex), [l1, h1] = bRange(el, el.endX);
+      if (h - l < 0.5 || h1 - l1 < 0.5) {
+        warnings.push({ code: 'bad-join', featureId: el.flangeId, severity: 'error', messageEn: `${flangeOf(model, el.flangeId)?.name}: the corner join cuts the flange away; choose another join or shorten the flange.`, messageTr: `${flangeOf(model, el.flangeId)?.name}: köşe birleşimi flanşı tamamen kesiyor; başka bir birleşim seçin veya flanşı kısaltın.` });
+        delete el.cutLo; delete el.cutHi;
+      }
+    }
+  }
+}
+
+/** Pairs of flanges that meet at a corner in one plane (candidates for a corner join). */
+export function cornerPairs(model: SmModel, res: SmResult = regenerate(model)): Array<{ a: string; b: string }> {
+  const t = res.settings.thickness;
+  const els = res.elements.filter((e) => e.endX - e.ex > 0.05);
+  const out: Array<{ a: string; b: string }> = [];
+  for (let i = 0; i < els.length; i++) for (let k = i + 1; k < els.length; k++) {
+    const A = els[i], B = els[k];
+    if (A.rootId === B.rootId) continue;
+    const g = cornerGeometry(model, res, A, B, t);
+    if (!g) continue;
+    // the ends must sit at the corner: within one bend setback + the corner gap of the other root line
+    const reach = Math.max(A.calc.ossb, B.calc.ossb) + s3Max(model) + 2 * t;
+    if (g.nearA > reach || g.nearB > reach) continue;
+    const ia = model.features.findIndex((f) => f.id === A.flangeId), ib = model.features.findIndex((f) => f.id === B.flangeId);
+    out.push(ia <= ib ? { a: A.flangeId, b: B.flangeId } : { a: B.flangeId, b: A.flangeId });
+  }
+  return out;
+}
+const s3Max = (m: SmModel) => Math.max(0, m.settings.cornerGap);
+
+/** Sets one join kind on every corner pair (kind null removes the joins). */
+export function setCornerJoins(model: SmModel, kind: SmJoin['kind'] | null, gap: number): SmModel {
+  const base = { ...model, joins: [] as SmJoin[] };
+  if (!kind) return { ...model, joins: [] };
+  const pairs = cornerPairs(base);
+  return { ...model, joins: pairs.map((p) => ({ ...p, kind, gap })) };
 }
 
 /** Cut-out outline relative to its centre. */
@@ -445,7 +631,8 @@ export function locateFlat(model: SmModel, res: SmResult, p: V2): SmLocation {
   for (const el of res.elements) {
     const q = sub(p, el.frame.origin);
     const b = dot(q, el.frame.t), x = dot(q, el.frame.n);
-    if (b >= el.lo - 1e-9 && b <= el.hi + 1e-9 && x >= el.sx - 1e-9 && x <= el.endX + 1e-9) {
+    const [bl, bh] = bRangeAt(el, x);
+    if (b >= bl - 1e-9 && b <= bh + 1e-9 && x >= el.sx - 1e-9 && x <= el.endX + 1e-9) {
       return { face: 'flange', flangeId: el.flangeId, x: x - el.X + el.calc.bd, y: b - el.lo };
     }
   }
@@ -465,9 +652,24 @@ export function foldPoint(model: SmModel, res: SmResult, p: V2, s: 0 | 1): FoldP
   for (const el of res.elements) {
     const q = sub(p, el.frame.origin);
     const b = dot(q, el.frame.t), xf = dot(q, el.frame.n);
-    if (b < el.lo - 1e-7 || b > el.hi + 1e-7 || xf < el.sx - 1e-7 || xf > el.endX + 1e-7) continue;
+    const [bl, bh] = bRangeAt(el, xf);
+    if (b < bl - 1e-7 || b > bh + 1e-7 || xf < el.sx - 1e-7 || xf > el.endX + 1e-7) continue;
     const prof = chainProfile(model, res, el.flangeId);
     const [d, h] = evalProfile(prof, xf, s, t);
+    const w = add(el.frame.origin, add(mul(el.frame.t, b), mul(el.frame.n, d)));
+    return { x: w.x, y: h, z: -w.y };
+  }
+  // vertices on a slanted corner-join cut (or on the step at the start of the straight) can
+  // miss the strict test by rounding; give them to the cut flange instead of the base plane
+  for (const el of res.elements) {
+    if (!el.cutLo && !el.cutHi) continue;
+    const q = sub(p, el.frame.origin);
+    const b = dot(q, el.frame.t), xf = dot(q, el.frame.n);
+    if (xf < el.ex - 1e-4 || xf > el.endX + 1e-4) continue;
+    const [bl, bh] = bRange(el, Math.max(xf, el.ex));
+    if (b < bl - 1e-3 || b > bh + 1e-3) continue;
+    const prof = chainProfile(model, res, el.flangeId);
+    const [d, h] = evalProfile(prof, Math.max(xf, el.ex), s, t);
     const w = add(el.frame.origin, add(mul(el.frame.t, b), mul(el.frame.n, d)));
     return { x: w.x, y: h, z: -w.y };
   }
