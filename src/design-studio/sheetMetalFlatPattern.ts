@@ -56,7 +56,12 @@ const K_VALUES: Record<SheetMaterialFamily, [number, number, number, number]> = 
 
 /** K-factor table (r/t bands) for a material — handbook values, not normative. */
 export function kTableForMaterial(materialName: string): SheetMetalKRow[] {
-  const v = K_VALUES[sheetMaterialFamily(materialName)];
+  return kTableForFamily(sheetMaterialFamily(materialName));
+}
+
+/** K-factor table (r/t bands) for a material family — handbook values, not normative. */
+export function kTableForFamily(family: SheetMaterialFamily): SheetMetalKRow[] {
+  const v = K_VALUES[family] ?? K_VALUES.generic;
   return RT_EDGES.map(([rtMin, rtMax], i) => ({ rtMin, rtMax, k: v[i] }));
 }
 

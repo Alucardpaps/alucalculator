@@ -9,10 +9,12 @@
  *    Heuristic Tier, regression-tested in src/tests/part-advanced-features.test.ts.
  *  - Coil spring rate: EN 13906-1:2013 §9.2, R = G·d⁴ / (8·D³·n) — Normative Tier.
  *  - Sheet metal developed length: DIN 6935:2011-10 bend allowance
- *    BA = π·β/180·(R + k·t) with the DIN 6935 k table — Normative Tier.
+ *    BA = π·α/180·(R + K·t) with K = k/2, k = 0.65 + 0.5·lg(R/t) (R/t < 5) — Normative Tier;
+ *    optional handbook K table by material (Scientific Tier). See sheetMetalRules.ts.
  */
 import * as THREE from 'three';
-import { calcSheetMetalBA, lookupSheetMetalKFactor } from '@/design-studio/sheetMetalEngine';
+import { calcSheetMetalBA } from '@/design-studio/sheetMetalEngine';
+import { din6935KFactor, kFactorFor, bendTable, type KRule, type BendKind, type BendTableRow } from './sheetMetalRules';
 import { sampleEntity, type Sketch, type SkEntity } from './sketch';
 
 type P2 = { x: number; y: number };
@@ -508,6 +510,10 @@ export interface SheetMetalBend {
   angle: number;
   /** bend allowance per DIN 6935, mm */
   ba: number;
+  /** inner bend radius, mm */
+  radius: number;
+  /** K-factor used for this bend */
+  k: number;
 }
 
 /** Piece of the folded mid-surface trace, addressed by its flat (developed) coordinate s. */
@@ -539,12 +545,12 @@ export function baseFlangeSection(
   t: number,
   R: number,
   side: 'left' | 'right' | 'mid',
-  kOverride?: number,
+  kOverride?: number | ((r: number) => number),
   radii?: number[],
 ): { result: BaseFlangeResult | null; error?: string } {
   if (chain.length < 2 || !(t > 0) || !(R >= 0)) return { result: null, error: 'sm-params' };
   const h0 = side === 'left' ? t / 2 : side === 'right' ? -t / 2 : 0;
-  const kOf = (r: number) => (kOverride && kOverride > 0 ? kOverride : lookupSheetMetalKFactor(r / t));
+  const kOf = (r: number) => (typeof kOverride === 'function' ? kOverride(r) : kOverride && kOverride > 0 ? kOverride : din6935KFactor(r, t));
   const kFactor = kOf(R);
   const rAt = (i: number) => Math.max(0, radii?.[i] ?? R);
 
@@ -625,8 +631,9 @@ export function baseFlangeSection(
       samples.push({ p: q, n: turn > 0 ? { x: -radial.x, y: -radial.y } : radial });
     }
     const angleDeg = (beta * 180) / Math.PI;
-    const ba = calcSheetMetalBA(angleDeg, Math.max(rAt(j), 0.1), kOf(rAt(j)), t);
-    bends.push({ angle: angleDeg, ba });
+    const kj = kOf(rAt(j));
+    const ba = calcSheetMetalBA(angleDeg, Math.max(rAt(j), 0.1), kj, t);
+    bends.push({ angle: angleDeg, ba, radius: rAt(j), k: kj });
     pieces.push({ kind: 'arc', c, r: Rm, a0, turn, beta, s0: sCur, len: ba, vertex: j });
     sCur += ba;
   }
@@ -671,6 +678,22 @@ export interface EdgeFlangeSpec {
   flip: boolean;
   /** relief width at bends / miter clearance between neighbouring flanges, mm */
   gap: number;
+  /** inner bend radius of the edge flange, mm (default: the base bend radius) */
+  radius?: number;
+}
+
+/** Jog: Z-offset inserted into one straight segment of the base flange. */
+export interface JogSpec {
+  /** sketch segment index (0-based) */
+  segment: number;
+  /** distance from the segment start to the first jog line, mm */
+  position: number;
+  /** offset between the two parallel flange faces, mm */
+  offset: number;
+  /** jog angle, degrees (90 = square step) */
+  angle: number;
+  /** step to the right of the travel direction instead of the left */
+  flip: boolean;
 }
 
 export interface SheetMetalBodyOptions {
@@ -678,6 +701,10 @@ export interface SheetMetalBodyOptions {
   bendRadius: number;
   side: 'left' | 'right' | 'mid';
   kFactor?: number;
+  /** K-factor rule (DIN 6935 / material table / manual); overrides `kFactor` */
+  kRule?: KRule;
+  /** jogs inserted into straight segments before folding */
+  jogs?: JogSpec[] | null;
   /** depth range along the sketch normal, mm */
   w0: number;
   w1: number;
@@ -687,7 +714,7 @@ export interface SheetMetalBodyOptions {
   flat: boolean;
 }
 
-export interface FlatBendLine { a: P2; b: P2; angle: number; radius: number; up: boolean }
+export interface FlatBendLine { a: P2; b: P2; angle: number; radius: number; up: boolean; k: number; ba: number; kind: BendKind }
 
 export interface SheetMetalBody {
   /** watertight solid in the sketch frame: (x, y) sketch coords, z = depth coordinate */
@@ -696,7 +723,46 @@ export interface SheetMetalBody {
   /** flat pattern boundary loops, blank lower-left at (0, 0) */
   flatLoops: P2[][];
   bendLines: FlatBendLine[];
+  /** bend table: base bends (incl. jogs and hems) in flat order, then edge-flange bends */
+  bendTable: BendTableRow[];
   blank: { length: number; width: number };
+}
+
+/**
+ * Inserts jogs into the chain: the segment is split at `position`, stepped by `offset` along
+ * its normal over a run of offset / tan(angle), and the rest of the chain is translated by
+ * the offset (overall length along the segment is kept). Returns the new chain, the new
+ * straight segment indices of every original segment and the jog vertices.
+ * Geometry construction only (Heuristic Tier); the jog bends get DIN 6935 allowances.
+ */
+export function chainWithJogs(chain: P2[], jogs: JogSpec[] | null | undefined): { pts: P2[]; segMap: number[][]; jogVertices: Set<number>; error?: string } {
+  const bySeg = new Map<number, JogSpec>();
+  for (const j of jogs || []) if (j && j.offset > 0 && !bySeg.has(j.segment)) bySeg.set(j.segment, j);
+  const out: P2[] = [{ ...chain[0] }];
+  const segMap: number[][] = [];
+  const jogVertices = new Set<number>();
+  let sx = 0, sy = 0;
+  for (let i = 0; i < chain.length - 1; i++) {
+    const a = { x: chain[i].x + sx, y: chain[i].y + sy };
+    const b = { x: chain[i + 1].x + sx, y: chain[i + 1].y + sy };
+    const jog = bySeg.get(i);
+    const m = out.length - 1;
+    if (!jog) { out.push(b); segMap.push([m]); continue; }
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    const d = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+    const sg = jog.flip ? -1 : 1;
+    const n = { x: -d.y * sg, y: d.x * sg };
+    const ang = (Math.min(90, Math.max(5, jog.angle || 90)) * Math.PI) / 180;
+    const run = ang > Math.PI / 2 - 1e-9 ? 0 : jog.offset / Math.tan(ang);
+    if (!(jog.position > 0) || jog.position + run >= L - 1e-6) return { pts: chain, segMap: [], jogVertices, error: 'sm-jog' };
+    const A = { x: a.x + d.x * jog.position, y: a.y + d.y * jog.position };
+    const B = { x: A.x + d.x * run + n.x * jog.offset, y: A.y + d.y * run + n.y * jog.offset };
+    sx += n.x * jog.offset; sy += n.y * jog.offset;
+    out.push(A, B, { x: chain[i + 1].x + sx, y: chain[i + 1].y + sy });
+    segMap.push([m, m + 2]);
+    jogVertices.add(m + 1); jogVertices.add(m + 2);
+  }
+  return { pts: out, segMap, jogVertices };
 }
 
 /** Extends the chain with hem return legs; radii per vertex. */
@@ -751,9 +817,18 @@ function chainWithHems(chain: P2[], t: number, R: number, side: SheetMetalBodyOp
 export function sheetMetalBody(chain: P2[], o: SheetMetalBodyOptions): { body: SheetMetalBody | null; error?: string } {
   const t = o.thickness, R = o.bendRadius;
   if (!(o.w1 - o.w0 > 0) || !(t > 0)) return { body: null, error: 'sm-params' };
-  const hem = chainWithHems(chain, t, R, o.side, o.hemStart, o.hemEnd);
+  const kOf = (r: number) => (o.kRule ? kFactorFor(o.kRule, r, t) : o.kFactor && o.kFactor > 0 ? o.kFactor : din6935KFactor(r, t));
+  const jog = chainWithJogs(chain, o.jogs);
+  if (jog.error) return { body: null, error: jog.error };
+  const hem = chainWithHems(jog.pts, t, R, o.side, o.hemStart, o.hemEnd);
   if (hem.error) return { body: null, error: hem.error };
-  const { result, error } = baseFlangeSection(hem.pts, t, R, o.side, o.kFactor, hem.radii);
+  const nPts = hem.pts.length;
+  const vertexKind = (v: number): BendKind => {
+    if (o.hemStart && (v === 1 || v === 2)) return 'hem';
+    if (o.hemEnd && (v === nPts - 3 || v === nPts - 2)) return 'hem';
+    return jog.jogVertices.has(v - hem.offset) ? 'jog' : 'bend';
+  };
+  const { result, error } = baseFlangeSection(hem.pts, t, R, o.side, kOf, hem.radii);
   if (!result) return { body: null, error };
   const pieces = result.pieces;
   const D = result.developedLength;
@@ -764,7 +839,7 @@ export function sheetMetalBody(chain: P2[], o: SheetMetalBodyOptions): { body: S
   const front = !!e && (e.sides === 'front' || e.sides === 'both');
   const back = !!e && (e.sides === 'back' || e.sides === 'both');
   const nOrig = chain.length - 1;
-  const segSel = e ? (e.segments.length ? e.segments : [...Array(nOrig).keys()]).filter((i) => i >= 0 && i < nOrig).map((i) => i + hem.offset) : [];
+  const segSel = e ? (e.segments.length ? e.segments : [...Array(nOrig).keys()]).filter((i) => i >= 0 && i < nOrig).flatMap((i) => jog.segMap[i]).map((i) => i + hem.offset) : [];
   let turnSum = 0;
   for (let i = 1; i < chain.length - 1; i++) {
     const ux = chain[i].x - chain[i - 1].x, uy = chain[i].y - chain[i - 1].y;
@@ -774,9 +849,11 @@ export function sheetMetalBody(chain: P2[], o: SheetMetalBodyOptions): { body: S
   const inward = turnSum > 1e-9 ? 1 : turnSum < -1e-9 ? -1 : (o.side === 'right' ? -1 : 1);
   const sigma = inward * (e?.flip ? -1 : 1);
   const be = e ? (Math.min(160, Math.max(1, e.angle)) * Math.PI) / 180 : 0;
-  const Rm = R + t / 2;
-  const Te = (R + t) * Math.tan(be / 2);
-  const BAe = e ? calcSheetMetalBA((be * 180) / Math.PI, Math.max(R, 0.1), o.kFactor && o.kFactor > 0 ? o.kFactor : lookupSheetMetalKFactor(R / t), t) : 0;
+  const Re = e && e.radius !== undefined && e.radius >= 0 ? e.radius : R;
+  const Rm = Re + t / 2;
+  const Te = (Re + t) * Math.tan(be / 2);
+  const Ke = kOf(Re);
+  const BAe = e ? calcSheetMetalBA((be * 180) / Math.PI, Math.max(Re, 0.1), Ke, t) : 0;
   const straightE = e ? e.length - Te : 0;
   if (e && (front || back) && segSel.length) {
     if (straightE < 0) return { body: null, error: 'sm-edge-length' };
@@ -920,6 +997,7 @@ export function sheetMetalBody(chain: P2[], o: SheetMetalBodyOptions): { body: S
 
   // ── tabs
   const bendLines: FlatBendLine[] = [];
+  const edgeLines: FlatBendLine[] = [];
   const eRows: number[] = [];
   if (e) {
     const nb = Math.max(4, Math.ceil(be / ((7.5 * Math.PI) / 180)));
@@ -942,7 +1020,7 @@ export function sheetMetalBody(chain: P2[], o: SheetMetalBodyOptions): { body: S
       }
       const hm = rise(BAe / 2);
       const wl = isFront ? wbF + BAe / 2 : wbB - BAe / 2;
-      bendLines.push({ a: { x: tb.lo(hm), y: wl }, b: { x: tb.hi(hm), y: wl }, angle: (be * 180) / Math.PI, radius: R, up: sigma > 0 });
+      edgeLines.push({ a: { x: tb.lo(hm), y: wl }, b: { x: tb.hi(hm), y: wl }, angle: (be * 180) / Math.PI, radius: Re, up: sigma > 0, k: Ke, ba: BAe, kind: 'edge' });
     }
   }
 
@@ -952,8 +1030,10 @@ export function sheetMetalBody(chain: P2[], o: SheetMetalBodyOptions): { body: S
     const sc = p.s0 + p.len / 2;
     const wa = hasB && tabs.some((tb) => sc > tb.exA && sc < tb.exB) ? wbB : o.w0;
     const wz = hasF && tabs.some((tb) => sc > tb.exA && sc < tb.exB) ? wbF : o.w1;
-    bendLines.push({ a: { x: sc, y: wa }, b: { x: sc, y: wz }, angle: (p.beta * 180) / Math.PI, radius: p.r - t / 2, up: p.turn > 0 });
+    const rIn = p.r - t / 2;
+    bendLines.push({ a: { x: sc, y: wa }, b: { x: sc, y: wz }, angle: (p.beta * 180) / Math.PI, radius: rIn, up: p.turn > 0, k: kOf(Math.max(0, hem.radii[p.vertex] ?? rIn)), ba: p.len, kind: vertexKind(p.vertex) });
   }
+  bendLines.push(...edgeLines);
 
   // ── solid: top (+n), bottom (−n), side walls along the flat boundary
   const ht = t / 2;
@@ -997,13 +1077,15 @@ export function sheetMetalBody(chain: P2[], o: SheetMetalBodyOptions): { body: S
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const l of loops) for (const p of l) { minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); }
   const shift = (p: P2) => ({ x: p.x - minX, y: p.y - minY });
+  const lines = bendLines.map((b) => ({ ...b, a: shift(b.a), b: shift(b.b) }));
 
   return {
     body: {
       geometry: soup(out),
       section: result,
       flatLoops: loops.map((l) => l.map(shift)),
-      bendLines: bendLines.map((b) => ({ ...b, a: shift(b.a), b: shift(b.b) })),
+      bendLines: lines,
+      bendTable: bendTable(lines, t),
       blank: { length: maxX - minX, width: maxY - minY },
     },
   };
@@ -1030,10 +1112,16 @@ export function loopArea(l: P2[]): number {
 /**
  * AutoCAD R12 DXF of a flat pattern: cut contour on 0_CUT_OUTLINE, bend centre lines on
  * 1_BEND_UP / 2_BEND_DOWN with a callout on 4_ANNOTATION (same layers as the Sheet Metal
- * workbench export).
+ * workbench export), bend-zone tangent lines (centre ± BA/2) on 5_BEND_ZONE and the bend
+ * table as text rows under the blank.
  */
-export function sheetMetalFlatDxf(flat: { flatLoops: P2[][]; bendLines: FlatBendLine[] }, thickness: number, title = 'FLAT PATTERN'): string {
-  const L: string[] = ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES'];
+export function sheetMetalFlatDxf(
+  flat: { flatLoops: P2[][]; bendLines: FlatBendLine[]; bendTable?: BendTableRow[] },
+  thickness: number,
+  title = 'FLAT PATTERN',
+  opts: { bendZones?: boolean; table?: boolean } = {},
+): string {
+  const L: string[] = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES'];
   const f = (v: number) => v.toFixed(4);
   const line = (a: P2, b: P2, layer: string, color: number) =>
     L.push('0', 'LINE', '8', layer, '62', String(color), '10', f(a.x), '20', f(a.y), '30', '0.0', '11', f(b.x), '21', f(b.y), '31', '0.0');
@@ -1043,8 +1131,22 @@ export function sheetMetalFlatDxf(flat: { flatLoops: P2[][]; bendLines: FlatBend
   flat.bendLines.forEach((b, i) => {
     line(b.a, b.b, b.up ? '1_BEND_UP' : '2_BEND_DOWN', b.up ? 3 : 2);
     text({ x: (b.a.x + b.b.x) / 2 + 1, y: (b.a.y + b.b.y) / 2 + 1 }, 2.5, `B${i + 1} ${b.up ? 'UP' : 'DOWN'} ${b.angle.toFixed(1)}deg R${b.radius.toFixed(2)}`, '4_ANNOTATION', b.up ? 3 : 2);
+    if (opts.bendZones !== false && b.ba > 1e-6) {
+      const dx = b.b.x - b.a.x, dy = b.b.y - b.a.y, len = Math.hypot(dx, dy);
+      if (len > 1e-9) {
+        const nx = (-dy / len) * (b.ba / 2), ny = (dx / len) * (b.ba / 2);
+        for (const sg of [1, -1]) line({ x: b.a.x + nx * sg, y: b.a.y + ny * sg }, { x: b.b.x + nx * sg, y: b.b.y + ny * sg }, '5_BEND_ZONE', 8);
+      }
+    }
   });
   text({ x: 0, y: -6 }, 3, `${title} t=${thickness}`, '4_ANNOTATION', 7);
+  if (opts.table !== false && flat.bendTable?.length) {
+    text({ x: 0, y: -12 }, 2.5, 'BEND  DIR   ANGLE   R      K      BA     BD', '6_BEND_TABLE', 7);
+    flat.bendTable.forEach((r, i) => {
+      const row = `${r.id.padEnd(5)} ${(r.up ? 'UP' : 'DOWN').padEnd(5)} ${r.angle.toFixed(1).padStart(6)} ${r.radius.toFixed(2).padStart(6)} ${r.k.toFixed(3)} ${r.ba.toFixed(2).padStart(6)} ${r.bd.toFixed(2).padStart(6)} ${r.kind.toUpperCase()}`;
+      text({ x: 0, y: -16 - 4 * i }, 2.5, row, '6_BEND_TABLE', 7);
+    });
+  }
   L.push('0', 'ENDSEC', '0', 'EOF');
   return L.join('\n');
 }

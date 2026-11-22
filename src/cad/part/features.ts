@@ -17,13 +17,16 @@ import { cleanSolid, checkManifold, isClosedEnough } from './meshQuality';
 import { segmentsPerTurn } from './tessellation';
 import {
   shellSolid, solvePlanes, loftSolid, coilSolid, coilValidation, sheetMetalBody, lineChain, curveChain, sweepSolid, sweepRows, gridMesh, gridArea, thickenGrid, loftRows, type SurfaceGrid,
-  SHELL_FACE_DIRS, type ShellFace, type ShellOpenPlane, type SheetMetalBend, type HemSpec, type EdgeFlangeSpec, type FlatBendLine,
+  SHELL_FACE_DIRS, type ShellFace, type ShellOpenPlane, type SheetMetalBend, type HemSpec, type EdgeFlangeSpec, type FlatBendLine, type JogSpec,
 } from './advancedFeatures';
 import {
   THREAD_FORMS, threadSection, helixSectionSolid, sectionExtent, taperBlankTool, pipeThreadPreset, type HelixProfile, type ThreadFormId,
 } from './threadFeatures';
 import { solvePlane, solveAxis, solvePoint, classifyAt, type RefEntity, type PlaneRef } from './refGeometry';
 import { edgeTool, draftSolid, ribSolid, weldVertices, type EdgeChain, type DraftFace } from './dressFeatures';
+import { kRuleOf, sheetMetalPartMetadata, type KMethod, type BendTableRow } from './sheetMetalRules';
+import type { SheetMaterialFamily } from '@/design-studio/sheetMetalFlatPattern';
+import type { EngineMetadata } from '@/engine/project/ProjectSchema';
 
 export type V3 = [number, number, number];
 
@@ -246,8 +249,14 @@ export interface SheetMetalFeature {
   depth: number;
   direction: ExtrudeFeature['direction'];
   side: 'left' | 'right' | 'mid';
-  /** 0 = automatic from the DIN 6935 k table */
+  /** manual K-factor (kMethod 'manual'); old docs: > 0 = manual, 0 = DIN 6935 */
   kFactor: number;
+  /** K-factor rule: DIN 6935 formula (default), handbook table by material, or manual */
+  kMethod?: KMethod;
+  /** material family for kMethod 'material' */
+  material?: SheetMaterialFamily;
+  /** jogs (Z-offsets) inserted into straight sketch segments */
+  jogs?: JogSpec[] | null;
   /** show the flat pattern instead of the folded part */
   flat: boolean;
   /** hems at the first / last free end of the chain */
@@ -466,7 +475,10 @@ export interface SheetMetalInfo {
   /** flat pattern (blank lower-left at 0,0) for the DXF export */
   flatLoops: { x: number; y: number }[][];
   bendLines: FlatBendLine[];
+  bendTable: BendTableRow[];
   blank: { length: number; width: number };
+  /** traceability record (DIN 6935 / handbook K) */
+  metadata: EngineMetadata;
 }
 
 export type Feature =
@@ -1526,20 +1538,26 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         for (const l of loops) for (const p of l) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
         const flatLoops = [...loops, ...regs.flatMap((r) => r.holes)].map((l) => l.map((p) => ({ x: p.x - x0, y: p.y - y0 })));
-        info[f.id] = { developedLength: 0, kFactor: 0, bends: [], thickness: f.thickness, depth: f.thickness, flatLoops, bendLines: [], blank: { length: x1 - x0, width: y1 - y0 } };
+        const blank = { length: x1 - x0, width: y1 - y0 };
+        info[f.id] = {
+          developedLength: 0, kFactor: 0, bends: [], thickness: f.thickness, depth: f.thickness, flatLoops, bendLines: [], bendTable: [], blank,
+          metadata: sheetMetalPartMetadata({ thickness: f.thickness, bendRadius: f.bendRadius, depth: f.thickness, rule: kRuleOf(f) }, { developedLength: 0, rows: [], blank }),
+        };
         applyTool(f.id, tool, f.operation);
         return;
       }
       const w0 = f.direction === 'normal' ? 0 : f.direction === 'reverse' ? -f.depth : -f.depth / 2;
+      const rule = kRuleOf(f);
       const r = sheetMetalBody(chain.pts, {
-        thickness: f.thickness, bendRadius: f.bendRadius, side: f.side, kFactor: f.kFactor,
+        thickness: f.thickness, bendRadius: f.bendRadius, side: f.side, kFactor: f.kFactor, kRule: rule, jogs: f.jogs,
         w0, w1: w0 + f.depth, hemStart: f.hemStart, hemEnd: f.hemEnd, edge: f.edge, flat: f.flat,
       });
       if (!r.body) { errors[f.id] = r.error || 'empty'; return; }
       const b = r.body;
       info[f.id] = {
         developedLength: b.section.developedLength, kFactor: b.section.kFactor, bends: b.section.bends,
-        thickness: f.thickness, depth: f.depth, flatLoops: b.flatLoops, bendLines: b.bendLines, blank: b.blank,
+        thickness: f.thickness, depth: f.depth, flatLoops: b.flatLoops, bendLines: b.bendLines, bendTable: b.bendTable, blank: b.blank,
+        metadata: sheetMetalPartMetadata({ thickness: f.thickness, bendRadius: f.bendRadius, depth: f.depth, rule }, { developedLength: b.section.developedLength, rows: b.bendTable, blank: b.blank }),
       };
       const tool = normalise(b.geometry.applyMatrix4(planeBasis(sk.plane).matrix));
       applyTool(f.id, tool, f.operation);

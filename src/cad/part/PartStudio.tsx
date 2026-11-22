@@ -24,7 +24,9 @@ import {
   SquareRoundCorner, TriangleRight, Columns3, SquareDashed, Axis3d, Crosshair, Merge, Split, Move, Scaling, Weight, Slice,
   SlidersHorizontal, Aperture,
 } from 'lucide-react';
-import { springRateEN13906, lineChain, curveChain, sheetMetalFlatDxf, type ShellFace, type EdgeFlangeSpec } from './advancedFeatures';
+import { springRateEN13906, lineChain, curveChain, sheetMetalFlatDxf, type ShellFace, type EdgeFlangeSpec, type JogSpec } from './advancedFeatures';
+import { SHEET_MATERIALS, bendTableCsv, kRuleOf, type KMethod, type BendKind } from './sheetMetalRules';
+import type { SheetMaterialFamily } from '@/design-studio/sheetMetalFlatPattern';
 import { TEMPLATES, buildTemplate } from './templates';
 import { addPolygon, addSlot, addRoundedRect, addGear, addIBeam, addAngle, addTSlot40, addKeywaySlot, keywayFor, IPE, ANGLES } from './sketchHelpers';
 import { massProperties, principalMoments, measureOne, measureTwo } from './inspect';
@@ -165,6 +167,7 @@ const ERR: Record<string, [string, string]> = {
   'sm-radius': ['Büküm yarıçapı kenar boyuna sığmıyor', 'Bend radius does not fit the flange length'],
   'sm-fold-back': ['180° geri katlama için Hem (kıvırma) kullanın', 'Use a hem for a 180° fold-back'],
   'sm-params': ['Sac değerleri geçersiz', 'Invalid sheet-metal values'],
+  'sm-jog': ['Kademe (jog) segmente sığmıyor: konumu veya açıyı değiştirin', 'The jog does not fit its segment: change its position or angle'],
   'fillet-edges': ['Modelde kenar seçin', 'Pick edges on the model'],
   'fillet-edge-missing': ['Seçili kenarlardan biri artık gövdede yok', 'A picked edge is no longer on the body'],
   'draft-faces': ['Modelde draft verilecek yüzleri seçin', 'Pick the faces to draft on the model'],
@@ -2005,8 +2008,48 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
               {field(t12(language, 'Thickness t (mm)', 'Sac kalınlığı t (mm)'), f.thickness, (v) => st.patchFeatureDraft({ thickness: v }), false, true)}
               {field(t12(language, 'Inner bend R (mm)', 'İç büküm R (mm)'), f.bendRadius, (v) => st.patchFeatureDraft({ bendRadius: v }))}
               {field(t12(language, 'Flange width (mm)', 'Flanş genişliği (mm)'), f.depth, (v) => st.patchFeatureDraft({ depth: v }))}
-              {field(t12(language, 'K-factor (0 = DIN 6935)', 'K faktörü (0 = DIN 6935)'), f.kFactor, (v) => st.patchFeatureDraft({ kFactor: Math.max(0, Math.min(1, v)) }), true)}
             </div>
+            {(() => {
+              const rule = kRuleOf(f);
+              const matLabel = (m: SheetMaterialFamily) =>
+                m === 'aluminum-soft' ? t12(language, 'Aluminium (soft, 5xxx)', 'Alüminyum (yumuşak, 5xxx)')
+                  : m === 'aluminum-hard' ? t12(language, 'Aluminium (hard, 6061-T6)', 'Alüminyum (sert, 6061-T6)')
+                    : m === 'steel' ? t12(language, 'Steel (S235, DC01)', 'Çelik (S235, DC01)')
+                      : m === 'stainless' ? t12(language, 'Stainless', 'Paslanmaz')
+                        : t12(language, 'Copper / brass', 'Bakır / pirinç');
+              return (
+                <div className="mb-2 rounded-[var(--radius-s)] border border-[var(--line)] p-2">
+                  <div className="mb-1 text-[11px] font-medium text-[var(--ink)]">{t12(language, 'Bend allowance (K-factor)', 'Büküm payı (K faktörü)')}</div>
+                  <div className="mb-1.5 grid grid-cols-3 gap-1">
+                    {(['din6935', 'material', 'manual'] as KMethod[]).map((m) => (
+                      <button key={m} type="button" className={chip(rule.method === m)}
+                        onClick={() => st.patchFeatureDraft({ kMethod: m, ...(m === 'manual' && !(f.kFactor > 0) ? { kFactor: 0.4 } : {}), ...(m === 'material' && !f.material ? { material: 'aluminum-soft' as SheetMaterialFamily } : {}) })}>
+                        {m === 'din6935' ? 'DIN 6935' : m === 'material' ? t12(language, 'Material', 'Malzeme') : t12(language, 'Manual', 'Elle')}
+                      </button>
+                    ))}
+                  </div>
+                  {rule.method === 'material' && (
+                    <div className="mb-1.5 flex flex-wrap gap-1">
+                      {SHEET_MATERIALS.map((m) => (
+                        <button key={m} type="button" className={chip(rule.material === m)} onClick={() => st.patchFeatureDraft({ material: m })}>{matLabel(m)}</button>
+                      ))}
+                    </div>
+                  )}
+                  {rule.method === 'manual' && (
+                    <div className="mb-1.5 grid grid-cols-2 gap-1.5">
+                      {field(t12(language, 'K-factor (0…1)', 'K faktörü (0…1)'), f.kFactor, (v) => st.patchFeatureDraft({ kFactor: Math.max(0.01, Math.min(1, v)) }))}
+                    </div>
+                  )}
+                  <div className="text-[10px] text-[var(--muted)]">
+                    {rule.method === 'din6935'
+                      ? t12(language, 'DIN 6935: k = 0.65 + 0.5·lg(R/t) below R/t = 5, K = k/2 (normative).', 'DIN 6935: R/t < 5 için k = 0.65 + 0.5·lg(R/t), K = k/2 (normatif).')
+                      : rule.method === 'material'
+                        ? t12(language, 'Handbook air-bending K by material and R/t band (empirical) — confirm with a test bend.', 'Malzeme ve R/t aralığına göre el kitabı serbest büküm K değeri (ampirik) — deneme bükümüyle doğrulayın.')
+                        : t12(language, 'Your own K-factor, e.g. from a test bend on your press brake.', 'Kendi K faktörünüz, ör. abkantınızdaki deneme bükümünden.')}
+                  </div>
+                </div>
+              );
+            })()}
             <label className="mb-1 block text-[11px] text-[var(--muted)]">{t12(language, 'Material side', 'Malzeme tarafı')}</label>
             <div className="mb-2 flex gap-1">
               {(['left', 'mid', 'right'] as const).map((sd) => (
@@ -2033,6 +2076,7 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
               if (!ch || ch.closed) return null;
               const nSeg = ch.pts.length - 1;
               const edge: EdgeFlangeSpec = f.edge ?? { sides: 'none', length: 20, angle: 90, segments: [], flip: false, gap: f.thickness };
+              const jogs: JogSpec[] = f.jogs ?? [];
               const setEdge = (p: Partial<EdgeFlangeSpec>) => st.patchFeatureDraft({ edge: { ...edge, ...p } });
               const hemRow = (key: 'hemStart' | 'hemEnd', label: string) => {
                 const h = f[key];
@@ -2069,10 +2113,11 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
                     </div>
                     {edge.sides !== 'none' && (
                       <>
-                        <div className="mb-1.5 grid grid-cols-3 gap-1.5">
+                        <div className="mb-1.5 grid grid-cols-2 gap-1.5">
                           {field(t12(language, 'Length (mm)', 'Boy (mm)'), edge.length, (v) => setEdge({ length: v }))}
                           {field(t12(language, 'Angle (°)', 'Açı (°)'), edge.angle, (v) => setEdge({ angle: Math.max(1, Math.min(160, v)) }))}
-                          {field(t12(language, 'Gap (mm)', 'Boşluk (mm)'), edge.gap, (v) => setEdge({ gap: Math.max(0, v) }))}
+                          {field(t12(language, 'Inner bend R (mm)', 'İç büküm R (mm)'), edge.radius ?? f.bendRadius, (v) => setEdge({ radius: Math.max(0, v) }))}
+                          {field(t12(language, 'Relief gap (mm)', 'Boşaltma aralığı (mm)'), edge.gap, (v) => setEdge({ gap: Math.max(0, v) }))}
                         </div>
                         <label className="mb-1 block text-[11px] text-[var(--muted)]">{t12(language, 'Edges (sketch segment order; none = all)', 'Kenarlar (eskiz çizgisi sırası; hiçbiri = tümü)')}</label>
                         <div className="mb-1.5 flex flex-wrap gap-1">
@@ -2091,28 +2136,107 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
                       </>
                     )}
                   </div>
+                  <div className="mb-2 rounded-[var(--radius-s)] border border-[var(--line)] p-2">
+                    <div className="mb-1 flex items-center justify-between">
+                      <span className="text-[11px] font-medium text-[var(--ink)]">{t12(language, 'Jog (Z-offset)', 'Kademe (jog, Z-ofset)')}</span>
+                      <button type="button" className={chip(false)} onClick={() => {
+                        const used = new Set(jogs.map((j) => j.segment));
+                        const seg = [...Array(nSeg).keys()].find((i) => !used.has(i));
+                        if (seg === undefined) return;
+                        const segLen = Math.hypot(ch.pts[seg + 1].x - ch.pts[seg].x, ch.pts[seg + 1].y - ch.pts[seg].y);
+                        const jog: JogSpec = { segment: seg, position: Math.round(segLen / 3), offset: Math.ceil(2 * (f.bendRadius + f.thickness) + f.thickness), angle: 90, flip: false };
+                        st.patchFeatureDraft({ jogs: [...jogs, jog] });
+                      }}>+ {t12(language, 'Add jog', 'Kademe ekle')}</button>
+                    </div>
+                    {jogs.map((j, idx) => {
+                      const setJog = (p: Partial<JogSpec>) => st.patchFeatureDraft({ jogs: jogs.map((x, i) => (i === idx ? { ...x, ...p } : x)) });
+                      return (
+                        <div key={idx} className="mb-1.5 border-t border-[var(--line)] pt-1.5">
+                          <label className="mb-1 block text-[11px] text-[var(--muted)]">{t12(language, 'Sketch segment', 'Eskiz çizgisi')}</label>
+                          <div className="mb-1.5 flex flex-wrap gap-1">
+                            {Array.from({ length: nSeg }, (_, i) => (
+                              <button key={i} type="button" className={chip(j.segment === i)} disabled={i !== j.segment && jogs.some((x) => x.segment === i)} onClick={() => setJog({ segment: i })}>{i + 1}</button>
+                            ))}
+                          </div>
+                          <div className="mb-1.5 grid grid-cols-3 gap-1.5">
+                            {field(t12(language, 'Position (mm)', 'Konum (mm)'), j.position, (v) => setJog({ position: Math.max(0, v) }))}
+                            {field(t12(language, 'Offset (mm)', 'Ofset (mm)'), j.offset, (v) => setJog({ offset: Math.max(0, v) }))}
+                            {field(t12(language, 'Angle (°)', 'Açı (°)'), j.angle, (v) => setJog({ angle: Math.max(5, Math.min(90, v)) }))}
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <label className="flex items-center gap-1.5 text-[11px] text-[var(--alu)]">
+                              <input type="checkbox" checked={j.flip} onChange={(e) => setJog({ flip: e.target.checked })} />
+                              {t12(language, 'Flip direction', 'Yönü çevir')}
+                            </label>
+                            <button type="button" className={chip(false)} onClick={() => st.patchFeatureDraft({ jogs: jogs.filter((_, i) => i !== idx) })}>{t12(language, 'Remove', 'Kaldır')}</button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {!jogs.length && <div className="text-[10px] text-[var(--muted)]">{t12(language, 'Steps a straight segment by an offset with two opposite bends; the overall length stays the same.', 'Düz bir çizgiyi iki zıt bükümle ofset kadar kaydırır; toplam boy değişmez.')}</div>}
+                  </div>
                 </>
               );
             })()}
             {opRow}
-            {smInfo && smInfo.bends.length > 0 && (
-              <div className="rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] p-2 font-mono text-[11px]">
-                <div className="mb-1 text-[10px] uppercase tracking-wide text-[var(--std)]">DIN 6935 · {t12(language, 'flat pattern', 'açınım')}</div>
-                <div>{t12(language, 'Flat length', 'Açınım boyu')} = <span className="text-[var(--cyan)]">{smInfo.developedLength.toFixed(2)} mm</span></div>
-                <div>{t12(language, 'Blank', 'Kesim ölçüsü')}: {smInfo.blank.length.toFixed(1)} × {smInfo.blank.width.toFixed(1)} × t{smInfo.thickness}</div>
-                <div>k = {smInfo.kFactor.toFixed(2)} (R/t = {(f.bendRadius / f.thickness).toFixed(2)})</div>
-                {smInfo.bends.map((b, i) => (
-                  <div key={i} className="text-[var(--muted)]">B{i + 1}: β {b.angle.toFixed(1)}° · BA {b.ba.toFixed(2)} mm</div>
-                ))}
-                {smInfo.bendLines.length > smInfo.bends.length && (
-                  <div className="text-[var(--muted)]">{t12(language, 'Edge flange bends', 'Kenar flanşı bükümü')}: {smInfo.bendLines.length - smInfo.bends.length}</div>
-                )}
-              </div>
-            )}
+            {smInfo && smInfo.bendTable?.length > 0 && (() => {
+              const kindLabel = (k: BendKind) => k === 'jog' ? t12(language, 'Jog', 'Kademe') : k === 'hem' ? t12(language, 'Hem', 'Kıvırma') : k === 'edge' ? t12(language, 'Edge flange', 'Kenar flanşı') : t12(language, 'Bend', 'Büküm');
+              const meta = smInfo.metadata;
+              return (
+                <div className="rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] p-2 font-mono text-[11px]" data-testid="sm-bend-table">
+                  <div className="mb-1 text-[10px] uppercase tracking-wide text-[var(--std)]">DIN 6935 · {t12(language, 'flat pattern', 'açınım')}</div>
+                  <div>{t12(language, 'Flat length', 'Açınım boyu')} = <span className="text-[var(--cyan)]">{smInfo.developedLength.toFixed(2)} mm</span></div>
+                  <div>{t12(language, 'Blank', 'Kesim ölçüsü')}: {smInfo.blank.length.toFixed(1)} × {smInfo.blank.width.toFixed(1)} × t{smInfo.thickness}</div>
+                  <div className="mb-1">K = {smInfo.kFactor.toFixed(3)} (R/t = {(f.bendRadius / f.thickness).toFixed(2)})</div>
+                  <div className="mb-0.5 text-[10px] uppercase tracking-wide text-[var(--std)]">{t12(language, 'Bend table', 'Büküm tablosu')}</div>
+                  <table className="w-full border-collapse text-[10px]">
+                    <thead>
+                      <tr className="text-[var(--muted)]">
+                        <th className="text-left font-normal">#</th>
+                        <th className="text-left font-normal">{t12(language, 'Type', 'Tip')}</th>
+                        <th className="pl-2 text-right font-normal">α°</th>
+                        <th className="pl-2 text-right font-normal">R</th>
+                        <th className="pl-2 text-right font-normal">K</th>
+                        <th className="pl-2 text-right font-normal">BA</th>
+                        <th className="pl-2 text-right font-normal">BD</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {smInfo.bendTable.map((r) => (
+                        <tr key={r.id} className="border-t border-[var(--line)]">
+                          <td className="pr-1">{r.id}</td>
+                          <td className="leading-tight">{kindLabel(r.kind)} {r.up ? '↑' : '↓'}</td>
+                          <td className="whitespace-nowrap pl-2 text-right">{r.angle.toFixed(1)}</td>
+                          <td className="whitespace-nowrap pl-2 text-right">{r.radius.toFixed(2)}</td>
+                          <td className="whitespace-nowrap pl-2 text-right">{r.k.toFixed(3)}</td>
+                          <td className="whitespace-nowrap pl-2 text-right text-[var(--cyan)]">{r.ba.toFixed(2)}</td>
+                          <td className="whitespace-nowrap pl-2 text-right">{r.bd.toFixed(2)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <div className="mt-1 text-[10px] text-[var(--muted)]">{t12(language, '↑ up / ↓ down as seen on the flat pattern; BD = 2·OSSB − BA (mm).', '↑ yukarı / ↓ aşağı (açınımdan bakışla); BD = 2·OSSB − BA (mm).')}</div>
+                  {smInfo.bendTable.filter((r) => r.kind !== 'hem' && r.radius < smInfo.thickness - 1e-9).map((r) => (
+                    <div key={r.id} className="mt-0.5 text-[10px] text-[var(--warn)]">{t12f(language, '{id}: inner radius below the sheet thickness — check the minimum bend radius of the material.', '{id}: iç yarıçap sac kalınlığından küçük — malzemenin minimum büküm yarıçapını kontrol edin.', { id: r.id })}</div>
+                  ))}
+                  {meta && (
+                    <div className="mt-1 text-[10px] text-[var(--muted)]">
+                      {meta.methodologyType === 'normative' ? t12(language, 'Normative Tier · DIN 6935:2011-10', 'Normatif Seviye · DIN 6935:2011-10') : t12(language, 'Scientific Tier · handbook K-factor, DIN 6935 flat length', 'Bilimsel Seviye · el kitabı K faktörü, DIN 6935 açınım')} · #{meta.calculationHash.slice(0, 8)}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
             {smInfo && smInfo.flatLoops.length > 0 && (
               <button type="button" className={`mt-2 w-full ${chip(false)}`}
                 onClick={() => downloadText(sheetMetalFlatDxf(smInfo, smInfo.thickness, `${doc.name || 'PART'} ${f.name}`), `${doc.name || 'part'}-${f.name}-flat.dxf`, 'application/dxf')}>
                 {t12(language, 'Download flat pattern DXF (cut + bend lines)', 'Açınım DXF indir (kesim + büküm hatları)')}
+              </button>
+            )}
+            {smInfo && smInfo.bendTable?.length > 0 && (
+              <button type="button" className={`mt-1 w-full ${chip(false)}`}
+                onClick={() => downloadText(bendTableCsv(smInfo.bendTable), `${doc.name || 'part'}-${f.name}-bend-table.csv`, 'text/csv')}>
+                {t12(language, 'Download bend table (CSV)', 'Büküm tablosunu indir (CSV)')}
               </button>
             )}
             <div className="mt-1 text-[11px] text-[var(--muted)]">{t12(language, 'A closed sketch makes a flat plate of sheet thickness. Add holes and cut-outs with Extrude cut.', 'Kapalı eskiz sac kalınlığında düz plaka üretir. Delik ve kesimler için sonra Ekstrüzyon kes kullanın.')}</div>

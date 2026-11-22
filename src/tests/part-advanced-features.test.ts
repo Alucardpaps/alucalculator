@@ -1,7 +1,7 @@
 /**
  * Part Studio advanced features: Shell, Loft, Coil (helix / spiral) and the sheet-metal
  * Base Flange. Volumes are checked against closed-form solids; the flat length against the
- * DIN 6935 L = a + b − BD worked example (t = 3, R = 3, 60 × 50 L-bracket → 104.60 mm).
+ * DIN 6935 L = a + b + v example (t = 3, R = 3, 60 × 50 L-bracket, k = 0.65 → 104.24 mm).
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -11,7 +11,7 @@ import {
 import { emptySketch, addPoint, addLine, addCircle, type Sketch } from '@/cad/part/sketch';
 import * as THREE from 'three';
 import { springRateEN13906, baseFlangeSection, lineChain, sheetMetalBody, sheetMetalFlatDxf, loopArea } from '@/cad/part/advancedFeatures';
-import { lookupSheetMetalKFactor } from '@/design-studio/sheetMetalEngine';
+import { din6935KFactor } from '@/cad/part/sheetMetalRules';
 
 function polySketch(pts: [number, number][], closed: boolean): Sketch {
   let s = emptySketch('sk', 'sk');
@@ -128,13 +128,17 @@ describe('Sheet metal base flange', () => {
   // sketch = outer mould lines of a 50 × 60 L-bracket, material inside (left of travel)
   const L: [number, number][] = [[0, 50], [0, 0], [60, 0]];
 
-  it('matches the DIN 6935 flat length (t3 R3 k0.40 → 104.60 mm)', () => {
+  // DIN 6935: r/s = 1 → k = 0.65 + 0.5·lg 1 = 0.65, K = k/2 = 0.325;
+  // L = a + b + v = 50 + 60 + π/2·(3 + 1.5·0.65) − 2·(3 + 3) = 104.244 mm
+  const L_DIN = 110 + (Math.PI / 2) * (3 + 1.5 * 0.65) - 12;
+  it('matches the DIN 6935 flat length (t3 R3 k0.65 → 104.24 mm)', () => {
     const { result } = baseFlangeSection(L.map(([x, y]) => ({ x, y })), 3, 3, 'left');
     expect(result).not.toBeNull();
-    expect(result!.kFactor).toBe(0.4);
+    expect(result!.kFactor).toBeCloseTo(0.325, 12);
     expect(result!.bends).toHaveLength(1);
     expect(result!.bends[0].angle).toBeCloseTo(90, 6);
-    expect(result!.developedLength).toBeCloseTo(104.6, 2);
+    expect(result!.developedLength).toBeCloseTo(L_DIN, 9);
+    expect(result!.developedLength).toBeCloseTo(104.244, 3);
   });
 
   const smDoc = (flat: boolean, R = 3): PartDoc => ({
@@ -148,7 +152,7 @@ describe('Sheet metal base flange', () => {
   it('folds the solid and stays inside the outer mould lines', () => {
     const r = regenerate(smDoc(false));
     expect(r.errors.sm).toBeUndefined();
-    expect(r.info.sm.developedLength).toBeCloseTo(104.6, 2);
+    expect(r.info.sm.developedLength).toBeCloseTo(L_DIN, 6);
     const g = r.bodies[0].geometry;
     g.computeBoundingBox();
     expect(g.boundingBox!.min.x).toBeGreaterThan(-1e-3);
@@ -160,7 +164,7 @@ describe('Sheet metal base flange', () => {
 
   it('flattens to the developed blank', () => {
     const r = regenerate(smDoc(true));
-    near(volumeOf(r.bodies[0].geometry), 104.597 * 3 * 120, 0.001);
+    near(volumeOf(r.bodies[0].geometry), L_DIN * 3 * 120, 0.001);
   });
 
   it('reports radii that do not fit and branching sketches', () => {
@@ -187,13 +191,13 @@ function closedManifold(g: THREE.BufferGeometry): boolean {
 }
 
 describe('Sheet metal hems, edge flanges and flat pattern', () => {
-  const k1 = lookupSheetMetalKFactor(1); // R/t = 2/2
+  const k1 = din6935KFactor(2, 2); // R/t = 1 → 0.325
   const BA90 = (Math.PI / 2) * (2 + k1 * 2);
 
   it('adds a hem: developed length = straight runs + two 90° hem bends (neutral fibre)', () => {
     const { body } = sheetMetalBody([{ x: 0, y: 0 }, { x: 100, y: 0 }], { thickness: 2, bendRadius: 2, side: 'left', w0: 0, w1: 50, hemEnd: { length: 10, gap: 2 }, flat: false });
     expect(body).not.toBeNull();
-    const kh = lookupSheetMetalKFactor(0.5);
+    const kh = din6935KFactor(1, 2); // r/s = 0.5 < 0.65 → held at k(0.65)/2
     // chain (0,0)→(100,0)→(100,6)→(90,6); mid straights 97 + 0 + 7, hem radius 1
     expect(body!.section.developedLength).toBeCloseTo(104 + 2 * (Math.PI / 2) * (1 + kh * 2), 6);
     const g = body!.geometry; g.computeBoundingBox();
@@ -248,7 +252,9 @@ describe('Sheet metal hems, edge flanges and flat pattern', () => {
     expect(dxf).toContain('0_CUT_OUTLINE');
     expect(dxf).toContain('1_BEND_UP');
     expect(dxf.trim().endsWith('EOF')).toBe(true);
-    expect((dxf.match(/\nLINE\n/g) || []).length).toBe(flat.flatLoops[0].length + 1);
+    // outline + 1 bend centre line + 2 bend-zone tangent lines (centre ± BA/2)
+    expect((dxf.match(/\nLINE\n/g) || []).length).toBe(flat.flatLoops[0].length + 3);
+    expect((sheetMetalFlatDxf(flat, 2, 'X', { bendZones: false }).match(/\nLINE\n/g) || []).length).toBe(flat.flatLoops[0].length + 1);
   });
 
   it('carries hems and edge flanges through the Part Studio history', () => {
