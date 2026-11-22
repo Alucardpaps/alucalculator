@@ -25,7 +25,7 @@ import { DRAFT_SCALES, useXrUiStore, type DraftTool } from './xrUiStore';
 import { XR_UI, XrLabel, type XrPanelLine } from './XrCanvasUi';
 import { drawIcon, type XrIcon } from './xrIcons';
 import { XR_WHEEL, drawSectorKey, fitText, keyInk, type KeyState } from './xrPanelStyle';
-import { buildStations, paletteSector, summonPose, type Station } from './xrStations';
+import { buildStations, vrStations, paletteSector, summonPose, type Station } from './xrStations';
 import { spotInFrontMm } from './XrScene';
 import { XR_PRIMITIVES } from './XrMenu';
 import { pressFeedback } from './xrFeedback';
@@ -35,9 +35,9 @@ import { backToRoomItem, goBackToRoom, nextExplode, paletteRootItems } from './x
 import { clearPendingOpen, pendingOpen, requestScreenshot, vrOpenPending, vrPickProject, vrSaveProject } from './xrProject';
 
 let stationsCache: Station[] | null = null;
-/** Stations derived from the module + calculator registries (computed once per session). */
+/** VR stations derived from the module + calculator registries (computed once per session); desktop-only tools are hidden. */
 export function getStations(): Station[] {
-  stationsCache ??= buildStations(MODULE_REGISTRY as never, CALCULATOR_REGISTRY_V2 as never);
+  stationsCache ??= vrStations(buildStations(MODULE_REGISTRY as never, CALCULATOR_REGISTRY_V2 as never));
   return stationsCache;
 }
 

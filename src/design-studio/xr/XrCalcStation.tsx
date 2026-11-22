@@ -50,50 +50,17 @@ const KEY_ROWS: KeypadKey[][] = [
 
 function CalcList({ station, language }: { station: Station; language: string }) {
   const [page, setPage] = useState(0);
-  const [vrOnly, setVrOnly] = useState(true);
-  const [desktopPick, setDesktopPick] = useState<string | null>(null);
-  const vrCount = station.entries.filter((e) => e.vr).length;
-  const entries = vrOnly && vrCount > 0 ? station.entries.filter((e) => e.vr) : station.entries;
+  // the room lists VR-capable tools only (vrStations); desktop-only tools are hidden
+  const entries = station.entries.filter((e) => e.vr);
   const pages = Math.max(1, Math.ceil(entries.length / PER_PAGE));
   const pg = Math.min(page, pages - 1);
   const slice = entries.slice(pg * PER_PAGE, pg * PER_PAGE + PER_PAGE);
-  const picked = station.entries.find((e) => e.key === desktopPick);
-  // A desk whose tools all need the desktop: say so plainly instead of a page of keys that cannot open anything
-  if (vrCount === 0) {
-    const names = station.entries.map((e) => e.title);
-    const shown = names.slice(0, 8);
-    return (
-      <XrPanel
-        name="xr-calc-list"
-        widthM={0.62}
-        rowHeightM={0.042}
-        cols={1}
-        title={t12(language, station.label)}
-        lines={[
-          { text: t12(language, 'No tool on this desk runs in VR yet.'), tone: 'warn', bold: true },
-          { text: t12(language, 'Open these on the desktop site:'), tone: 'muted' },
-          ...shown.map((n) => ({ text: `🖥 ${n}`, tone: 'ink' as const })),
-          ...(names.length > shown.length ? [{ text: t12f(language, '+{n} more', undefined, { n: names.length - shown.length }), tone: 'muted' as const }] : []),
-        ]}
-        buttons={[{ label: t12(language, 'Back to room'), icon: 'hub', onSelect: goBackToRoom }]}
-      />
-    );
-  }
-  const lines: XrPanelLine[] = [
-    { text: t12f(language, '{vr} of {n} tools run in VR here; the rest open on the desktop', undefined, { vr: vrCount, n: station.entries.length }), tone: 'muted' },
-    ...(picked ? [{ text: t12f(language, 'Open on the desktop: {title}', undefined, { title: picked.title }), tone: 'warn' as const }] : []),
-  ];
+  const lines: XrPanelLine[] = [];
   const buttons: XrPanelButton[] = [
-    { label: t12(language, 'VR tools only'), kind: 'toggle', active: vrOnly, span: 3, onSelect: () => (setVrOnly(!vrOnly), setPage(0)) },
     ...slice.map((e) => ({
-      label: `${e.vr ? 'VR · ' : '🖥 '}${e.title}`,
+      label: e.title,
       span: 3,
-      onSelect: () => {
-        if (e.vr) {
-          setDesktopPick(null);
-          useXrUiStore.getState().setCalcSelection(station.id, e.key);
-        } else setDesktopPick(e.key);
-      },
+      onSelect: () => useXrUiStore.getState().setCalcSelection(station.id, e.key),
     })),
     ...(pages > 1
       ? [

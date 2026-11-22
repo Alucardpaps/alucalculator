@@ -10,6 +10,7 @@ import {
   summonPose,
   hubArcLayout,
   hubStationPoses,
+  vrStations,
 } from '@/design-studio/xr/xrStations';
 import { MODULE_REGISTRY } from '@/config/modules';
 import { CALCULATOR_REGISTRY_V2 } from '@/calculators/registry-v2';
@@ -112,5 +113,23 @@ describe('hub station poses', () => {
     expect(poses.get('drafting')).toEqual(draftDesk);
     expect(poses.size).toBe(3);
     for (const id of ['group:a', 'group:b']) expect(Math.hypot(poses.get(id)!.x, poses.get(id)!.z)).toBeCloseTo(8, 9);
+  });
+});
+
+describe('vrStations (what the VR room shows)', () => {
+  it('hides desktop-only tools and desks left empty', () => {
+    const s = vrStations(
+      buildStations(
+        { 'bolt-x': { title: 'Bolt', category: 'mechanical' }, nut: { title: 'Nut', category: 'mechanical' }, cost: { title: 'Cost', category: 'finance' } },
+        { 'bolt-x': { metadata: { title: 'Bolt V2', category: 'mechanical' } } },
+      ),
+    );
+    expect(s.map((x) => x.id)).toEqual(['studio', 'drafting', 'group:mechanical']);
+    expect(s[2].entries.map((e) => e.key)).toEqual(['bolt-x']);
+  });
+  it('every desk in the real room has at least one VR tool', () => {
+    const s = vrStations(buildStations(MODULE_REGISTRY as never, CALCULATOR_REGISTRY_V2 as never));
+    for (const st of s) if (st.kind === 'calculators') expect(st.entries.length).toBeGreaterThan(0);
+    for (const st of s) for (const e of st.entries) expect(e.vr).toBe(true);
   });
 });

@@ -118,6 +118,16 @@ export function buildStations(
   return [studio, drafting, ...calc];
 }
 
+/**
+ * What the VR room shows: only tools that run in VR. Desktop-only entries are dropped, and a
+ * calculator desk left with no tool is hidden (e.g. Finance, Other). Studio and drafting stay.
+ */
+export function vrStations(stations: Station[]): Station[] {
+  return stations
+    .map((s) => (s.kind === 'calculators' ? { ...s, entries: s.entries.filter((e) => e.vr) } : s))
+    .filter((s) => s.kind !== 'calculators' || s.entries.length > 0);
+}
+
 /** Station count summary (for UI text): computed, never typed. */
 export function stationTotals(stations: Station[]): { stations: number; tools: number; vrTools: number } {
   let tools = 0;

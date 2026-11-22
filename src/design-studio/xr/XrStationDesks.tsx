@@ -198,7 +198,7 @@ export function HubRoom() {
         title="AluCAD VR"
         lines={[
           {
-            text: t12f(ctx.language, '{s} stations · {t} tools · {v} run in VR', undefined, { s: totals.stations, t: totals.tools, v: totals.vrTools }),
+            text: t12f(ctx.language, '{s} stations · {v} VR tools', undefined, { s: totals.stations, v: totals.vrTools }),
             tone: 'muted',
           },
           { text: t12(ctx.language, 'Walk or teleport to a desk, or summon one with the palette in your hand.'), tone: 'muted' },

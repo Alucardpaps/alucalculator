@@ -142669,5 +142669,18 @@
     "ja": "寸法をタップして入力",
     "ko": "치수를 눌러 입력하세요",
     "ar": "اضغط على مقاس لكتابته"
+  },
+  "{s} stations · {v} VR tools": {
+    "tr": "{s} istasyon · {v} VR aracı",
+    "de": "{s} Stationen · {v} VR-Werkzeuge",
+    "es": "{s} estaciones · {v} herramientas VR",
+    "fr": "{s} postes · {v} outils VR",
+    "it": "{s} postazioni · {v} strumenti VR",
+    "pt": "{s} estações · {v} ferramentas VR",
+    "ru": "Станций: {s} · VR-инструментов: {v}",
+    "zh": "{s} 个工作站 · {v} 个 VR 工具",
+    "ja": "{s} ステーション · VR ツール {v}",
+    "ko": "스테이션 {s}개 · VR 도구 {v}개",
+    "ar": "{s} محطة · {v} أداة VR"
   }
 }
