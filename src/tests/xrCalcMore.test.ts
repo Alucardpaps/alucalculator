@@ -20,6 +20,9 @@ const NEW: Record<string, [string, string]> = {
   'fluid-flow': ['pipe', 'diameter'],
   'brakes-clutches': ['disc', 'ro'],
   'cam-follower': ['cam', 'h'],
+  aerodynamics: ['drag', 'area'],
+  'heat-transfer': ['slab', 'thickness'],
+  'welding-heat': ['butt', 't'],
 };
 
 describe('new desk-model families', () => {

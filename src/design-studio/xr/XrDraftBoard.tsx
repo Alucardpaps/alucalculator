@@ -40,6 +40,8 @@ import { useDraftBridge, draftActions } from './xrDraftBridge';
 import { goBackToRoom } from './xrActions';
 import { SNAP_LABEL, snapDraft, strokeReadout, type DraftSnap } from './xrDraftSnap';
 import { autoDimensionAll, centreMarksAll, clearDrawing, exportDrawingDxf } from './xrDraftCommands';
+import { applySize, sizeFields, type SizeKey } from './xrDraftExact';
+import { keypadPress, parseKeypadValue, type KeypadKey } from './xrKeypad';
 import {
   type BoardView,
   type DraftPrim,
@@ -182,6 +184,9 @@ export default function XrDraftBoard({ language }: { language: string }) {
   const [snapInfo, setSnapInfo] = useState<{ kind: string; readout: string }>({ kind: '', readout: '' });
   const [msg, setMsg] = useState<{ text: string; tone: 'muted' | 'ok' | 'warn' } | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  /** Last shape drawn on this board (exact-size panel) and the size being typed. */
+  const [lastId, setLastId] = useState<string | null>(null);
+  const [sizePad, setSizePad] = useState<{ key: SizeKey; buffer: string } | null>(null);
   const stroke = useRef<Stroke | null>(null);
   const view: BoardView = useMemo(
     () => ({ cx: center.x, cy: center.y, widthM: BOARD_W, heightM: BOARD_H, scale: DRAFT_SCALES[scaleIdx] }),
@@ -356,7 +361,10 @@ export default function XrDraftBoard({ language }: { language: string }) {
     if (tool === 'arc' && arcBase) {
       // second step of the arc: this point sets the end angle
       const end = Math.atan2(p.y - arcBase.c.y, p.x - arcBase.c.x);
-      cad.addEntity(createArcEntity(arcBase.c, arcBase.r, arcBase.start, end, 'layer-0', ENTITY_COLOR));
+      const arc = createArcEntity(arcBase.c, arcBase.r, arcBase.start, end, 'layer-0', ENTITY_COLOR);
+      cad.addEntity(arc);
+      setLastId(arc.id);
+      setSizePad(null);
       setArcBase(null);
       setPreview([]);
       return;
@@ -400,9 +408,19 @@ export default function XrDraftBoard({ language }: { language: string }) {
     setPreview([]);
     if (!r) return; // a tap is not a stroke
     const cad = useCadStore.getState();
-    if (r.kind === 'line') cad.addEntity(createLineEntity(r.a, r.b, 'layer-0', ENTITY_COLOR));
-    else if (r.kind === 'circle') cad.addEntity(createCircleEntity(r.c, r.r, 'layer-0', ENTITY_COLOR));
-    else if (r.kind === 'rect') cad.addEntity(createRectangleEntity(r.c, r.w, r.h, 'layer-0', ENTITY_COLOR));
+    const made =
+      r.kind === 'line'
+        ? createLineEntity(r.a, r.b, 'layer-0', ENTITY_COLOR)
+        : r.kind === 'circle'
+          ? createCircleEntity(r.c, r.r, 'layer-0', ENTITY_COLOR)
+          : r.kind === 'rect'
+            ? createRectangleEntity(r.c, r.w, r.h, 'layer-0', ENTITY_COLOR)
+            : null;
+    if (made) {
+      cad.addEntity(made);
+      setLastId(made.id);
+      setSizePad(null);
+    }
     else if (r.kind === 'dim') {
       const { a, b, value } = r;
       const ent: CadEntity = {
@@ -481,6 +499,60 @@ export default function XrDraftBoard({ language }: { language: string }) {
 
   const toolLabel: Record<string, string> = { line: 'Line', circle: 'Circle', arc: 'Arc', rect: 'Rectangle', dim: 'Dimension', erase: 'Erase' };
 
+  // ---- exact size of the last shape: readouts → keypad → one undo step
+  const last = lastId ? entities.find((e) => e.id === lastId) : undefined;
+  const fields = sizeFields(last);
+  const sizeLabel: Record<SizeKey, string> = { length: 'Length', angle: 'Angle', radius: 'Radius', width: 'Width', height: 'Height' };
+  const applyPad = () => {
+    if (!last || !sizePad) return;
+    const f = fields.find((x) => x.key === sizePad.key);
+    const n = parseKeypadValue(sizePad.buffer, { min: f?.min, max: f?.max });
+    if (n === null) return;
+    const g = applySize(last, sizePad.key, n);
+    if (!g) return;
+    const cad = useCadStore.getState();
+    cad.pushHistory('Exact size');
+    cad.updateEntity(last.id, { geometry: g });
+    setSizePad(null);
+  };
+  const KEYS: KeypadKey[] = ['7', '8', '9', '⌫', '4', '5', '6', 'C', '1', '2', '3', '.'];
+  const sizePanel =
+    fields.length > 0 ? (
+      sizePad ? (
+        <XrPanel
+          name="xr-draft-size"
+          widthM={0.34}
+          rowHeightM={0.052}
+          cols={4}
+          title={t12(language, sizeLabel[sizePad.key])}
+          lines={[{ text: `${sizePad.buffer || fields.find((f) => f.key === sizePad.key)?.value} ${fields.find((f) => f.key === sizePad.key)?.unit ?? ''}`, tone: 'cyan', bold: true }]}
+          buttons={[
+            ...KEYS.map((k) => ({ label: k, onSelect: () => setSizePad({ ...sizePad, buffer: keypadPress(sizePad.buffer, k) }) })),
+            { label: '0', span: 2, onSelect: () => setSizePad({ ...sizePad, buffer: keypadPress(sizePad.buffer, '0') }) },
+            { label: '±', onSelect: () => setSizePad({ ...sizePad, buffer: keypadPress(sizePad.buffer, '±') }) },
+            { label: '', info: true },
+            { label: t12(language, 'Cancel'), span: 2, onSelect: () => setSizePad(null) },
+            { label: 'OK', span: 2, active: true, disabled: parseKeypadValue(sizePad.buffer) === null, onSelect: applyPad },
+          ]}
+          position={[BOARD_W / 2 + 0.2, 0, 0.01]}
+        />
+      ) : (
+        <XrPanel
+          name="xr-draft-size"
+          widthM={0.34}
+          rowHeightM={0.05}
+          cols={1}
+          title={t12(language, 'Exact size')}
+          lines={[{ text: t12(language, 'Tap a size to type it'), tone: 'muted' }]}
+          buttons={fields.map((f) => ({
+            label: `${t12(language, sizeLabel[f.key])} ${Number(f.value.toFixed(2))} ${f.unit}`,
+            onSelect: () => setSizePad({ key: f.key, buffer: '' }),
+          }))}
+          position={[BOARD_W / 2 + 0.2, 0.2, 0.01]}
+        />
+      )
+    ) : null;
+
   return (
     <group name="xr-draft-board">
       <mesh
@@ -511,6 +583,7 @@ export default function XrDraftBoard({ language }: { language: string }) {
       </mesh>
       {/* big tool strip on the board itself (also in the palette) */}
       <XrPanel name="xr-draft-tools" widthM={BOARD_W} rowHeightM={0.05} cols={8} buttons={strip} position={[0, -BOARD_H / 2 - 0.05, 0.01]} />
+      {sizePanel}
       <XrPanel
         widthM={BOARD_W}
         rowHeightM={0.035}

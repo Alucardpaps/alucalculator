@@ -142643,5 +142643,31 @@
     "ja": "他 {n} 件",
     "ko": "외 {n}개",
     "ar": "+{n} أخرى"
+  },
+  "Exact size": {
+    "tr": "Tam ölçü",
+    "de": "Genaues Maß",
+    "es": "Medida exacta",
+    "fr": "Cote exacte",
+    "it": "Misura esatta",
+    "pt": "Medida exata",
+    "ru": "Точный размер",
+    "zh": "精确尺寸",
+    "ja": "正確な寸法",
+    "ko": "정확한 치수",
+    "ar": "المقاس الدقيق"
+  },
+  "Tap a size to type it": {
+    "tr": "Yazmak için bir ölçüye dokunun",
+    "de": "Tippen Sie auf ein Maß, um es einzugeben",
+    "es": "Toca una medida para escribirla",
+    "fr": "Touchez une cote pour la saisir",
+    "it": "Tocca una misura per digitarla",
+    "pt": "Toque numa medida para digitá-la",
+    "ru": "Нажмите на размер, чтобы ввести его",
+    "zh": "点按尺寸即可输入",
+    "ja": "寸法をタップして入力",
+    "ko": "치수를 눌러 입력하세요",
+    "ar": "اضغط على مقاس لكتابته"
   }
 }

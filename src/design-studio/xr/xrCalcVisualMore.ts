@@ -22,12 +22,20 @@
  *  - cam: disc cam with base radius Rb, rise h over θr with the chosen law (SHM: s = h/2 (1 − cos πθ/β);
  *    cycloidal: s = h (θ/β − sin(2πθ/β)/2π)); the return is drawn as the mirror of the rise (display
  *    assumption: the engine has no return input); cyan roller follower Rf on the profile.
+ *  - drag: axisymmetric body whose frontal area is the input A (D = 2√(A/π)); the nose form follows the input
+ *    Cd band only as a picture (Cd < 0.15 streamlined teardrop, < 0.6 round nose, else flat face, cf. Hoerner,
+ *    Fluid-Dynamic Drag, typical body Cd); cyan flow arrows upstream. The engine's F = ½ρv²CdA is not redrawn.
+ *  - torque: driven shaft with a cyan torque arrow (display proportions: the calculators give power, speed
+ *    and torque, not dimensions).
+ *  - slab: plane wall of the input thickness L and area A (square face √A, thickness drawn ≥ 4 % of the face
+ *    so it shows); cyan arrows from the hot to the cold side (conduction) or off the surface (convection).
+ *  - butt: two plates of the input thickness t butt-welded, cyan bead along the joint (bead width t display).
  */
 
 import * as THREE from 'three';
 import { applyFit, clamp, closedLathe, DESK_BOX_M, fitToBox, has, mergeGeos, num, pos, type Built, type Outs, type Vals } from './xrCalcGeoKit';
 
-export type MoreFamily = 'vessel' | 'hydraulic' | 'pulleys' | 'flywheel' | 'weld' | 'sheet' | 'section' | 'pipe' | 'disc' | 'cam';
+export type MoreFamily = 'vessel' | 'hydraulic' | 'pulleys' | 'flywheel' | 'weld' | 'sheet' | 'section' | 'pipe' | 'disc' | 'cam' | 'drag' | 'torque' | 'slab' | 'butt';
 
 /** Keyword table appended to the desk-model detector (registry key / schema id / title). */
 export const MORE_KEYWORDS: [MoreFamily, RegExp][] = [
@@ -41,6 +49,10 @@ export const MORE_KEYWORDS: [MoreFamily, RegExp][] = [
   ['pipe', /(fluid-flow|pressure drop|pipe)/],
   ['disc', /(brake|clutch)/],
   ['cam', /cam-follower/],
+  ['drag', /(aerodynamic|drag)/],
+  ['torque', /^(torque_calculation|motor-selection)$/],
+  ['slab', /heat-transfer/],
+  ['butt', /welding-heat/],
 ];
 
 /** Hollow cylinder (or solid when ri = 0) along +y from 0 to L. */
@@ -579,6 +591,160 @@ export function buildCam(p: CamParams, box = DESK_BOX_M): Built {
   return finish([cam], [roller], box);
 }
 
+// ----------------------------------------------------------------------------- body in a flow (drag)
+
+export interface DragParams {
+  D: number;
+  cd: number;
+}
+
+export function dragParams(v: Vals): DragParams {
+  const A = clamp(num(v, ['area', 'A'], 2.5), 1e-4, 1e4);
+  return { D: 2 * Math.sqrt(A / Math.PI), cd: clamp(num(v, ['cd', 'Cd'], 0.3), 0.01, 3) };
+}
+
+/** Profile (radius, axial) of the body along +y, nose at y = 0. */
+export function dragProfile(p: DragParams, n = 24): [number, number][] {
+  const R = p.D / 2;
+  const L = 3 * p.D;
+  const pts: [number, number][] = [[0, 0]];
+  if (p.cd < 0.15) {
+    // teardrop: round nose, long taper
+    for (let i = 1; i <= n; i++) {
+      const t = i / n;
+      const y = t * L;
+      const r = t < 0.3 ? R * Math.sin((t / 0.3) * (Math.PI / 2)) : R * (1 - Math.pow((t - 0.3) / 0.7, 1.6) * 0.92);
+      pts.push([Math.max(r, R * 0.02), y]);
+    }
+  } else if (p.cd < 0.6) {
+    for (let i = 1; i <= n / 2; i++) {
+      const a = (i / (n / 2)) * (Math.PI / 2);
+      pts.push([R * Math.sin(a), R * (1 - Math.cos(a))]);
+    }
+    pts.push([R, L]);
+  } else {
+    pts.push([R, 0], [R, L]);
+  }
+  pts.push([0, L]);
+  return pts;
+}
+
+function arrowShape(len: number, w: number): THREE.Shape {
+  const s = new THREE.Shape();
+  s.moveTo(0, -w * 0.25);
+  s.lineTo(len * 0.7, -w * 0.25);
+  s.lineTo(len * 0.7, -w * 0.6);
+  s.lineTo(len, 0);
+  s.lineTo(len * 0.7, w * 0.6);
+  s.lineTo(len * 0.7, w * 0.25);
+  s.lineTo(0, w * 0.25);
+  s.closePath();
+  return s;
+}
+
+/** Body lying along x (flow from −x), cyan flow arrows upstream at three heights. */
+export function buildDrag(p: DragParams, box = DESK_BOX_M): Built {
+  // points on the axis make zero-area triangles (NaN normals): keep them a hair off it
+  const body = new THREE.LatheGeometry(dragProfile(p).map(([r, y]) => new THREE.Vector2(Math.max(r, p.D * 0.002), y)), 40);
+  body.rotateZ(-Math.PI / 2); // +y → +x
+  body.translate(0, p.D / 2, 0);
+  const arrows: THREE.BufferGeometry[] = [];
+  for (const k of [-0.35, 0, 0.35]) {
+    const a = new THREE.ShapeGeometry(arrowShape(p.D * 0.9, p.D * 0.18));
+    a.translate(-p.D * 1.25, p.D / 2 + k * p.D, 0);
+    arrows.push(a);
+  }
+  return finish([body], arrows, box);
+}
+
+// ----------------------------------------------------------------------------- driven shaft (torque)
+
+/** Shaft with a coupling disc and a cyan curved torque arrow round it. Display proportions only. */
+export function buildTorque(box = DESK_BOX_M): Built {
+  const d = 20;
+  const shaft = new THREE.CylinderGeometry(d / 2, d / 2, 8 * d, 32, 1);
+  shaft.rotateZ(Math.PI / 2);
+  shaft.translate(0, d * 1.6, 0);
+  const hub = new THREE.CylinderGeometry(d * 1.5, d * 1.5, d * 0.8, 40, 1);
+  hub.rotateZ(Math.PI / 2);
+  hub.translate(d * 2.5, d * 1.6, 0);
+  // arrow: an arc band of 270° with a head, in the y–z plane at the free end
+  const r0 = d * 1.05;
+  const r1 = d * 1.35;
+  const arc = new THREE.RingGeometry(r0, r1, 40, 1, 0, Math.PI * 1.5);
+  const head = new THREE.BufferGeometry();
+  const ang = Math.PI * 1.5;
+  const c = Math.cos(ang);
+  const sn = Math.sin(ang);
+  const tip = [(r0 + r1) / 2 * c - d * 0.6 * sn, (r0 + r1) / 2 * sn + d * 0.6 * c];
+  head.setAttribute('position', new THREE.Float32BufferAttribute([(r0 - d * 0.25) * c, (r0 - d * 0.25) * sn, 0, (r1 + d * 0.25) * c, (r1 + d * 0.25) * sn, 0, tip[0], tip[1], 0], 3));
+  head.computeVertexNormals();
+  const arrow = mergeGeos([arc, head]);
+  arrow.rotateY(Math.PI / 2);
+  arrow.translate(-d * 3, d * 1.6, 0);
+  return finish([shaft, hub], [arrow], box);
+}
+
+// ----------------------------------------------------------------------------- plane wall (heat transfer)
+
+export interface SlabParams {
+  side: number;
+  thick: number;
+  convection: boolean;
+  /** heat flows toward +x when T1 > T2 */
+  dir: 1 | -1;
+}
+
+export function slabParams(v: Vals): SlabParams {
+  const side = Math.sqrt(clamp(num(v, ['area', 'A'], 1), 1e-4, 1e4)) * 1000;
+  const t1 = num(v, ['temp1', 'T1'], 100);
+  const t2 = num(v, ['temp2', 'T2'], 20);
+  return { side, thick: clamp(num(v, ['thickness', 'L'], 10), 0.1, 1e5), convection: v.mode === 'convection', dir: t1 >= t2 ? 1 : -1 };
+}
+
+/** Wall standing across x (thickness along x), cyan arrows in the direction heat flows. */
+export function buildSlab(p: SlabParams, box = DESK_BOX_M): Built {
+  const t = Math.max(p.thick, p.side * 0.04);
+  const wall = new THREE.BoxGeometry(t, p.side, p.side);
+  wall.translate(0, p.side / 2, 0);
+  const arrows: THREE.BufferGeometry[] = [];
+  const len = p.side * 0.35;
+  for (const k of [0.25, 0.5, 0.75]) {
+    const a = new THREE.ShapeGeometry(arrowShape(len, p.side * 0.08));
+    if (p.dir < 0) a.rotateZ(Math.PI);
+    const x0 = p.convection ? t / 2 + p.side * 0.05 : p.dir > 0 ? -t / 2 - len - p.side * 0.05 : t / 2 + len + p.side * 0.05;
+    a.translate(x0, p.side * k, p.side / 2 + 0.5);
+    arrows.push(a);
+  }
+  return finish([wall], arrows, box);
+}
+
+// ----------------------------------------------------------------------------- butt weld (heat input)
+
+export interface ButtParams {
+  t: number;
+}
+
+export function buttParams(v: Vals): ButtParams {
+  return { t: clamp(num(v, ['t', 'thickness'], 10), 0.5, 500) };
+}
+
+/** Two plates of thickness t meeting along x = 0, cyan bead on top of the joint. */
+export function buildButt(p: ButtParams, box = DESK_BOX_M): Built {
+  const W = 8 * p.t;
+  const L = 12 * p.t;
+  const a = new THREE.BoxGeometry(W, p.t, L);
+  a.translate(-W / 2 - p.t * 0.05, p.t / 2, 0);
+  const b = new THREE.BoxGeometry(W, p.t, L);
+  b.translate(W / 2 + p.t * 0.05, p.t / 2, 0);
+  const bead = new THREE.CylinderGeometry(p.t * 0.5, p.t * 0.5, L, 20, 1, false, 0, Math.PI);
+  bead.rotateX(Math.PI / 2);
+  bead.rotateZ(-Math.PI / 2);
+  bead.scale(1, 0.45, 1);
+  bead.translate(0, p.t, 0);
+  return finish([a, b], [bead], box);
+}
+
 // ----------------------------------------------------------------------------- dispatch
 
 export function buildMore(family: MoreFamily, v: Vals, outputs: Outs = {}): Built | null {
@@ -603,6 +769,14 @@ export function buildMore(family: MoreFamily, v: Vals, outputs: Outs = {}): Buil
       return buildDisc(discParams(v));
     case 'cam':
       return buildCam(camParams(v));
+    case 'drag':
+      return buildDrag(dragParams(v));
+    case 'torque':
+      return buildTorque();
+    case 'slab':
+      return buildSlab(slabParams(v));
+    case 'butt':
+      return buildButt(buttParams(v));
     default:
       return null;
   }
@@ -630,6 +804,14 @@ export function moreKey(family: MoreFamily, v: Vals, outputs: Outs = {}): string
       return JSON.stringify(discParams(v));
     case 'cam':
       return JSON.stringify(camParams(v));
+    case 'drag':
+      return JSON.stringify(dragParams(v));
+    case 'torque':
+      return 'torque';
+    case 'slab':
+      return JSON.stringify(slabParams(v));
+    case 'butt':
+      return JSON.stringify(buttParams(v));
     default:
       return 'none';
   }

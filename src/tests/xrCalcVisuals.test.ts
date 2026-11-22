@@ -374,7 +374,7 @@ describe('real schemas', () => {
       report[key] = tris(built!);
     }
     // every family with a builder is reached by at least one real calculator
-    expect(new Set(Object.values(expected))).toEqual(new Set(['gear', 'shaft', 'bar', 'bolt', 'spring', 'beam', 'rcSection', 'bearing', 'vessel', 'hydraulic', 'pulleys', 'flywheel', 'weld', 'sheet', 'section', 'pipe', 'disc', 'cam']));
+    expect(new Set(Object.values(expected))).toEqual(new Set(['gear', 'shaft', 'bar', 'bolt', 'spring', 'beam', 'rcSection', 'bearing', 'vessel', 'hydraulic', 'pulleys', 'flywheel', 'weld', 'sheet', 'section', 'pipe', 'disc', 'cam', 'drag', 'torque', 'slab', 'butt']));
     console.info('[xrCalcVisuals] triangles', JSON.stringify(report));
   }, 60000);
   it('gear calculators draw every gear they compute', async () => {
