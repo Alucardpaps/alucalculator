@@ -107,6 +107,24 @@ export function setCanvasPalette(isLight: boolean): boolean {
   return true;
 }
 
+let accentKey = '';
+let accentValue = '';
+
+/**
+ * Snap-marker accent: the app's `--cyan` theme token, read from the document (cached per
+ * `data-theme`). Falls back to the palette's snap colour outside a browser.
+ */
+export function snapAccent(): string {
+  if (typeof document === 'undefined') return active.snap;
+  const root = document.documentElement;
+  const key = `${root.getAttribute('data-theme') ?? ''}|${active.isLight}`;
+  if (key !== accentKey) {
+    accentKey = key;
+    accentValue = getComputedStyle(root).getPropertyValue('--cyan').trim();
+  }
+  return accentValue || active.snap;
+}
+
 function parseHex(color: string): [number, number, number] | null {
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6})([0-9a-f]{2})?$/i.exec(color.trim());
   if (!m) return null;

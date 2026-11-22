@@ -51,6 +51,16 @@ import {
   DimDiameterIcon,
   SurfaceFinishIcon,
   SurfaceLeaderIcon,
+  DimAutoIcon,
+  CenterMarkIcon,
+  CenterBoltIcon,
+  CenterBetweenIcon,
+  CenterSymmetryIcon,
+  CenterSlotIcon,
+  CenterArcsIcon,
+  CenterShaftIcon,
+  CenterPolygonIcon,
+  CenterLineDrawIcon,
 } from '../components/CadIcons';
 import { t12 } from '../../locales/t12';
 
@@ -116,7 +126,11 @@ export type DimensionMode =
   | 'ALIGNED'
   | 'ANGULAR'
   | 'RADIAL'
-  | 'DIAMETER';
+  | 'DIAMETER'
+  | 'AUTO';
+
+export type CenterLineMethod =
+  | 'MARK' | 'BOLT' | 'BETWEEN' | 'SYMMETRY' | 'SLOT' | 'ARCS' | 'SHAFT' | 'POLYGON' | 'DRAW';
 
 export interface ConstructionMethodDef<TMode extends string> {
   id: TMode;
@@ -440,6 +454,15 @@ export const LINE_METHODS: ConstructionMethodDef<LineMode>[] = [
 
 export const DIMENSION_METHODS: ConstructionMethodDef<DimensionMode>[] = [
   {
+    id: 'AUTO',
+    commandId: 'DIMENSION_AUTO',
+    shortcut: 'DIMAUTO / ADIM',
+    icon: DimAutoIcon,
+    category: { en: 'Auto Detection', tr: 'Otomatik Algılama' },
+    getTitle: (lang) => t12(lang, 'Auto Dimension (whole shape)', 'Otomatik Ölçülendir (tüm şekil)'),
+    getDescription: (lang) => t12(lang, 'ISO 129-1 dimension set for the selection or the whole drawing: extents, edges, holes, radii, PCD', 'Seçim veya tüm çizim için ISO 129-1 ölçü seti: dış ölçüler, kenarlar, delikler, yarıçaplar, PCD'),
+  },
+  {
     id: 'SMART',
     commandId: 'DIMENSION_SMART',
     shortcut: 'DIM / SMART',
@@ -583,3 +606,90 @@ export const SURFACE_METHODS: ConstructionMethodDef<SurfaceMode>[] = [
   },
 ];
 
+// ═══════════════════════════════════════════════════════════════
+// 9. CENTRE LINES (ISO 128-20 04.1 long-dash dotted)
+// ═══════════════════════════════════════════════════════════════
+
+export const CENTERLINE_METHODS: ConstructionMethodDef<CenterLineMethod>[] = [
+  {
+    id: 'MARK',
+    commandId: 'CENTERMARK',
+    shortcut: 'CM',
+    icon: CenterMarkIcon,
+    category: { en: 'Holes & Arcs', tr: 'Delikler ve Yaylar' },
+    getTitle: (lang) => t12(lang, 'Centre Mark (pick holes)', 'Merkez İşareti (delik seç)'),
+    getDescription: (lang) => t12(lang, 'Two perpendicular centre lines through each picked hole or arc', 'Seçilen her delik veya yaydan geçen iki dik eksen çizgisi'),
+  },
+  {
+    id: 'BOLT',
+    commandId: 'CENTER_BOLT',
+    shortcut: 'CLB / PCD',
+    icon: CenterBoltIcon,
+    category: { en: 'Holes & Arcs', tr: 'Delikler ve Yaylar' },
+    getTitle: (lang) => t12(lang, 'Bolt Circle Centre Lines', 'Bölüm Dairesi Eksenleri'),
+    getDescription: (lang) => t12(lang, 'Pitch circle as a chain line plus radial centre lines through each hole', 'Zincir çizgi bölüm dairesi ve her delikten geçen radyal eksenler'),
+  },
+  {
+    id: 'ARCS',
+    commandId: 'CENTER_ARCS',
+    shortcut: 'CLA',
+    icon: CenterArcsIcon,
+    category: { en: 'Holes & Arcs', tr: 'Delikler ve Yaylar' },
+    getTitle: (lang) => t12(lang, 'Arc / Fillet Centre Marks', 'Yay / Radyüs Merkez İşaretleri'),
+    getDescription: (lang) => t12(lang, 'Pick arcs, or type a minimum radius to mark all arcs at once', 'Yay seçin veya tüm yayları işaretlemek için en küçük yarıçapı yazın'),
+  },
+  {
+    id: 'BETWEEN',
+    commandId: 'CENTER_BETWEEN',
+    shortcut: 'CLM',
+    icon: CenterBetweenIcon,
+    category: { en: 'Axes', tr: 'Eksenler' },
+    getTitle: (lang) => t12(lang, 'Centre Line Between Two Lines', 'İki Çizgi Arası Eksen'),
+    getDescription: (lang) => t12(lang, 'Mid-parallel of parallel lines, or the bisector of an angle', 'Paralel çizgilerin orta paraleli veya açının açıortayı'),
+  },
+  {
+    id: 'SYMMETRY',
+    commandId: 'CENTER_SYMMETRY',
+    shortcut: 'SYM',
+    icon: CenterSymmetryIcon,
+    category: { en: 'Axes', tr: 'Eksenler' },
+    getTitle: (lang) => t12(lang, 'Symmetry Axis', 'Simetri Ekseni'),
+    getDescription: (lang) => t12(lang, 'Detects the mirror axis of a profile, with the ISO 128-3 symbol', 'Profilin ayna eksenini bulur, ISO 128-3 simetri işaretiyle'),
+  },
+  {
+    id: 'SLOT',
+    commandId: 'CENTER_SLOT',
+    shortcut: 'CLS',
+    icon: CenterSlotIcon,
+    category: { en: 'Axes', tr: 'Eksenler' },
+    getTitle: (lang) => t12(lang, 'Slot Centre Line', 'Kanal (Slot) Ekseni'),
+    getDescription: (lang) => t12(lang, 'Straight or curved centre line through both end-arc centres', 'Her iki uç yay merkezinden geçen düz veya eğri eksen'),
+  },
+  {
+    id: 'SHAFT',
+    commandId: 'CENTER_SHAFT',
+    shortcut: 'SHAFTAXIS',
+    icon: CenterShaftIcon,
+    category: { en: 'Axes', tr: 'Eksenler' },
+    getTitle: (lang) => t12(lang, 'Shaft / Revolved Part Axis', 'Mil / Döner Parça Ekseni'),
+    getDescription: (lang) => t12(lang, 'Long axis of a turned profile or half-section, full length plus overhang', 'Döner profilin veya yarım kesitin boydan boya ekseni'),
+  },
+  {
+    id: 'POLYGON',
+    commandId: 'CENTER_POLYGON',
+    shortcut: 'CLP',
+    icon: CenterPolygonIcon,
+    category: { en: 'Axes', tr: 'Eksenler' },
+    getTitle: (lang) => t12(lang, 'Rectangle / Polygon Centre Lines', 'Dikdörtgen / Çokgen Eksenleri'),
+    getDescription: (lang) => t12(lang, 'Two perpendicular centre lines through the centroid', 'Ağırlık merkezinden geçen iki dik eksen'),
+  },
+  {
+    id: 'DRAW',
+    commandId: 'CENTERLINE',
+    shortcut: 'CL',
+    icon: CenterLineDrawIcon,
+    category: { en: 'Manual', tr: 'Elle' },
+    getTitle: (lang) => t12(lang, 'Draw Centre Line', 'Eksen Çizgisi Çiz'),
+    getDescription: (lang) => t12(lang, 'Point-to-point chain line with object snaps', 'Nesne yakalamalı noktadan noktaya zincir çizgi'),
+  },
+];

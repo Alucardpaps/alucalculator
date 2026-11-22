@@ -29,6 +29,7 @@ import {
   LINE_METHODS,
   DIMENSION_METHODS,
   SURFACE_METHODS,
+  CENTERLINE_METHODS,
   ConstructionMethodDef,
 } from '../catalog/constructionMethods';
 import { Check } from 'lucide-react';
@@ -42,7 +43,8 @@ export type CadDropdownType =
   | 'ellipse'
   | 'line'
   | 'dimension'
-  | 'surface';
+  | 'surface'
+  | 'centerline';
 
 interface CadMethodDropdownProps {
   type: CadDropdownType;
@@ -72,7 +74,7 @@ export const CadMethodDropdown: React.FC<CadMethodDropdownProps> = ({
   }, []);
 
   const panelWidth =
-    type === 'arc' || type === 'rectangle' || type === 'dimension' || type === 'surface' ? 330 : 290;
+    type === 'arc' || type === 'rectangle' || type === 'dimension' || type === 'surface' || type === 'centerline' ? 330 : 290;
 
   // Calculate position directly beneath the anchor button
   useEffect(() => {
@@ -128,6 +130,7 @@ export const CadMethodDropdown: React.FC<CadMethodDropdownProps> = ({
     type === 'ellipse' ? ELLIPSE_METHODS :
     type === 'line' ? LINE_METHODS :
     type === 'dimension' ? DIMENSION_METHODS :
+    type === 'centerline' ? CENTERLINE_METHODS :
     SURFACE_METHODS
   ) as ConstructionMethodDef<string>[];
 
@@ -139,6 +142,7 @@ export const CadMethodDropdown: React.FC<CadMethodDropdownProps> = ({
     type === 'ellipse' ? t12(language, 'ELLIPSE CONSTRUCTION METHODS', 'ELİPS OLUŞTURMA YÖNTEMLERİ') :
     type === 'line' ? t12(language, 'LINE & CONSTRUCTION METHODS', 'ÇİZGİ VE KILAVUZ YÖNTEMLERİ') :
     type === 'dimension' ? t12(language, 'DIMENSIONING METHODS', 'ÖLÇÜLENDİRME YÖNTEMLERİ') :
+    type === 'centerline' ? t12(language, 'CENTRE LINES & AXES (ISO 128)', 'EKSEN ÇİZGİLERİ (ISO 128)') :
     t12(language, 'ISO 1302 SURFACE TEXTURE & LEADER', 'ISO 1302 YÜZEY İŞARETİ VE LİDERİ');
 
   // Categories

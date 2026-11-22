@@ -997,7 +997,8 @@ export const useCadStore = create<CadStore>((set, get) => ({
     // SNAP SETTINGS
     // ─────────────────────────────────────────────────────────────
     snapEnabled: true,
-    activeSnaps: ['END', 'MID', 'CEN', 'INT'],
+    // NEA = anywhere on the curve; END/MID/INT/CEN still win inside the catch radius (SNAP_PRIORITY)
+    activeSnaps: ['END', 'MID', 'CEN', 'INT', 'NEA'],
     currentSnap: null,
 
     toggleSnap: () => set(state => ({ snapEnabled: !state.snapEnabled })),
