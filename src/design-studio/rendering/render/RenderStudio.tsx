@@ -189,6 +189,18 @@ export default function RenderStudio() {
     setStatus({ samples: 0, elapsed: 0, phase: 'building', lowW: 0, lowH: 0 });
     let cancelled = false;
     let renderer: THREE.WebGLRenderer | null = null;
+    // A real context loss (GPU memory exhausted / driver reset) stops the trace with a message instead
+    // of letting the loop throw; the browser may hand the context back, which rebuilds the render.
+    // The listeners are removed before the deliberate forceContextLoss() on close / rebuild.
+    const onLost = (ev: Event) => {
+      ev.preventDefault();
+      const e = eng.current;
+      if (e) cancelAnimationFrame(e.raf);
+      setStatus((st) => ({ ...st, phase: 'error', message: 'context-lost' }));
+    };
+    const onRestored = () => setRebuildKey((k) => k + 1);
+    canvas.addEventListener('webglcontextlost', onLost, false);
+    canvas.addEventListener('webglcontextrestored', onRestored, false);
 
     const timer = window.setTimeout(() => {
       if (cancelled) return;
@@ -306,6 +318,8 @@ export default function RenderStudio() {
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      canvas.removeEventListener('webglcontextlost', onLost, false);
+      canvas.removeEventListener('webglcontextrestored', onRestored, false);
       const e = eng.current;
       if (e) {
         cancelAnimationFrame(e.raf);
@@ -496,7 +510,7 @@ export default function RenderStudio() {
     : status.phase === 'compiling' ? tr('Compiling path-tracing shaders (first run can take up to a minute)…', 'Işın izleme gölgelendiricileri derleniyor (ilk çalıştırma bir dakikayı bulabilir)…')
     : status.phase === 'done' ? tr('Finished', 'Tamamlandı')
       : status.phase === 'paused' ? tr('Paused', 'Duraklatıldı')
-        : status.phase === 'error' ? (status.message === 'empty' ? tr('Nothing to render — the viewport has no visible parts.', 'Çizilecek bir şey yok — görünümde görünür parça yok.') : status.message === 'no-source' ? tr('Open the 3D viewport first.', 'Önce 3B görünümü açın.') : tr('Render failed: ', 'Render başarısız: ') + (status.message ?? ''))
+        : status.phase === 'error' ? (status.message === 'empty' ? tr('Nothing to render — the viewport has no visible parts.', 'Çizilecek bir şey yok — görünümde görünür parça yok.') : status.message === 'no-source' ? tr('Open the 3D viewport first.', 'Önce 3B görünümü açın.') : status.message === 'context-lost' ? tr('Render stopped: the GPU ran out of memory or was reset. Lower the resolution or quality, then rebuild.', 'Render durdu: GPU belleği doldu veya sıfırlandı. Çözünürlüğü veya kaliteyi düşürüp yeniden oluşturun.') : tr('Render failed: ', 'Render başarısız: ') + (status.message ?? ''))
           : tr('Path tracing…', 'Işın izleniyor…');
 
   // portal to <body>: the studio shell creates stacking contexts that would sit under the site header
@@ -513,6 +527,8 @@ export default function RenderStudio() {
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <div ref={hostRef} className="relative flex min-h-[240px] flex-1 items-center justify-center overflow-hidden bg-[var(--bg-2)] p-2">
           <canvas
+            // a fresh element per build: a canvas whose context was force-lost cannot give a new one
+            key={rebuildKey}
             ref={canvasRef}
             onDoubleClick={focusAt}
             style={{ width: fit.w || '100%', height: fit.h || 'auto' }}

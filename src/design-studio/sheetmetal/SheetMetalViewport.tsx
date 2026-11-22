@@ -17,6 +17,7 @@ import { mergeVertices, toCreasedNormals } from 'three/examples/jsm/utils/Buffer
 import { buildFoldedMesh, foldedEdgeSegments } from './foldMesh';
 import { addFlange, flangeOf, foldPoint, regenerate, updateFeature, type SmFlange, type SmModel, type SmResult } from './model';
 import { useSmStore } from './smStore';
+import { ContextLossWatcher, ViewportGuard } from '../rendering/gpuGuard';
 import { clickFlatPoint } from './smActions';
 import type { V2 } from './geom2d';
 
@@ -356,11 +357,14 @@ export function SheetMetalViewport() {
   if (!model || !res) return null;
   return (
     <div ref={box} className="absolute inset-0" data-testid="sm-viewport" data-tool={tool} style={{ cursor: tool === 'select' ? 'default' : 'crosshair' }}>
+      <ViewportGuard>
       <Canvas camera={{ position: [200, 200, 200], fov: 40, near: 1, far: 8000 }} raycaster={{ params: { Line2: { threshold: 8 } } as never }} gl={{ antialias: true }}>
+        <ContextLossWatcher />
         <Scene model={model} res={res} />
         <Fit res={res} />
         <OrbitControls makeDefault enableDamping dampingFactor={0.08} />
       </Canvas>
+      </ViewportGuard>
     </div>
   );
 }

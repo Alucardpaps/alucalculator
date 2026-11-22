@@ -143423,5 +143423,83 @@
     "ja": "同一平面のコーナーで出会う2つのフランジがありません。",
     "ko": "한 평면의 코너에서 만나는 두 플랜지가 없습니다.",
     "ar": "لا توجد شفتان تلتقيان عند زاوية في مستوى واحد."
+  },
+  "3D view paused: the graphics context was lost.": {
+    "tr": "3D görünüm duraklatıldı: grafik bağlamı kaybedildi.",
+    "de": "3D-Ansicht pausiert: Der Grafikkontext ging verloren.",
+    "es": "Vista 3D en pausa: se perdió el contexto gráfico.",
+    "fr": "Vue 3D en pause : le contexte graphique a été perdu.",
+    "it": "Vista 3D in pausa: il contesto grafico è stato perso.",
+    "pt": "Vista 3D em pausa: o contexto gráfico foi perdido.",
+    "ru": "3D-вид приостановлен: графический контекст потерян.",
+    "zh": "3D 视图已暂停：图形上下文丢失。",
+    "ja": "3D ビューを一時停止しました：グラフィックスコンテキストが失われました。",
+    "ko": "3D 뷰 일시 중지: 그래픽 컨텍스트가 손실되었습니다.",
+    "ar": "تم إيقاف العرض ثلاثي الأبعاد مؤقتًا: فُقد سياق الرسوميات."
+  },
+  "3D view stopped after an error.": {
+    "tr": "3D görünüm bir hatadan sonra durdu.",
+    "de": "3D-Ansicht nach einem Fehler angehalten.",
+    "es": "La vista 3D se detuvo tras un error.",
+    "fr": "La vue 3D s'est arrêtée après une erreur.",
+    "it": "La vista 3D si è fermata dopo un errore.",
+    "pt": "A vista 3D parou após um erro.",
+    "ru": "3D-вид остановлен из-за ошибки.",
+    "zh": "3D 视图因错误而停止。",
+    "ja": "エラーにより 3D ビューが停止しました。",
+    "ko": "오류로 인해 3D 뷰가 중지되었습니다.",
+    "ar": "توقف العرض ثلاثي الأبعاد بعد خطأ."
+  },
+  "The GPU ran out of memory or was reset. Your model is safe; the view restarts when the GPU is back.": {
+    "tr": "GPU belleği doldu veya sıfırlandı. Modeliniz güvende; GPU geri gelince görünüm yeniden başlar.",
+    "de": "Der GPU-Speicher ist voll oder die GPU wurde zurückgesetzt. Ihr Modell ist sicher; die Ansicht startet neu, sobald die GPU wieder verfügbar ist.",
+    "es": "La GPU se quedó sin memoria o se reinició. Tu modelo está a salvo; la vista se reinicia cuando la GPU vuelva.",
+    "fr": "Le GPU manque de mémoire ou a été réinitialisé. Votre modèle est intact ; la vue redémarre dès que le GPU est de retour.",
+    "it": "La GPU ha esaurito la memoria o è stata reimpostata. Il modello è al sicuro; la vista riparte quando la GPU torna disponibile.",
+    "pt": "A GPU ficou sem memória ou foi reiniciada. Seu modelo está seguro; a vista reinicia quando a GPU voltar.",
+    "ru": "У GPU закончилась память или он был сброшен. Модель в безопасности; вид перезапустится, когда GPU станет доступен.",
+    "zh": "GPU 内存不足或已重置。您的模型是安全的；GPU 恢复后视图将重新启动。",
+    "ja": "GPU のメモリ不足、またはリセットが発生しました。モデルは安全です。GPU が復帰するとビューが再開します。",
+    "ko": "GPU 메모리가 부족하거나 재설정되었습니다. 모델은 안전하며 GPU가 복구되면 뷰가 다시 시작됩니다.",
+    "ar": "نفدت ذاكرة وحدة معالجة الرسوميات أو أُعيد ضبطها. نموذجك آمن؛ سيُعاد تشغيل العرض عند عودة الوحدة."
+  },
+  "Lower the realism quality or close the Render view, then restart the view.": {
+    "tr": "Gerçekçilik kalitesini düşürün veya Render görünümünü kapatın, sonra görünümü yeniden başlatın.",
+    "de": "Senken Sie die Realismus-Qualität oder schließen Sie die Render-Ansicht und starten Sie die Ansicht dann neu.",
+    "es": "Baja la calidad de realismo o cierra la vista Render y luego reinicia la vista.",
+    "fr": "Réduisez la qualité réaliste ou fermez la vue Rendu, puis redémarrez la vue.",
+    "it": "Riduci la qualità realistica o chiudi la vista Render, poi riavvia la vista.",
+    "pt": "Reduza a qualidade realista ou feche a vista Render e depois reinicie a vista.",
+    "ru": "Снизьте качество реализма или закройте окно рендера, затем перезапустите вид.",
+    "zh": "请降低真实感质量或关闭渲染视图，然后重新启动视图。",
+    "ja": "リアリズム品質を下げるかレンダービューを閉じてから、ビューを再起動してください。",
+    "ko": "사실감 품질을 낮추거나 렌더 뷰를 닫은 뒤 뷰를 다시 시작하세요.",
+    "ar": "اخفض جودة الواقعية أو أغلق عرض التصيير، ثم أعد تشغيل العرض."
+  },
+  "Restart view": {
+    "tr": "Görünümü yeniden başlat",
+    "de": "Ansicht neu starten",
+    "es": "Reiniciar vista",
+    "fr": "Redémarrer la vue",
+    "it": "Riavvia vista",
+    "pt": "Reiniciar vista",
+    "ru": "Перезапустить вид",
+    "zh": "重新启动视图",
+    "ja": "ビューを再起動",
+    "ko": "뷰 다시 시작",
+    "ar": "إعادة تشغيل العرض"
+  },
+  "Render stopped: the GPU ran out of memory or was reset. Lower the resolution or quality, then rebuild.": {
+    "tr": "Render durdu: GPU belleği doldu veya sıfırlandı. Çözünürlüğü veya kaliteyi düşürüp yeniden oluşturun.",
+    "de": "Rendern angehalten: Der GPU-Speicher ist voll oder die GPU wurde zurückgesetzt. Senken Sie Auflösung oder Qualität und bauen Sie neu auf.",
+    "es": "Render detenido: la GPU se quedó sin memoria o se reinició. Baja la resolución o la calidad y vuelve a generarlo.",
+    "fr": "Rendu arrêté : le GPU manque de mémoire ou a été réinitialisé. Réduisez la résolution ou la qualité, puis reconstruisez.",
+    "it": "Render interrotto: la GPU ha esaurito la memoria o è stata reimpostata. Riduci risoluzione o qualità, poi ricostruisci.",
+    "pt": "Render interrompido: a GPU ficou sem memória ou foi reiniciada. Reduza a resolução ou a qualidade e reconstrua.",
+    "ru": "Рендер остановлен: у GPU закончилась память или он был сброшен. Снизьте разрешение или качество и пересоберите.",
+    "zh": "渲染已停止：GPU 内存不足或已重置。请降低分辨率或质量后重新构建。",
+    "ja": "レンダーが停止しました：GPU のメモリ不足、またはリセットが発生しました。解像度または品質を下げてから再構築してください。",
+    "ko": "렌더 중지: GPU 메모리가 부족하거나 재설정되었습니다. 해상도나 품질을 낮춘 뒤 다시 빌드하세요.",
+    "ar": "توقف التصيير: نفدت ذاكرة وحدة معالجة الرسوميات أو أُعيد ضبطها. اخفض الدقة أو الجودة ثم أعد البناء."
   }
 }
