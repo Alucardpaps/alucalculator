@@ -263,6 +263,7 @@ import { appearanceFor } from './rendering/materialAppearance';
 import { ViewportEnvironment } from './rendering/ViewportEnvironment';
 import { useRealism } from './rendering/realism/realismStore';
 import { LiveRealism, RenderSourceRegistrar } from './rendering/realism/LiveRealism';
+import { ContextLossWatcher, ViewportGuard, useDisposeReplaced } from './rendering/gpuGuard';
 import { partRenderMaterials, sourceTriangle } from './rendering/materials/buildRenderMaterial';
 import { withBoxUVs } from './rendering/materials/proceduralTextures';
 import { triangleNormal } from './rendering/materials/faceRegions';
@@ -672,6 +673,10 @@ function SolidMesh({
     part.subAssemblyId ? machinedMemberGeometry(s.parts, s.subAssemblies, s.weldBeads, part) : null,
   );
   const geom = machinedGeom ?? rawGeom;
+  // free the GPU buffers of the geometry an edit replaced (stored imported meshes are shared: kept)
+  const isStoredGeometry = (g: THREE.BufferGeometry) =>
+    g === (part.customGeometry as unknown) || customCADGeometries.get(part.id) === g || useDesignStore.getState().customGeometries?.[part.id] === g;
+  useDisposeReplaced(rawGeom, isStoredGeometry);
   // isolation: a sub-assembly opened on its own (or a weldment in Weld Studio) hides the rest
   const hiddenByScope = useDesignStore((s) => outOfScope(s, part));
 
@@ -756,6 +761,9 @@ function SolidMesh({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [liveRealistic, renderMode, isFeaActive, displayGeom, part.appearance, part.materialId, part.name, part.kind, part.color, part.opacity, clippingPlanes],
   );
+  useDisposeReplaced(feaColoredGeom);
+  // the realistic copy (box UVs / face groups) is ours unless it is the display geometry itself
+  useDisposeReplaced(realMats?.geometry, (g) => g === displayGeom || g === rawGeom || isStoredGeometry(g));
 
   // Real-Time 3D CAM CNC Toolpath Outline around part
   const camToolpathGeom = useMemo(() => {
@@ -790,6 +798,8 @@ function SolidMesh({
     if (!geom) return null;
     return new THREE.WireframeGeometry(geom);
   }, [geom]);
+  useDisposeReplaced(wireGeom);
+  useDisposeReplaced(camToolpathGeom);
 
   // ─── 3D RADIAL CAD ASSEMBLY EXPLODED VIEW ENGINE ───
   const geomCenter = useMemo(() => {
@@ -4215,6 +4225,7 @@ export function DesignViewport() {
       onPointerDown={handleContainerPointerDown}
       onContextMenu={handleContainerContextMenu}
     >
+      <ViewportGuard>
       <Canvas
         shadows={parts.length > 250 ? false : { type: THREE.PCFShadowMap }}
         // the Render view owns the GPU while open: stop redrawing the interactive viewport behind it
@@ -4236,6 +4247,7 @@ export function DesignViewport() {
         <hemisphereLight args={['#9bbdff', look.hemiGround, 0.45]} />
         {/* Local image-based lighting (procedural room, no downloaded HDR) so metals read as metals;
             the realistic preview swaps in the procedural studio HDRI, tone mapping, AO and contact shadows */}
+        <ContextLossWatcher />
         {realisticLive ? <LiveRealism /> : <ViewportEnvironment />}
         <RenderSourceRegistrar kind="assembly" unitToMm={10} getPart={(id) => useDesignStore.getState().parts.find((p) => p.id === id)} />
 
@@ -4334,6 +4346,7 @@ export function DesignViewport() {
         <AssemblyToolsOverlay />
         <OrbitControls makeDefault enableDamping dampingFactor={0.05} enableRotate={true} enablePan={true} enableZoom={true} minDistance={0.1} maxDistance={3500} />
       </Canvas>
+      </ViewportGuard>
 
       {viewportCadMode === 'assembly' && <MateDofBadge />}
 

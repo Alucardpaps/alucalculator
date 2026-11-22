@@ -5,6 +5,7 @@ import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUti
 import { Evaluator, Brush, SUBTRACTION } from 'three-bvh-csg';
 import { DesignPart, customCADGeometries, useDesignStore, Point2D } from './designStore';
 import { loadCADGeometry } from './cadGeometryStorage';
+import { cachedCsg, geometryFingerprint } from './csgCache';
 import { ISO_METRIC_HOLES, type HoleItem, type SurfaceFace, type SurfaceCutItem } from './holeStandards';
 import { getTSlotSpec, buildTSlotSection } from '@/cad/catalog/tSlotProfiles';
 import { type ProfileLoop, edgeStart } from '@/cad/geometry/profileLoop';
@@ -316,6 +317,22 @@ export function applyCSGHolesAndCuts(
   const center = new THREE.Vector3();
   bbox.getCenter(center);
 
+  // Same base geometry + same features → same result: served from the content-keyed CSG cache
+  // (viewport remounts, selection changes, exporters and drawings all re-ask for it).
+  const csgKey = `holes-cuts|${geometryFingerprint(baseGeom)}|${JSON.stringify(uniqueHoles)}|${JSON.stringify(uniqueCuts)}`;
+  // the Brush attaches a BVH + half-edge map to its geometry: give it a copy, so a shared stored
+  // mesh (imported / sheet-metal part) does not keep those structures alive
+  return cachedCsg(csgKey, () => evaluateHolesAndCuts(baseGeom.clone(), uniqueHoles, uniqueCuts, bbox, size, center)) ?? baseGeom;
+}
+
+function evaluateHolesAndCuts(
+  baseGeom: THREE.BufferGeometry,
+  uniqueHoles: HoleItem[],
+  uniqueCuts: SurfaceCutItem[],
+  bbox: THREE.Box3,
+  size: THREE.Vector3,
+  center: THREE.Vector3,
+): THREE.BufferGeometry | null {
   try {
     const evaluator = new Evaluator();
     evaluator.useGroups = false;
@@ -564,7 +581,7 @@ export function applyCSGHolesAndCuts(
     return resultGeom;
   } catch (err) {
     console.warn('[CSG Boolean Evaluation Warning]:', err);
-    return baseGeom;
+    return null;
   }
 }
 
@@ -2170,17 +2187,22 @@ function createHelicalFemaleThread(
     const cutterGeom = BufferGeometryUtils.mergeVertices(rawCutter);
 
     try {
-      const hexBrush = new Brush(nutBody);
-      hexBrush.updateMatrixWorld();
-      const cutterBrush = new Brush(cutterGeom);
-      cutterBrush.updateMatrixWorld();
+      const nutKey = `hex-nut|${geometryFingerprint(nutBody)}|${geometryFingerprint(cutterGeom)}`;
+      const cached = cachedCsg(nutKey, () => {
+        const hexBrush = new Brush(nutBody);
+        hexBrush.updateMatrixWorld();
+        const cutterBrush = new Brush(cutterGeom);
+        cutterBrush.updateMatrixWorld();
 
-      const evaluator = new Evaluator();
-      evaluator.useGroups = false;
-      const result = evaluator.evaluate(hexBrush, cutterBrush, SUBTRACTION);
-      const finalGeom = BufferGeometryUtils.mergeVertices(result.geometry);
-      finalGeom.computeVertexNormals();
-      return finalGeom;
+        const evaluator = new Evaluator();
+        evaluator.useGroups = false;
+        const result = evaluator.evaluate(hexBrush, cutterBrush, SUBTRACTION);
+        const finalGeom = BufferGeometryUtils.mergeVertices(result.geometry);
+        finalGeom.computeVertexNormals();
+        return finalGeom;
+      });
+      if (!cached) throw new Error('nut CSG returned no geometry');
+      return cached;
     } catch (e) {
       console.warn('[AluCAD] CSG nut generation fallback to extruded bore:', e);
       const fallbackShape = new THREE.Shape();

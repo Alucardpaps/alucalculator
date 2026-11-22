@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Evaluator, Brush, SUBTRACTION } from 'three-bvh-csg';
 import { parseDxfContent } from '@/utils/dxfParser';
+import { cachedCsg, geometryFingerprint } from './csgCache';
 
 export type SheetMetalEdgeType =
   | 'end'            // Uç Kenar (Devam eden büküm)
@@ -1399,6 +1400,16 @@ export function applySheetMetalCutoutsCSG(
   if (!spec.cutouts || spec.cutouts.length === 0) {
     return baseGeom;
   }
+  // content-keyed cache: the same folded body and spec give the same punched result
+  const key = `sm-cutouts|${geometryFingerprint(baseGeom)}|${unfoldProgress01}|${JSON.stringify(spec)}`;
+  return cachedCsg(key, () => evaluateSheetMetalCutouts(baseGeom, spec, unfoldProgress01)) ?? baseGeom;
+}
+
+function evaluateSheetMetalCutouts(
+  baseGeom: THREE.BufferGeometry,
+  spec: SheetMetalSpec,
+  unfoldProgress01: number,
+): THREE.BufferGeometry | null {
 
   const t = Math.max(0.4, spec.thickness || 2);
   const L = Math.max(1, spec.length || 120);
@@ -1413,7 +1424,7 @@ export function applySheetMetalCutoutsCSG(
     let currentBrush = new Brush(baseGeom);
     currentBrush.updateMatrixWorld();
 
-    spec.cutouts.forEach((cutout, idx) => {
+    (spec.cutouts ?? []).forEach((cutout, idx) => {
       const def = deformations[idx];
       const targetFlangeIdx = cutout.flangeIndex ?? 0;
       const targetSeg = contour.segments.find(
@@ -1590,7 +1601,7 @@ export function applySheetMetalCutoutsCSG(
     return finalGeom;
   } catch (err) {
     console.warn('[applySheetMetalCutoutsCSG fallback to solid]:', err);
-    return baseGeom;
+    return null;
   }
 }
 

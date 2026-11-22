@@ -49,17 +49,23 @@ function RealismEnvironment() {
   }, [scene, live.envIntensity, rot]);
 
   useEffect(() => {
-    const prevTM = gl.toneMapping, prevEx = gl.toneMappingExposure;
+    const prevTM = gl.toneMapping;
     gl.toneMapping = TONE[live.toneMapping];
-    gl.toneMappingExposure = live.exposure;
     // tone mapping is part of every material's program key; make them recompile once
     scene.traverse((o) => {
       const m = (o as THREE.Mesh).material;
       if (Array.isArray(m)) m.forEach((x) => (x.needsUpdate = true));
       else if (m) m.needsUpdate = true;
     });
-    return () => { gl.toneMapping = prevTM; gl.toneMappingExposure = prevEx; };
-  }, [gl, scene, live.toneMapping, live.exposure]);
+    return () => { gl.toneMapping = prevTM; };
+  }, [gl, scene, live.toneMapping]);
+
+  // exposure is a uniform: no program rebuild while the slider moves
+  useEffect(() => {
+    const prevEx = gl.toneMappingExposure;
+    gl.toneMappingExposure = live.exposure;
+    return () => { gl.toneMappingExposure = prevEx; };
+  }, [gl, live.exposure]);
 
   return null;
 }
