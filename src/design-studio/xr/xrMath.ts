@@ -298,6 +298,41 @@ export interface FramingItem {
  * scale), independent of render state: the 8 box corners of every part are transformed with the
  * same pose matrix the parts are drawn with (partPoseToMatrix) and unioned. Null for no parts.
  */
+/** Half size (scene units = 10 mm) of the stand-in box for a part whose mesh can't be measured yet. */
+export const FALLBACK_HALF_EXTENT = 2.5;
+
+/**
+ * Framing items for the tabletop view. A mesh whose geometry has no `boundingBox` yet gets one
+ * computed here (three.js only computes the bounding *sphere* for rendering, so a box may never
+ * appear on its own). Parts without a mesh are counted as `missing`; with `fallback` they are
+ * included as a small box at their pose, so the model is framed (and shown) instead of staying
+ * hidden while a mesh is still building.
+ */
+export function collectFramingItems(
+  parts: { id: string; position: { x: number; y: number; z: number }; rotation: { x: number; y: number; z: number }; scale: { x: number; y: number; z: number } }[],
+  geometryOf: (id: string) => THREE.BufferGeometry | null | undefined,
+  fallback = false,
+): { items: FramingItem[]; missing: number } {
+  const items: FramingItem[] = [];
+  let missing = 0;
+  for (const p of parts) {
+    const g = geometryOf(p.id);
+    if (g && !g.boundingBox && g.getAttribute('position')) g.computeBoundingBox();
+    const bb = g?.boundingBox;
+    const scale: Vec3 = [p.scale.x, p.scale.y, p.scale.z];
+    if (bb && !bb.isEmpty()) {
+      items.push({ min: [bb.min.x, bb.min.y, bb.min.z], max: [bb.max.x, bb.max.y, bb.max.z], pose: p, scale });
+      continue;
+    }
+    missing++;
+    if (fallback) {
+      const h = FALLBACK_HALF_EXTENT;
+      items.push({ min: [-h, -h, -h], max: [h, h, h], pose: p, scale });
+    }
+  }
+  return { items, missing };
+}
+
 export function partsBounds(items: FramingItem[]): SceneBounds | null {
   if (!items.length) return null;
   const box = new THREE.Box3();

@@ -35,7 +35,7 @@ import {
   explodeOffsets,
   formatMm,
   partsBounds,
-  type FramingItem,
+  collectFramingItems,
   grabMatrix,
   matrixToPartPose,
   measureMm,
@@ -605,31 +605,24 @@ export function XrWorld() {
   // Tabletop framing from the parts' own data (local geometry box + stored pose, see partsBounds):
   // recomputed when the parts change, but not while a part is held (the model would shift under
   // the hand); retried for a few frames until every visible part's mesh has its geometry box.
+  // The retries run in R3F's frame loop, NOT window.requestAnimationFrame: during an immersive
+  // session the headset browser (Quest) stops calling the window's rAF, so the model on the
+  // holo-table was never framed and stayed hidden. After the retries, parts that still can't be
+  // measured are framed as small stand-in boxes, so the model is always shown.
   const grabbing = useXrUiStore((s) => s.grabbing);
+  const framing = useRef<{ tries: number } | null>(null);
   useEffect(() => {
-    if (scaleMode !== 'table' || !studio || grabbing) return;
-    let tries = 0;
-    let id = 0;
-    const attempt = () => {
-      const items: FramingItem[] = [];
-      let missing = 0;
-      for (const p of parts) {
-        const bb = ctx.partMeshes.get(p.id)?.geometry.boundingBox;
-        if (!bb) {
-          missing++;
-          continue;
-        }
-        items.push({ min: [bb.min.x, bb.min.y, bb.min.z], max: [bb.max.x, bb.max.y, bb.max.z], pose: p, scale: [p.scale.x, p.scale.y, p.scale.z] });
-      }
-      if (missing && tries++ < 30) {
-        id = requestAnimationFrame(attempt);
-        return;
-      }
-      setBounds(partsBounds(items));
-    };
-    id = requestAnimationFrame(attempt);
-    return () => cancelAnimationFrame(id);
+    framing.current = scaleMode === 'table' && studio && !grabbing ? { tries: 0 } : null;
   }, [scaleMode, studio, grabbing, parts, ctx.partMeshes]);
+  useFrame(() => {
+    const f = framing.current;
+    if (!f) return;
+    const giveUp = f.tries++ >= 30;
+    const { items, missing } = collectFramingItems(parts, (id) => ctx.partMeshes.get(id)?.geometry, giveUp);
+    if (missing && !giveUp) return;
+    framing.current = null;
+    setBounds(partsBounds(items));
+  });
 
   // tabletop = on the holo-table: centred on it, resting on its emitter top, fitted to its disc
   const holo = useMemo(() => roomLayout().holo, []);

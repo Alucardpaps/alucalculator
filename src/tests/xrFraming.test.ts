@@ -53,3 +53,38 @@ describe('tabletop framing', () => {
     expect(partsBounds([])).toBeNull();
   });
 });
+
+// Regression: the tabletop model vanished in the headset (framing never ran / no geometry box).
+import * as THREE_F from 'three';
+import { collectFramingItems, FALLBACK_HALF_EXTENT, partsBounds as partsBoundsF } from '../design-studio/xr/xrMath';
+
+describe('collectFramingItems', () => {
+  const pose = (x: number) => ({ position: { x, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } });
+
+  it('computes a missing geometry box instead of waiting for one forever', () => {
+    const g = new THREE_F.BoxGeometry(4, 2, 6);
+    g.boundingBox = null;
+    const { items, missing } = collectFramingItems([{ id: 'a', ...pose(0) }], () => g);
+    expect(missing).toBe(0);
+    expect(items[0].max[0]).toBeCloseTo(2, 6);
+    expect(g.boundingBox).not.toBeNull();
+  });
+
+  it('counts parts without a mesh as missing, and frames them as stand-ins only on fallback', () => {
+    const parts = [{ id: 'a', ...pose(0) }, { id: 'b', ...pose(200) }];
+    const g = new THREE_F.BoxGeometry(2, 2, 2);
+    const geo = (id: string) => (id === 'a' ? g : undefined);
+    expect(collectFramingItems(parts, geo)).toMatchObject({ missing: 1 });
+    expect(collectFramingItems(parts, geo).items).toHaveLength(1);
+    const fb = collectFramingItems(parts, geo, true);
+    expect(fb.items).toHaveLength(2);
+    expect(fb.items[1].max[0]).toBe(FALLBACK_HALF_EXTENT);
+  });
+
+  it('always yields bounds on fallback, even when no mesh exists yet (model is shown, never hidden)', () => {
+    const { items } = collectFramingItems([{ id: 'x', ...pose(50) }], () => null, true);
+    const b = partsBoundsF(items);
+    expect(b).not.toBeNull();
+    expect(b!.max[0] - b!.min[0]).toBeCloseTo(2 * FALLBACK_HALF_EXTENT, 6);
+  });
+});
