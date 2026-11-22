@@ -175,3 +175,6 @@ export const columnBucklingSchema: CalculatorSchemaV2 = {
         }
     }
 };
+
+// the registry loaders (desktop CalculatorLoader and the VR desks) read the default export
+export default columnBucklingSchema;

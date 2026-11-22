@@ -9,7 +9,7 @@
  * The 3D studio station is entered by stepping onto its floor pad (or from the palette).
  */
 
-import { lazy, Suspense, useMemo, useRef } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useXR } from '@react-three/xr';
@@ -24,6 +24,8 @@ import { roomLayout } from './xrMedia';
 import { XrCalcStation } from './XrCalcStation';
 import { Workbench } from './XrFurniture';
 import { stationHeaderButtons } from './xrActions';
+import { drawIcon } from './xrIcons';
+import { XR_UI } from './xrPanelStyle';
 
 // the 2D CAD kernel loads only when a drafting board is opened
 const XrDraftBoard = lazy(() => import(/* webpackChunkName: "alucad-xr-draft" */ './XrDraftBoard'));
@@ -44,7 +46,7 @@ function StationContent({ station, summoned }: { station: Station; summoned: boo
         rowHeightM={0.035}
         position={[0, DESK_H + 0.28, -0.1]}
         rotation={[-0.35, 0, 0]}
-        lines={[{ text: t12(lang, 'Step onto the glowing pad, or press Enter, to work on the 3D model.'), tone: 'muted' }]}
+        lines={[{ text: t12(lang, 'Step onto the floor mat, or press Enter, to work on the 3D model.', 'Zemindeki paspasa basın veya Gir’e basarak 3B model üzerinde çalışın.'), tone: 'muted' }]}
         buttons={[{ label: t12(lang, 'Enter 3D studio'), span: 2, onSelect: () => useXrUiStore.getState().setMode('studio') }]}
       />
     );
@@ -122,25 +124,49 @@ function StationShell({ station, pose, summoned }: { station: Station; pose: { x
   );
 }
 
-/** Glowing floor pad: stepping onto it (head above it) enters the 3D studio. */
+/** Anti-fatigue mat texture: ribbed rubber, aluminium border, a lit "stand here" bar and the studio icon. */
+function makeMatTexture(): THREE.CanvasTexture {
+  const w = 512;
+  const h = 320;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  if (g) {
+    g.fillStyle = '#9aa1a9';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#14171b';
+    g.fillRect(10, 10, w - 20, h - 20);
+    g.fillStyle = '#1c2025';
+    for (let y = 22; y < h - 20; y += 12) g.fillRect(18, y, w - 36, 5);
+    g.fillStyle = XR_UI.cyan;
+    g.fillRect(w / 2 - 70, h - 26, 140, 6);
+    drawIcon(g, 'studio', w / 2, h / 2 - 6, 110, XR_UI.muted, 6);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** Floor mat in front of the work table: stepping onto it (head above it) enters the 3D studio. */
 function StudioPad({ x, z }: { x: number; z: number }) {
   const camera = useThree((s) => s.camera);
   const head = useMemo(() => new THREE.Vector3(), []);
   const inside = useRef(false);
-  const mat = useRef<THREE.MeshBasicMaterial>(null);
-  useFrame((state) => {
+  const tex = useMemo(() => makeMatTexture(), []);
+  useEffect(() => () => tex.dispose(), [tex]);
+  useFrame(() => {
     camera.getWorldPosition(head);
     const d = Math.hypot(head.x - x, head.z - z);
-    if (mat.current) mat.current.opacity = 0.35 + 0.25 * Math.sin(state.clock.elapsedTime * 3);
     if (d < 0.45 && !inside.current) {
       inside.current = true;
       useXrUiStore.getState().setMode('studio');
     } else if (d > 0.7) inside.current = false;
   });
   return (
-    <mesh position={[x, 0.003, z]} rotation={[-Math.PI / 2, 0, 0]} raycast={noRaycast}>
-      <ringGeometry args={[0.3, 0.42, 48]} />
-      <meshBasicMaterial ref={mat} color="#22d3ee" transparent opacity={0.5} side={THREE.DoubleSide} />
+    <mesh name="xr-studio-mat" position={[x, 0.003, z]} rotation={[-Math.PI / 2, 0, 0]} raycast={noRaycast}>
+      <planeGeometry args={[0.8, 0.5]} />
+      <meshStandardMaterial map={tex} roughness={0.9} metalness={0} />
     </mesh>
   );
 }
@@ -190,7 +216,7 @@ export function HubRoom() {
         rowHeightM={0.034}
         position={[L.holo.x, L.holo.height + 0.9, L.holo.z + L.holo.radius * 0.2]}
         title={t12(ctx.language, '3D Studio')}
-        lines={[{ text: t12(ctx.language, 'Step onto the glowing pad, or press Enter, to work on the 3D model.'), tone: 'muted' }]}
+        lines={[{ text: t12(ctx.language, 'Step onto the floor mat, or press Enter, to work on the 3D model.', 'Zemindeki paspasa basın veya Gir’e basarak 3B model üzerinde çalışın.'), tone: 'muted' }]}
         buttons={[{ label: t12(ctx.language, 'Enter 3D studio'), span: 2, onSelect: () => useXrUiStore.getState().setMode('studio') }]}
       />
     </group>

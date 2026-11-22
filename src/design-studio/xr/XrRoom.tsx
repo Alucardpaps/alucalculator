@@ -3,8 +3,8 @@
 /**
  * The VR workshop room: an original, procedurally built engineering workshop (no downloaded models or
  * textures). Dark panelled shell, soft floor light strips, a tool wall, holographic-style wall
- * displays, side workbenches and a central holo-table on which the current 3D model floats as a
- * hologram. Stations (drafting table, calculator consoles) stand on the arc as furniture.
+ * displays, side workbenches and the central work table (XrWorkbench): a machined surface plate whose
+ * turntable carries the current 3D model. Stations (drafting table, calculator consoles) stand on the arc.
  *
  * Draw-call budget: the shell, the wall seams, the benches and the tool wall are each ONE merged or
  * instanced mesh; every geometry is built once (useMemo) and disposed on unmount.
@@ -23,8 +23,10 @@ import { XrSign } from './XrSigns';
 import { XrGarden, XrWindows } from './XrGarden';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { planLod, sampleIndices } from './xrLod';
-import { AmbientParticles, HoloRings, LabClock, holoMaterial, makeColumnTexture, makeEmitterTexture } from './XrLab';
-import { ProjectorPedestal } from './XrFurniture';
+import { AmbientParticles, LabClock } from './XrLab';
+import { ContactShadow, Turntable, WorkTable } from './XrWorkbench';
+import { WORKBENCH, workbenchFraming } from './xrWorkbenchGeo';
+import { tabletopFitScale } from './xrMath';
 import { LiveWall } from './XrLabWall';
 import { SketchWall } from './XrSketchWall';
 import { XrLabel, type XrPanelLine } from './XrCanvasUi';
@@ -42,7 +44,6 @@ const COL = {
   bench: '#232a33',
   benchTop: '#2f3742',
   tool: '#8b95a3',
-  holo: '#38bdf8',
 };
 
 /** Built once per mount (the room layout is constant), disposed on unmount. */
@@ -217,8 +218,11 @@ function hullProxy(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return new THREE.BoxGeometry(Math.max(size.x, 1e-3), Math.max(size.y, 1e-3), Math.max(size.z, 1e-3)).translate(c.x, c.y, c.z);
 }
 
-/** The current 3D model as a slowly turning hologram above the holo-table (view only). */
-function Hologram({ L }: { L: RoomLayout }) {
+/**
+ * Hub preview: the current 3D model standing on the work table's turntable, the two turning slowly
+ * together (view only, solid neutral material; the studio shows the real, editable parts instead).
+ */
+function ModelPreview({ L }: { L: RoomLayout }) {
   const parts = useHoloParts();
   const lang = useXrScene().language;
   const group = useRef<THREE.Group>(null);
@@ -254,7 +258,7 @@ function Hologram({ L }: { L: RoomLayout }) {
     });
   }, [parts]);
   useEffect(() => () => items.forEach((it) => it.owned && it.g?.dispose()), [items]);
-  // fit: largest extent → 1.3 × table radius, lowest point 6 cm above the table top
+  // fit: same rule as the studio tabletop (inside the turntable, resting on its face)
   const fit = useMemo(() => {
     const b = new THREE.Box3();
     const t = new THREE.Box3();
@@ -262,11 +266,13 @@ function Hologram({ L }: { L: RoomLayout }) {
     if (b.isEmpty()) return null;
     const size = b.getSize(new THREE.Vector3());
     const c = b.getCenter(new THREE.Vector3());
-    const s = (L.holo.radius * 1.3) / Math.max(size.x, size.y, size.z, 1e-6);
+    const s = tabletopFitScale({ min: [b.min.x, b.min.y, b.min.z], max: [b.max.x, b.max.y, b.max.z] }, workbenchFraming(L.holo));
     return { s, c, minY: b.min.y, size: [size.x, size.y, size.z] };
-  }, [items, L.holo.radius]);
+  }, [items, L.holo]);
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#b4bbc3', roughness: 0.45, metalness: 0.35 }), []);
+  useEffect(() => () => mat.dispose(), [mat]);
   useFrame((_, d) => {
-    if (group.current) group.current.rotation.y += d * 0.25;
+    if (group.current) group.current.rotation.y += d * 0.2;
   });
   const callout = useMemo<XrPanelLine[]>(() => {
     if (!fit) return [];
@@ -298,53 +304,38 @@ function Hologram({ L }: { L: RoomLayout }) {
     camera.getWorldQuaternion(camQ);
     calloutRef.current.quaternion.copy(camQ);
   });
-  if (!fit) return null;
+  const rise = WORKBENCH.turntableRise;
   return (
-    <group position={[L.holo.x, L.holo.height + 0.06, L.holo.z]}>
-      <XrLabel billboardRef={calloutRef} lines={callout} widthM={0.36} rowHeightM={0.03} position={[L.holo.radius * 1.15, 0.55, 0]} />
-      <group ref={group} name="xr-hologram">
-        <group scale={fit.s} position={[-fit.c.x * fit.s, -fit.minY * fit.s, -fit.c.z * fit.s]}>
-          {items.map((it) =>
-            it.g ? <mesh key={it.id} geometry={it.g} matrix={it.m} matrixAutoUpdate={false} material={holoMaterial} raycast={noRaycast} /> : null,
-          )}
-        </group>
+    <group position={[L.holo.x, L.holo.height, L.holo.z]}>
+      {fit && <XrLabel billboardRef={calloutRef} lines={callout} widthM={0.36} rowHeightM={0.03} position={[WORKBENCH.width / 2 + 0.12, 0.55, 0]} />}
+      <group ref={group} name="xr-model-preview">
+        <Turntable />
+        {fit && <ContactShadow w={(fit.size[0] as number) * fit.s} d={(fit.size[2] as number) * fit.s} />}
+        {fit && (
+          <group scale={fit.s} position={[-fit.c.x * fit.s, rise - fit.minY * fit.s, -fit.c.z * fit.s]}>
+            {items.map((it) =>
+              it.g ? <mesh key={it.id} geometry={it.g} matrix={it.m} matrixAutoUpdate={false} material={mat} raycast={noRaycast} /> : null,
+            )}
+          </group>
+        )}
       </group>
     </group>
   );
 }
 
-/** Central holo-table (the 3D studio station): base, glowing rim, emitter disc, light cone, hologram. */
-/** hologram: the hub's turning preview; off in the studio, where the real model stands on the table. */
+/**
+ * The central work table (the 3D studio station; the room layout still calls its spot `holo`):
+ * machined surface plate on a frame (XrWorkbench). preview: the hub's turning model preview on the
+ * turntable; off in the studio, where XrScene puts the turntable under the real, editable model.
+ */
 export function HoloTable({ L = roomLayout(), hologram = true }: { L?: RoomLayout; hologram?: boolean }) {
-  const cone = useRef<THREE.MeshBasicMaterial>(null);
-  useFrame((s) => {
-    if (cone.current) cone.current.opacity = 0.16 + 0.05 * Math.sin(s.clock.elapsedTime * 1.7);
-  });
-  const { x, z, radius: r, height: h } = L.holo;
-  const tex = useDisposable(() => {
-    const emitter = makeEmitterTexture();
-    const column = makeColumnTexture();
-    return { emitter, column, dispose: () => [emitter, column].forEach((t) => t.dispose()) };
-  });
+  const { x, z, height: h } = L.holo;
   return (
     <group name="xr-holo-table">
       <group position={[x, 0, z]}>
-        <ProjectorPedestal radius={r} height={h} />
+        <WorkTable height={h} />
       </group>
-      <mesh position={[x, h + 0.005, z]} rotation={[Math.PI / 2, 0, 0]} raycast={noRaycast}>
-        <torusGeometry args={[r * 0.86, 0.012, 8, 64]} />
-        <meshBasicMaterial color={COL.strip} toneMapped={false} />
-      </mesh>
-      <mesh position={[x, h + 0.008, z]} rotation={[-Math.PI / 2, 0, 0]} raycast={noRaycast}>
-        <circleGeometry args={[r * 0.8, 48]} />
-        <meshBasicMaterial map={tex.emitter} toneMapped={false} />
-      </mesh>
-      <mesh position={[x, h + 0.5, z]} raycast={noRaycast}>
-        <cylinderGeometry args={[r * 0.75, r * 0.8, 1, 40, 1, true]} />
-        <meshBasicMaterial ref={cone} color={COL.holo} alphaMap={tex.column} transparent opacity={0.08} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} toneMapped={false} />
-      </mesh>
-      <HoloRings x={x} y={h + 0.02} z={z} radius={r} />
-      {hologram && <Hologram L={L} />}
+      {hologram && <ModelPreview L={L} />}
     </group>
   );
 }

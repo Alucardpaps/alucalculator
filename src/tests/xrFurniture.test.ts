@@ -5,7 +5,6 @@ import {
   consoleGeometry,
   draftingPropsGeometry,
   gaugePropsGeometry,
-  pedestalGeometry,
   triangleCount,
   workbenchGeometry,
 } from '@/design-studio/xr/xrFurnitureGeo';
@@ -46,14 +45,4 @@ describe('xr furniture geometry', () => {
       expect(con.screen.width).toBeGreaterThan(0);
     });
   }
-
-  it('pedestal: budget and floor', () => {
-    const ped = pedestalGeometry({ radius: 0.6, height: 0.8 });
-    const tris = triangleCount(ped.body) + triangleCount(ped.lightRing);
-    console.info('pedestal triangles', triangleCount(ped.body), triangleCount(ped.lightRing));
-    expect(tris).toBeLessThanOrEqual(3000);
-    expect(bbox(ped.body).min.y).toBeCloseTo(0, 3);
-    expect(Math.abs(bbox(ped.body).max.y - 0.8)).toBeLessThanOrEqual(0.01);
-    expect(bbox(ped.lightRing).min.y).toBeGreaterThanOrEqual(0);
-  });
 });

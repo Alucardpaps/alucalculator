@@ -36,7 +36,8 @@ const goldenRatioSchema: CalculatorSchemaV2 = {
             unit: '-',
             defaultValue: 'Multiply',
             description: 'Multiply (Base is B) or Divide (Base is A)',
-            validation: { required: true, min: 0 }
+            validation: { required: true, min: 0 },
+            options: [{ label: 'Multiply', value: 'Multiply' }, { label: 'Divide', value: 'Divide' }]
         } // We treat 'mode' as string but schema UI expects number by default for V2. We will map 0=Divide, 1=Multiply in engine.
     ],
 

@@ -115,6 +115,14 @@ export function engineResult(schema: CalculatorSchemaV2, values: Record<string, 
   }
 }
 
+/** The schema of a loaded registry module: its default export, else the first named export that is a V2 schema. */
+export function schemaFromModule(m: unknown): unknown {
+  const mod = (m ?? {}) as Record<string, unknown>;
+  if (isSchemaV2(mod.default)) return mod.default;
+  for (const v of Object.values(mod)) if (isSchemaV2(v)) return v;
+  return mod.default ?? m;
+}
+
 export interface Renderability {
   ok: boolean;
   reason?: 'not-v2' | 'text-input' | 'engine-error' | 'no-outputs';

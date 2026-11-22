@@ -1,24 +1,20 @@
 'use client';
 
 /**
- * Procedural VR furniture (see xrFurnitureGeo.ts): the station workbench and the projector pedestal.
- * Budget: workbench <= 3 draw calls (body incl. props, accent strip, console screen), pedestal 2.
+ * Procedural VR furniture (see xrFurnitureGeo.ts): the station workbench (calculator / drafting /
+ * studio desks). Look: machined "precision instrument" — powder-coated frame, aluminium edge band,
+ * an instrument-style console screen; no glowing strips. The 3D-studio work table is XrWorkbench.
+ * Budget: <= 3 draw calls (body incl. props, edge band, console screen).
  */
 
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { drawIcon } from './xrIcons';
-import {
-  consoleGeometry,
-  draftingPropsGeometry,
-  gaugePropsGeometry,
-  pedestalGeometry,
-  workbenchGeometry,
-} from './xrFurnitureGeo';
+import { XR_UI } from './xrPanelStyle';
+import { consoleGeometry, draftingPropsGeometry, gaugePropsGeometry, workbenchGeometry } from './xrFurnitureGeo';
 
 const noRaycast = () => null;
-const ACCENT = '#22d3ee';
 
 function useDisposeOnUnmount<T extends { dispose: () => void }>(v: T): void {
   useEffect(() => () => v.dispose(), [v]);
@@ -32,9 +28,9 @@ function makeScreenTexture(kind: 'drafting' | 'calculators'): THREE.CanvasTextur
   c.height = h;
   const g = c.getContext('2d');
   if (g) {
-    g.fillStyle = '#0b1218';
+    g.fillStyle = XR_UI.bg0;
     g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#1d3a47';
+    g.strokeStyle = XR_UI.lineFaint;
     g.lineWidth = 1;
     for (let x = 16; x < w; x += 16) {
       g.beginPath();
@@ -48,17 +44,17 @@ function makeScreenTexture(kind: 'drafting' | 'calculators'): THREE.CanvasTextur
       g.lineTo(w, y);
       g.stroke();
     }
-    g.strokeStyle = ACCENT;
+    g.strokeStyle = XR_UI.line;
     g.lineWidth = 3;
     g.strokeRect(3, 3, w - 6, h - 6);
-    drawIcon(g, kind === 'drafting' ? 'draft' : 'calc', w / 2, h / 2, 76, ACCENT, 5);
+    drawIcon(g, kind === 'drafting' ? 'draft' : 'calc', w / 2, h / 2, 76, XR_UI.alu, 5);
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
-/** Station workbench: bevelled metal top on a tube frame, glowing front strip, kind-specific props. */
+/** Station workbench: bevelled metal top on a tube frame, aluminium front edge band, kind-specific props. */
 export function Workbench({
   width,
   depth,
@@ -93,10 +89,10 @@ export function Workbench({
   return (
     <group name="xr-workbench">
       <mesh geometry={built.body} raycast={noRaycast}>
-        <meshStandardMaterial color="#2a323d" roughness={0.55} metalness={0.55} />
+        <meshStandardMaterial color="#2b3038" roughness={0.6} metalness={0.35} />
       </mesh>
       <mesh geometry={built.accent} raycast={noRaycast}>
-        <meshBasicMaterial color={ACCENT} toneMapped={false} />
+        <meshStandardMaterial color="#aeb5bd" roughness={0.35} metalness={0.6} />
       </mesh>
       {s && tex && (
         <mesh position={s.position} rotation={s.rotation} raycast={noRaycast}>
@@ -104,23 +100,6 @@ export function Workbench({
           <meshBasicMaterial map={tex} toneMapped={false} />
         </mesh>
       )}
-    </group>
-  );
-}
-
-/** Round projector pedestal for the holo-table; its top lip is at `height`. */
-export function ProjectorPedestal({ radius, height }: { radius: number; height: number }) {
-  const geo = useMemo(() => pedestalGeometry({ radius, height }), [radius, height]);
-  useDisposeOnUnmount(geo.body);
-  useDisposeOnUnmount(geo.lightRing);
-  return (
-    <group name="xr-pedestal">
-      <mesh geometry={geo.body} raycast={noRaycast}>
-        <meshStandardMaterial color="#1b232d" roughness={0.4} metalness={0.7} />
-      </mesh>
-      <mesh geometry={geo.lightRing} raycast={noRaycast}>
-        <meshBasicMaterial color="#38bdf8" toneMapped={false} />
-      </mesh>
     </group>
   );
 }

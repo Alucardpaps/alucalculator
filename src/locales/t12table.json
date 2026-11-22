@@ -142578,5 +142578,70 @@
     "ja": "中心線 (CM)",
     "ko": "중심선 (CM)",
     "ar": "خطوط المركز (CM)"
+  },
+  "Reset view": {
+    "tr": "Görünümü sıfırla",
+    "de": "Ansicht zurücksetzen",
+    "es": "Restablecer vista",
+    "fr": "Réinitialiser la vue",
+    "it": "Ripristina vista",
+    "pt": "Redefinir vista",
+    "ru": "Сбросить вид",
+    "zh": "重置视图",
+    "ja": "ビューをリセット",
+    "ko": "보기 재설정",
+    "ar": "إعادة ضبط العرض"
+  },
+  "Step onto the floor mat, or press Enter, to work on the 3D model.": {
+    "tr": "Zemindeki paspasa basın veya Gir’e basarak 3B model üzerinde çalışın.",
+    "de": "Treten Sie auf die Bodenmatte oder drücken Sie Eingabe, um am 3D-Modell zu arbeiten.",
+    "es": "Pisa la alfombra del suelo o pulsa Entrar para trabajar en el modelo 3D.",
+    "fr": "Montez sur le tapis au sol ou appuyez sur Entrée pour travailler sur le modèle 3D.",
+    "it": "Sali sul tappetino o premi Invio per lavorare sul modello 3D.",
+    "pt": "Pise no tapete do chão ou pressione Enter para trabalhar no modelo 3D.",
+    "ru": "Встаньте на коврик или нажмите «Ввод», чтобы работать с 3D-моделью.",
+    "zh": "踩上地垫或按回车键，即可编辑 3D 模型。",
+    "ja": "床のマットに乗るか Enter を押すと、3D モデルを編集できます。",
+    "ko": "바닥 매트에 올라서거나 Enter 키를 눌러 3D 모델 작업을 시작하세요.",
+    "ar": "قف على حصيرة الأرضية أو اضغط إدخال للعمل على النموذج ثلاثي الأبعاد."
+  },
+  "No tool on this desk runs in VR yet.": {
+    "tr": "Bu masadaki araçların hiçbiri henüz VR’da çalışmıyor.",
+    "de": "Kein Werkzeug an diesem Tisch läuft bisher in VR.",
+    "es": "Ninguna herramienta de este escritorio funciona aún en VR.",
+    "fr": "Aucun outil de ce bureau ne fonctionne encore en VR.",
+    "it": "Nessuno strumento di questa scrivania funziona ancora in VR.",
+    "pt": "Nenhuma ferramenta desta mesa funciona ainda em VR.",
+    "ru": "Ни один инструмент этого стола пока не работает в VR.",
+    "zh": "此工作台上的工具暂不支持 VR。",
+    "ja": "この机のツールはまだ VR で動作しません。",
+    "ko": "이 책상의 도구는 아직 VR에서 작동하지 않습니다.",
+    "ar": "لا تعمل أي أداة في هذا المكتب في الواقع الافتراضي بعد."
+  },
+  "Open these on the desktop site:": {
+    "tr": "Bunları masaüstü sitede açın:",
+    "de": "Öffnen Sie diese auf der Desktop-Website:",
+    "es": "Ábrelas en el sitio de escritorio:",
+    "fr": "Ouvrez-les sur le site pour ordinateur :",
+    "it": "Aprili sul sito desktop:",
+    "pt": "Abra-as no site para computador:",
+    "ru": "Откройте их на сайте для компьютера:",
+    "zh": "请在桌面版网站上打开：",
+    "ja": "デスクトップ版サイトで開いてください：",
+    "ko": "데스크톱 사이트에서 여세요:",
+    "ar": "افتحها على موقع سطح المكتب:"
+  },
+  "+{n} more": {
+    "tr": "+{n} tane daha",
+    "de": "+{n} weitere",
+    "es": "+{n} más",
+    "fr": "+{n} de plus",
+    "it": "+{n} altri",
+    "pt": "+{n} mais",
+    "ru": "ещё {n}",
+    "zh": "还有 {n} 个",
+    "ja": "他 {n} 件",
+    "ko": "외 {n}개",
+    "ar": "+{n} أخرى"
   }
 }

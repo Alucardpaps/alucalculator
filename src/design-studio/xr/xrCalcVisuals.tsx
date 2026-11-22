@@ -17,7 +17,8 @@ import { createValidatedValue } from '@/types/engineering';
 import type { CalculatorSchemaV2 } from '@/types/calculator-schema-v2';
 import { t12, t12f } from '@/locales/t12';
 import { XR_UI } from './XrCanvasUi';
-import { drawFrame } from './xrPanelStyle';
+import { drawFrame, drawHeading, drawLed, wrapToWidth } from './xrPanelStyle';
+import { BAR_MAX, barFill, hasValue, utilText, type CheckSummary } from './xrCalcChecks';
 import type { FormOutput, FormResult } from './xrCalcForm';
 import { buildFamily, detectFamily, extractSeries, outputNumbers, resultVerdict, visualKey, type Built, type Verdict, beamExaggeration, beamParams } from './xrCalcVisualGeo';
 
@@ -25,14 +26,26 @@ type Values = Record<string, number | string | boolean>;
 
 // ----------------------------------------------------------------------------- 3D model
 
+/** The value after it has not changed for `ms` (first value immediately). */
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
+
 /** Metal model of the calculator's subject on the desk; null for families without a model and diagram. */
 export function CalcVisual({ calcKey, schema, values, outputs }: { calcKey: string; schema: CalculatorSchemaV2; values: Values; outputs?: FormOutput[] }) {
   const family = useMemo(() => detectFamily(calcKey, schema.id, schema.metadata.category, schema.metadata.title), [calcKey, schema]);
   const nums = useMemo(() => outputNumbers(outputs ?? []), [outputs]);
   // memo key: only the dimensions the model uses (and the engine deflection / required diameter)
-  const key = visualKey(family, values, nums);
+  // debounced: a run of stepper presses rebuilds the model once
+  const settled = useDebounced(values, 150);
+  const key = visualKey(family, settled, nums);
   const built = useMemo<Built | null>(
-    () => buildFamily(family, values, nums),
+    () => buildFamily(family, settled, nums),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [family, key],
   );
@@ -44,7 +57,7 @@ export function CalcVisual({ calcKey, schema, values, outputs }: { calcKey: stri
     [built],
   );
   const noRaycast = useRef(() => null).current;
-  if (family === 'none' || !built) return <SchemaDiagramPlane schema={schema} values={values} />;
+  if (family === 'none' || !built) return <SchemaDiagramPlane schema={schema} values={settled} />;
   // display only: the model never takes the controller ray from the panels behind it
   return (
     <group name="xr-calc-visual" userData={{ family }}>
@@ -151,15 +164,16 @@ function SchemaDiagramPlane({ schema, values }: { schema: CalculatorSchemaV2; va
 
 const TONE: Record<Verdict, string> = { ok: XR_UI.ok, warn: XR_UI.warn, bad: XR_UI.bad };
 const PX_PER_M = 2600;
-const MAX_ROWS = 8;
+const MAX_ROWS = 7;
+const MAX_CHECKS = 4;
 
-function fit(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number, size: number, weight: string, align: CanvasTextAlign) {
+function fit(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number, size: number, weight: string, align: CanvasTextAlign, family: string = XR_UI.font) {
   let s = size;
   ctx.textAlign = align;
-  ctx.font = `${weight} ${s}px ${XR_UI.font}`;
+  ctx.font = `${weight} ${s}px ${family}`;
   while (ctx.measureText(text).width > maxW && s > size * 0.5) {
     s -= 1;
-    ctx.font = `${weight} ${s}px ${XR_UI.font}`;
+    ctx.font = `${weight} ${s}px ${family}`;
   }
   let t = text;
   if (ctx.measureText(t).width > maxW) {
@@ -171,91 +185,171 @@ function fit(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, 
 
 const unitOf = (o: { unit: string }) => (o.unit && o.unit !== '-' ? o.unit : '');
 
+/** Standards cited by the schema: verified list, then documented codes with their section (deduplicated). */
+export function citedStandards(schema: CalculatorSchemaV2, max = 4): string[] {
+  const out: string[] = [];
+  for (const s of schema.metadata.verifiedStandards ?? []) if (s && !out.includes(s)) out.push(s);
+  for (const s of schema.documentation?.standards ?? []) {
+    const t = s.section ? `${s.code} ${s.section}` : s.code;
+    if (s.code && !out.some((x) => x.startsWith(s.code))) out.push(t);
+  }
+  return out.slice(0, max);
+}
+
 /** One canvas texture, one draw call. Not interactive (the ray passes through it). */
-export function XrCalcResultPanel({ schema, result, raw, language, widthM = 0.5, position, calcKey, values }: {
+export function XrCalcResultPanel({ schema, result, raw, checks, language, widthM = 0.5, position, calcKey, values }: {
   schema: CalculatorSchemaV2;
   result: FormResult;
   raw: { outputs?: Record<string, { value?: unknown }>; warnings?: { severity?: string }[] } | null;
+  checks?: CheckSummary | null;
   language: string;
   widthM?: number;
   position?: [number, number, number];
   calcKey: string;
   values: Values;
 }) {
-  const verdict = resultVerdict(result.outputs, raw?.warnings ?? result.warnings.map(() => ({ severity: 'warning' })));
+  const shown = result.outputs.filter((o) => hasValue(o.text));
+  const hidden = result.outputs.length - shown.length;
+  const base = resultVerdict(shown, raw?.warnings ?? result.warnings.map(() => ({ severity: 'warning' })));
+  const summary = checks ?? { checks: [], governing: -1, pass: true };
+  const verdict: Verdict = !summary.pass ? 'bad' : base;
   const series = useMemo(() => extractSeries(raw), [raw]);
   const note = visualNote(calcKey, schema, values, result.outputs);
-  const big = result.outputs.slice(0, 3);
-  const rest = result.outputs.slice(3);
+  const checkKeys = new Set(summary.checks.map((c) => c.key));
+  const nonCheck = shown.filter((o) => !checkKeys.has(o.key));
+  const big = nonCheck.slice(0, 3);
+  const rest = nonCheck.slice(3);
   const rows = rest.slice(0, MAX_ROWS);
   const more = rest.length - rows.length;
-  const warnings = result.warnings.slice(0, 4);
-  const standards = schema.metadata.verifiedStandards.join(', ') || '—';
-  const verdictText = verdict === 'ok' ? t12(language, 'No engine warnings') : verdict === 'warn' ? t12(language, 'Engine warning') : t12(language, 'Critical engine warning');
+  // governing check first, then the others by utilisation
+  const order = summary.checks
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => (a.i === summary.governing ? -1 : b.i === summary.governing ? 1 : b.c.util - a.c.util))
+    .slice(0, MAX_CHECKS);
+  const warnings = result.warnings.slice(0, 3);
+  const standards = citedStandards(schema);
+  const gov = summary.governing >= 0 ? summary.checks[summary.governing] : null;
+  const verdictText = gov
+    ? summary.pass
+      ? t12f(language, 'PASS · governing: {check} at {u}', undefined, { check: t12(language, gov.label), u: utilText(gov.util) })
+      : t12f(language, 'FAIL · {check} at {u} of its limit', undefined, { check: t12(language, gov.label), u: utilText(gov.util) })
+    : verdict === 'ok'
+      ? t12(language, 'No engine warnings')
+      : verdict === 'warn'
+        ? t12(language, 'Engine warning')
+        : t12(language, 'Critical engine warning');
 
   const W = Math.round(widthM * PX_PER_M);
   const pad = Math.round(W * 0.035);
-  const H_TITLE = 58;
-  const H_BADGE = 54;
-  const H_BIG = 190;
+  const inner = W - pad * 2;
+  const H_TITLE = 60;
+  const H_BADGE = 66;
+  const H_STD = 50;
+  const H_BIG = big.length ? 176 : 0;
+  const H_CHECK = 74;
+  const H_CHECKS = order.length ? 40 + order.length * H_CHECK : 0;
   const H_ROW = 44;
-  const H_WARN = 38;
-  const H_CHART = series ? 250 : 0;
-  const H_FOOT = 40 * 2 + (note ? 38 : 0);
-  const H = pad + H_TITLE + H_BADGE + H_BIG + rows.length * H_ROW + (more > 0 ? H_ROW : 0) + warnings.length * H_WARN + H_CHART + H_FOOT + pad + 16;
+  const H_WARN = 70;
+  const H_CHART = series ? 230 : 0;
+  const H_FOOT = 38 + (note ? 38 : 0) + (hidden > 0 ? 38 : 0);
+  const H = pad + H_TITLE + H_BADGE + H_STD + H_BIG + H_CHECKS + rows.length * H_ROW + (more > 0 ? H_ROW : 0) + warnings.length * H_WARN + H_CHART + H_FOOT + pad + 10;
 
   const draw = (ctx: CanvasRenderingContext2D) => {
     drawFrame(ctx, W, H, false, 0.012);
     ctx.textBaseline = 'middle';
     let y = pad;
-    ctx.fillStyle = XR_UI.cyan;
-    fit(ctx, schema.metadata.title, pad, y + H_TITLE / 2, W - pad * 2, 38, '700', 'left');
+    ctx.fillStyle = XR_UI.ink;
+    fit(ctx, schema.metadata.title, pad, y + H_TITLE / 2, inner, 40, '700', 'left');
     y += H_TITLE;
-    // verdict badge
-    ctx.fillStyle = XR_UI.bg2;
+    // verdict badge: lamp + text, tinted plate on fail
+    ctx.fillStyle = verdict === 'bad' ? 'rgba(239,91,91,0.16)' : XR_UI.bg0;
     ctx.beginPath();
-    ctx.roundRect(pad, y + 4, W - pad * 2, H_BADGE - 10, 12);
+    ctx.roundRect(pad, y + 4, inner, H_BADGE - 10, 10);
     ctx.fill();
+    ctx.strokeStyle = TONE[verdict];
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    drawLed(ctx, pad + 30, y + H_BADGE / 2, 13, true, TONE[verdict]);
     ctx.fillStyle = TONE[verdict];
-    ctx.beginPath();
-    ctx.arc(pad + 26, y + H_BADGE / 2, 11, 0, Math.PI * 2);
-    ctx.fill();
-    fit(ctx, verdictText, pad + 52, y + H_BADGE / 2, W - pad * 2 - 70, 30, '600', 'left');
+    fit(ctx, verdictText, pad + 58, y + H_BADGE / 2, inner - 76, 32, '650', 'left');
     y += H_BADGE;
+    // cited standards: always visible, right under the verdict
+    ctx.fillStyle = XR_UI.alu;
+    fit(ctx, `${t12(language, 'Standards')}: ${standards.join(' · ') || '—'}`, pad + 8, y + H_STD / 2, inner - 16, 28, '600', 'left');
+    y += H_STD;
     // big key numbers
-    const cw = (W - pad * 2) / Math.max(1, big.length);
+    const cw = inner / Math.max(1, big.length);
     big.forEach((o, i) => {
       const x = pad + i * cw;
       ctx.fillStyle = XR_UI.muted;
       fit(ctx, t12(language, o.label), x + 8, y + 26, cw - 20, 26, '500', 'left');
       ctx.fillStyle = o.warn ? XR_UI.warn : XR_UI.ink;
-      fit(ctx, o.text, x + 8, y + 92, cw - 20, 74, '700', 'left');
+      fit(ctx, o.text, x + 8, y + 90, cw - 20, 70, '600', 'left', XR_UI.mono);
       ctx.fillStyle = XR_UI.cyan;
-      fit(ctx, unitOf(o), x + 8, y + 152, cw - 20, 32, '600', 'left');
+      fit(ctx, unitOf(o), x + 8, y + 146, cw - 20, 30, '600', 'left', XR_UI.mono);
     });
     y += H_BIG;
+    // checks: value, limit, utilisation bar (limit mark at 100 %), governing one outlined
+    if (order.length) {
+      drawHeading(ctx, t12(language, 'Checks'), pad + 4, y + 22, inner, 24, language);
+      y += 40;
+      for (const { c, i } of order) {
+        const isGov = i === summary.governing;
+        const tone = c.pass ? (c.util > 0.9 ? XR_UI.warn : XR_UI.ok) : XR_UI.bad;
+        if (isGov) {
+          ctx.strokeStyle = tone;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.roundRect(pad, y + 2, inner, H_CHECK - 6, 8);
+          ctx.stroke();
+        }
+        ctx.fillStyle = isGov ? XR_UI.ink : XR_UI.alu;
+        fit(ctx, `${isGov ? '▶ ' : ''}${t12(language, c.label)}`, pad + 12, y + 22, inner * 0.5, 27, isGov ? '650' : '500', 'left');
+        ctx.fillStyle = XR_UI.muted;
+        fit(ctx, `${numTextShort(c.value)}${c.unit ? ` ${c.unit}` : ''}  ${t12(language, 'limit')} ${c.limitText}`, W - pad - 12, y + 22, inner * 0.46, 25, '500', 'right', XR_UI.mono);
+        const bx = pad + 12;
+        const bw = inner - 24 - 110;
+        const by = y + 44;
+        const bh = 16;
+        ctx.fillStyle = XR_UI.bg0;
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = tone;
+        ctx.fillRect(bx, by, bw * barFill(c.util), bh);
+        // limit mark (100 %)
+        ctx.fillStyle = XR_UI.ink;
+        ctx.fillRect(bx + bw / BAR_MAX - 1, by - 6, 3, bh + 12);
+        ctx.fillStyle = tone;
+        fit(ctx, utilText(c.util), W - pad - 12, by + bh / 2, 100, 26, '650', 'right', XR_UI.mono);
+        y += H_CHECK;
+      }
+    }
     // remaining outputs
     for (const o of rows) {
       ctx.fillStyle = XR_UI.muted;
-      fit(ctx, t12(language, o.label), pad + 8, y + H_ROW / 2, (W - pad * 2) * 0.55, 28, '500', 'left');
+      fit(ctx, t12(language, o.label), pad + 8, y + H_ROW / 2, inner * 0.55, 27, '500', 'left');
       ctx.fillStyle = o.warn ? XR_UI.warn : XR_UI.ink;
-      fit(ctx, `${o.text}${unitOf(o) ? ` ${unitOf(o)}` : ''}`, W - pad - 8, y + H_ROW / 2, (W - pad * 2) * 0.4, 30, '600', 'right');
+      fit(ctx, `${o.text}${unitOf(o) ? ` ${unitOf(o)}` : ''}`, W - pad - 8, y + H_ROW / 2, inner * 0.42, 29, '500', 'right', XR_UI.mono);
       y += H_ROW;
     }
     if (more > 0) {
       ctx.fillStyle = XR_UI.muted;
-      fit(ctx, t12f(language, '+{n} more outputs', undefined, { n: more }), pad + 8, y + H_ROW / 2, W - pad * 2, 26, '500', 'left');
+      fit(ctx, t12f(language, '+{n} more outputs', undefined, { n: more }), pad + 8, y + H_ROW / 2, inner, 26, '500', 'left');
       y += H_ROW;
     }
+    // engine warnings, wrapped to two lines
     for (const w of warnings) {
       ctx.fillStyle = XR_UI.warn;
-      fit(ctx, `⚠ ${w}`, pad + 8, y + H_WARN / 2, W - pad * 2 - 16, 27, '500', 'left');
+      const font = `500 26px ${XR_UI.font}`;
+      const lines = wrapToWidth(ctx, `⚠ ${w}`, inner - 16, font, 2);
+      ctx.font = font;
+      ctx.textAlign = 'left';
+      lines.forEach((ln, k) => ctx.fillText(ln, pad + 8, y + 18 + k * 32));
       y += H_WARN;
     }
     if (series) {
       const cx = pad + 8;
       const cy = y + 14;
-      const cwid = W - pad * 2 - 16;
+      const cwid = inner - 16;
       const chh = H_CHART - 40;
       ctx.strokeStyle = XR_UI.line;
       ctx.lineWidth = 2;
@@ -277,15 +371,16 @@ export function XrCalcResultPanel({ schema, result, raw, language, widthM = 0.5,
       fit(ctx, `${series.key}: ${lo.toPrecision(3)} … ${hi.toPrecision(3)}`, cx + 10, cy + chh + 22, cwid - 20, 24, '500', 'left');
       y += H_CHART;
     }
+    ctx.fillStyle = XR_UI.muted;
     if (note) {
-      ctx.fillStyle = XR_UI.muted;
-      fit(ctx, t12f(language, 'Deflection curve drawn exaggerated ×{k}', undefined, { k: note.exaggeration }), pad + 8, y + 19, W - pad * 2 - 16, 26, '500', 'left');
+      fit(ctx, t12f(language, 'Deflection curve drawn exaggerated ×{k}', undefined, { k: note.exaggeration }), pad + 8, y + 19, inner - 16, 25, '500', 'left');
       y += 38;
     }
-    ctx.fillStyle = XR_UI.muted;
-    fit(ctx, `${t12(language, 'Standards')}: ${standards}`, pad + 8, y + 20, W - pad * 2 - 16, 26, '500', 'left');
-    y += 40;
-    fit(ctx, `${t12(language, 'engine')}: ${schema.id} v${schema.metadata.version}`, pad + 8, y + 20, W - pad * 2 - 16, 24, '500', 'left');
+    if (hidden > 0) {
+      fit(ctx, t12f(language, '{n} outputs not used in this mode', undefined, { n: hidden }), pad + 8, y + 19, inner - 16, 25, '500', 'left');
+      y += 38;
+    }
+    fit(ctx, `${t12(language, 'engine')}: ${schema.id} v${schema.metadata.version}`, pad + 8, y + 19, inner - 16, 24, '500', 'left');
   };
 
   const canvas = useMemo(() => document.createElement('canvas'), []);
@@ -296,7 +391,7 @@ export function XrCalcResultPanel({ schema, result, raw, language, widthM = 0.5,
     return t;
   }, [canvas]);
   useEffect(() => () => texture.dispose(), [texture]);
-  const drawKey = JSON.stringify([schema.id, result, verdict, series?.points.length, series?.points[0], series?.points.at(-1), note, language, W, H]);
+  const drawKey = JSON.stringify([schema.id, result, summary, verdict, series?.points.length, series?.points[0], series?.points.at(-1), note, language, W, H]);
   useMemo(() => {
     canvas.width = W;
     canvas.height = H;
@@ -315,4 +410,10 @@ export function XrCalcResultPanel({ schema, result, raw, language, widthM = 0.5,
       <meshBasicMaterial map={texture} toneMapped={false} transparent />
     </mesh>
   );
+}
+
+function numTextShort(v: number): string {
+  if (!Number.isFinite(v)) return '—';
+  const a = Math.abs(v);
+  return a !== 0 && (a >= 1e6 || a < 1e-3) ? v.toExponential(2) : Number(v.toPrecision(4)).toString();
 }

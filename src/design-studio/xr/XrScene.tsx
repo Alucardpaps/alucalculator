@@ -59,6 +59,8 @@ import { SECTION_PLANES, SectionPlane } from './xrSection';
 import { ScreenshotService } from './xrProject';
 import { EntryFade, makeLabFloorMaterial } from './XrLab';
 import { roomLayout } from './xrMedia';
+import { ContactShadow, Turntable, WorkbenchLights, WorkbenchRail } from './XrWorkbench';
+import { footprintM, workbenchFraming } from './xrWorkbenchGeo';
 
 const DEG = Math.PI / 180;
 const SELECT_EMISSIVE = new THREE.Color('#1e3a8a');
@@ -320,6 +322,12 @@ function XrPart({ part, selected, offsetCm = ZERO3, clip }: { part: DesignPart; 
       {edges && (
         <lineSegments geometry={edges} raycast={noRaycast}>
           <lineBasicMaterial color="#22d3ee" clippingPlanes={clip ? SECTION_PLANES : null} />
+        </lineSegments>
+      )}
+      {/* hidden edges, dimmed: the selection stays readable from every side of the table */}
+      {edges && (
+        <lineSegments geometry={edges} raycast={noRaycast} renderOrder={5}>
+          <lineBasicMaterial color="#22d3ee" transparent opacity={0.18} depthTest={false} depthWrite={false} clippingPlanes={clip ? SECTION_PLANES : null} />
         </lineSegments>
       )}
     </mesh>
@@ -624,14 +632,16 @@ export function XrWorld() {
     setBounds(partsBounds(items));
   });
 
-  // tabletop = on the holo-table: centred on it, resting on its emitter top, fitted to its disc
+  // tabletop = on the work table's turntable: centred on it, resting on its face, inside its disc
+  // (xrWorkbenchGeo workbenchFraming); small models are enlarged a little so they read at arm's length
   const holo = useMemo(() => roomLayout().holo, []);
   const t = useMemo(() => {
-    const base = modelTransform(scaleMode, walk ? null : bounds, { zoom: tableZoom, heightM: holo.height + 0.012, distanceM: -holo.z, sizeM: holo.radius * 1.45 });
+    const base = modelTransform(scaleMode, walk ? null : bounds, workbenchFraming(holo, tableZoom));
     // two-hand turn of the whole assembly about the holo-table centre (tabletop only)
     return walk ? base : { ...base, yaw: tableYaw, pivot: [holo.x, holo.z] as [number, number] };
   }, [scaleMode, walk, bounds, tableZoom, tableYaw, holo]);
   ctx.xformRef.current = t;
+  const footprint = useMemo(() => (walk ? null : footprintM(bounds, t.scale)), [walk, bounds, t.scale]);
 
   // start a step behind the front of the assembly, facing it (−Z); tabletop: stand at the table
   const startZ = useMemo(() => {
@@ -645,7 +655,7 @@ export function XrWorld() {
     const y = originHeight(useXrSettings.getState()); // seated offset
     if (studio && walk) o.position.set(0, y, startZ);
     else if (!studio) o.position.set(0, y, 0.9);
-    else o.position.set(holo.x, y, holo.z + 0.95); // tabletop: standing in front of the holo-table
+    else o.position.set(holo.x, y, holo.z + 0.85); // tabletop: standing at the work table's front edge
     o.rotation.set(0, 0, 0);
   }, [studio, walk, startZ, ctx.originRef, holo]);
 
@@ -658,7 +668,8 @@ export function XrWorld() {
       {!passthrough && <fog attach="fog" args={['#121821', 17, 40]} />}
       <ambientLight intensity={0.5} />
       <hemisphereLight args={['#dfe8ff', '#2b2f36', 0.55]} />
-      <directionalLight position={[3, 6, 2]} intensity={1.1} />
+      {/* tabletop studio: key + rim aimed at the work table (replaces the general light, +1 light) */}
+      {studio && !walk ? <WorkbenchLights x={holo.x} y={holo.height} z={holo.z} /> : <directionalLight position={[3, 6, 2]} intensity={1.1} />}
       <XrEnvironment />
       {/* position is owned by the effect above, teleport and snap turn (no position prop to re-apply) */}
       <XROrigin ref={ctx.originRef} />
@@ -674,7 +685,19 @@ export function XrWorld() {
       {!passthrough && <RoomDevices />}
       {studio ? (
         <>
-          {/* tabletop: the model stands on the holo-table (XrRoom), no separate table box */}
+          {/* tabletop: the model stands on the work table's turntable (table: XrRoom → XrWorkbench); the
+              turntable and the contact shadow turn with the model (same yaw about the table centre) */}
+          {(!walk || !passthrough) && (
+            <group position={[holo.x, holo.height, holo.z]} rotation={[0, walk ? 0 : tableYaw, 0]}>
+              <Turntable />
+              {!walk && footprint && <ContactShadow w={footprint.w} d={footprint.d} />}
+            </group>
+          )}
+          {!walk && !passthrough && (
+            <group position={[holo.x, 0, holo.z]}>
+              <WorkbenchRail height={holo.height} scale={t.scale} yaw={tableYaw} />
+            </group>
+          )}
           {/* tabletop: hidden until framed (never shown 1:1 at table height) */}
           <group position={[t.pivot?.[0] ?? 0, 0, t.pivot?.[1] ?? 0]} rotation={[0, t.yaw ?? 0, 0]}>
           <group

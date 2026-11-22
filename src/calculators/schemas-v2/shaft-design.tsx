@@ -36,7 +36,7 @@ export const shaftDesignSchema: CalculatorSchemaV2 = {
         { key: 'Kf', label: 'Fatigue Factor (Kf)', unit: '-', defaultValue: 1.5, description: 'Fatigue stress concentration factor (Bending)', validation: { required: true, min: 1 } },
         { key: 'Kfs', label: 'Fatigue Factor (Kfs)', unit: '-', defaultValue: 1.2, description: 'Fatigue stress concentration factor (Torsion)', validation: { required: true, min: 1 } },
         { key: 'n', label: 'Safety Factor (n)', unit: '-', defaultValue: 2.0, description: 'Target Factor of Safety', validation: { required: true, min: 1 } },
-        { key: 'theory', label: 'Failure Theory', unit: '-', defaultValue: 'Goodman', description: '0: Goodman, 1: Soderberg, 2: Gerber', validation: { required: true, min: 0, max: 2 } }
+        { key: 'theory', label: 'Failure Theory', unit: '-', defaultValue: 'Goodman', description: '0: Goodman, 1: Soderberg, 2: Gerber', validation: { required: true, min: 0, max: 2 }, options: [{ label: 'Goodman', value: 'Goodman' }, { label: 'Soderberg', value: 'Soderberg' }, { label: 'Gerber', value: 'Gerber' }] }
     ],
     outputs: [
         { key: 'dReq', label: 'Required Dia (d)', unit: 'mm', description: 'Minimum required shaft diameter.', precision: 2, formulaLatex: 'd = f(M, T, S_e, S_{ut})' },

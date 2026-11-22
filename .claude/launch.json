@@ -4,20 +4,47 @@
     {
       "name": "next-dev",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 3000
     },
     {
       "name": "next-dev-webpack",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["next", "dev", "--webpack", "-p", "3001"],
+      "runtimeArgs": [
+        "next",
+        "dev",
+        "--webpack",
+        "-p",
+        "3001"
+      ],
       "port": 3001
     },
     {
       "name": "static-out",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["--yes", "serve@14.2.4", "out", "-l", "3100"],
+      "runtimeArgs": [
+        "--yes",
+        "serve@14.2.4",
+        "out",
+        "-l",
+        "3100"
+      ],
       "port": 3100
+    },
+    {
+      "name": "next-dev-xr",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "next",
+        "dev",
+        "--webpack",
+        "-p",
+        "3310"
+      ],
+      "port": 3310
     }
   ]
 }

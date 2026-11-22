@@ -9,7 +9,9 @@
  * Loaded lazily (React.lazy) only when a board is opened: it pulls in the 2D CAD kernel.
  *
  * Tools: line, circle, arc (drag centre → start, then point the end), rectangle, aligned dimension,
- * erase. Points snap to existing end / centre points, else to a 5 mm × scale grid.
+ * erase. Points snap with the desktop OSNAP engine (end, mid, intersection, centre, quadrant, on-curve),
+ * strokes lock to 15° steps, else the 5 mm × scale grid (xrDraftSnap.ts); the header shows the active snap
+ * and the live length / radius. One-tap auto-dimension, centre marks, clear and DXF export (xrDraftCommands.ts).
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -36,6 +38,8 @@ import type { DraftTool } from './xrUiStore';
 const noRaycastFn = () => null;
 import { useDraftBridge, draftActions } from './xrDraftBridge';
 import { goBackToRoom } from './xrActions';
+import { SNAP_LABEL, snapDraft, strokeReadout, type DraftSnap } from './xrDraftSnap';
+import { autoDimensionAll, centreMarksAll, clearDrawing, exportDrawingDxf } from './xrDraftCommands';
 import {
   type BoardView,
   type DraftPrim,
@@ -43,10 +47,8 @@ import {
   dimensionTextPoint,
   fitView,
   gridStepMm,
-  keyPointsOf,
   mmToUv,
   nearestEntity,
-  snapPoint,
   uvToMm,
 } from './xrDraftMath';
 
@@ -172,9 +174,14 @@ export default function XrDraftBoard({ language }: { language: string }) {
   const entities = useCadStore((s) => s.entities);
   const scaleIdx = useXrUiStore((s) => s.draftScaleIdx);
   const tool = useXrUiStore((s) => s.draftTool);
+  const canUndo = useDraftBridge((s) => s.canUndo);
+  const canRedo = useDraftBridge((s) => s.canRedo);
   const [center, setCenter] = useState<P2>({ x: 0, y: 0 });
   const [loaded, setLoaded] = useState(false);
   const [arcBase, setArcBase] = useState<{ c: P2; r: number; start: number } | null>(null);
+  const [snapInfo, setSnapInfo] = useState<{ kind: string; readout: string }>({ kind: '', readout: '' });
+  const [msg, setMsg] = useState<{ text: string; tone: 'muted' | 'ok' | 'warn' } | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const stroke = useRef<Stroke | null>(null);
   const view: BoardView = useMemo(
     () => ({ cx: center.x, cy: center.y, widthM: BOARD_W, heightM: BOARD_H, scale: DRAFT_SCALES[scaleIdx] }),
@@ -243,7 +250,6 @@ export default function XrDraftBoard({ language }: { language: string }) {
   }, []);
 
   const primLists = useMemo(() => entities.map(primsOf), [entities]);
-  const keyPoints = useMemo(() => primLists.flatMap((l) => keyPointsOf(l)), [primLists]);
 
   // board texture: redrawn when the drawing or the view changes, never per frame
   const canvas = useMemo(() => {
@@ -316,7 +322,25 @@ export default function XrDraftBoard({ language }: { language: string }) {
     }
   };
 
-  const pointAt = (e: ThreeEvent<PointerEvent>): P2 | null => (e.uv ? snapPoint(uvToMm(e.uv.x, e.uv.y, view), view.scale, keyPoints) : null);
+  /** Snapped point under the pointer; also moves the cursor there and updates the snap / measure readout. */
+  const snapAt = (e: ThreeEvent<PointerEvent>, from?: P2): DraftSnap | null => {
+    if (!e.uv) return null;
+    const s = snapDraft(uvToMm(e.uv.x, e.uv.y, view), entities, view.scale, from);
+    const c = cursor.current;
+    if (c) {
+      const uv = mmToUv(s.p, view);
+      const q = uvToBoardLocal(uv.x, uv.y, BOARD_W, BOARD_H);
+      c.position.set(q.x, q.y, 0.003);
+      c.scale.setScalar(s.kind === 'GRID' ? 1 : 1.7);
+      c.visible = true;
+    }
+    const readout = from ? strokeReadout(tool, from, s.p) : '';
+    if (s.kind !== snapInfo.kind || readout !== snapInfo.readout) setSnapInfo({ kind: s.kind, readout });
+    return s;
+  };
+  /** Stroke tools measured from their start point get the angle lock (not circles / arcs: radius only). */
+  const lockFrom = (start: P2) => (tool === 'circle' || tool === 'arc' ? undefined : start);
+  const pointAt = (e: ThreeEvent<PointerEvent>, from?: P2): P2 | null => snapAt(e, from)?.p ?? null;
 
   const onDown = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
@@ -358,7 +382,7 @@ export default function XrDraftBoard({ language }: { language: string }) {
     }
     if (!s || s.pointerId !== e.pointerId) return;
     e.stopPropagation();
-    const p = pointAt(e);
+    const p = pointAt(e, lockFrom(s.start));
     if (!p) return;
     stroke.current = moveStroke(s, e.pointerId, p);
     setPreview(previewFor(s.start, p));
@@ -371,7 +395,8 @@ export default function XrDraftBoard({ language }: { language: string }) {
     stroke.current = null;
     useXrUiStore.getState().setGrabbing(false);
     (e.target as unknown as { releasePointerCapture?: (id: number) => void })?.releasePointerCapture?.(e.pointerId);
-    const r = endStroke(tool, s, e.pointerId, pointAt(e) ?? undefined);
+    const r = endStroke(tool, s, e.pointerId, pointAt(e, lockFrom(s.start)) ?? undefined);
+    setSnapInfo({ kind: '', readout: '' });
     setPreview([]);
     if (!r) return; // a tap is not a stroke
     const cad = useCadStore.getState();
@@ -396,13 +421,6 @@ export default function XrDraftBoard({ language }: { language: string }) {
 
   // pen cursor: follows the ray / fingertip on the board
   const cursor = useRef<THREE.Mesh>(null);
-  const moveCursor = (e: ThreeEvent<PointerEvent>) => {
-    const c = cursor.current;
-    if (!c || !e.uv) return;
-    const q = uvToBoardLocal(e.uv.x, e.uv.y, BOARD_W, BOARD_H);
-    c.position.set(q.x, q.y, 0.003);
-    c.visible = true;
-  };
   const tools: [DraftTool, string, XrIcon][] = [
     ['line', 'Line', 'draft'],
     ['circle', 'Circle', 'material'],
@@ -411,11 +429,54 @@ export default function XrDraftBoard({ language }: { language: string }) {
     ['dim', 'Dimension', 'measure'],
     ['erase', 'Erase', 'delete'],
   ];
+  const say = (text: string, tone: 'muted' | 'ok' | 'warn' = 'ok') => setMsg({ text, tone });
+  const scaleBy = (d: number) => useXrUiStore.getState().setDraftScaleIdx(Math.max(0, Math.min(DRAFT_SCALES.length - 1, scaleIdx + d)));
   const strip: XrPanelButton[] = [
-    ...tools.map(([id, label]) => ({ label: t12(language, label), active: tool === id, onSelect: () => useXrUiStore.getState().setDraftTool(id) })),
-    { label: t12(language, 'Undo'), onSelect: () => useDraftBridge.getState().undo() },
+    ...tools.map(([id, label, icon]) => ({ label: t12(language, label), icon, active: tool === id, onSelect: () => (useXrUiStore.getState().setDraftTool(id), setArcBase(null), setPreview([])) })),
+    { label: t12(language, 'Undo'), icon: 'undo', disabled: !canUndo, onSelect: () => useDraftBridge.getState().undo() },
+    { label: t12(language, 'Redo'), icon: 'redo', disabled: !canRedo, onSelect: () => useDraftBridge.getState().redo() },
+    { label: t12(language, 'Zoom out'), disabled: scaleIdx >= DRAFT_SCALES.length - 1, onSelect: () => scaleBy(1) },
+    { label: t12(language, 'Zoom in'), disabled: scaleIdx <= 0, onSelect: () => scaleBy(-1) },
     { label: t12(language, 'Fit'), onSelect: () => fit() },
-    { label: t12(language, 'Back to room'), span: 2, onSelect: goBackToRoom },
+    {
+      label: t12(language, 'Auto-dimension'),
+      disabled: !entities.length,
+      onSelect: () => {
+        const n = autoDimensionAll();
+        say(n ? t12f(language, '{n} reference dimensions added', undefined, { n }) : t12(language, 'Nothing to dimension: draw lines, arcs or circles first.'), n ? 'ok' : 'warn');
+      },
+    },
+    {
+      label: t12(language, 'Centre marks'),
+      disabled: !entities.length,
+      onSelect: () => {
+        const n = centreMarksAll();
+        say(n ? t12f(language, 'Centre marks on {n} circles / arcs', undefined, { n }) : t12(language, 'No circles or arcs to mark.'), n ? 'ok' : 'warn');
+      },
+    },
+    {
+      label: t12(language, 'Export DXF'),
+      icon: 'save',
+      disabled: !entities.length,
+      onSelect: () => say(exportDrawingDxf() ? t12(language, 'DXF downloaded (alucad-vr-drawing.dxf)') : t12(language, 'The drawing is empty.'), 'ok'),
+    },
+    {
+      label: confirmClear ? t12(language, 'Confirm clear?') : t12(language, 'Clear'),
+      tone: confirmClear ? 'bad' : undefined,
+      active: confirmClear,
+      disabled: !entities.length,
+      onSelect: () => {
+        if (!confirmClear) {
+          setConfirmClear(true);
+          setTimeout(() => setConfirmClear(false), 4000);
+          return;
+        }
+        setConfirmClear(false);
+        clearDrawing();
+        say(t12(language, 'Drawing cleared (Undo brings it back)'), 'muted');
+      },
+    },
+    { label: t12(language, 'Back to room'), icon: 'hub', span: 1, onSelect: goBackToRoom },
   ];
 
   const toolLabel: Record<string, string> = { line: 'Line', circle: 'Circle', arc: 'Arc', rect: 'Rectangle', dim: 'Dimension', erase: 'Erase' };
@@ -428,7 +489,7 @@ export default function XrDraftBoard({ language }: { language: string }) {
         pointerEventsType={{ deny: 'grab' }}
         onPointerDown={onDown}
         onPointerMove={(e) => {
-          moveCursor(e);
+          if (!stroke.current && !arcBase) snapAt(e);
           onMove(e);
         }}
         onPointerLeave={() => {
@@ -456,14 +517,16 @@ export default function XrDraftBoard({ language }: { language: string }) {
         position={[0, BOARD_H / 2 + 0.07, 0]}
         lines={[
           {
-            text: `${t12(language, '2D drafting table')} · 1:${view.scale} · ${t12(language, toolLabel[tool])}${arcBase ? ` · ${t12(language, 'Point the arc end')}` : ''}`,
+            text: `${t12(language, '2D drafting table')} · 1:${view.scale} · ${t12(language, toolLabel[tool])}${arcBase ? ` · ${t12(language, 'Point the arc end')}` : ''}${snapInfo.kind ? ` · ${t12(language, SNAP_LABEL[snapInfo.kind as keyof typeof SNAP_LABEL] ?? snapInfo.kind)}` : ''}${snapInfo.readout ? ` · ${snapInfo.readout}` : ''}`,
             bold: true,
             tone: 'cyan',
           },
-          {
-            text: t12f(language, '{n} entities · opens in /cad-editor (restore the auto-saved session)', undefined, { n: entities.length }),
-            tone: 'muted',
-          },
+          msg
+            ? { text: msg.text, tone: msg.tone }
+            : {
+                text: t12f(language, '{n} entities · opens in /cad-editor (restore the auto-saved session)', undefined, { n: entities.length }),
+                tone: 'muted',
+              },
         ]}
       />
     </group>

@@ -45,13 +45,6 @@ function cyl(rTop: number, rBottom: number, h: number, x: number, y0: number, z:
   return g;
 }
 
-/** Horizontal ring (torus lying flat). */
-function flatTorus(R: number, tube: number, y: number, seg = 48): THREE.BufferGeometry {
-  const g = new THREE.TorusGeometry(R, tube, 5, seg);
-  g.rotateX(Math.PI / 2);
-  g.translate(0, y, 0);
-  return g;
-}
 
 // ---------------------------------------------------------------- workbench
 
@@ -223,52 +216,4 @@ export function gaugePropsGeometry({
     parts.push(gauge);
   }
   return merge(parts);
-}
-
-// ---------------------------------------------------------------- pedestal
-
-export interface PedestalGeo {
-  body: THREE.BufferGeometry;
-  lightRing: THREE.BufferGeometry;
-}
-
-/**
- * Round projector pedestal: stepped base, tapered fluted column, top lip at `height`.
- * The emitter disc / rim of the holo-table sit within 0.9 * radius.
- */
-export function pedestalGeometry({ radius, height }: { radius: number; height: number }): PedestalGeo {
-  const stepH = 0.035;
-  const step2H = 0.03;
-  const lipH = 0.05;
-  const colBottom = stepH + step2H;
-  const colH = height - lipH - colBottom;
-  const parts: THREE.BufferGeometry[] = [];
-  parts.push(cyl(radius * 0.97, radius, stepH, 0, 0, 0, 48));
-  parts.push(cyl(radius * 0.92, radius * 0.95, step2H, 0, stepH, 0, 48));
-
-  // tapered column with vertical flutes (radial displacement of the side wall)
-  const col = new THREE.CylinderGeometry(radius * 0.8, radius * 0.88, colH, 96, 1, true);
-  const pos = col.getAttribute('position');
-  const flutes = 24;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    const a = Math.atan2(z, x);
-    const f = 1 - 0.045 * (0.5 - 0.5 * Math.cos(flutes * a));
-    pos.setX(i, x * f);
-    pos.setZ(i, z * f);
-  }
-  col.translate(0, colBottom + colH / 2, 0);
-  col.computeVertexNormals();
-  parts.push(col);
-
-  // top lip (slightly flared) and a closing underside collar
-  parts.push(cyl(radius * 0.9, radius * 0.84, lipH, 0, height - lipH, 0, 48));
-  const body = merge(parts);
-
-  const lightRing = merge([
-    flatTorus(radius * 0.91, 0.006, colBottom + 0.004),
-    flatTorus(radius * 0.815, 0.007, height - lipH - 0.002),
-  ]);
-  return { body, lightRing };
 }

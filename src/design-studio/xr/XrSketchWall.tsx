@@ -10,8 +10,9 @@
  * a third plane that exists only while a note is being typed. Images are decoded once and cached.
  *
  * Input: pointer events from @react-three/xr (controller ray, touch with controller tip / fingertip).
- * Tools: pen (5 colours, 3 widths), eraser, select (move, corner-resize), sticky notes (voice or
- * on-panel keyboard), pinned images (file, model screenshot, last calculation), undo / redo / clear.
+ * Tools: pen (5 colours, 3 widths, stabilised against controller jitter), straight line (15° lock), box,
+ * eraser, select (move, corner-resize), sticky notes (voice or on-panel keyboard), pinned images (file,
+ * model screenshot, last calculation), undo / redo / clear, save the board as PNG.
  */
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -54,6 +55,7 @@ import { roomLayout } from './xrMedia';
 import { useXrUiStore } from './xrUiStore';
 import { detectVoiceInput, speechLangFor, type SpeechRecognitionLike } from './xrCapability';
 import { requestScreenshotBlob } from './xrProject';
+import { boxPoints, lineEnd, shapeIsStroke, stabilize } from './xrSketchShapes';
 
 const CW = 2048;
 const CH = Math.round((CW * BOARD_H_M) / BOARD_W_M); // 1092
@@ -64,7 +66,7 @@ const STRIP_Y_M = 1.05;
 const KEYBOARD_Y_M = 1.25;
 const BOARD_BG = '#121212'; // the desktop Sketch Pad's dark background
 
-type Tool = 'pen' | 'erase' | 'select' | 'note';
+type Tool = 'pen' | 'line' | 'box' | 'erase' | 'select' | 'note';
 
 const PALETTE: { name: string; stroke: string; note: string }[] = [
   { name: 'White', stroke: '#e8ebf0', note: '#fde68a' },
@@ -126,7 +128,8 @@ function strokePolyline(g: CanvasRenderingContext2D, pts: P2[], color: string, w
   }
   g.beginPath();
   g.moveTo(pts[0].x * PX, pts[0].y * PX);
-  if (smooth && pts.length > 2) {
+  // 5 points or fewer = a drawn shape (line / box): straight segments, sharp corners
+  if (smooth && pts.length > 5) {
     for (let i = 1; i < pts.length - 1; i++) {
       const mx = (pts[i].x + pts[i + 1].x) / 2;
       const my = (pts[i].y + pts[i + 1].y) / 2;
@@ -363,7 +366,8 @@ function wrapTextSimple(text: string, perLine: number): string[] {
 // ─── component ───────────────────────────────────────────────────────────────────────────────
 
 type Drag =
-  | { kind: 'pen'; pointerId: number; pts: P2[]; color: string; width: number }
+  | { kind: 'pen'; pointerId: number; pts: P2[]; color: string; width: number; smooth: P2 }
+  | { kind: 'shape'; shape: 'line' | 'box'; pointerId: number; a: P2; b: P2; color: string; width: number }
   | { kind: 'erase'; pointerId: number; pushed: boolean }
   | { kind: 'move'; pointerId: number; id: string; start: P2; orig: SketchElement[] }
   | { kind: 'resize'; pointerId: number; id: string; orig: SketchElement[] };
@@ -577,8 +581,15 @@ export function SketchWall() {
     if (tool === 'pen') {
       const c = PALETTE[colorIdx].stroke;
       const w = WIDTHS[widthIdx].w;
-      dragRef.current = { kind: 'pen', pointerId: e.pointerId, pts: [p], color: c, width: w };
+      dragRef.current = { kind: 'pen', pointerId: e.pointerId, pts: [p], color: c, width: w, smooth: p };
       liveRef.current = { pts: [p], color: c, width: w };
+      capture(e);
+      markDirty();
+    } else if (tool === 'line' || tool === 'box') {
+      const c = PALETTE[colorIdx].stroke;
+      const w = WIDTHS[widthIdx].w;
+      dragRef.current = { kind: 'shape', shape: tool, pointerId: e.pointerId, a: p, b: p, color: c, width: w };
+      liveRef.current = { pts: [p, p], color: c, width: w };
       capture(e);
       markDirty();
     } else if (tool === 'erase') {
@@ -622,10 +633,17 @@ export function SketchWall() {
     const p = sceneAt(e);
     if (!p) return;
     if (d.kind === 'pen') {
+      // stabiliser: follow the pointer part of the way each event (removes ray jitter, keeps the shape)
+      d.smooth = stabilize(d.smooth, p);
+      const q = d.smooth;
       const last = d.pts[d.pts.length - 1];
-      if (Math.hypot(p.x - last.x, p.y - last.y) < 1.5) return;
-      d.pts.push(p);
+      if (Math.hypot(q.x - last.x, q.y - last.y) < 1.5) return;
+      d.pts.push(q);
       liveRef.current = { pts: d.pts, color: d.color, width: d.width };
+      markDirty();
+    } else if (d.kind === 'shape') {
+      d.b = d.shape === 'line' ? lineEnd(d.a, p) : p;
+      liveRef.current = { pts: d.shape === 'line' ? [d.a, d.b] : boxPoints(d.a, d.b), color: d.color, width: d.width };
       markDirty();
     } else if (d.kind === 'erase') {
       eraseAt(p, d);
@@ -653,7 +671,14 @@ export function SketchWall() {
     if (d.kind === 'pen') {
       liveRef.current = null;
       const pts = thinPoints(decimatePoints(d.pts, 600), 1.5);
+      // the last raw point closes the stroke where the pen was lifted
+      const end = sceneAt(e);
+      if (end && pts.length) pts.push(end);
       commit([...elementsRef.current, createFreedraw(pts, d.color, d.width)]);
+    } else if (d.kind === 'shape') {
+      liveRef.current = null;
+      if (shapeIsStroke(d.a, d.b)) commit([...elementsRef.current, createFreedraw(d.shape === 'line' ? [d.a, d.b] : boxPoints(d.a, d.b), d.color, d.width)]);
+      else markDirty();
     } else if (d.kind === 'erase') {
       bump();
     } else {
@@ -801,6 +826,21 @@ export function SketchWall() {
     select(null);
   };
 
+  const savePng = () => {
+    try {
+      const url = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'alucad-vr-sketch.png';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setMsg({ text: t12(lang, 'Board saved as PNG (alucad-vr-sketch.png)'), tone: 'ok' });
+    } catch {
+      setMsg({ text: t12(lang, 'Could not save the board image.'), tone: 'warn' });
+    }
+  };
+
   const deleteSelected = () => {
     const id = selectedRef.current;
     if (!id) return;
@@ -813,6 +853,8 @@ export function SketchWall() {
   const toolBtn = (id: Tool, label: string): XrPanelButton => ({ label: T(label), active: tool === id, onSelect: () => setTool(id) });
   const strip: XrPanelButton[] = [
     toolBtn('pen', 'Pen'),
+    toolBtn('line', 'Line'),
+    toolBtn('box', 'Box'),
     toolBtn('erase', 'Eraser'),
     toolBtn('select', 'Select'),
     toolBtn('note', 'Note'),
@@ -822,6 +864,7 @@ export function SketchWall() {
     { label: confirmClear ? T('Confirm clear?') : T('Clear'), tone: confirmClear ? 'bad' : undefined, active: confirmClear, onSelect: clearBoard },
     ...PALETTE.map((c, i) => ({ label: T(c.name), active: colorIdx === i, onSelect: () => setColorIdx(i) })),
     ...WIDTHS.map((w, i) => ({ label: T(w.name), active: widthIdx === i, onSelect: () => setWidthIdx(i) })),
+    { label: T('Save PNG'), icon: 'save', span: 2, onSelect: savePng },
     { label: T('Pin image…'), span: 2, onSelect: pinFile },
     { label: T('Pin model screenshot'), span: 3, onSelect: () => void pinShot() },
     { label: T('Pin last calculation'), span: 3, onSelect: pinCalc },
@@ -852,7 +895,7 @@ export function SketchWall() {
         name="xr-sketch-tools"
         widthM={2.6}
         rowHeightM={0.07}
-        cols={8}
+        cols={10}
         lines={stripLines}
         buttons={strip}
         position={[0, STRIP_Y_M - (BOARD_BOTTOM_M + BOARD_H_M / 2), 1.05]}

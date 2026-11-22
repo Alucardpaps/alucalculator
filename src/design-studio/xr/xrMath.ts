@@ -55,40 +55,66 @@ export interface TabletopOptions {
   sizeM?: number;
   /** Distance of the model centre in front of the start position (m, along −Z). */
   distanceM?: number;
+  /** World X of the model centre (m). */
+  centerXM?: number;
   /** Extra view zoom (two-hand pinch). Scales the view only, never part dimensions. */
   zoom?: number;
+  /** Optional: the XZ footprint (circumscribed radius of the model box) stays inside this radius (m), so it fits a turntable at any turn. */
+  fitRadiusM?: number;
+  /** Optional: the model is at most this tall on the table (m). */
+  maxHeightM?: number;
+  /** Small models are enlarged up to this factor to fill the limits (1 = never enlarged). */
+  maxEnlarge?: number;
 }
 
-export const TABLE_DEFAULTS: Required<TabletopOptions> = { heightM: 0.8, sizeM: 0.6, distanceM: 0.7, zoom: 1 };
+export const TABLE_DEFAULTS = { heightM: 0.8, sizeM: 0.6, distanceM: 0.7, centerXM: 0, zoom: 1, maxEnlarge: 1 };
+
+/**
+ * World metres per scene unit for a model with these bounds, before zoom: the largest scale that
+ * keeps it within every limit (sizeM, fitRadiusM, maxHeightM), never above maxEnlarge × true size.
+ * With the defaults: bigger models are shrunk to sizeM, smaller ones stay 1:1.
+ */
+export function tabletopFitScale(bounds: SceneBounds, opts: TabletopOptions = {}): number {
+  const o = { ...TABLE_DEFAULTS, ...opts };
+  const dx = bounds.max[0] - bounds.min[0];
+  const dy = bounds.max[1] - bounds.min[1];
+  const dz = bounds.max[2] - bounds.min[2];
+  const ext = Math.max(dx, dy, dz);
+  let s = WALK_SCALE * Math.max(1, o.maxEnlarge);
+  if (ext > 0) s = Math.min(s, o.sizeM / ext);
+  const r = 0.5 * Math.hypot(dx, dz);
+  if (o.fitRadiusM && o.fitRadiusM > 0 && r > 0) s = Math.min(s, o.fitRadiusM / r);
+  if (o.maxHeightM && o.maxHeightM > 0 && dy > 0) s = Math.min(s, o.maxHeightM / dy);
+  return s;
+}
 
 /**
  * Uniform scale and offset of the studio scene in XR.
  * walk: 1:1, scene origin on the floor at the world origin.
- * table: model centred in front of the user, its lowest point on a table top, shrunk to fit sizeM.
+ * table: model centred over (centerXM, −distanceM), its lowest point on the table top, fitted by
+ * tabletopFitScale, then multiplied by the view zoom.
  */
 export function modelTransform(mode: XrScaleMode, bounds: SceneBounds | null, opts: TabletopOptions = {}): ModelTransform {
   if (mode === 'walk' || !bounds) {
     return { scale: WALK_SCALE, position: [0, mode === 'walk' ? 0 : TABLE_DEFAULTS.heightM, mode === 'walk' ? 0 : -TABLE_DEFAULTS.distanceM] };
   }
   const o = { ...TABLE_DEFAULTS, ...opts };
-  const ext = Math.max(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2]);
-  const worldExt = ext * WALK_SCALE;
-  const scale = (worldExt > o.sizeM && ext > 0 ? o.sizeM / ext : WALK_SCALE) * (o.zoom > 0 ? o.zoom : 1);
+  const scale = tabletopFitScale(bounds, o) * (o.zoom > 0 ? o.zoom : 1);
   const cx = (bounds.min[0] + bounds.max[0]) / 2;
   const cz = (bounds.min[2] + bounds.max[2]) / 2;
   return {
     scale,
-    position: [-cx * scale, o.heightM - bounds.min[1] * scale, -cz * scale - o.distanceM],
+    position: [o.centerXM - cx * scale, o.heightM - bounds.min[1] * scale, -cz * scale - o.distanceM],
   };
 }
 
-/** Display ratio such as "1:1" or "1:25" (rounded to a readable denominator). */
+/** Display ratio such as "1:1", "1:25" or, for an enlarged model, "4:1" (rounded to a readable figure). */
 export function scaleRatioLabel(scale: number): string {
-  if (scale <= 0) return '—';
+  if (!(scale > 0)) return '—';
   const d = WALK_SCALE / scale;
-  if (d <= 1.05) return '1:1';
-  const nice = d < 10 ? Math.round(d * 10) / 10 : Math.round(d);
-  return `1:${nice}`;
+  if (d <= 1.05 && d >= 0.95) return '1:1';
+  const nice = (v: number) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v));
+  return d > 1 ? `1:${nice(d)}` : `${nice(1 / d)}:1`;
 }
 
 export function sceneToWorld(p: Vec3, t: ModelTransform): Vec3 {
