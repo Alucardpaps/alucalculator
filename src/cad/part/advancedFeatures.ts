@@ -14,6 +14,7 @@
  */
 import * as THREE from 'three';
 import { calcSheetMetalBA } from '@/design-studio/sheetMetalEngine';
+import { minFlangeForDie } from '@/design-studio/sheetMetalFlatPattern';
 import { din6935KFactor, kFactorFor, bendTable, type KRule, type BendKind, type BendTableRow } from './sheetMetalRules';
 import { sampleEntity, type Sketch, type SkEntity } from './sketch';
 
@@ -705,6 +706,13 @@ export interface SheetMetalBodyOptions {
   kRule?: KRule;
   /** jogs inserted into straight segments before folding */
   jogs?: JogSpec[] | null;
+  /** shorten the free start / end of the sketch chain, mm (collision fix) */
+  trimStart?: number;
+  trimEnd?: number;
+  /** minimum gap between sheet faces for the collision check, mm (default max(0.1, t/10)) */
+  clearance?: number;
+  /** run the self-intersection check on the folded part (default true) */
+  checkCollisions?: boolean;
   /** depth range along the sketch normal, mm */
   w0: number;
   w1: number;
@@ -726,6 +734,50 @@ export interface SheetMetalBody {
   /** bend table: base bends (incl. jogs and hems) in flat order, then edge-flange bends */
   bendTable: BendTableRow[];
   blank: { length: number; width: number };
+  /** self-intersections of the folded part (empty when clear or not checked) */
+  collisions: SheetMetalCollision[];
+  /** manufacturability warnings (minimum flange length for the die) */
+  checks: SheetMetalCheck[];
+}
+
+/** Part of the folded sheet named in a collision report. */
+export interface CollisionRegion {
+  kind: 'flange' | 'bend' | 'jog' | 'hem' | 'edge';
+  /** F<n> = sketch segment n, B<n> = bend-table row, J<n> = jog web on segment n */
+  label: string;
+}
+
+export interface SheetMetalCollision {
+  a: CollisionRegion;
+  b: CollisionRegion;
+  /** smallest face-to-face gap found, mm (negative = the sheets pass through each other) */
+  gap: number;
+  /** worst point, sketch frame (x, y sketch, z depth) */
+  at: [number, number, number];
+  /** 'info' = intended contact (closed hem), 'error' = collision */
+  severity: 'error' | 'info';
+}
+
+export interface SheetMetalCheck {
+  code: 'min-flange';
+  label: string;
+  value: number;
+  limit: number;
+}
+
+/** Shortens the free ends of an open chain; null when a trim eats its segment. */
+export function trimChainEnds(chain: P2[], trimStart = 0, trimEnd = 0): P2[] | null {
+  const pts = chain.map((p) => ({ ...p }));
+  const cut = (i: number, j: number, d: number) => {
+    if (!(d > 0)) return true;
+    const L = Math.hypot(pts[j].x - pts[i].x, pts[j].y - pts[i].y);
+    if (d >= L - 1e-6) return false;
+    pts[i] = { x: pts[i].x + ((pts[j].x - pts[i].x) * d) / L, y: pts[i].y + ((pts[j].y - pts[i].y) * d) / L };
+    return true;
+  };
+  if (!cut(0, 1, trimStart)) return null;
+  if (!cut(pts.length - 1, pts.length - 2, trimEnd)) return null;
+  return pts;
 }
 
 /**
@@ -818,6 +870,9 @@ export function sheetMetalBody(chain: P2[], o: SheetMetalBodyOptions): { body: S
   const t = o.thickness, R = o.bendRadius;
   if (!(o.w1 - o.w0 > 0) || !(t > 0)) return { body: null, error: 'sm-params' };
   const kOf = (r: number) => (o.kRule ? kFactorFor(o.kRule, r, t) : o.kFactor && o.kFactor > 0 ? o.kFactor : din6935KFactor(r, t));
+  const trimmed = trimChainEnds(chain, o.trimStart, o.trimEnd);
+  if (!trimmed) return { body: null, error: 'sm-trim' };
+  chain = trimmed;
   const jog = chainWithJogs(chain, o.jogs);
   if (jog.error) return { body: null, error: jog.error };
   const hem = chainWithHems(jog.pts, t, R, o.side, o.hemStart, o.hemEnd);
@@ -922,8 +977,8 @@ export function sheetMetalBody(chain: P2[], o: SheetMetalBodyOptions): { body: S
     for (const p of pieces) if (s <= p.s0 + p.len + 1e-9) return p;
     return pieces[pieces.length - 1];
   };
-  const midAt = (s: number): { p: P2; d: P2 } => {
-    if (o.flat) {
+  const midAt = (s: number, folded = false): { p: P2; d: P2 } => {
+    if (o.flat && !folded) {
       const l0 = pieces[0] as Extract<MidPiece, { kind: 'line' }>;
       return { p: { x: l0.p.x + l0.d.x * s, y: l0.p.y + l0.d.y * s }, d: l0.d };
     }
@@ -950,16 +1005,9 @@ export function sheetMetalBody(chain: P2[], o: SheetMetalBodyOptions): { body: S
     baseVert.set(key, verts.length - 1);
     return verts.length - 1;
   };
-  const tabV = (tb: Tab, s: number, ee: number, isFront: boolean): number => {
+  /** folded position and surface normal of a tab point (s along the edge, ee from the bend start) */
+  const tabFold = (tb: Tab, s: number, ee: number, isFront: boolean): { P: THREE.Vector3; n: THREE.Vector3 } => {
     const wb = isFront ? wbF : wbB;
-    const wf = isFront ? wb + ee : wb - ee;
-    const f = { x: s, y: wf };
-    if (o.flat) {
-      const m = midAt(s);
-      const n = left(m.d);
-      verts.push({ f, P: new THREE.Vector3(m.p.x, m.p.y, wf), n: new THREE.Vector3(n.x, n.y, 0) });
-      return verts.length - 1;
-    }
     const L = tb.line;
     const u = s - L.s0;
     const B = new THREE.Vector3(L.p.x + L.d.x * u, L.p.y + L.d.y * u, wb);
@@ -970,6 +1018,19 @@ export function sheetMetalBody(chain: P2[], o: SheetMetalBodyOptions): { body: S
     const P = B.clone().addScaledVector(om, Rm * Math.sin(phi)).addScaledVector(m, Rm * (1 - Math.cos(phi)));
     if (ee > BAe) P.addScaledVector(om, (ee - BAe) * Math.cos(be)).addScaledVector(m, (ee - BAe) * Math.sin(be));
     const n = om.clone().multiplyScalar(-Math.sin(phi)).addScaledVector(m, Math.cos(phi)).multiplyScalar(sigma);
+    return { P, n };
+  };
+  const tabV = (tb: Tab, s: number, ee: number, isFront: boolean): number => {
+    const wb = isFront ? wbF : wbB;
+    const wf = isFront ? wb + ee : wb - ee;
+    const f = { x: s, y: wf };
+    if (o.flat) {
+      const m = midAt(s);
+      const n = left(m.d);
+      verts.push({ f, P: new THREE.Vector3(m.p.x, m.p.y, wf), n: new THREE.Vector3(n.x, n.y, 0) });
+      return verts.length - 1;
+    }
+    const { P, n } = tabFold(tb, s, ee, isFront);
     verts.push({ f, P, n });
     return verts.length - 1;
   };
@@ -1079,6 +1140,159 @@ export function sheetMetalBody(chain: P2[], o: SheetMetalBodyOptions): { body: S
   const shift = (p: P2) => ({ x: p.x - minX, y: p.y - minY });
   const lines = bendLines.map((b) => ({ ...b, a: shift(b.a), b: shift(b.b) }));
 
+  // ── regions for reports: sketch segments, bends, jog webs, hems, edge-flange tabs
+  const nBase = bendLines.length - edgeLines.length;
+  const arcOrder = new Map<number, number>();
+  pieces.forEach((p, k) => { if (p.kind === 'arc') arcOrder.set(k, arcOrder.size); });
+  const segRegion = (seg: number): CollisionRegion => {
+    if (hem.hems.has(seg)) return { kind: 'hem', label: seg < 2 ? 'H1' : 'H2' };
+    const c = seg - hem.offset;
+    for (let i = 0; i < jog.segMap.length; i++) {
+      if (jog.segMap[i].includes(c)) return { kind: 'flange', label: `F${i + 1}` };
+      if (jog.segMap[i].length === 2 && c === jog.segMap[i][0] + 1) return { kind: 'jog', label: `J${i + 1}` };
+    }
+    return { kind: 'flange', label: `F${c + 1}` };
+  };
+  const pieceRegion = (k: number): CollisionRegion => {
+    const p = pieces[k];
+    if (p.kind === 'line') return segRegion(p.seg);
+    const kind = vertexKind(p.vertex);
+    return { kind: kind === 'bend' ? 'bend' : kind === 'jog' ? 'jog' : 'hem', label: `B${(arcOrder.get(k) ?? 0) + 1}` };
+  };
+  const tabRegions: { tb: Tab; isFront: boolean; region: CollisionRegion }[] = [];
+  {
+    let idx = 0;
+    for (const tb of tabs) for (const isFront of [true, false]) {
+      if (isFront ? !hasF : !hasB) continue;
+      tabRegions.push({ tb, isFront, region: { kind: 'edge', label: `B${nBase + idx + 1}` } });
+      idx++;
+    }
+  }
+
+  const clearance = o.clearance !== undefined && o.clearance >= 0 ? o.clearance : Math.max(0.1, t / 10);
+  const collisions = o.checkCollisions === false ? [] : foldCollisions();
+
+  /**
+   * Self-intersection check of the folded part (Heuristic Tier, regression-tested): the
+   * mid-surface is sampled on a flat grid (spacing h), every sample carries its flat (s, w)
+   * position, its folded point and normal. A sample q of one sheet (mid, top and bottom
+   * layer) collides with sample p of another part of the sheet when q lies in p's slab
+   * (lateral offset ≤ h/√2, normal distance < t/2 + clearance) while p and q are far apart
+   * in the flat: flat distance > π/2·(t + clearance) + h. Within one bend of ≤ 180° the chord
+   * is ≥ 2/π of the arc, so neighbours across a bend never trip the check.
+   */
+  function foldCollisions(): SheetMetalCollision[] {
+    // tS / tW: unit tangents along the flat x (s) and flat y (w) directions, used to map a
+    // lateral 3D offset back onto the flat pattern (the sheet is developable → locally isometric)
+    type Smp = { f: P2; P: THREE.Vector3; n: THREE.Vector3; tS: THREE.Vector3; tW: THREE.Vector3; r: number };
+    const regions: CollisionRegion[] = [];
+    const regionId = new Map<string, number>();
+    const rid = (r: CollisionRegion) => {
+      const key = `${r.kind}:${r.label}`;
+      let i = regionId.get(key);
+      if (i === undefined) { i = regions.length; regions.push(r); regionId.set(key, i); }
+      return i;
+    };
+    let area = D * (o.w1 - o.w0);
+    for (const tr of tabRegions) area += (tr.tb.sMax0 - tr.tb.sMin0) * (BAe + Math.max(0, straightE));
+    const h = Math.max(Math.min(0.75 * t, 1.5), Math.sqrt(area / 20000));
+    const zAxis = new THREE.Vector3(0, 0, 1);
+    const smp: Smp[] = [];
+    const steps = (a: number, b: number) => {
+      const n = Math.max(1, Math.ceil((b - a) / h));
+      return Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
+    };
+    for (const s of steps(0, D)) {
+      const k = Math.max(0, pieces.findIndex((p) => s <= p.s0 + p.len + 1e-9));
+      const r = rid(pieceRegion(k));
+      const m = midAt(s, true);
+      const nn = left(m.d);
+      for (const w of steps(o.w0, o.w1)) {
+        if (excluded(s, w)) continue;
+        smp.push({ f: { x: s, y: w }, P: new THREE.Vector3(m.p.x, m.p.y, w), n: new THREE.Vector3(nn.x, nn.y, 0), tS: new THREE.Vector3(m.d.x, m.d.y, 0), tW: zAxis, r });
+      }
+    }
+    for (const tr of tabRegions) {
+      const r = rid(tr.region);
+      const wb = tr.isFront ? wbF : wbB;
+      for (const ee of steps(0, BAe + Math.max(0, straightE))) {
+        const hh = rise(ee);
+        const sl = tr.tb.lo(hh), sh = tr.tb.hi(hh);
+        if (sh - sl < 0.05) break;
+        for (const s of steps(sl, sh)) {
+          const { P, n } = tabFold(tr.tb, s, ee, tr.isFront);
+          const d = tr.tb.line.d;
+          const tS = new THREE.Vector3(d.x, d.y, 0);
+          const tW = new THREE.Vector3().crossVectors(n, tS).normalize();
+          // orient tW along +flat y (front tabs grow +w, back tabs −w)
+          const ahead = tabFold(tr.tb, s, ee + 0.01, tr.isFront).P.sub(P);
+          if (ahead.dot(tW) * (tr.isFront ? 1 : -1) < 0) tW.negate();
+          smp.push({ f: { x: s, y: tr.isFront ? wb + ee : wb - ee }, P, n, tS, tW, r });
+        }
+      }
+    }
+    const cs = t / 2 + clearance + h;
+    const key = (x: number, y: number, z: number) => `${Math.floor(x / cs)},${Math.floor(y / cs)},${Math.floor(z / cs)}`;
+    const grid = new Map<string, number[]>();
+    smp.forEach((p, i) => { const k = key(p.P.x, p.P.y, p.P.z); const l = grid.get(k); if (l) l.push(i); else grid.set(k, [i]); });
+    const thr = (Math.PI / 2) * (t + clearance) + h;
+    const lat = h * 1.5;
+    const inBlank = (pt: P2) => {
+      let inside = false;
+      for (const l of loops) {
+        for (let i = 0, j = l.length - 1; i < l.length; j = i++) {
+          if ((l[i].y > pt.y) !== (l[j].y > pt.y) && pt.x < ((l[j].x - l[i].x) * (pt.y - l[i].y)) / (l[j].y - l[i].y) + l[i].x) inside = !inside;
+        }
+      }
+      return inside;
+    };
+    const worst = new Map<string, SheetMetalCollision>();
+    const q = new THREE.Vector3();
+    for (const sq of smp) {
+      for (const layer of [-t / 2, 0, t / 2]) {
+        q.copy(sq.P).addScaledVector(sq.n, layer);
+        const cx = Math.floor(q.x / cs), cy = Math.floor(q.y / cs), cz = Math.floor(q.z / cs);
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+          const cell = grid.get(`${cx + dx},${cy + dy},${cz + dz}`);
+          if (!cell) continue;
+          for (const j of cell) {
+            const sp = smp[j];
+            if (Math.hypot(sp.f.x - sq.f.x, sp.f.y - sq.f.y) <= thr) continue;
+            const vx = q.x - sp.P.x, vy = q.y - sp.P.y, vz = q.z - sp.P.z;
+            const dn = vx * sp.n.x + vy * sp.n.y + vz * sp.n.z;
+            const lx = vx - dn * sp.n.x, ly = vy - dn * sp.n.y, lz = vz - dn * sp.n.z;
+            if (lx * lx + ly * ly + lz * lz > lat * lat) continue;
+            const gap = Math.abs(dn) - t / 2;
+            if (gap >= clearance) continue;
+            // the foot of q must lie on the sheet at p, not in a gap, relief or miter next to it
+            const foot = { x: sp.f.x + lx * sp.tS.x + ly * sp.tS.y + lz * sp.tS.z, y: sp.f.y + lx * sp.tW.x + ly * sp.tW.y + lz * sp.tW.z };
+            if (!inBlank(foot)) continue;
+            const a = Math.min(sp.r, sq.r), b = Math.max(sp.r, sq.r);
+            const pk = `${a}|${b}`;
+            const prev = worst.get(pk);
+            if (prev && prev.gap <= gap) continue;
+            const ra = regions[a], rb = regions[b];
+            const hemContact = (ra.kind === 'hem' || rb.kind === 'hem') && gap >= -1e-3;
+            worst.set(pk, { a: ra, b: rb, gap, at: [(q.x + sp.P.x) / 2, (q.y + sp.P.y) / 2, (q.z + sp.P.z) / 2], severity: hemContact ? 'info' : 'error' });
+          }
+        }
+      }
+    }
+    return [...worst.values()].sort((x, y) => x.gap - y.gap);
+  }
+
+  // ── manufacturability: minimum flange length for the press-brake die (Heuristic Tier,
+  //    rule of thumb V = 6t / 8t / 10t, flange ≥ 0.7·V, see sheetMetalFlatPattern.ts)
+  const checks: SheetMetalCheck[] = [];
+  const minF = minFlangeForDie(t);
+  for (let i = 0; i < chain.length - 1; i++) {
+    const bent = (i > 0) || (chain.length > 2) || !!o.hemStart || !!o.hemEnd;
+    if (!bent) continue;
+    const len = Math.hypot(chain[i + 1].x - chain[i].x, chain[i + 1].y - chain[i].y);
+    if (len < minF - 1e-9) checks.push({ code: 'min-flange', label: `F${i + 1}`, value: len, limit: minF });
+  }
+  if (e && tabs.length && e.length < minF - 1e-9) checks.push({ code: 'min-flange', label: 'edge', value: e.length, limit: minF });
+
   return {
     body: {
       geometry: soup(out),
@@ -1087,6 +1301,8 @@ export function sheetMetalBody(chain: P2[], o: SheetMetalBodyOptions): { body: S
       bendLines: lines,
       bendTable: bendTable(lines, t),
       blank: { length: maxX - minX, width: maxY - minY },
+      collisions,
+      checks,
     },
   };
 }

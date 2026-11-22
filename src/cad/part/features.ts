@@ -17,7 +17,7 @@ import { cleanSolid, checkManifold, isClosedEnough } from './meshQuality';
 import { segmentsPerTurn } from './tessellation';
 import {
   shellSolid, solvePlanes, loftSolid, coilSolid, coilValidation, sheetMetalBody, lineChain, curveChain, sweepSolid, sweepRows, gridMesh, gridArea, thickenGrid, loftRows, type SurfaceGrid,
-  SHELL_FACE_DIRS, type ShellFace, type ShellOpenPlane, type SheetMetalBend, type HemSpec, type EdgeFlangeSpec, type FlatBendLine, type JogSpec,
+  SHELL_FACE_DIRS, type ShellFace, type ShellOpenPlane, type SheetMetalBend, type HemSpec, type EdgeFlangeSpec, type FlatBendLine, type JogSpec, type SheetMetalCollision, type SheetMetalCheck, type SheetMetalBodyOptions,
 } from './advancedFeatures';
 import {
   THREAD_FORMS, threadSection, helixSectionSolid, sectionExtent, taperBlankTool, pipeThreadPreset, type HelixProfile, type ThreadFormId,
@@ -257,6 +257,11 @@ export interface SheetMetalFeature {
   material?: SheetMaterialFamily;
   /** jogs (Z-offsets) inserted into straight sketch segments */
   jogs?: JogSpec[] | null;
+  /** shorten the free start / end of the sketch chain, mm (set by "Fix collisions") */
+  trimStart?: number;
+  trimEnd?: number;
+  /** minimum face gap for the collision check, mm (default max(0.1, t/10)) */
+  clearance?: number;
   /** show the flat pattern instead of the folded part */
   flat: boolean;
   /** hems at the first / last free end of the chain */
@@ -266,6 +271,16 @@ export interface SheetMetalFeature {
   edge?: EdgeFlangeSpec | null;
   operation: Operation;
   suppressed?: boolean;
+}
+
+/** Kernel options of a sheet-metal feature (shared by regenerate and the Fix collisions command). */
+export function sheetMetalOptionsOf(f: SheetMetalFeature): SheetMetalBodyOptions {
+  const w0 = f.direction === 'normal' ? 0 : f.direction === 'reverse' ? -f.depth : -f.depth / 2;
+  return {
+    thickness: f.thickness, bendRadius: f.bendRadius, side: f.side, kFactor: f.kFactor, kRule: kRuleOf(f), jogs: f.jogs,
+    trimStart: f.trimStart, trimEnd: f.trimEnd, clearance: f.clearance,
+    w0, w1: w0 + f.depth, hemStart: f.hemStart, hemEnd: f.hemEnd, edge: f.edge, flat: f.flat,
+  };
 }
 
 /** Sweep a closed profile along a path sketch (lines / arcs / circle). */
@@ -479,6 +494,10 @@ export interface SheetMetalInfo {
   blank: { length: number; width: number };
   /** traceability record (DIN 6935 / handbook K) */
   metadata: EngineMetadata;
+  /** self-intersections of the folded part; `at` in world coordinates */
+  collisions: SheetMetalCollision[];
+  /** manufacturability warnings (minimum flange for the die) */
+  checks: SheetMetalCheck[];
 }
 
 export type Feature =
@@ -1540,24 +1559,22 @@ export function regenerate(doc: PartDoc, upToIndex?: number, baseGeometry?: THRE
         const flatLoops = [...loops, ...regs.flatMap((r) => r.holes)].map((l) => l.map((p) => ({ x: p.x - x0, y: p.y - y0 })));
         const blank = { length: x1 - x0, width: y1 - y0 };
         info[f.id] = {
-          developedLength: 0, kFactor: 0, bends: [], thickness: f.thickness, depth: f.thickness, flatLoops, bendLines: [], bendTable: [], blank,
+          developedLength: 0, kFactor: 0, bends: [], thickness: f.thickness, depth: f.thickness, flatLoops, bendLines: [], bendTable: [], blank, collisions: [], checks: [],
           metadata: sheetMetalPartMetadata({ thickness: f.thickness, bendRadius: f.bendRadius, depth: f.thickness, rule: kRuleOf(f) }, { developedLength: 0, rows: [], blank }),
         };
         applyTool(f.id, tool, f.operation);
         return;
       }
-      const w0 = f.direction === 'normal' ? 0 : f.direction === 'reverse' ? -f.depth : -f.depth / 2;
       const rule = kRuleOf(f);
-      const r = sheetMetalBody(chain.pts, {
-        thickness: f.thickness, bendRadius: f.bendRadius, side: f.side, kFactor: f.kFactor, kRule: rule, jogs: f.jogs,
-        w0, w1: w0 + f.depth, hemStart: f.hemStart, hemEnd: f.hemEnd, edge: f.edge, flat: f.flat,
-      });
+      const r = sheetMetalBody(chain.pts, sheetMetalOptionsOf(f));
       if (!r.body) { errors[f.id] = r.error || 'empty'; return; }
       const b = r.body;
       info[f.id] = {
         developedLength: b.section.developedLength, kFactor: b.section.kFactor, bends: b.section.bends,
         thickness: f.thickness, depth: f.depth, flatLoops: b.flatLoops, bendLines: b.bendLines, bendTable: b.bendTable, blank: b.blank,
         metadata: sheetMetalPartMetadata({ thickness: f.thickness, bendRadius: f.bendRadius, depth: f.depth, rule }, { developedLength: b.section.developedLength, rows: b.bendTable, blank: b.blank }),
+        collisions: b.collisions.map((c) => ({ ...c, at: new THREE.Vector3(...c.at).applyMatrix4(planeBasis(sk.plane).matrix).toArray() as [number, number, number] })),
+        checks: b.checks,
       };
       const tool = normalise(b.geometry.applyMatrix4(planeBasis(sk.plane).matrix));
       applyTool(f.id, tool, f.operation);

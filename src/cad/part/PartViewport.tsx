@@ -387,6 +387,38 @@ function RefPickLayer({ hover, picked, colors }: { hover: { ent: RefEntity; glow
   );
 }
 
+/**
+ * Sheet-metal self-intersections: a marker at the worst point of every colliding pair, drawn
+ * through the body (red = collision, amber = intended closed-hem contact). Hidden while the
+ * feature shows its flat pattern, since the points belong to the folded part.
+ */
+function SheetMetalCollisionLayer({ doc, regen, colors }: { doc: PartDoc; regen: RegenResult; colors: PartColors }) {
+  const fd = usePartStore((s) => s.featureDraft);
+  const marks: { key: string; at: [number, number, number]; label: string; error: boolean; size: number }[] = [];
+  for (const [id, inf] of Object.entries(regen.info ?? {})) {
+    if (!inf?.collisions?.length) continue;
+    const feat = fd?.feature.id === id ? fd.feature : doc.features.find((x) => x.id === id);
+    if (!feat || feat.type !== 'sheetMetal' || feat.flat || feat.suppressed) continue;
+    inf.collisions.forEach((c, i) => marks.push({ key: `${id}-${i}`, at: c.at, label: `${c.a.label} ↔ ${c.b.label}`, error: c.severity === 'error', size: Math.max(1.5, inf.thickness * 1.2) }));
+  }
+  if (!marks.length) return null;
+  return (
+    <>
+      {marks.map((m) => (
+        <group key={m.key} position={m.at}>
+          <mesh renderOrder={5}>
+            <sphereGeometry args={[m.size, 16, 12]} />
+            <meshBasicMaterial color={m.error ? colors.bad : colors.warn} transparent opacity={0.85} depthTest={false} />
+          </mesh>
+          <Html position={[m.size * 1.4, m.size * 1.4, 0]} zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
+            <div data-testid="sm-collision-marker" className="whitespace-nowrap rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-1)] px-1 font-mono text-[10px]" style={{ color: m.error ? 'var(--bad)' : 'var(--warn)' }}>{m.label}</div>
+          </Html>
+        </group>
+      ))}
+    </>
+  );
+}
+
 // ───────────────────────────── passive sketch display ─────────────────────────────
 
 function SketchWire({ sk, colors, dim }: { sk: Sketch; colors: PartColors; dim?: boolean }) {
@@ -1628,6 +1660,7 @@ export function PartViewport({ doc, regen, previewTool, isTr }: PartViewportProp
       ) : null))}
 
       {mode === 'feature' && <FeatureLayer doc={doc} previewTool={previewTool} colors={colors} />}
+      {mode !== 'sketch' && <SheetMetalCollisionLayer doc={doc} regen={regen} colors={colors} />}
       {mode === 'sketch' && sketchFeature && hasDraft && <SketchEditor colors={colors} isTr={isTr} plane={sketchFeature.plane} />}
     </Canvas>
   );

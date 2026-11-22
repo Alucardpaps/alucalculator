@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 import { springRateEN13906, lineChain, curveChain, sheetMetalFlatDxf, type ShellFace, type EdgeFlangeSpec, type JogSpec } from './advancedFeatures';
 import { SHEET_MATERIALS, bendTableCsv, kRuleOf, type KMethod, type BendKind } from './sheetMetalRules';
+import { fixSheetMetalCollisions, sheetMetalClearance, type FixParam, type FixResult } from './sheetMetalFix';
+import type { CollisionRegion } from './advancedFeatures';
 import type { SheetMaterialFamily } from '@/design-studio/sheetMetalFlatPattern';
 import { TEMPLATES, buildTemplate } from './templates';
 import { addPolygon, addSlot, addRoundedRect, addGear, addIBeam, addAngle, addTSlot40, addKeywaySlot, keywayFor, IPE, ANGLES } from './sketchHelpers';
@@ -42,6 +44,7 @@ import {
   type Feature, type ExtrudeFeature, type RevolveFeature, type HoleFeature, type ThreadFeature,
   type LinearPatternFeature, type CircularPatternFeature, type MirrorFeature,
   type HoleType, type ThreadStandard, type SketchFeature, type Operation,
+  type SheetMetalFeature, type SheetMetalInfo, sheetMetalOptionsOf,
   ORIGIN_PLANES as PLANES,
 } from './features';
 import { deleteEntities, solveSketch } from './sketch';
@@ -98,6 +101,111 @@ function Btn({ icon, label, onClick, active, disabled, title, tone, kbd, testId 
       <span className="flex h-4 items-center">{icon}</span>
       {label && <span className="ps-label whitespace-nowrap">{label}</span>}
     </button>
+  );
+}
+
+/**
+ * Sheet metal collision check + "Fix collisions": lists the self-intersections of the folded
+ * part and the minimum-flange warnings, applies the deterministic fix as a draft edit, says
+ * what it changed and can put the old values back.
+ */
+function SheetMetalCollisionPanel({ f, chain, info, err, language, patch }: {
+  f: SheetMetalFeature;
+  chain: { x: number; y: number }[] | null;
+  info?: SheetMetalInfo;
+  err?: string;
+  language: string;
+  patch: (p: Partial<SheetMetalFeature>) => void;
+}) {
+  const [log, setLog] = useState<{ fix: FixResult; prev: Partial<SheetMetalFeature> } | null>(null);
+  const chipCls = 'rounded-[var(--radius-s)] border border-[var(--line)] px-1.5 py-1 text-[11px] text-[var(--alu)] hover:bg-[var(--hover)] disabled:opacity-40';
+  const errs = info?.collisions.filter((c) => c.severity === 'error') ?? [];
+  const infos = info?.collisions.filter((c) => c.severity === 'info') ?? [];
+  const overlap = err === 'sm-radius';
+  const clr = sheetMetalClearance(f);
+  const paramLabel = (p: FixParam) =>
+    p === 'bendRadius' ? t12(language, 'Inner bend R (mm)', 'İç büküm R (mm)')
+      : p === 'edge.gap' ? t12(language, 'Edge flange corner gap (mm)', 'Kenar flanşı köşe boşluğu (mm)')
+        : p === 'edge.length' ? t12(language, 'Edge flange length (mm)', 'Kenar flanşı boyu (mm)')
+          : p === 'trimStart' ? t12(language, 'Trim at the start (mm)', 'Başlangıç kırpması (mm)')
+            : t12(language, 'Trim at the end (mm)', 'Bitiş kırpması (mm)');
+  const regionName = (r: CollisionRegion) =>
+    r.kind === 'flange' ? t12f(language, 'flange {n}', 'flanş {n}', { n: r.label.slice(1) })
+      : r.kind === 'jog' ? t12f(language, 'jog on flange {n}', 'flanş {n} kademesi', { n: r.label.slice(1) })
+        : r.kind === 'hem' ? t12(language, 'Hem', 'Kıvırma (hem)')
+          : r.kind === 'edge' ? `${t12(language, 'Edge flange', 'Kenar flanşı')} ${r.label}`
+            : `${t12(language, 'Bend', 'Büküm')} ${r.label}`;
+  const runFix = () => {
+    if (!chain) return;
+    const fix = fixSheetMetalCollisions(chain, sheetMetalOptionsOf(f));
+    const prev: Partial<SheetMetalFeature> = { bendRadius: f.bendRadius, edge: f.edge ?? null, trimStart: f.trimStart ?? 0, trimEnd: f.trimEnd ?? 0 };
+    const p: Partial<SheetMetalFeature> = {};
+    if (fix.patch.bendRadius !== undefined) p.bendRadius = fix.patch.bendRadius;
+    if (f.edge && (fix.patch.edgeGap !== undefined || fix.patch.edgeLength !== undefined)) {
+      p.edge = { ...f.edge, ...(fix.patch.edgeGap !== undefined ? { gap: fix.patch.edgeGap } : {}), ...(fix.patch.edgeLength !== undefined ? { length: fix.patch.edgeLength } : {}) };
+    }
+    if (fix.patch.trimStart !== undefined) p.trimStart = fix.patch.trimStart;
+    if (fix.patch.trimEnd !== undefined) p.trimEnd = fix.patch.trimEnd;
+    if (Object.keys(p).length) patch(p);
+    setLog({ fix, prev });
+  };
+  return (
+    <div className="mb-2 rounded-[var(--radius-s)] border border-[var(--line)] p-2" data-testid="sm-collisions">
+      <div className="mb-1 text-[11px] font-medium text-[var(--ink)]">{t12(language, 'Collision check', 'Çakışma kontrolü')}</div>
+      {overlap && <div className="mb-1 text-[11px] text-[var(--bad)]">{t12(language, 'Two bends overlap on a short segment: the bend radius does not fit.', 'İki büküm kısa bir çizgide üst üste biniyor: büküm yarıçapı sığmıyor.')}</div>}
+      {errs.map((c, i) => (
+        <div key={`e${i}`} className="text-[11px] text-[var(--bad)]">
+          ⚠ {regionName(c.a)} ↔ {regionName(c.b)}: {c.gap < 0 ? t12f(language, 'overlap {v} mm', '{v} mm iç içe', { v: (-c.gap).toFixed(2) }) : t12f(language, 'gap {v} mm < clearance', 'boşluk {v} mm < emniyet aralığı', { v: c.gap.toFixed(2) })}
+        </div>
+      ))}
+      {infos.map((c, i) => (
+        <div key={`i${i}`} className="text-[11px] text-[var(--warn)]">{t12(language, 'Closed hem touches its flange (intended).', 'Kapalı kıvırma flanşına değiyor (bilinçli).')}</div>
+      ))}
+      {info?.checks.map((c, i) => (
+        <div key={`c${i}`} className="text-[10px] text-[var(--warn)]">
+          {t12f(language, '{f}: {v} mm is shorter than the {lim} mm minimum flange for the die (0.7·V, rule of thumb).', '{f}: {v} mm, kalıp için {lim} mm minimum flanştan kısa (0.7·V, pratik kural).', { f: c.label === 'edge' ? t12(language, 'Edge flange', 'Kenar flanşı') : c.label, v: c.value.toFixed(1), lim: c.limit.toFixed(1) })}
+        </div>
+      ))}
+      {!overlap && !errs.length && info && <div className="text-[11px] text-[var(--ok)]">{t12f(language, 'No collisions (clearance {c} mm).', 'Çakışma yok (emniyet aralığı {c} mm).', { c: clr.toFixed(2) })}</div>}
+      <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+        <div>
+          <label className="mb-0.5 block text-[11px] text-[var(--muted)]">{t12(language, 'Clearance (mm)', 'Emniyet aralığı (mm)')}</label>
+          <NumberField value={+clr.toFixed(3)} onChange={(v) => patch({ clearance: Math.max(0, v) })} />
+        </div>
+        <div className="flex items-end">
+          <button type="button" data-testid="sm-fix-collisions" className={`w-full ${chipCls}`} disabled={!chain || (!overlap && !errs.length)} onClick={runFix}>
+            {t12(language, 'Fix collisions', 'Çakışmaları düzelt')}
+          </button>
+        </div>
+      </div>
+      {((f.trimStart ?? 0) > 0 || (f.trimEnd ?? 0) > 0) && (
+        <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+          <div>
+            <label className="mb-0.5 block text-[11px] text-[var(--muted)]">{t12(language, 'Trim at the start (mm)', 'Başlangıç kırpması (mm)')}</label>
+            <NumberField value={f.trimStart ?? 0} onChange={(v) => patch({ trimStart: Math.max(0, v) })} />
+          </div>
+          <div>
+            <label className="mb-0.5 block text-[11px] text-[var(--muted)]">{t12(language, 'Trim at the end (mm)', 'Bitiş kırpması (mm)')}</label>
+            <NumberField value={f.trimEnd ?? 0} onChange={(v) => patch({ trimEnd: Math.max(0, v) })} />
+          </div>
+        </div>
+      )}
+      {log && (
+        <div className="mt-1.5 border-t border-[var(--line)] pt-1.5 font-mono text-[10px]" data-testid="sm-fix-log">
+          {log.fix.changes.map((c, i) => (
+            <div key={i} className="text-[var(--cyan)]">{paramLabel(c.param)}: {c.from.toFixed(2)} → {c.to.toFixed(2)}</div>
+          ))}
+          {!log.fix.changes.length && <div className="text-[var(--muted)]">{t12(language, 'Nothing could be changed automatically.', 'Otomatik değiştirilebilecek bir şey bulunamadı.')}</div>}
+          {log.fix.error === 'sm-radius' && <div className="text-[var(--bad)]">{t12(language, 'Even a sharp bend does not fit: lengthen the segment between the bends in the sketch.', 'Keskin büküm bile sığmıyor: eskizde iki büküm arasındaki çizgiyi uzatın.')}</div>}
+          {log.fix.remaining.length > 0 && <div className="text-[var(--warn)]">{t12f(language, '{n} collision(s) need a sketch change.', '{n} çakışma için eskizi değiştirmek gerekiyor.', { n: log.fix.remaining.length })}</div>}
+          {log.fix.changes.length > 0 && (
+            <button type="button" className={`mt-1 w-full ${chipCls}`} onClick={() => { patch(log.prev); setLog(null); }}>
+              {t12(language, 'Undo fix', 'Düzeltmeyi geri al')}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -167,6 +275,7 @@ const ERR: Record<string, [string, string]> = {
   'sm-radius': ['Büküm yarıçapı kenar boyuna sığmıyor', 'Bend radius does not fit the flange length'],
   'sm-fold-back': ['180° geri katlama için Hem (kıvırma) kullanın', 'Use a hem for a 180° fold-back'],
   'sm-params': ['Sac değerleri geçersiz', 'Invalid sheet-metal values'],
+  'sm-trim': ['Kırpma, uçtaki çizgiden uzun', 'The trim is longer than the end segment'],
   'sm-jog': ['Kademe (jog) segmente sığmıyor: konumu veya açıyı değiştirin', 'The jog does not fit its segment: change its position or angle'],
   'fillet-edges': ['Modelde kenar seçin', 'Pick edges on the model'],
   'fillet-edge-missing': ['Seçili kenarlardan biri artık gövdede yok', 'A picked edge is no longer on the body'],
@@ -2233,6 +2342,17 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
                 {t12(language, 'Download flat pattern DXF (cut + bend lines)', 'Açınım DXF indir (kesim + büküm hatları)')}
               </button>
             )}
+            {(() => {
+              const skc = sketches.find((s) => s.id === f.sketchId);
+              const lns = skc ? skc.sketch.entities.filter((en): en is Extract<typeof en, { type: 'line' }> => en.type === 'line' && !en.construction) : [];
+              const chn = skc ? lineChain(lns, skc.sketch.points) : null;
+              if (!chn || chn.closed) return null;
+              return (
+                <div className="mt-2">
+                  <SheetMetalCollisionPanel f={f} chain={chn.pts} info={smInfo} err={preview?.regen.errors[f.id]} language={language} patch={(p) => st.patchFeatureDraft(p)} />
+                </div>
+              );
+            })()}
             {smInfo && smInfo.bendTable?.length > 0 && (
               <button type="button" className={`mt-1 w-full ${chip(false)}`}
                 onClick={() => downloadText(bendTableCsv(smInfo.bendTable), `${doc.name || 'part'}-${f.name}-bend-table.csv`, 'text/csv')}>
