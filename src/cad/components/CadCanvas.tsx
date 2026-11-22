@@ -10,6 +10,9 @@ import {
     zoomViewportAt
 } from '../kernel/CoordinateSystem';
 import { findSnapPoint } from '../geometry/SnapEngine';
+import { snapLabelKey, SNAP_LABEL_TR } from '../render/snapMarkers';
+import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
 import { findEntityAtPoint } from '../geometry/GeometryUtils';
 import { useTheme } from '@/lib/theme/themeStore';
 import { getTheme } from '@/lib/theme/themes';
@@ -61,6 +64,7 @@ export function CadCanvas({ className, onContextMenuOpen }: CadCanvasProps) {
     useLayoutEffect(() => {
         if (setCanvasPalette(lightCanvas)) pipelineRef.current?.forceFullRedraw();
     }, [lightCanvas]);
+    const language = useI18nStore((s) => s.language);
 
     const isPanningRef = useRef(false);
     const lastMousePosRef = useRef<Point>({ x: 0, y: 0 });
@@ -208,8 +212,9 @@ export function CadCanvas({ className, onContextMenuOpen }: CadCanvasProps) {
 
     useEffect(() => {
         if (!pipelineRef.current) return;
-        pipelineRef.current.setSnapIndicator(currentSnap);
-    }, [currentSnap]);
+        const key = currentSnap ? snapLabelKey(currentSnap) : null;
+        pipelineRef.current.setSnapIndicator(currentSnap, key ? t12(language, key, SNAP_LABEL_TR[key]) : null);
+    }, [currentSnap, language]);
 
     useEffect(() => {
         if (!pipelineRef.current) return;

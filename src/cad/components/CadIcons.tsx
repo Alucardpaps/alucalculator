@@ -867,3 +867,99 @@ export const TSlotIcon = createCadIcon('TSlotIcon', (
   </>
 ));
 
+/** Auto dimension (DIMAUTO) - a part with overall width and height dimensions */
+export const DimAutoIcon = createCadIcon('DimAutoIcon', (
+  <>
+    <rect x="7" y="4" width="13" height="11" strokeWidth="1.5" />
+    <circle cx="13.5" cy="9.5" r="2" strokeWidth="1.25" />
+    <line x1="7" y1="19.5" x2="20" y2="19.5" strokeWidth="1.25" />
+    <line x1="3.5" y1="4" x2="3.5" y2="15" strokeWidth="1.25" />
+    <polygon points="7,19.5 9.5,18.3 9.5,20.7" fill="currentColor" stroke="none" />
+    <polygon points="20,19.5 17.5,18.3 17.5,20.7" fill="currentColor" stroke="none" />
+    <polygon points="3.5,4 2.3,6.5 4.7,6.5" fill="currentColor" stroke="none" />
+    <polygon points="3.5,15 2.3,12.5 4.7,12.5" fill="currentColor" stroke="none" />
+  </>
+));
+
+/** Centre mark (CENTERMARK) - hole with two crossing chain lines */
+export const CenterMarkIcon = createCadIcon('CenterMarkIcon', (
+  <>
+    <circle cx="12" cy="12" r="6.5" strokeWidth="1.5" />
+    <line x1="2" y1="12" x2="22" y2="12" strokeWidth="1.1" strokeDasharray="5 1.6 1 1.6" />
+    <line x1="12" y1="2" x2="12" y2="22" strokeWidth="1.1" strokeDasharray="5 1.6 1 1.6" />
+  </>
+));
+
+/** Bolt circle centre lines (CENTER_BOLT) - pitch circle with radial lines */
+export const CenterBoltIcon = createCadIcon('CenterBoltIcon', (
+  <>
+    <circle cx="12" cy="12" r="7.5" strokeWidth="1.1" strokeDasharray="4 1.5 1 1.5" />
+    <circle cx="12" cy="4.5" r="1.8" strokeWidth="1.3" />
+    <circle cx="12" cy="19.5" r="1.8" strokeWidth="1.3" />
+    <circle cx="4.5" cy="12" r="1.8" strokeWidth="1.3" />
+    <circle cx="19.5" cy="12" r="1.8" strokeWidth="1.3" />
+  </>
+));
+
+/** Centre line between two lines (CENTER_BETWEEN) */
+export const CenterBetweenIcon = createCadIcon('CenterBetweenIcon', (
+  <>
+    <line x1="4" y1="6" x2="20" y2="6" strokeWidth="1.5" />
+    <line x1="4" y1="18" x2="20" y2="18" strokeWidth="1.5" />
+    <line x1="2" y1="12" x2="22" y2="12" strokeWidth="1.1" strokeDasharray="5 1.6 1 1.6" />
+  </>
+));
+
+/** Symmetry axis (CENTER_SYMMETRY) - ISO 128-3 symbol strokes on a chain line */
+export const CenterSymmetryIcon = createCadIcon('CenterSymmetryIcon', (
+  <>
+    <path d="M12 5 H6 V19 H12" strokeWidth="1.4" />
+    <path d="M12 5 H18 V19 H12" strokeWidth="1.4" opacity="0.55" />
+    <line x1="12" y1="1.5" x2="12" y2="22.5" strokeWidth="1.1" strokeDasharray="5 1.6 1 1.6" />
+    <line x1="9.5" y1="2" x2="14.5" y2="2" strokeWidth="1" />
+    <line x1="9.5" y1="22" x2="14.5" y2="22" strokeWidth="1" />
+  </>
+));
+
+/** Slot centre line (CENTER_SLOT) */
+export const CenterSlotIcon = createCadIcon('CenterSlotIcon', (
+  <>
+    <path d="M7 8 H17 A4 4 0 0 1 17 16 H7 A4 4 0 0 1 7 8 Z" strokeWidth="1.5" />
+    <line x1="1.5" y1="12" x2="22.5" y2="12" strokeWidth="1.1" strokeDasharray="5 1.6 1 1.6" />
+  </>
+));
+
+/** Arc / fillet centre marks (CENTER_ARCS) */
+export const CenterArcsIcon = createCadIcon('CenterArcsIcon', (
+  <>
+    <path d="M4 20 V12 A8 8 0 0 1 12 4 H20" strokeWidth="1.5" />
+    <line x1="8" y1="12" x2="16" y2="12" strokeWidth="1" />
+    <line x1="12" y1="8" x2="12" y2="16" strokeWidth="1" />
+  </>
+));
+
+/** Shaft axis (CENTER_SHAFT) - stepped half-section on its axis */
+export const CenterShaftIcon = createCadIcon('CenterShaftIcon', (
+  <>
+    <path d="M3 15 V8 H12 V10 H21 V15" strokeWidth="1.5" />
+    <line x1="1" y1="15" x2="23" y2="15" strokeWidth="1.1" strokeDasharray="5 1.6 1 1.6" />
+  </>
+));
+
+/** Polygon centre lines (CENTER_POLYGON) */
+export const CenterPolygonIcon = createCadIcon('CenterPolygonIcon', (
+  <>
+    <rect x="5" y="7" width="14" height="10" strokeWidth="1.5" />
+    <line x1="2" y1="12" x2="22" y2="12" strokeWidth="1.1" strokeDasharray="5 1.6 1 1.6" />
+    <line x1="12" y1="4" x2="12" y2="20" strokeWidth="1.1" strokeDasharray="5 1.6 1 1.6" />
+  </>
+));
+
+/** Manual centre line (CENTERLINE) */
+export const CenterLineDrawIcon = createCadIcon('CenterLineDrawIcon', (
+  <>
+    <line x1="3" y1="20" x2="21" y2="4" strokeWidth="1.3" strokeDasharray="5 1.6 1 1.6" />
+    <circle cx="3" cy="20" r="1.6" fill="currentColor" stroke="none" />
+    <circle cx="21" cy="4" r="1.6" fill="currentColor" stroke="none" />
+  </>
+));

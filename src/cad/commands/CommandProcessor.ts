@@ -11,6 +11,8 @@ import { OffsetTool } from './tools/OffsetTool';
 import { TrimTool } from './tools/TrimTool';
 import { ExtendTool } from './tools/ExtendTool';
 import { DimensionTool } from './tools/DimensionTool';
+import { AutoDimensionTool } from './tools/AutoDimensionTool';
+import { CenterLineTool } from './tools/CenterLineTool';
 import { MoveTool } from './tools/MoveTool';
 import { CopyTool } from './tools/CopyTool';
 import { RotateTool } from './tools/RotateTool';
@@ -127,6 +129,17 @@ const COMMAND_REGISTRY: ReadonlyMap<string, () => Command> = new Map<string, () 
     ['DIMENSION_ANGULAR',     () => new DimensionTool('ANGULAR')],
     ['DIMENSION_RADIAL',      () => new DimensionTool('RADIAL')],
     ['DIMENSION_DIAMETER',    () => new DimensionTool('DIAMETER')],
+    ['DIMENSION_AUTO',        () => new AutoDimensionTool()],
+    // Centre lines (ISO 128-20 04.1)
+    ['CENTERMARK',            () => new CenterLineTool('MARK')],
+    ['CENTER_BOLT',           () => new CenterLineTool('BOLT')],
+    ['CENTER_BETWEEN',        () => new CenterLineTool('BETWEEN')],
+    ['CENTER_SYMMETRY',       () => new CenterLineTool('SYMMETRY')],
+    ['CENTER_SLOT',           () => new CenterLineTool('SLOT')],
+    ['CENTER_ARCS',           () => new CenterLineTool('ARCS')],
+    ['CENTER_SHAFT',          () => new CenterLineTool('SHAFT')],
+    ['CENTER_POLYGON',        () => new CenterLineTool('POLYGON')],
+    ['CENTERLINE',            () => new CenterLineTool('DRAW')],
     // Analysis
     ['MOHR',            () => new MohrsCircleTool()],
     ['CROSS_SECTION',   () => new CrossSectionTool()],
@@ -251,6 +264,17 @@ export const COMMAND_ALIASES: Readonly<Record<string, string>> = {
     'DAN': 'DIMENSION_ANGULAR', 'DIMANGULAR': 'DIMENSION_ANGULAR', 'DIMENSION_ANGULAR': 'DIMENSION_ANGULAR',
     'DRA': 'DIMENSION_RADIAL', 'DIMRADIUS': 'DIMENSION_RADIAL', 'DIMENSION_RADIAL': 'DIMENSION_RADIAL',
     'DDI': 'DIMENSION_DIAMETER', 'DIMDIAMETER': 'DIMENSION_DIAMETER', 'DIMENSION_DIAMETER': 'DIMENSION_DIAMETER',
+    'ADIM': 'DIMENSION_AUTO', 'DIMAUTO': 'DIMENSION_AUTO', 'AUTODIM': 'DIMENSION_AUTO', 'DIMENSION_AUTO': 'DIMENSION_AUTO',
+    // Centre lines
+    'CM': 'CENTERMARK', 'DCE': 'CENTERMARK', 'CENTERMARK': 'CENTERMARK', 'CENTREMARK': 'CENTERMARK',
+    'CL': 'CENTERLINE', 'CENTERLINE': 'CENTERLINE', 'CENTRELINE': 'CENTERLINE',
+    'CLB': 'CENTER_BOLT', 'PCD': 'CENTER_BOLT', 'CENTER_BOLT': 'CENTER_BOLT',
+    'CLM': 'CENTER_BETWEEN', 'CENTER_BETWEEN': 'CENTER_BETWEEN',
+    'SYM': 'CENTER_SYMMETRY', 'SYMMETRY': 'CENTER_SYMMETRY', 'CENTER_SYMMETRY': 'CENTER_SYMMETRY',
+    'CLS': 'CENTER_SLOT', 'CENTER_SLOT': 'CENTER_SLOT',
+    'CLA': 'CENTER_ARCS', 'CENTER_ARCS': 'CENTER_ARCS',
+    'SHAFTAXIS': 'CENTER_SHAFT', 'CENTER_SHAFT': 'CENTER_SHAFT',
+    'CLP': 'CENTER_POLYGON', 'CENTER_POLYGON': 'CENTER_POLYGON',
     'LEAD': 'LEADER', 'LEADER': 'LEADER', 'MLEADER': 'LEADER',
     'M': 'MEASURE', 'MEASURE': 'MEASURE', 'DIST': 'MEASURE', 'OLCU': 'MEASURE', 'CALIPER': 'MEASURE',
     // Analysis

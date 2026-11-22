@@ -42,7 +42,7 @@ import {
   ScaleIcon, MoveIcon, CopyIcon, RotateIcon, DimLinearIcon, MirrorIcon, TrimIcon,
   JoinIcon, GroupIcon, UngroupIcon, ExplodeIcon, BlockIcon,
   SurfaceFinishIcon, SurfaceLeaderIcon, BeltPulleyIcon, RollerChainIcon,
-  TSlotIcon
+  TSlotIcon, CenterMarkIcon
 } from './CadIcons';
 import { BlockLibraryModal } from './BlockLibraryModal';
 import { SurfaceFinishBuilderModal } from './SurfaceFinishBuilderModal';
@@ -58,6 +58,7 @@ import {
   LINE_METHODS,
   DIMENSION_METHODS,
   SURFACE_METHODS,
+  CENTERLINE_METHODS,
 } from '../catalog/constructionMethods';
 import { motion, AnimatePresence } from 'framer-motion';
 import { generateDXF } from '../dxf/DxfGenerator';
@@ -184,6 +185,15 @@ export function AluCAD({
     return found ? found.icon : SurfaceFinishIcon;
   }, [currentSurfaceCommand]);
 
+  // 9. Centre lines (ISO 128-20)
+  const [showCenterMenu, setShowCenterMenu] = useState(false);
+  const [currentCenterCommand, setCurrentCenterCommand] = useState<string>('CENTERMARK');
+  const centerButtonRef = useRef<HTMLDivElement>(null);
+  const CenterActiveIcon = useMemo(() => {
+    const found = CENTERLINE_METHODS.find((m) => m.commandId === currentCenterCommand);
+    return found ? found.icon : CenterMarkIcon;
+  }, [currentCenterCommand]);
+
   // Language & Unit Menu states
   const [showLanguageMenu, setShowLanguageMenu] = useState(false);
   const [showUnitMenu, setShowUnitMenu] = useState(false);
@@ -197,6 +207,7 @@ export function AluCAD({
     setShowEllipseMenu(false);
     setShowDimMenu(false);
     setShowSurfaceMenu(false);
+    setShowCenterMenu(false);
     setShowLanguageMenu(false);
     setShowUnitMenu(false);
   };
@@ -299,6 +310,18 @@ export function AluCAD({
           setCurrentCommand: setCurrentSurfaceCommand,
           isActive: Boolean(activeCommand?.startsWith('SURF')),
         };
+      case 'CENTERS':
+        return {
+          type: 'centerline' as CadDropdownType,
+          isOpen: showCenterMenu,
+          setOpen: (val: boolean) => {
+            closeAllMethodMenus();
+            if (val) setShowCenterMenu(true);
+          },
+          buttonRef: centerButtonRef,
+          setCurrentCommand: setCurrentCenterCommand,
+          isActive: Boolean(activeCommand?.startsWith('CENTER')),
+        };
       default:
         return null;
     }
@@ -318,6 +341,7 @@ export function AluCAD({
 
   const modifyTools = useMemo(() => [
     { id: 'DIMENSION', label: tCad.tools.dimension, Icon: DimActiveIcon, shortcut: 'DIM' },
+    { id: 'CENTERS', label: t12(language, 'Centre lines (CM)', 'Eksen çizgileri (CM)'), Icon: CenterActiveIcon, shortcut: 'CM' },
     { id: 'MEASURE', label: tCad.tools.measure, Icon: MeasureIcon, shortcut: 'M' },
     { id: 'LEADER', label: tCad.tools.leader, Icon: LeaderIcon, shortcut: 'LEAD' },
     { id: 'SURFACE', label: tCad.tools.surfaceFinish || t12(language, 'Surface Finish (SURF)', 'Yüzey İşareti (SURF)'), Icon: SurfaceActiveIcon, shortcut: 'SURF' },
@@ -340,7 +364,7 @@ export function AluCAD({
     { id: 'RECTARRAY', label: tCad.tools.rectArray, Icon: RectArrayIcon, shortcut: 'ARRAY' },
     { id: 'CIRCARRAY', label: tCad.tools.polarArray, Icon: PolarArrayIcon, shortcut: 'CA' },
     { id: 'TEXT', label: tCad.tools.text, Icon: Type, shortcut: 'T' },
-  ], [tCad.tools, DimActiveIcon, SurfaceActiveIcon, language]);
+  ], [tCad.tools, DimActiveIcon, SurfaceActiveIcon, CenterActiveIcon, language]);
 
   const mechanicalTools = useMemo(() => [
     { id: 'GEAR', label: tCad.tools.gear || t12(language, 'Gear Systems (G)', 'Dişli Sistemleri (G)'), Icon: Cog, shortcut: 'G' },
@@ -503,6 +527,8 @@ export function AluCAD({
       commandProcessor.startCommand(currentEllipseCommand);
     } else if (id === 'DIMENSION') {
       commandProcessor.startCommand(currentDimCommand);
+    } else if (id === 'CENTERS') {
+      commandProcessor.startCommand(currentCenterCommand);
     } else {
       commandProcessor.startCommand(id);
     }
@@ -755,7 +781,7 @@ export function AluCAD({
     return { id, icon: <Icon size={13} />, label: shortLabel(t.label), active: activeCommand === id, onClick: () => handleToolClick(id) };
   };
   const MODIFY_IDS = ['MOVE', 'COPY', 'ROTATE', 'SCALE', 'MIRROR', 'TRIM', 'EXTEND', 'OFFSET', 'FILLET', 'CHAMFER', 'JOIN', 'RECTARRAY', 'CIRCARRAY'];
-  const DIMENSION_IDS = ['DIMENSION', 'MEASURE'];
+  const DIMENSION_IDS = ['DIMENSION', 'CENTERS', 'MEASURE'];
   const ANNOTATE_IDS = ['TEXT', 'LEADER', 'SURFACE', 'HATCH'];
   const BLOCK_IDS = ['BLOCK', 'GROUP', 'UNGROUP', 'EXPLODE'];
   const MECH_IDS = ['GEAR', 'BELT_PULLEY', 'ROLLER_CHAIN', 'FASTENER', 'TSLOT', 'CROSS_SECTION'];
@@ -1264,6 +1290,10 @@ export function AluCAD({
             ['TSLOT', 'T-Slot insert'],
             ['CO', 'Copy'],
             ['DIM', 'Dimension'],
+            ['ADIM', 'Auto Dimension'],
+            ['CM', 'Centre Mark'],
+            ['CL', 'Draw Centre Line'],
+            ['SYM', 'Symmetry Axis'],
             ['G', 'Involute Gear'],
             ['Esc', 'Select / Cancel'],
           ].map(([k, v]) => (

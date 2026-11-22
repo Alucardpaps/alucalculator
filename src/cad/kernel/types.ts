@@ -673,6 +673,8 @@ export type OSnapMode = 'END' | 'MID' | 'CEN' | 'INT' | 'NEA' | 'PER' | 'TAN' | 
 export interface SnapResult {
     point: Point;
     mode: OSnapMode;
+    /** For END snaps: which end of an open curve (start point vs end point marker). */
+    endpoint?: 'start' | 'end';
     entityId?: string;
 }
 // --------------------------------------------------------

@@ -24,7 +24,8 @@ import * as parametric from './parametricDraw';
 import { DynamicBlockEngine } from '../blocks/dynamic/DynamicBlockEngine';
 import { DynamicBlockRegistry } from '../blocks/dynamic/registry';
 import { pathEllipse, pathPolygon, pathRectangle, pathSpline, drawHatch } from './shapePaths';
-import { canvasPalette, displayColor } from './canvasTheme';
+import { canvasPalette, displayColor, snapAccent } from './canvasTheme';
+import { drawSnapMarker } from './snapMarkers';
 
 // ============================================
 // TYPES
@@ -676,6 +677,8 @@ class GeometryLayer extends RenderLayer {
 
 export interface OverlayState {
     snapIndicator: SnapIndicator | null;
+    /** Translated tooltip next to the snap marker (Start point / Midpoint / On line …) */
+    snapLabel: string | null;
     selectionBox: { start: Point; end: Point } | null;
     constraintGlyphs: Array<{
         position: Point;
@@ -692,6 +695,7 @@ export interface OverlayState {
 class OverlayLayer extends RenderLayer {
     overlayState: OverlayState = {
         snapIndicator: null,
+        snapLabel: null,
         selectionBox: null,
         constraintGlyphs: [],
         sketchState: 'under-defined',
@@ -1035,53 +1039,8 @@ class OverlayLayer extends RenderLayer {
 
         // --- Snap indicator ---
         if (this.overlayState.snapIndicator) {
-            const sp = worldToScreen(this.overlayState.snapIndicator.point);
-            const size = 6;
-
-            ctx.strokeStyle = canvasPalette().snap;
-            ctx.lineWidth = 1.5;
-
-            switch (this.overlayState.snapIndicator.mode) {
-                case 'END':
-                    ctx.strokeRect(sp.x - size, sp.y - size, size * 2, size * 2);
-                    break;
-                case 'MID':
-                    ctx.beginPath();
-                    ctx.moveTo(sp.x, sp.y - size);
-                    ctx.lineTo(sp.x + size, sp.y + size);
-                    ctx.lineTo(sp.x - size, sp.y + size);
-                    ctx.closePath();
-                    ctx.stroke();
-                    break;
-                case 'CEN':
-                    ctx.beginPath();
-                    ctx.arc(sp.x, sp.y, size, 0, Math.PI * 2);
-                    ctx.stroke();
-                    break;
-                case 'INT':
-                    ctx.beginPath();
-                    ctx.moveTo(sp.x - size, sp.y - size);
-                    ctx.lineTo(sp.x + size, sp.y + size);
-                    ctx.moveTo(sp.x + size, sp.y - size);
-                    ctx.lineTo(sp.x - size, sp.y + size);
-                    ctx.stroke();
-                    break;
-                case 'PER':
-                    ctx.beginPath();
-                    ctx.moveTo(sp.x - size, sp.y);
-                    ctx.lineTo(sp.x, sp.y);
-                    ctx.lineTo(sp.x, sp.y - size);
-                    ctx.stroke();
-                    break;
-                default:
-                    ctx.beginPath();
-                    ctx.moveTo(sp.x, sp.y - size);
-                    ctx.lineTo(sp.x + size, sp.y);
-                    ctx.lineTo(sp.x, sp.y + size);
-                    ctx.lineTo(sp.x - size, sp.y);
-                    ctx.closePath();
-                    ctx.stroke();
-            }
+            const snap = this.overlayState.snapIndicator;
+            drawSnapMarker(ctx, worldToScreen(snap.point), snap, snapAccent(), canvasPalette().labelBg, this.overlayState.snapLabel);
         }
 
         // --- Selection box ---
@@ -1390,8 +1349,9 @@ export class RenderPipeline {
     }
 
     /** Update snap indicator (called on mouse move) */
-    setSnapIndicator(snap: SnapIndicator | null): void {
+    setSnapIndicator(snap: SnapIndicator | null, label: string | null = null): void {
         this.overlayLayer.overlayState.snapIndicator = snap;
+        this.overlayLayer.overlayState.snapLabel = snap ? label : null;
     }
 
     /** Update selection box (called during drag-select) */
