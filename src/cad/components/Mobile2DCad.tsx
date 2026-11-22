@@ -57,7 +57,7 @@ const CadCanvas = dynamic(() => import('./CadCanvas').then((m) => m.CadCanvas), 
     <div className="flex h-full w-full items-center justify-center bg-[var(--bg-0)] text-[11px] font-mono text-[var(--alu-dim)]">
       <div className="flex flex-col items-center gap-2">
         <div className="h-6 w-6 animate-spin rounded-full border-2 border-[var(--cyan)] border-t-transparent" />
-        <span>Loading AutoCAD Engine…</span>
+        <span>Loading 2D CAD engine…</span>
       </div>
     </div>
   ),
@@ -1398,7 +1398,7 @@ export function Mobile2DCad({
             >
               <div className="flex items-center justify-between pb-2 border-b border-[var(--line)]">
                 <span className="text-xs font-bold text-[var(--ink)]">
-                  {t12(language, '2D AutoCAD Touch Gestures', '2D Dokunmatik Çizim Kılavuzu')}
+                  {t12(language, '2D CAD Touch Gestures', '2D Dokunmatik Çizim Kılavuzu')}
                 </span>
                 <button type="button" onClick={() => setHelpOpen(false)} className="text-[var(--alu-dim)]">
                   <X size={16} />

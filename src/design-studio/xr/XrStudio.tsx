@@ -30,6 +30,7 @@ import { WALK_SCALE, type ModelTransform } from './xrMath';
 import { useXrSettings } from './xrSettingsStore';
 import { pickRefreshRate } from './xrSettings';
 import { SettingsPanel } from './XrSettingsPanel';
+import { PartEditorPanel } from './XrPartEditor';
 import { GuidedTour, HelpPanel } from './XrHelp';
 import { requestScreenshot, vrSaveProject } from './xrProject';
 import { unlockAudio } from './xrAudio';
@@ -315,6 +316,7 @@ export default function XrStudio({ emulate, onExit }: { emulate: boolean; onExit
             <XrWorld />
             <AiPanel />
             <SettingsPanel />
+            <PartEditorPanel />
             <HelpPanel />
             <GuidedTour />
             <ReadySignal onReady={onReady} />

@@ -9,6 +9,8 @@ import {
   toggleFavourite,
   parseFavourites,
   roomLayout,
+  insideRoom,
+  zoneAt,
   RADIO_MIRRORS,
 } from '@/design-studio/xr/xrMedia';
 import { arcLayout } from '@/design-studio/xr/xrStations';
@@ -73,17 +75,13 @@ describe('radio browser', () => {
 describe('room layout', () => {
   const r = roomLayout();
   it('keeps devices inside the room and the holo-table clear of the station arc', () => {
-    for (const d of [r.tv, r.laptop, r.radio]) {
-      expect(d.x).toBeGreaterThanOrEqual(r.minX);
-      expect(d.x).toBeLessThanOrEqual(r.maxX);
-      expect(d.z).toBeGreaterThanOrEqual(r.minZ);
-      expect(d.z).toBeLessThanOrEqual(r.maxZ);
-    }
-    // stations (except the studio, which IS the holo-table) on the hub arc, ≥ 1 m from the table edge
+    for (const d of [r.tv, r.laptop, r.radio]) expect(insideRoom(r, d.x, d.z)).toBe(true);
+    // the TV and the radio / laptop are in the media lounge
+    for (const d of [r.tv, r.laptop, r.radio]) expect(zoneAt(r, d.x, d.z)?.id).toBe('lounge');
+    // summon arc (palette) around the user, ≥ 1 m from the table edge
     for (const s of arcLayout(9, 3.2)) {
       expect(Math.hypot(s.x - r.holo.x, s.z - r.holo.z) - r.holo.radius).toBeGreaterThan(1);
-      expect(s.x).toBeGreaterThan(r.minX + 0.5);
-      expect(s.x).toBeLessThan(r.maxX - 0.5);
+      expect(insideRoom(r, s.x, s.z, 0.5)).toBe(true);
     }
     // the studio pad sits between the start position and the table
     expect(r.pad.z).toBeLessThan(0);

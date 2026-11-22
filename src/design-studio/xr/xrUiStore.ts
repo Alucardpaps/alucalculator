@@ -34,6 +34,8 @@ interface XrUiState {
   scaleMode: XrScaleMode;
   /** Extra zoom of the tabletop view (two-hand pinch / both grips). View only, never part sizes. */
   tableZoom: number;
+  /** Tabletop turn (rad) from the two-hand gesture; view only. */
+  tableYaw: number;
   moveSnapMm: number;
   angleSnapDeg: number;
   tool: XrTool;
@@ -46,14 +48,20 @@ interface XrUiState {
   explode: number;
   /** Help / controls panel open. */
   helpOpen: boolean;
+  /** What a grab moves: the whole assembly (sub-assembly / mate group, rigid) or one part (respects mates). */
+  grabTarget: 'assembly' | 'part';
+  /** Part selected in the VR Part Studio station (null = pick from the list). */
+  partStudioPartId: string | null;
   /** Guided tour step (null = not running). */
   tourStep: number | null;
   /** Label of the palette sector under the pointer (hover hint). */
   paletteHint: string;
   /** Last calculator result shown on the wall screen. */
   lastCalc: { title: string; lines: { text: string; warn?: boolean }[]; standards?: string[] } | null;
-  /** Palette shown (controllers: Y button). */
+  /** Navigation palette shown on the off hand (controllers: off-hand top button Y / B). */
   menuOpen: boolean;
+  /** Action wheel shown on the main hand (controllers: main-hand A / X). */
+  actionWheelOpen: boolean;
   /** Palette page stack: [] = root, ['modules'], ['tools'], ['tools', 'add'], … */
   palettePath: string[];
   /** Station the palette's tools act on. */
@@ -82,6 +90,7 @@ interface XrUiState {
   setScaleMode: (m: XrScaleMode) => void;
   toggleScaleMode: () => void;
   setTableZoom: (z: number) => void;
+  setTableYaw: (y: number) => void;
   cycleMoveSnap: () => void;
   toggleAngleSnap: () => void;
   setTool: (t: XrTool) => void;
@@ -90,10 +99,15 @@ interface XrUiState {
   setSection: (m: SectionMode) => void;
   setExplode: (f: number) => void;
   setHelp: (open: boolean) => void;
+  setGrabTarget: (t: 'assembly' | 'part') => void;
+  setPartStudioPart: (id: string | null) => void;
+  /** Always-available way out: back to the hub room, closing module views and floating panels. */
+  backToRoom: () => void;
   setTourStep: (step: number | null) => void;
   setPaletteHint: (h: string) => void;
   setLastCalc: (c: XrUiState['lastCalc']) => void;
   setMenuOpen: (o: boolean) => void;
+  setActionWheelOpen: (o: boolean) => void;
   pushPalette: (page: string) => void;
   popPalette: () => void;
   resetPalette: () => void;
@@ -119,6 +133,7 @@ export const useXrUiStore = create<XrUiState>()((set) => ({
   // tabletop by default: the model is framed on the table; Walk 1:1 is a palette choice
   scaleMode: 'table',
   tableZoom: 1,
+  tableYaw: 0,
   moveSnapMm: 5,
   angleSnapDeg: 15,
   tool: 'grab',
@@ -128,10 +143,13 @@ export const useXrUiStore = create<XrUiState>()((set) => ({
   section: 'off',
   explode: 0,
   helpOpen: false,
+  grabTarget: 'assembly',
+  partStudioPartId: null,
   tourStep: null,
   paletteHint: '',
   lastCalc: null,
   menuOpen: true,
+  actionWheelOpen: true,
   palettePath: [],
   activeStationId: 'studio',
   summoned: {},
@@ -150,8 +168,9 @@ export const useXrUiStore = create<XrUiState>()((set) => ({
   setAiOpen: (aiOpen) => set({ aiOpen }),
   setLive: (live) => set({ live }),
   setScaleMode: (scaleMode) => set({ scaleMode }),
-  toggleScaleMode: () => set((s) => ({ scaleMode: s.scaleMode === 'walk' ? 'table' : 'walk', tableZoom: 1 })),
+  toggleScaleMode: () => set((s) => ({ scaleMode: s.scaleMode === 'walk' ? 'table' : 'walk', tableZoom: 1, tableYaw: 0 })),
   setTableZoom: (tableZoom) => set({ tableZoom }),
+  setTableYaw: (tableYaw) => set({ tableYaw }),
   cycleMoveSnap: () =>
     set((s) => ({ moveSnapMm: MOVE_SNAP_STEPS[(MOVE_SNAP_STEPS.indexOf(s.moveSnapMm) + 1) % MOVE_SNAP_STEPS.length] })),
   toggleAngleSnap: () => set((s) => ({ angleSnapDeg: s.angleSnapDeg > 0 ? 0 : 15 })),
@@ -167,11 +186,31 @@ export const useXrUiStore = create<XrUiState>()((set) => ({
   clearMeasure: () => set({ measureA: null, measureB: null, anglePts: [] }),
   setSection: (section) => set({ section }),
   setHelp: (helpOpen) => set({ helpOpen }),
+  setGrabTarget: (grabTarget) => set({ grabTarget }),
+  setPartStudioPart: (partStudioPartId) => set({ partStudioPartId }),
+  backToRoom: () =>
+    set((s) => ({
+      mode: 'hub',
+      palettePath: [],
+      activeStationId: 'studio',
+      // pinned desks stay where the user put them; everything else goes back to the arc
+      summoned: Object.fromEntries(Object.entries(s.summoned).filter(([, v]) => v.pinned)),
+      calcSelection: {},
+      aiOpen: false,
+      helpOpen: false,
+      tourStep: null,
+      partStudioPartId: null,
+      tool: 'grab',
+      measureA: null,
+      measureB: null,
+      anglePts: [],
+    })),
   setTourStep: (tourStep) => set({ tourStep }),
   setLastCalc: (lastCalc) => set({ lastCalc }),
   setPaletteHint: (paletteHint) => set((s) => (s.paletteHint === paletteHint ? s : { paletteHint })),
   setExplode: (explode) => set({ explode: Math.max(0, Math.min(1, explode)) }),
   setMenuOpen: (menuOpen) => set({ menuOpen }),
+  setActionWheelOpen: (actionWheelOpen) => set({ actionWheelOpen }),
   pushPalette: (page) => set((s) => ({ palettePath: [...s.palettePath, page] })),
   popPalette: () => set((s) => ({ palettePath: s.palettePath.slice(0, -1) })),
   resetPalette: () => set({ palettePath: [] }),

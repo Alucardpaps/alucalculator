@@ -726,7 +726,7 @@ function extractFeatureDimensions(part: DesignPart, lang: string, box?: LocalBox
           const c = e.c ? pts[e.c] : undefined;
           if (!c || !e.r) continue;
           const at = toLocal(b, c.x, c.y);
-          pushGrouped(res.callouts, `ps-${f.id}-${r1(e.r)}`, { feature: L('Cut-extrude hole', 'Kesme deliği'), normal: b.n, r: e.r, lines: [`Ø${fmtMm(r1(2 * e.r))} ${depth}`] }, at);
+          pushGrouped(res.callouts, `ps-${f.id}-${r1(e.r)}`, { feature: L('Extrude cut hole', 'Ekstrüzyon kesme deliği'), normal: b.n, r: e.r, lines: [`Ø${fmtMm(r1(2 * e.r))} ${depth}`] }, at);
           if (fr) addPos(`ps-${fr.n.join('')}`, fr, at, `H${++hCount}`);
         }
         const linePts = ents
@@ -736,7 +736,7 @@ function extractFeatureDimensions(part: DesignPart, lang: string, box?: LocalBox
           const us = linePts.map((q) => q.x), vs = linePts.map((q) => q.y);
           const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
           const c = toLocal(b, (u0 + u1) / 2, (v0 + v1) / 2);
-          const name = String(f.name || L('Cut-extrude', 'Kesme'));
+          const name = String(f.name || L('Extrude cut', 'Ekstrüzyon kes'));
           if (fr && u1 - u0 > 0.05 && v1 - v0 > 0.05) {
             res.dims.push(...rectDims(`ps-${f.id}`, name, c, fr, u1 - u0, v1 - v0, 'ISO 129-1', `ps-${f.id}-depth`));
             addPos(`ps-${fr.n.join('')}`, fr, c, `C${++cCount}`);
@@ -795,7 +795,7 @@ function extractFeatureDimensions(part: DesignPart, lang: string, box?: LocalBox
     }
     const uniq = (a: number[]) => [...new Set(a.map(r1))].map(fmtMm).join(', ');
     const placedEdges = res.callouts.some((c) => c.id.startsWith('ps-') && /^(R|\d.* × 45°)/.test(c.lines[0] || ''));
-    if (fillets.length && !placedEdges) res.notes.push(t12f(lang, 'Fillets R{r} (Part Studio).', 'Radyuslar R{r} (Part Studio).', { r: uniq(fillets) }));
+    if (fillets.length && !placedEdges) res.notes.push(t12f(lang, 'Fillets R{r} (Part Modeler).', 'Radyuslar R{r} (Parça Modelleyici).', { r: uniq(fillets) }));
     if (chamfers.length && !placedEdges) res.notes.push(t12f(lang, 'Chamfers {c}×45° (ISO 13715).', 'Pahlar {c}×45° (ISO 13715).', { c: uniq(chamfers) }));
     if (res.callouts.length || res.dims.length || fillets.length || chamfers.length) res.source = 'part-studio';
   }

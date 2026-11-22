@@ -49,7 +49,7 @@ export const cadIntroTutorial: TrainingTutorial = {
             id: 'cad-command-line',
             targetSelector: '[data-training="command-line"]',
             title: 'Command Line',
-            description: 'Type commands directly — just like AutoCAD. Try "L" for line, "C" for circle, or "REC" for rectangle.',
+            description: 'Type commands directly on the classic CAD command line. Try "L" for line, "C" for circle, or "REC" for rectangle.',
             position: 'top',
         },
     ],

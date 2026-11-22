@@ -124,7 +124,7 @@ export function AssemblyMateModal() {
       icon: Disc,
       labelEn: 'Concentric',
       labelTr: 'Eşmerkezli',
-      descEn: 'Aligns hole or cylinder axes collinearly (SolidWorks Concentric Mate)',
+      descEn: 'Aligns hole or cylinder axes collinearly (concentric mate)',
       descTr: 'Delik veya silindir eksenlerini aynı merkez çizgisine hizalar',
     },
     {

@@ -24,7 +24,7 @@ export function AegisIcon({ size = 32, className = '', mode = 'idle' }: AegisIco
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
-      aria-label="AeGiS Copilot"
+      aria-label="AeGiS Assistant"
     >
       <defs>
         <linearGradient id={`${uid}-stroke`} x1="0%" y1="0%" x2="100%" y2="100%">

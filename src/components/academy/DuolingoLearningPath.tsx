@@ -283,7 +283,7 @@ export function DuolingoLearningPath({ departments, onSwitchToCurriculum }: Prop
               </span>
             </div>
             <div className="text-[11px] font-mono text-emerald-300/80 mt-0.5">
-              100+ units · Duolingo-style · 12 langs
+              100+ units · gamified learning path · 12 langs
             </div>
           </div>
         </div>
@@ -318,7 +318,7 @@ export function DuolingoLearningPath({ departments, onSwitchToCurriculum }: Prop
               AEGIS GAMIFIED PRACTICE PATH
             </span>
             <span className="px-2 py-0.5 rounded bg-emerald-500 text-black text-[9px] font-black uppercase tracking-wider">
-              DUOLINGO MODE
+              LEARNING PATH
             </span>
           </div>
           <div className="text-[11px] font-mono text-slate-400 mt-0.5">

@@ -39,7 +39,7 @@ export function useLocalIntelligence() {
         const isTurkish = /[çşğüöı]/.test(query.toLowerCase()) || currentLanguage === 'tr';
         const langInfo = isTurkish ? KNOWLEDGE_BASE.TR : KNOWLEDGE_BASE.EN;
 
-        const prompt = `You are "AluCalc Intelligence Copilot", an expert engineering, manufacturing, and CAD AI assistant.
+        const prompt = `You are "AeGiS", the AluCalc engineering assistant, an expert engineering, manufacturing, and CAD AI assistant.
 User Query: "${query}"
 Response Language: ${isTurkish ? 'Turkish' : 'English'}
 

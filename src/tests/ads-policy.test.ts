@@ -22,7 +22,7 @@ import {
 } from '@/lib/ads/consent';
 
 const FORBIDDEN = [
-  '/', '/lite', '/design-studio', '/part-studio', '/cad-editor', '/sketch-pad', '/parametric-cad', '/flow',
+  '/', '/lite', '/design-studio', '/part-modeler', '/part-studio', '/cad-editor', '/sketch-pad', '/parametric-cad', '/flow',
   '/flow-world', '/fea', '/nesting-2d', '/cutting-optimizer', '/workspace', '/dashboard', '/login', '/settings',
   '/admin', '/pricing', '/license', '/verify', '/widget', '/mobile', '/field', '/ai-connect', '/download',
 ];

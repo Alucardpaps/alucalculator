@@ -60,7 +60,7 @@ export const DYN_ELECTRIC_MOTOR: DynamicBlockDef = {
     category: 'Mechanical',
     subcategory: 'Electric Motors & Drives',
     subcategoryTr: 'Elektrik Motorları ve Sürücüler',
-    description: 'AutoCAD-grade dynamic IEC 60034 electric motor: B3 foot / B5 flange mount, sizes 63 to 180, side/front/top views.',
+    description: 'Professional-grade dynamic IEC 60034 electric motor: B3 foot / B5 flange mount, sizes 63 to 180, side/front/top views.',
     descriptionTr: 'IEC 60034 ve DIN EN 50347 normunda B3 ayaklı ve B5 flanşlı elektrik motorları; gövde 63-180 arası yan, ön ve üst görünüşler.',
     icon: '⚡',
     calculatorRoute: '/motor-selection/',

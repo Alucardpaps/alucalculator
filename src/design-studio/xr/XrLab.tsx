@@ -16,7 +16,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import type { RoomLayout } from './xrMedia';
+import { sampleFloor, type RoomLayout } from './xrMedia';
 
 const noRaycast = () => null;
 
@@ -54,15 +54,15 @@ export function makeLabFloorMaterial(center: { x: number; z: number }): THREE.Sh
         vec2 p = vWorld.xz;
         float d = length(p - uCenter);
         // polished dark base with a soft light pool (fake reflection of the ceiling light)
-        vec3 col = mix(vec3(0.075, 0.095, 0.12), vec3(0.03, 0.038, 0.05), smoothstep(0.0, 7.0, d));
+        vec3 col = mix(vec3(0.075, 0.095, 0.12), vec3(0.03, 0.038, 0.05), smoothstep(0.0, 12.0, d));
         col += vec3(0.02, 0.05, 0.065) * (1.0 - smoothstep(0.0, 2.5, d));
         // glowing grid: 1 m major, 0.25 m minor, fading with distance
-        float fade = 1.0 - smoothstep(3.0, 9.0, d);
+        float fade = 1.0 - smoothstep(4.0, 14.0, d);
         float major = gridLine(p, 1.0, 1.2);
         float minor = gridLine(p, 0.25, 0.8) * 0.35;
         // slow pulse ring travelling outward from the holo-table
-        float r = mod(uTime * 0.9, 9.0);
-        float pulse = exp(-pow((d - r) * 3.0, 2.0)) * (1.0 - r / 9.0);
+        float r = mod(uTime * 0.9, 12.0);
+        float pulse = exp(-pow((d - r) * 3.0, 2.0)) * (1.0 - r / 12.0);
         vec3 glow = vec3(0.13, 0.83, 0.93);
         col += glow * (major * 0.22 + minor * 0.12) * fade * (0.75 + pulse * 2.0);
         col += glow * pulse * 0.05;
@@ -185,9 +185,11 @@ export function AmbientParticles({ L, count = 320 }: { L: RoomLayout; count?: nu
     const pos = new Float32Array(count * 3);
     const ph = new Float32Array(count);
     for (let i = 0; i < count; i++) {
-      pos[i * 3] = L.minX + rnd() * (L.maxX - L.minX);
+      // inside the floor plan only (the plan is not a box)
+      const [px, pz] = sampleFloor(L, rnd);
+      pos[i * 3] = px;
       pos[i * 3 + 1] = 0.2 + rnd() * (L.height - 0.4);
-      pos[i * 3 + 2] = L.minZ + rnd() * (L.maxZ - L.minZ);
+      pos[i * 3 + 2] = pz;
       ph[i] = rnd() * 6.283;
     }
     const g = new THREE.BufferGeometry();

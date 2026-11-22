@@ -18,7 +18,7 @@ export const DYN_DOOR: DynamicBlockDef = {
     category: 'Architectural',
     subcategory: 'Doors & Openings',
     subcategoryTr: 'Kapılar ve Boşluklar',
-    description: 'AutoCAD-grade parametric door with interactive stretch, swing flip, and visibility states.',
+    description: 'Professional-grade parametric door with interactive stretch, swing flip, and visibility states.',
     descriptionTr: 'Etkileşimli genişlik esnetme, yön aynalama ve 90°/45°/kapalı açılma durumlu dinamik kapı.',
     icon: '🚪',
     citation: {

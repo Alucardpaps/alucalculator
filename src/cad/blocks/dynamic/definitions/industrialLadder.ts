@@ -20,7 +20,7 @@ export const DYN_INDUSTRIAL_LADDER: DynamicBlockDef = {
     category: 'Mechanical',
     subcategory: 'Safety & Access Platforms',
     subcategoryTr: 'İş Güvenliği ve Erişim Platformları',
-    description: 'AutoCAD-grade parametric industrial safety ladder with fall-protection cage according to DIN EN ISO 14122-4.',
+    description: 'Professional-grade parametric industrial safety ladder with fall-protection cage according to DIN EN ISO 14122-4.',
     descriptionTr: 'DIN EN ISO 14122-4 normuna uygun düşme koruma kafesli, otomatik basamak dizilimli dinamik emniyet merdiveni.',
     icon: '🪜',
     citation: {

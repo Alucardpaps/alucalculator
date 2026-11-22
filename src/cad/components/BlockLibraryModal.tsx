@@ -54,7 +54,7 @@ export function BlockLibraryModal({ isOpen, onClose }: BlockLibraryModalProps) {
     const tCad = getCadTranslations(language);
 
     const categories: CategoryMeta[] = useMemo(() => [
-        { id: 'Dynamic', label: '⚡ ' + t12(language, 'Dynamic Blocks', 'Dinamik Bloklar'), description: t12(language, 'AutoCAD-grade parametric blocks with stretch, flip, arrays & standard sizes', 'Genişletilebilir, aynalanabilir, çoğalan ve standart ebatlı AutoCAD dinamik blokları') },
+        { id: 'Dynamic', label: '⚡ ' + t12(language, 'Dynamic Blocks', 'Dinamik Bloklar'), description: t12(language, 'Professional-grade parametric blocks with stretch, flip, arrays & standard sizes', 'Genişletilebilir, aynalanabilir, çoğalan ve standart ebatlı profesyonel dinamik bloklar') },
         { id: 'All', label: tCad.blockManager.allBlocks, description: t12(language, 'Complete library of ISO/DIN and custom blocks', 'ISO/DIN ve özel blokların eksiksiz kütüphanesi') },
         { id: 'Mechanical', label: '⚙️ ' + t12(language, 'Mechanical & Gears', 'Makine & Dişliler'), description: t12(language, 'Involute gears, chain sprockets, timing pulleys and transmission elements', 'Evolvent dişliler, makaralı zincir dişlileri, triger kasnakları ve aktarma elemanları') },
         { id: 'Fasteners', label: tCad.blockManager.fasteners, description: t12(language, 'Universal dynamic bolts, DIN 912 socket screws, nuts, washers & pins', 'Evrensel dinamik cıvatalar, ISO 4014, DIN 912 imbus, somunlar ve pullar') },

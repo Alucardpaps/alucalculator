@@ -430,9 +430,9 @@ export function MemberInspector({
                 <Copy size={10} />
                 <span>{tt('Clone', 'Kopyala')}</span>
               </MiniButton>
-              <MiniButton onClick={() => openPartStudioForPart(part.id)} title={tt('Edit features in Part Studio', 'Özellikleri Parça Stüdyosunda düzenle')}>
+              <MiniButton onClick={() => openPartStudioForPart(part.id)} title={tt('Edit features in Part Modeler', 'Özellikleri Parça Modelleyicide düzenle')}>
                 <Pencil size={10} />
-                <span>{tt('Part Studio', 'Parça Stüdyosu')}</span>
+                <span>{tt('Part Modeler', 'Parça Modelleyici')}</span>
               </MiniButton>
             </>
           }

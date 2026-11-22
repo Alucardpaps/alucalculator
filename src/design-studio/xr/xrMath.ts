@@ -32,6 +32,20 @@ export interface ModelTransform {
   scale: number;
   /** World position of the scene origin (metres). */
   position: Vec3;
+  /** Tabletop turn about the vertical axis through `pivot` (rad), from the two-hand gesture. */
+  yaw?: number;
+  /** World XZ point the tabletop model turns about (its framed centre). */
+  pivot?: [number, number];
+}
+
+function turnAbout(p: Vec3, t: ModelTransform, sign: 1 | -1): Vec3 {
+  if (!t.yaw || !t.pivot) return p;
+  const c = Math.cos(sign * t.yaw);
+  const s = Math.sin(sign * t.yaw);
+  const dx = p[0] - t.pivot[0];
+  const dz = p[2] - t.pivot[1];
+  // rotation about +Y: x' = x cos + z sin, z' = −x sin + z cos
+  return [t.pivot[0] + dx * c + dz * s, p[1], t.pivot[1] - dx * s + dz * c];
 }
 
 export interface TabletopOptions {
@@ -78,11 +92,12 @@ export function scaleRatioLabel(scale: number): string {
 }
 
 export function sceneToWorld(p: Vec3, t: ModelTransform): Vec3 {
-  return [p[0] * t.scale + t.position[0], p[1] * t.scale + t.position[1], p[2] * t.scale + t.position[2]];
+  return turnAbout([p[0] * t.scale + t.position[0], p[1] * t.scale + t.position[1], p[2] * t.scale + t.position[2]], t, 1);
 }
 
 export function worldToScene(p: Vec3, t: ModelTransform): Vec3 {
-  return [(p[0] - t.position[0]) / t.scale, (p[1] - t.position[1]) / t.scale, (p[2] - t.position[2]) / t.scale];
+  const q = turnAbout(p, t, -1);
+  return [(q[0] - t.position[0]) / t.scale, (q[1] - t.position[1]) / t.scale, (q[2] - t.position[2]) / t.scale];
 }
 
 /** Rounds to the nearest multiple of step (step ≤ 0 = no snapping). Never returns −0. */

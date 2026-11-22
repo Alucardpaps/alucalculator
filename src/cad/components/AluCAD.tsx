@@ -1016,7 +1016,7 @@ export function AluCAD({
                   className={`px-2 py-0.5 rounded flex items-center gap-1 transition-all ${
                     viewMode === 'mobile' ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold' : 'text-slate-400 hover:text-white'
                   }`}
-                  title="Force Mobile AutoCAD layout"
+                  title="Force mobile 2D CAD layout"
                 >
                   <Smartphone size={10} />
                   <span className="hidden sm:inline">Mobile</span>
@@ -1539,7 +1539,7 @@ export function AluCAD({
               <div className="flex items-center gap-2">
                 <Keyboard className="h-5 w-5 text-[var(--cyan)]" />
                 <h3 className="text-sm font-semibold tracking-wider text-[var(--ink)] uppercase font-mono">
-                  AutoCAD Keyboard Shortcuts & Aliases
+                  Classic CAD Shortcuts &amp; Aliases
                 </h3>
               </div>
               <button

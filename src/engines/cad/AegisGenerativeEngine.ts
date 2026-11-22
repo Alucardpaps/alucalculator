@@ -2329,7 +2329,7 @@ export type FeatureRebuild = NonNullable<GeneratedCadSolid['featurePart']> & {
 function featureResult(part: AiFeaturePart, build: FeatureBuild, ctx: BuildSolidContext, warnings: AiCadIssue[], repairRounds: number, docStandards: string[]) {
   const mat = part.materialId && MATERIAL_DENSITIES[part.materialId] ? { id: part.materialId, ...MATERIAL_DENSITIES[part.materialId] } : null;
   const massKg = mat ? Number(((build.volumeMm3 / 1000) * mat.density / 1000).toFixed(4)) : undefined;
-  const methodology = `Feature part: LLM interpretation via ${ctx.providerLabel}, evaluated by the Part Studio feature kernel (mesh CSG); standard sizes from repo tables (see standards); mass = kernel volume × density${repairRounds > 0 ? `; ${repairRounds} automatic repair round` : ''}. Heuristic Tier overall: verify before production.`;
+  const methodology = `Feature part: LLM interpretation via ${ctx.providerLabel}, evaluated by the Part Modeler feature kernel (mesh CSG); standard sizes from repo tables (see standards); mass = kernel volume × density${repairRounds > 0 ? `; ${repairRounds} automatic repair round` : ''}. Heuristic Tier overall: verify before production.`;
   const record: AiGenerationRecord = {
     metadata: buildEngineMetadata({
       moduleName: 'ai-feature-mass', engineVersion: '2', tier: 'Heuristic',

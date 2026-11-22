@@ -164,7 +164,7 @@ export const DYN_FASTENER: DynamicBlockDef = {
     category: 'Fasteners',
     subcategory: 'Universal Fasteners',
     subcategoryTr: 'Evrensel Bağlantı Elemanları & Delikler',
-    description: 'AutoCAD-grade universal fastener & hole: M3 to M36, stretch length/pitch/thread length, 2D cross-sections with 45° hatching, clearance & tapped holes, VDI 2230 calculation.',
+    description: 'Professional-grade universal fastener & hole: M3 to M36, stretch length/pitch/thread length, 2D cross-sections with 45° hatching, clearance & tapped holes, VDI 2230 calculation.',
     descriptionTr: 'Tek blokla tüm bağlantılar: M3-M36 metrik çap, serbest gövde/diş/delik esnetme, adım (paso) seçimi, 45° ISO 128 taramalı kesit görünüşü, geçiş ve kılavuz delikler.',
     icon: '🔩',
     calculatorRoute: '/bolt-torque',

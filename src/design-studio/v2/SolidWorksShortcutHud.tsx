@@ -201,7 +201,7 @@ export function SolidWorksShortcutHud({
         },
         {
           id: 'fasteners',
-          labelEn: 'Smart Fasteners',
+          labelEn: 'Auto Fasteners',
           labelTr: 'Akıllı Bağlantı Elemanı',
           icon: Wrench,
           color: 'var(--alu)',
@@ -305,7 +305,7 @@ export function SolidWorksShortcutHud({
         },
         {
           id: 'fasteners',
-          labelEn: 'Smart Fasteners',
+          labelEn: 'Auto Fasteners',
           labelTr: 'Akıllı Bağlantılar',
           icon: Wrench,
           color: 'var(--alu)',
@@ -450,7 +450,7 @@ export function SolidWorksShortcutHud({
 
       {/* Footer Hotkey Guide */}
       <div className="px-2.5 py-1 border-t border-[var(--line)] bg-[var(--bg-1)] flex items-center justify-between text-[10px] font-mono text-[var(--alu)]">
-        <span>{t12(language, 'SolidWorks S-Menu & Blender Modals', 'SolidWorks S-Menüsü & Blender Modalleri')}</span>
+        <span>{t12(language, 'Context Shortcut Menu & Modal Transforms', 'Bağlamsal Kısayol Menüsü ve Modal Dönüşümler')}</span>
         <span className="text-[9px] text-[var(--cyan)]">AluCalc CAD</span>
       </div>
     </div>

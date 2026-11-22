@@ -43,14 +43,16 @@ export function CalcVisual({ calcKey, schema, values, outputs }: { calcKey: stri
     },
     [built],
   );
+  const noRaycast = useRef(() => null).current;
   if (family === 'none' || !built) return <SchemaDiagramPlane schema={schema} values={values} />;
+  // display only: the model never takes the controller ray from the panels behind it
   return (
-    <group name="xr-calc-visual">
-      <mesh geometry={built.body}>
-        <meshStandardMaterial color="#9aa2ab" metalness={0.8} roughness={0.4} emissive="#161b21" />
+    <group name="xr-calc-visual" userData={{ family }}>
+      <mesh geometry={built.body} raycast={noRaycast}>
+        <meshStandardMaterial color={family === 'rcSection' ? '#8d8f8a' : '#9aa2ab'} metalness={family === 'rcSection' ? 0.05 : 0.8} roughness={family === 'rcSection' ? 0.9 : 0.4} emissive="#161b21" />
       </mesh>
       {built.accent && (
-        <mesh geometry={built.accent}>
+        <mesh geometry={built.accent} raycast={noRaycast}>
           <meshBasicMaterial color={XR_UI.cyan} side={THREE.DoubleSide} toneMapped={false} />
         </mesh>
       )}
@@ -68,6 +70,9 @@ export function visualNote(calcKey: string, schema: CalculatorSchemaV2, values: 
 }
 
 // ----------------------------------------------------------------------------- desktop SVG diagram fallback
+
+/** Lean of the diagram sheet back from vertical (rad). */
+const DIAGRAM_LEAN = 1.15;
 
 /** Renders the schema's own visualization.render() off-screen, takes its <svg> and draws it on a canvas texture. */
 function SchemaDiagramPlane({ schema, values }: { schema: CalculatorSchemaV2; values: Values }) {
@@ -132,8 +137,11 @@ function SchemaDiagramPlane({ schema, values }: { schema: CalculatorSchemaV2; va
   useEffect(() => () => geometry.dispose(), [geometry]);
   const noRaycast = useRef(() => null).current;
   if (!tex) return null;
+  // laid back like a sheet on a lectern (24° above the desk), so it neither stands through the desk
+  // console behind it nor hides it; lower edge just above the desk top
+  const h = 0.3 * tex.aspect;
   return (
-    <mesh name="xr-calc-diagram" geometry={geometry} position={[0, 0.3 * tex.aspect * 0.5 + 0.02, 0]} raycast={noRaycast}>
+    <mesh name="xr-calc-diagram" geometry={geometry} position={[0, (h / 2) * Math.cos(DIAGRAM_LEAN) + 0.006, 0.02]} rotation={[-DIAGRAM_LEAN, 0, 0]} raycast={noRaycast}>
       <meshBasicMaterial map={tex.texture} toneMapped={false} />
     </mesh>
   );

@@ -673,7 +673,7 @@ export const INTERCONNECTION_GRAPH: InterconnectionEdge[] = [
     targetModule: 'cad-dynamic-blocks',
     name: 'Export Flow Engineering Output to 2D CAD Dynamic Block',
     nameTr: 'Flow Hesaplama Çıktısını 2D CAD Dinamik Blokuna Aktar',
-    description: 'Instantiates AutoCAD-standard dynamic blocks from calculated Flow outputs with grip parameters.',
+    description: 'Instantiates parametric dynamic blocks from calculated Flow outputs with grip parameters.',
     descriptionTr: 'Hesaplanan Flow çıktılarından tutamaç parametreli standart dinamik bloklar üretir.',
     category: 'cad-nesting',
     icon: '📐',

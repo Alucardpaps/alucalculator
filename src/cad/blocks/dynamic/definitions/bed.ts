@@ -17,7 +17,7 @@ export const DYN_BED: DynamicBlockDef = {
     category: 'Furniture',
     subcategory: 'Bedroom',
     subcategoryTr: 'Yatak Odası',
-    description: 'AutoCAD-grade dynamic bed: snaps to standard mattress sizes, automatically arrays pillows and attaches nightstands.',
+    description: 'Professional-grade dynamic bed: snaps to standard mattress sizes, automatically arrays pillows and attaches nightstands.',
     descriptionTr: 'Standart yatak ebatlarına kenetlenen, yastıkları otomatik dizen ve komodinleri ekleyen dinamik yatak takımı.',
     icon: '🛏️',
     citation: {

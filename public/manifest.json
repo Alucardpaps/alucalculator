@@ -2,7 +2,7 @@
   "id": "com.alucalculator.os",
   "name": "AluCAD OS — Engineering Intelligence Platform",
   "short_name": "AluCAD OS",
-  "description": "Professional engineering intelligence platform with 86 verified engineering solvers, 3D CAD assembly workspace, real-time BOM generation, and AeGiS AI copilot. Built for mechanical designers, structural engineers, and factory floor technicians.",
+  "description": "Professional engineering intelligence platform with 86 verified engineering solvers, 3D CAD assembly workspace, real-time BOM generation, and the AeGiS AI assistant. Built for mechanical designers, structural engineers, and factory floor technicians.",
   "display": "standalone",
   "display_override": [
     "window-controls-overlay",

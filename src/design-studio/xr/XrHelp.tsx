@@ -18,7 +18,7 @@ import { useXrUiStore } from './xrUiStore';
 import { useXrSettings } from './xrSettingsStore';
 import { XR_UI, XrPanel, type XrPanelButton } from './XrCanvasUi';
 import { drawIcon, type XrIcon } from './xrIcons';
-import { drawFrame } from './xrPanelStyle';
+import { XR_MIN_STROKE, drawFrame, drawHeading, drawReadout, fitText, wrapToWidth } from './xrPanelStyle';
 import { roomLayout } from './xrMedia';
 
 const noRaycast = () => null;
@@ -50,7 +50,7 @@ interface HelpRow {
   text: string;
 }
 
-function HelpSheet({ rowsLeft, rowsRight, headLeft, headRight, widthM }: { rowsLeft: HelpRow[]; rowsRight: HelpRow[]; headLeft: string; headRight: string; widthM: number }) {
+function HelpSheet({ rowsLeft, rowsRight, headLeft, headRight, widthM, lang }: { rowsLeft: HelpRow[]; rowsRight: HelpRow[]; headLeft: string; headRight: string; widthM: number; lang: string }) {
   const heightM = widthM * 0.56;
   const canvas = useMemo(() => {
     const c = document.createElement('canvas');
@@ -76,37 +76,42 @@ function HelpSheet({ rowsLeft, rowsRight, headLeft, headRight, widthM }: { rowsL
     const h = canvas.height;
     g.clearRect(0, 0, w, h);
     drawFrame(g, w, h, false, 0.01);
+    // two columns like a printed reference card: engraved heading, then rows of
+    // [legend well with the control's icon] [name / what it does], hairline between rows
+    const colW = w / 2 - 90;
     const col = (x0: number, head: string, rows: HelpRow[]) => {
-      g.textAlign = 'left';
-      g.textBaseline = 'middle';
-      g.fillStyle = XR_UI.cyan;
-      g.font = `700 54px ${XR_UI.font}`;
-      g.fillText(head, x0, 90);
-      const rowH = (h - 170) / Math.max(rows.length, 1);
+      drawHeading(g, head, x0, 96, colW, 40, lang);
+      const top = 140;
+      const rowH = (h - top - 56) / Math.max(rows.length, 1);
+      const well = Math.min(96, rowH * 0.7);
       rows.forEach((r, i) => {
-        const y = 160 + rowH * i + rowH / 2;
-        drawIcon(g, r.icon, x0 + 44, y, 72, XR_UI.cyan, 2);
-        g.fillStyle = '#ffffff';
-        g.font = `700 40px ${XR_UI.font}`;
-        g.fillText(r.title, x0 + 110, y - 24);
+        const y0 = top + rowH * i;
+        const cy = y0 + rowH / 2;
+        drawReadout(g, { x: x0, y: cy - well / 2, w: well, h: well }, '');
+        drawIcon(g, r.icon, x0 + well / 2, cy, well * 0.62, XR_UI.cyan);
+        const tx = x0 + well + 28;
+        const maxW = colW - well - 28;
+        g.textBaseline = 'middle';
         g.fillStyle = XR_UI.ink;
-        let size = 32;
-        g.font = `500 ${size}px ${XR_UI.font}`;
-        const maxW = w / 2 - 170;
-        while (size > 20 && g.measureText(r.text).width > maxW) g.font = `500 ${(size -= 1)}px ${XR_UI.font}`;
-        g.fillText(r.text, x0 + 110, y + 22);
+        fitText(g, r.title, tx, y0 + rowH * 0.3, maxW, 40, '650', 'left');
+        g.fillStyle = XR_UI.muted;
+        const wrapped = wrapToWidth(g, r.text, maxW, `450 31px ${XR_UI.font}`, 2);
+        wrapped.forEach((ln, k) => fitText(g, ln, tx, y0 + rowH * 0.58 + k * 36, maxW, 31, '450', 'left'));
+        if (i < rows.length - 1) {
+          g.fillStyle = XR_UI.lineFaint;
+          g.fillRect(tx, Math.round(y0 + rowH) - 1, maxW, XR_MIN_STROKE);
+        }
       });
     };
     col(60, headLeft, rowsLeft);
     col(w / 2 + 30, headRight, rowsRight);
-    g.strokeStyle = 'rgba(120,200,220,0.25)';
-    g.lineWidth = 3;
-    g.beginPath();
-    g.moveTo(w / 2, 60);
-    g.lineTo(w / 2, h - 50);
-    g.stroke();
+    // centre divider: a machined groove (dark line with a light lip)
+    g.fillStyle = 'rgba(0,0,0,0.5)';
+    g.fillRect(w / 2 - 2, 70, 3, h - 130);
+    g.fillStyle = 'rgba(255,255,255,0.07)';
+    g.fillRect(w / 2 + 1, 70, 2, h - 130);
     texture.needsUpdate = true;
-  }, [canvas, texture, rowsLeft, rowsRight, headLeft, headRight]);
+  }, [canvas, texture, rowsLeft, rowsRight, headLeft, headRight, lang]);
   return (
     <mesh geometry={geometry} raycast={noRaycast} position={[0, heightM / 2 + 0.03, 0]}>
       <meshBasicMaterial map={texture} toneMapped={false} />
@@ -126,10 +131,10 @@ export function HelpPanel() {
       { icon: 'stick', title: t12(lang, 'Main-hand stick'), text: t12(lang, 'Left / right: turn. Change the style in VR settings.') },
       { icon: 'trigger', title: t12(lang, 'Trigger'), text: t12(lang, 'Point and pull: select and press buttons; hold to drag a part.') },
       { icon: 'grip', title: t12(lang, 'Grip'), text: t12(lang, 'Grab a part within reach. Grip + stick on the off hand picks palette sectors.') },
-      { icon: 'button', title: t12(lang, 'Main-hand top button'), text: t12(lang, 'Undo the last change.') },
+      { icon: 'button', title: t12(lang, 'Main-hand buttons'), text: t12(lang, 'Lower button (A or X): action wheel. Top button (B or Y): back to the room.') },
     ];
     const R: HelpRow[] = [
-      { icon: 'palette', title: t12(lang, 'Open palm'), text: t12(lang, 'Turn your off-hand palm toward your face: the palette appears.') },
+      { icon: 'palette', title: t12(lang, 'Open palm'), text: t12(lang, 'Turn a palm toward your face: that hand’s wheel appears.') },
       { icon: 'poke', title: t12(lang, 'Touch'), text: t12(lang, 'Press buttons and palette sectors with your index finger.') },
       { icon: 'pinch', title: t12(lang, 'Pinch far'), text: t12(lang, 'Pinch while pointing at something far away: select it.') },
       { icon: 'grab', title: t12(lang, 'Pinch near'), text: t12(lang, 'Pinch a part close to your hand and move it.') },
@@ -151,7 +156,7 @@ export function HelpPanel() {
   ];
   return (
     <group position={place.pos} rotation={[0, place.rotY, 0]} scale={uiScale} name="xr-help">
-      <HelpSheet widthM={1.1} headLeft={t12(lang, 'Controllers')} headRight={t12(lang, 'Hands')} rowsLeft={rows.L} rowsRight={rows.R} />
+      <HelpSheet lang={lang} widthM={1.1} headLeft={t12(lang, 'Controllers')} headRight={t12(lang, 'Hands')} rowsLeft={rows.L} rowsRight={rows.R} />
       <XrPanel name="xr-help-buttons" widthM={0.5} rowHeightM={0.04} cols={2} buttons={buttons} position={[0, -0.03, 0]} />
     </group>
   );
@@ -215,7 +220,7 @@ export function GuidedTour() {
             : t12(lang, 'Point at a part and hold the trigger to move it; the grip grabs parts within reach.'),
       },
       { target: 'station', title: t12(lang, 'Workstations'), text: t12(lang, 'Calculators and the 2D drafting table stand around the room. Palette › Modules brings one to you.') },
-      { target: 'settings', title: t12(lang, 'Comfort'), text: t12(lang, 'Palette › VR settings: dominant hand, turning, seated mode, menu size and more.') },
+      { target: 'settings', title: t12(lang, 'Comfort'), text: t12(lang, 'Action wheel › VR settings: dominant hand, turning, seated mode, menu size and more.') },
       { target: 'exit', title: t12(lang, 'Help and exit'), text: t12(lang, 'Palette › Help shows the controls and this tour again. Palette › Exit VR leaves VR.') },
     ],
     [lang, mode],
@@ -286,11 +291,11 @@ export function GuidedTour() {
       <group ref={arrow} name="xr-tour-arrow">
         <mesh rotation={[Math.PI, 0, 0]} raycast={noRaycast} position={[0, 0.06, 0]}>
           <coneGeometry args={[0.028, 0.08, 4]} />
-          <meshBasicMaterial color="#22d3ee" toneMapped={false} />
+          <meshBasicMaterial color={XR_UI.cyan} toneMapped={false} />
         </mesh>
         <mesh rotation={[-Math.PI / 2, 0, 0]} raycast={noRaycast} position={[0, -0.02, 0]}>
           <ringGeometry args={[0.035, 0.045, 24]} />
-          <meshBasicMaterial color="#22d3ee" transparent opacity={0.6} side={THREE.DoubleSide} toneMapped={false} />
+          <meshBasicMaterial color={XR_UI.cyan} transparent opacity={0.6} side={THREE.DoubleSide} toneMapped={false} />
         </mesh>
       </group>
     </>

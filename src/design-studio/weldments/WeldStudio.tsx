@@ -333,10 +333,10 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
             className={`px-2 py-1 rounded-[var(--radius-s)] border font-bold flex items-center gap-1 cursor-pointer shrink-0 ${
               machining ? 'bg-[var(--cyan)] border-[var(--cyan)] text-[var(--accent-ink)]' : 'bg-[var(--bg-2)] border-[var(--line)] text-[var(--cyan)] hover:bg-[var(--bg-3)]'
             }`}
-            title={t12(language, 'Machine the whole weldment like one part (Part Studio tools)', 'Tüm kaynaklı montajı tek parça gibi işle (Part Studio araçları)')}
+            title={t12(language, 'Machine the whole weldment like one part (Part Modeler tools)', 'Tüm kaynaklı montajı tek parça gibi işle (Parça Modelleyici araçları)')}
           >
             <Wrench size={11} />
-            <span>{t12(language, 'Machining (Part Studio)', 'Talaşlı İşleme (Part Studio)')}</span>
+            <span>{t12(language, 'Machining (Part Modeler)', 'Talaşlı İşleme (Parça Modelleyici)')}</span>
           </button>
 
           {/* New welds by picking two faces (ISO 2553 fillet / butt) */}
@@ -398,7 +398,7 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
 
           <div className="w-[1px] h-4 bg-slate-700 mx-1 shrink-0" />
 
-          {/* Cuts through the weldment are made with "Machining (Part Studio)"; the old sketch-cut toolbar is gone. */}
+          {/* Cuts through the weldment are made with "Machining (Part Modeler)"; the old sketch-cut toolbar is gone. */}
 
           {/* Drill Hole Through Weld */}
           <button
@@ -569,7 +569,7 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
                         openPartStudioForPart(p.id);
                       }}
                       className="p-1 text-[var(--muted)] hover:text-[var(--cyan)] rounded hover:bg-[var(--bg-3)] cursor-pointer"
-                      title={t12(language, 'Edit member in Part Studio', 'Bu parçayı Parça Stüdyosunda düzenle')}
+                      title={t12(language, 'Edit member in Part Modeler', 'Bu parçayı Parça Modelleyicide düzenle')}
                     >
                       <Pencil size={9} />
                     </button>

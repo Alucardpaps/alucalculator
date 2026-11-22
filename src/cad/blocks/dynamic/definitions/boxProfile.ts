@@ -64,7 +64,7 @@ export const DYN_BOX_PROFILE: DynamicBlockDef = {
     category: 'Structural',
     subcategory: 'Steel & Aluminum Hollow Sections',
     subcategoryTr: 'Kutu Profiller (Çelik & Alüminyum)',
-    description: 'AutoCAD-grade dynamic hollow structural section (SHS/RHS) with exact wall thicknesses, corner radii, cross-section, elevation, and 3D extrusion.',
+    description: 'Professional-grade dynamic hollow structural section (SHS/RHS) with exact wall thicknesses, corner radii, cross-section, elevation, and 3D extrusion.',
     descriptionTr: 'EN 10219 ve EN 10210 normunda kare ve dikdörtgen kutu profiller; et kalınlığı, köşe radyusları, boy esnetme ve atalet momenti.',
     icon: '📦',
     calculatorRoute: '/calculators/beam-deflection/',

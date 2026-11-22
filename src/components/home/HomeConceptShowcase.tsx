@@ -192,8 +192,8 @@ export const HOMEPAGE_CONCEPTS: ConceptDefinition[] = [
   {
     id: 10,
     nameTr: 'AeGiS Holografik Mühendislik Asistanı',
-    nameEn: 'AeGiS Holographic AI Copilot Showroom',
-    tag: 'AUTONOMOUS AI COPILOT · VDI 2230 / ISO',
+    nameEn: 'AeGiS Holographic AI Assistant Showroom',
+    tag: 'AUTONOMOUS AI ASSISTANT · VDI 2230 / ISO',
     subtitleTr: 'Mascot AeGiS parıldayan 3D mekanik montajı sunar ve anında hesaplama yapar',
     subtitleEn: 'AeGiS mascot drone presenting interactive 3D assembly with instant math',
     icon: Bot,

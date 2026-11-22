@@ -504,7 +504,7 @@ export default function RenderStudio() {
     <div className="fixed inset-0 z-[1000] flex flex-col bg-[var(--bg-0)] text-[var(--ink)]" role="dialog" aria-label={tr('Render', 'Render')}>
       <div className="flex items-center gap-3 border-b border-[var(--line)] bg-[var(--bg-1)] px-3 py-2">
         <span className="text-[13px] font-semibold">{tr('Realistic render', 'Gerçekçi render')}</span>
-        <span className="rounded-[var(--radius-s)] border border-[var(--line)] px-1.5 py-0.5 text-[11px] text-[var(--muted)]">{target === 'part' ? tr('Part Studio', 'Parça Stüdyosu') : tr('Assembly', 'Montaj')}</span>
+        <span className="rounded-[var(--radius-s)] border border-[var(--line)] px-1.5 py-0.5 text-[11px] text-[var(--muted)]">{target === 'part' ? tr('Part Modeler', 'Parça Modelleyici') : tr('Assembly', 'Montaj')}</span>
         <span className="flex items-center gap-1 text-[11px] text-[var(--muted)]" title={gpu.renderer}><Cpu size={13} />{shortGpuName(gpu.renderer)} · {tr('tier', 'seviye')} {gpu.tier}{gpu.webgpu ? ' · WebGPU' : ''}</span>
         <div className="flex-1" />
         <button type="button" onClick={close} className="rounded-[var(--radius-s)] p-1 text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]" aria-label={tr('Close', 'Kapat')}><X size={16} /></button>

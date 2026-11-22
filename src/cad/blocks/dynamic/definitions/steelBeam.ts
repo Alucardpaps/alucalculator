@@ -52,7 +52,7 @@ export const DYN_STEEL_BEAM: DynamicBlockDef = {
     category: 'Structural',
     subcategory: 'Steel Profiles',
     subcategoryTr: 'Çelik Profiller',
-    description: 'AutoCAD-grade dynamic steel beam: select profile standard from lookup table, stretch length, switch section/elevation/3D.',
+    description: 'Professional-grade dynamic steel beam: select profile standard from lookup table, stretch length, switch section/elevation/3D.',
     descriptionTr: 'Tablodan standart IPE/HEA/HEB/UPN profili seçilir, boyu esnetilir, kesit ve 3D katı modele anında dönüşür.',
     icon: '🏗️',
     citation: {

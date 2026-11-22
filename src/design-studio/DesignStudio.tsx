@@ -1316,8 +1316,8 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                     }`}
                     title={t12(
                       language,
-                      'SolidWorks Assembly Mate: Switch into 3D Mating Mode [M]',
-                      'SolidWorks Montaj İlişkisi: 3D Montajlama Moduna Geç [M]'
+                      'Assembly Mates: Switch into 3D Mating Mode [M]',
+                      'Montaj Bağlantıları: 3D Montajlama Moduna Geç [M]'
                     )}
                   >
                     <Link2 size={11} className={tool === 'mate' ? 'text-black' : 'text-cyan-400'} />
@@ -1332,8 +1332,8 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
                     className="px-2 py-0.5 rounded-[var(--radius-s)] flex items-center gap-1 text-[9px] font-bold text-amber-300 hover:bg-amber-500/20 transition-all cursor-pointer active:scale-95"
                     title={t12(
                       language,
-                      'SolidWorks Smart Fasteners & Toolbox: Detect coaxial holes & auto-assemble standard ISO bolts, nuts & mates',
-                      'SolidWorks Akıllı Bağlantı Elemanı: Eşmerkezli delikleri tara ve standart ISO cıvata, somun ve montaj ilişkilerini otomatik ekle'
+                      'Auto Fasteners & Fastener Library: Detect coaxial holes & auto-assemble standard ISO bolts, nuts & mates',
+                      'Otomatik Bağlantı Elemanları ve Bağlantı Elemanı Kütüphanesi: Eşmerkezli delikleri tara ve standart ISO cıvata, somun ve montaj bağlantılarını otomatik ekle'
                     )}
                   >
                     <Sparkles size={11} className="text-amber-400" />
@@ -2063,7 +2063,7 @@ export function DesignStudio({ embedded = false }: { embedded?: boolean }) {
               <div className="flex items-center gap-2 min-w-0">
                 <span className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/30 text-[9px] uppercase tracking-wider">
                   <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping" />
-                  <span>INVENTOR EDIT IN-PLACE</span>
+                  <span>EDIT IN-PLACE</span>
                 </span>
 
                 {/* Breadcrumbs: Top Assembly > Subassembly > Part */}

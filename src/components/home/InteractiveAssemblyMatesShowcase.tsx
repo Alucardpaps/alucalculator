@@ -480,7 +480,7 @@ export function InteractiveAssemblyMatesShowcase() {
     }
     if (isConcentric && isCoincident && isNutClamped && explodeProgress === 0) {
       return {
-        label: t12(language, 'FULLY DEFINED (SOLIDWORKS MATE OK)', 'TAM TANIMLI (SOLIDWORKS İLİŞKİSİ OK)'),
+        label: t12(language, 'FULLY DEFINED (ALL MATES OK)', 'TAM TANIMLI (TÜM BAĞLANTILAR OK)'),
         color: 'text-[var(--ok)] border-[var(--ok)]/40 bg-[var(--ok)]/10',
         dofCount: 0,
         badge: 'FULLY DEFINED',
@@ -601,10 +601,10 @@ export function InteractiveAssemblyMatesShowcase() {
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-[var(--ink)]">
-                {t12(language, 'SolidWorks-Style 3D Assembly & Smart Fasteners', 'SolidWorks Tipi 3D Montaj İlişkileri ve Otomatik Civata Montajı')}
+                {t12(language, '3D Assembly Mates & Auto Fasteners', '3D Montaj Bağlantıları ve Otomatik Bağlantı Elemanları')}
               </h2>
               <span className="hidden sm:inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
-                SOLIDWORKS 2026 MATE ENGINE
+                ALUCAD MATE ENGINE
               </span>
             </div>
             <p className="text-[10px] text-[var(--alu-dim)] font-mono">
@@ -739,7 +739,7 @@ export function InteractiveAssemblyMatesShowcase() {
                 }`}
               >
                 <Sparkles size={11} />
-                <span>Smart Fasteners</span>
+                <span>Auto Fasteners</span>
               </button>
 
               <button

@@ -19,7 +19,7 @@ export const DYN_FOUNDATION_COLUMN: DynamicBlockDef = {
     category: 'Structural',
     subcategory: 'Foundations & Concrete',
     subcategoryTr: 'Temeller ve Betonarme',
-    description: 'AutoCAD-grade parametric reinforced concrete isolated pad footing with column pier and punching shear perimeter.',
+    description: 'Professional-grade parametric reinforced concrete isolated pad footing with column pier and punching shear perimeter.',
     descriptionTr: 'TS 500 ve Eurocode 2 standardında ampatman, zımbalama çevresi ve kaçık temel opsiyonlu tekil pabuç bloğu.',
     icon: '🧱',
     citation: {

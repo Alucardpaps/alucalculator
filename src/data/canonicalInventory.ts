@@ -255,7 +255,7 @@ export const CANONICAL_TOOLS: readonly CanonicalToolEntry[] = [
   {
     "id": "flow",
     "route": "/flow",
-    "titleEn": "Engineering Flow Engine (Node-RED/NX)",
+    "titleEn": "Engineering Flow Engine",
     "titleTr": "Görsel Mühendislik Akış Motoru",
     "pillar": "cad_design",
     "badge": "FLOW",

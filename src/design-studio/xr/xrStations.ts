@@ -206,15 +206,28 @@ export function summonPose(head: { x: number; y: number; z: number }, forward: {
 }
 
 export const DESK_DEPTH_M = 0.55;
-export const HUB_ARC_RADIUS_M = 4.2;
+/** Calculator wing arc radius (m), centred on the hub start point: see roomLayout().calcArc. */
+export const HUB_ARC_RADIUS_M = 8;
 export const WALKWAY_M = 0.9;
+
+/** Desk width per station kind (m): the drafting table is wider. */
+export function deskWidth(st: Pick<Station, 'kind'>): number {
+  return st.kind === 'drafting' ? 1.3 : 0.9;
+}
 
 /**
  * Hub arc spaced from the real desk widths: neighbouring desks keep a ≥ `walkway` gap measured at
  * their INNER (front) edge, where tangent desks on an arc come closest. The set is centred straight
- * ahead (−Z); every desk faces the centre. Heuristic layout rule, checked by src/tests/xrLayout.test.ts.
+ * ahead (−Z) of `centre`; every desk faces the centre. Heuristic layout rule, checked by
+ * src/tests/xrLayout.test.ts.
  */
-export function hubArcLayout(widths: number[], radius = HUB_ARC_RADIUS_M, walkway = WALKWAY_M, depth = DESK_DEPTH_M): ArcSlot[] {
+export function hubArcLayout(
+  widths: number[],
+  radius = HUB_ARC_RADIUS_M,
+  walkway = WALKWAY_M,
+  depth = DESK_DEPTH_M,
+  centre: { x: number; z: number } = { x: 0, z: 0 },
+): ArcSlot[] {
   const n = widths.length;
   if (n === 0) return [];
   const rIn = radius - depth / 2;
@@ -223,6 +236,24 @@ export function hubArcLayout(widths: number[], radius = HUB_ARC_RADIUS_M, walkwa
   const mid = angles[n - 1] / 2;
   return angles.map((a0) => {
     const a = a0 - mid;
-    return { x: Math.sin(a) * radius, z: -Math.cos(a) * radius, rotY: -a };
+    return { x: centre.x + Math.sin(a) * radius, z: centre.z - Math.cos(a) * radius, rotY: -a };
   });
+}
+
+/**
+ * Hub floor poses for the stations (the studio is the holo-table, not a desk): the drafting table
+ * stands in the drafting zone, every calculator desk on the calculator wing's arc. Pure; the hub
+ * renders exactly these poses and src/tests/xrLayout.test.ts checks them against the floor plan.
+ */
+export function hubStationPoses(
+  stations: Pick<Station, 'id' | 'kind'>[],
+  room: { calcArc: { x: number; z: number; radius: number }; draftDesk: ArcSlot },
+  deskWidthOf: (st: Pick<Station, 'kind'>) => number = deskWidth,
+): Map<string, ArcSlot> {
+  const out = new Map<string, ArcSlot>();
+  const calc = stations.filter((s) => s.kind === 'calculators');
+  const slots = hubArcLayout(calc.map(deskWidthOf), room.calcArc.radius, WALKWAY_M, DESK_DEPTH_M, room.calcArc);
+  calc.forEach((s, i) => out.set(s.id, slots[i]));
+  for (const s of stations) if (s.kind === 'drafting') out.set(s.id, room.draftDesk);
+  return out;
 }

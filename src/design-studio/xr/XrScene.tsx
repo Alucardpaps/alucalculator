@@ -22,6 +22,7 @@ import { appearanceFor } from '@/design-studio/rendering/materialAppearance';
 import { resolvePartMaterial } from '@/design-studio/partMaterial';
 import { outOfScope } from '@/design-studio/subAssemblyScope';
 import { dragBlock } from '@/design-studio/assembly/partDrag';
+import { grabGroup, groupBlock, moveGroup } from './xrGrab';
 import { t12 } from '@/locales/t12';
 import { useXrScene } from './xrContext';
 import { useXrUiStore } from './xrUiStore';
@@ -133,6 +134,15 @@ interface GrabState {
   start: PartPose;
   pose: PartPose;
   lastLive: number;
+  /** assembly grab: start poses of every member (the grabbed part included); absent = single part */
+  group?: Record<string, PartPose>;
+  groupPoses?: Record<string, PartPose>;
+}
+
+function setMeshPose(m: THREE.Mesh | undefined, p: PartPose) {
+  if (!m) return;
+  m.position.set(p.position.x / 10, p.position.y / 10, p.position.z / 10);
+  m.rotation.set(p.rotation.x * DEG, p.rotation.y * DEG, p.rotation.z * DEG);
 }
 
 type XrPointerEvent = ThreeEvent<PointerEvent> & {
@@ -212,7 +222,20 @@ function XrPart({ part, selected, offsetCm = ZERO3, clip }: { part: DesignPart; 
       ui.setNotice(t12(ctx.language, 'Set the exploded view to 0 % to move parts'));
       return;
     }
-    if (dragBlock(ds, part.id) !== null) {
+    // assembly mode (default): the part's sub-assembly / mate group moves as one rigid body
+    const ids = ui.grabTarget === 'assembly' ? grabGroup(part.id, ds.parts, ds.mates ?? [], ds.subAssemblies ?? []) : [part.id];
+    let group: Record<string, PartPose> | undefined;
+    if (ids.length > 1) {
+      if (groupBlock(ids, ds.parts, ds.subAssemblies ?? []) !== null) {
+        ui.setNotice(t12(ctx.language, 'This assembly is fixed (a part is grounded or locked) and cannot be moved'));
+        return;
+      }
+      group = {};
+      for (const id of ids) {
+        const q = ds.parts.find((x) => x.id === id);
+        if (q) group[id] = { position: { ...q.position }, rotation: { ...q.rotation } };
+      }
+    } else if (dragBlock(ds, part.id) !== null) {
       ui.setNotice(t12(ctx.language, 'Part is fixed (grounded, locked or mated) and cannot be moved'));
       return;
     }
@@ -220,7 +243,7 @@ function XrPart({ part, selected, offsetCm = ZERO3, clip }: { part: DesignPart; 
     const ptr = localPointer(e);
     if (!ptr) return;
     const start: PartPose = { position: { ...part.position }, rotation: { ...part.rotation } };
-    grab.current = { pointerId: e.pointerId, partStart: partPoseToMatrix(start), pointerStart: ptr, start, pose: start, lastLive: 0 };
+    grab.current = { pointerId: e.pointerId, partStart: partPoseToMatrix(start), pointerStart: ptr, start, pose: start, lastLive: 0, group };
     ui.setGrabbing(true);
     (e.target as unknown as { setPointerCapture?: (id: number) => void })?.setPointerCapture?.(e.pointerId);
   };
@@ -236,7 +259,10 @@ function XrPart({ part, selected, offsetCm = ZERO3, clip }: { part: DesignPart; 
     const pose = snapPoseRelative(g.start, raw, { moveMm: ui.moveSnapMm, angleDeg: ui.angleSnapDeg });
     if (posesEqual(pose, g.pose)) return;
     g.pose = pose;
-    applyToMesh(pose);
+    if (g.group) {
+      g.groupPoses = moveGroup(g.group, partPoseToMatrix(g.start), partPoseToMatrix(pose));
+      for (const [id, p] of Object.entries(g.groupPoses)) setMeshPose(ctx.partMeshes.get(id), p);
+    } else applyToMesh(pose);
     const now = performance.now();
     if (now - g.lastLive > 120) {
       g.lastLive = now;
@@ -255,13 +281,16 @@ function XrPart({ part, selected, offsetCm = ZERO3, clip }: { part: DesignPart; 
     (e.target as unknown as { releasePointerCapture?: (id: number) => void })?.releasePointerCapture?.(e.pointerId);
     useXrUiStore.getState().setLive('');
     if (!commit || posesEqual(g.pose, g.start)) {
-      applyToMesh(g.start);
+      if (g.group) for (const [id, p] of Object.entries(g.group)) setMeshPose(ctx.partMeshes.get(id), p);
+      else applyToMesh(g.start);
       return;
     }
     // one undo step, written through the same store actions as the desktop gizmo
     const ds = useDesignStore.getState();
     ds.pushHistory();
-    ds.updateSelectedTransform({ position: g.pose.position, rotation: g.pose.rotation });
+    if (g.group && g.groupPoses) {
+      for (const [id, p] of Object.entries(g.groupPoses)) ds.updatePart(id, { position: p.position, rotation: p.rotation });
+    } else ds.updateSelectedTransform({ position: g.pose.position, rotation: g.pose.rotation });
     ds.applyMates();
   };
 
@@ -555,6 +584,7 @@ export function XrWorld() {
   const scaleMode = useXrUiStore((s) => s.scaleMode);
   const mode = useXrUiStore((s) => s.mode);
   const tableZoom = useXrUiStore((s) => s.tableZoom);
+  const tableYaw = useXrUiStore((s) => s.tableYaw);
   const explode = useXrUiStore((s) => s.explode);
   const section = useXrUiStore((s) => s.section);
   const offsets = useMemo(
@@ -603,10 +633,11 @@ export function XrWorld() {
 
   // tabletop = on the holo-table: centred on it, resting on its emitter top, fitted to its disc
   const holo = useMemo(() => roomLayout().holo, []);
-  const t = useMemo(
-    () => modelTransform(scaleMode, walk ? null : bounds, { zoom: tableZoom, heightM: holo.height + 0.012, distanceM: -holo.z, sizeM: holo.radius * 1.45 }),
-    [scaleMode, walk, bounds, tableZoom, holo],
-  );
+  const t = useMemo(() => {
+    const base = modelTransform(scaleMode, walk ? null : bounds, { zoom: tableZoom, heightM: holo.height + 0.012, distanceM: -holo.z, sizeM: holo.radius * 1.45 });
+    // two-hand turn of the whole assembly about the holo-table centre (tabletop only)
+    return walk ? base : { ...base, yaw: tableYaw, pivot: [holo.x, holo.z] as [number, number] };
+  }, [scaleMode, walk, bounds, tableZoom, tableYaw, holo]);
   ctx.xformRef.current = t;
 
   // start a step behind the front of the assembly, facing it (−Z); tabletop: stand at the table
@@ -629,7 +660,9 @@ export function XrWorld() {
     <>
       {!passthrough && <color attach="background" args={['#161a20']} />}
       {/* depth: far walls fade slightly into the room tone (VR only, no draw calls) */}
-      {!passthrough && <fog attach="fog" args={['#121821', 7, 16]} />}
+      {/* ~375 m² floor plan (xrMedia roomLayout): its farthest corners are ~16.5 m from the hub start, so
+          fog starts past them and only softens long looks down a wing; the garden opts out (XrGarden fades itself) */}
+      {!passthrough && <fog attach="fog" args={['#121821', 17, 40]} />}
       <ambientLight intensity={0.5} />
       <hemisphereLight args={['#dfe8ff', '#2b2f36', 0.55]} />
       <directionalLight position={[3, 6, 2]} intensity={1.1} />
@@ -644,17 +677,25 @@ export function XrWorld() {
       <ScreenshotService />
       <Floor walk={walk || !studio} visible={!passthrough} />
       <WorkshopRoom shell={!passthrough} hub={!studio} />
-      <RoomDevices />
+      {/* MR: no TV / radio / laptop either, only the parts and the UI */}
+      {!passthrough && <RoomDevices />}
       {studio ? (
         <>
           {/* tabletop: the model stands on the holo-table (XrRoom), no separate table box */}
           {/* tabletop: hidden until framed (never shown 1:1 at table height) */}
-          <group name="xr-model" position={t.position} scale={t.scale} visible={walk || !!bounds || parts.length === 0}>
+          <group position={[t.pivot?.[0] ?? 0, 0, t.pivot?.[1] ?? 0]} rotation={[0, t.yaw ?? 0, 0]}>
+          <group
+            name="xr-model"
+            position={[t.position[0] - (t.pivot?.[0] ?? 0), t.position[1], t.position[2] - (t.pivot?.[1] ?? 0)]}
+            scale={t.scale}
+            visible={walk || !!bounds || parts.length === 0}
+          >
             <group ref={ctx.sceneRef} name="xr-scene">
               {parts.map((p) => (
                 <XrPart key={p.id} part={p} selected={p.id === selectedId} offsetCm={offsets[p.id]} clip={section !== 'off'} />
               ))}
             </group>
+          </group>
           </group>
           <SelectionLabel />
           <MeasureLayer t={t} />

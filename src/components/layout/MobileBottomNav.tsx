@@ -22,6 +22,7 @@ import { AluCalcLogo } from '@/components/ui/AluCalcLogo';
 import { ALL_NAV_GROUPS } from './DesktopSidebar';
 import { getLocalizedNavTitle, getLocalizedNavItemLabel } from '@/locales/sidebarTranslations';
 import { getChrome } from '@/locales/chromeTranslations';
+import { linkPrefetch } from '@/lib/routes/heavyRoutes';
 
 const CATEGORY_TABS = [
   { id: 'all', labelEn: 'All', labelTr: 'Hepsi' },
@@ -147,7 +148,7 @@ export function MobileBottomNav() {
                     return (
                       <Link
                         key={item.id}
-                        href={item.href}
+                        href={item.href} prefetch={linkPrefetch(item.href)}
                         onClick={() => setDrawerOpen(false)}
                         onMouseEnter={() => setHoveredItemId(item.id)}
                         onMouseLeave={() => setHoveredItemId(null)}
@@ -204,7 +205,7 @@ export function MobileBottomNav() {
                 <AegisMascot size={28} variant="face" pose="auto" />
                 <div className="text-left">
                   <div className="text-xs font-bold text-[var(--cyan)] flex items-center gap-1.5">
-                    <span>AeGiS AI Copilot</span>
+                    <span>AeGiS AI Assistant</span>
                     <Sparkles size={11} className="text-[var(--cyan)]" />
                   </div>
                   <div className="text-[10px] text-[var(--alu-dim)]">{c.copilotSub}</div>
@@ -266,7 +267,7 @@ export function MobileBottomNav() {
 
           {/* 4. CAD / Workspace */}
           <Link
-            href="/design-studio"
+            href="/design-studio" prefetch={false}
             onClick={() => setDrawerOpen(false)}
             className="flex flex-1 flex-col items-center justify-center py-1 rounded-[var(--radius-s)] transition-colors text-[var(--cyan)]"
           >

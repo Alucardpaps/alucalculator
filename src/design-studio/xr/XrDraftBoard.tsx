@@ -35,6 +35,7 @@ import type { DraftTool } from './xrUiStore';
 
 const noRaycastFn = () => null;
 import { useDraftBridge, draftActions } from './xrDraftBridge';
+import { goBackToRoom } from './xrActions';
 import {
   type BoardView,
   type DraftPrim,
@@ -414,6 +415,7 @@ export default function XrDraftBoard({ language }: { language: string }) {
     ...tools.map(([id, label]) => ({ label: t12(language, label), active: tool === id, onSelect: () => useXrUiStore.getState().setDraftTool(id) })),
     { label: t12(language, 'Undo'), onSelect: () => useDraftBridge.getState().undo() },
     { label: t12(language, 'Fit'), onSelect: () => fit() },
+    { label: t12(language, 'Back to room'), span: 2, onSelect: goBackToRoom },
   ];
 
   const toolLabel: Record<string, string> = { line: 'Line', circle: 'Circle', arc: 'Arc', rect: 'Rectangle', dim: 'Dimension', erase: 'Erase' };

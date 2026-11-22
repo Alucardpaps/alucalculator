@@ -96,7 +96,7 @@ export function exportDynamicBlockToXT(
     lines.push('! schema: 32001');
     lines.push(`! date: ${dateStr}`);
     lines.push(`! title: AluCAD OS CAD Solid Model - ${baseName}`);
-    lines.push('! target: SolidWorks / Siemens NX / Onshape Universal Exchange');
+    lines.push('! target: universal Parasolid text exchange');
     lines.push('! unit: Millimetre (1.0)');
     lines.push('**END_OF_HEADER');
 

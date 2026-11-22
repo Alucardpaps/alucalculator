@@ -515,7 +515,7 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
       icon={<Sparkles size={15} className="text-cyan-400" />}
       label={t12(language, 'Dyn Block', 'Dinamik Blok')}
       onClick={() => setIsDynModalOpen(true)}
-      title={t12(language, 'Open AutoCAD / 2D CAD Dynamic Blocks Library (Flanges, Gears, Pulleys, Profiles, Bolts, etc.)', 'AutoCAD / 2D CAD Dinamik Blok Kütüphanesini Aç (Flanş, Dişli, Kasnak, Profil, Cıvata vb.)')}
+      title={t12(language, 'Open 2D CAD Dynamic Blocks Library (Flanges, Gears, Pulleys, Profiles, Bolts, etc.)', '2D CAD Dinamik Blok Kütüphanesini Aç (Flanş, Dişli, Kasnak, Profil, Cıvata vb.)')}
     />
   );
 
@@ -2452,7 +2452,7 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
       ) : (
       <div className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-[var(--line)] bg-[var(--bg-1)] px-2 py-1">
         <div className="mr-2 flex shrink-0 flex-col leading-tight">
-          <span className="text-[12px] font-semibold text-[var(--ink)]">{t12(language, 'Part Studio', 'Parça Stüdyosu')}</span>
+          <span className="text-[12px] font-semibold text-[var(--ink)]">{t12(language, 'Part Modeler', 'Parça Modelleyici')}</span>
           <span className="text-[10px] text-[var(--cyan)]">{mode === 'sketch' ? `✏️ ${sketchFeature?.name ?? ''} · ${sketchFeature?.planeLabel ?? ''}` : mode === 'feature' ? t12(language, 'Feature', 'Özellik') : t12(language, 'Model', 'Model')}</span>
         </div>
         <Sep />
@@ -2904,7 +2904,7 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
                 <span className="text-xs font-bold text-[var(--cyan)] font-mono">
                   {t12(language, 'ALUCAD DYNAMIC BLOCKS LIBRARY', 'ALUCAD DİNAMİK BLOK KÜTÜPHANESİ')}
                 </span>
-                <span className="text-[10px] text-[var(--muted)] font-mono">AutoCAD 2D CAD & Part Studio</span>
+                <span className="text-[10px] text-[var(--muted)] font-mono">2D CAD & Part Modeler</span>
               </div>
               <button
                 type="button"

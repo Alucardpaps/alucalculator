@@ -1213,7 +1213,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                     <div className="flex flex-col gap-1 pt-2">
                       <button type="button" onClick={() => { setShapeCatalogOpen(true); setAddMenuOpen(false); }} className="px-2 py-1.5 rounded-[var(--radius-s)] hover:bg-[var(--hover)] text-left font-bold text-[var(--ink)] cursor-pointer">{t12(language, 'Full Catalog', 'Tüm Katalog')}</button>
                       <button type="button" onClick={() => { setTemplatesMenuOpen(true); setAddMenuOpen(false); }} className="px-2 py-1.5 rounded-[var(--radius-s)] hover:bg-[var(--hover)] text-left font-bold text-[var(--ink)] cursor-pointer" title={t12(language, 'Open Assembly Templates Window', 'Hazır Montaj Şablonları Penceresini Aç')}>{t12(language, 'Assembly Templates', 'Hazır Montaj Şablonları')}</button>
-                      <button type="button" onClick={() => { setDynBlockModalOpen(true); setAddMenuOpen(false); }} className="px-2 py-1.5 rounded-[var(--radius-s)] hover:bg-[var(--hover)] text-left font-bold text-[var(--ink)] cursor-pointer" title={t12(language, 'AutoCAD-Grade Dynamic Blocks Library', 'DWG & AutoCAD Tarzı Dinamik Bloklar Kütüphanesi')}>{t12(language, '⚡ Dynamic Blocks', '⚡ Dinamik Bloklar')}</button>
+                      <button type="button" onClick={() => { setDynBlockModalOpen(true); setAddMenuOpen(false); }} className="px-2 py-1.5 rounded-[var(--radius-s)] hover:bg-[var(--hover)] text-left font-bold text-[var(--ink)] cursor-pointer" title={t12(language, 'Professional-Grade Dynamic Blocks Library', 'Profesyonel Dinamik Bloklar Kütüphanesi')}>{t12(language, '⚡ Dynamic Blocks', '⚡ Dinamik Bloklar')}</button>
                       <button type="button" onClick={() => { openSheetMetalWorkspace(); setAddMenuOpen(false); }} className="px-2 py-1.5 rounded-[var(--radius-s)] hover:bg-[var(--hover)] text-left font-bold text-[var(--ink)] cursor-pointer" title={t12(language, '3D Parametric Sheet Metal & Unfolder (DIN 6935)', '3B Parametrik Sac Levha ve Açınım Simülatörü (DIN 6935)')}>{t12(language, 'Sheet Metal', 'Sac Levha (Sheet Metal)')}</button>
                       <button type="button" onClick={() => { setCadAcademyModalOpen(true); setAddMenuOpen(false); }} className="px-2 py-1.5 rounded-[var(--radius-s)] hover:bg-[var(--hover)] text-left font-bold text-[var(--ink)] cursor-pointer" title={t12(language, 'CAD Academy (Interactive Masterclasses)', 'CAD Akademisi (SolidWorks, Inventor, NX, CATIA, Blender Eğitimleri)')}>{t12(language, 'CAD Academy', 'CAD Akademisi')}</button>
                     </div>
@@ -1232,7 +1232,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                   <span>{t12(language, '+ New Mate', '+ Yeni İlişki')}</span>
                 </button>
                 <button type="button" onClick={() => openFastenersModal()} className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] hover:border-[var(--cyan)] text-[var(--ink)] font-bold cursor-pointer">
-                  {t12(language, 'Smart Fasteners', 'Akıllı Cıvatalar')}
+                  {t12(language, 'Auto Fasteners', 'Otomatik Bağlantı Elemanları')}
                 </button>
               </div>
               <div className="flex items-center gap-1">
@@ -2061,8 +2061,8 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                         <p className="text-[10px] leading-snug text-[var(--muted)]">
                           {t12(
                             language,
-                            'This AI feature part is built from its feature tree. Change sizes with an AI prompt (e.g. "make it 10 mm thicker") or in Part Studio.',
-                            'Bu AI özellik parçası özellik ağacından üretilir. Ölçüleri bir AI komutuyla (ör. "10 mm kalınlaştır") veya Parça Stüdyosunda değiştirin.'
+                            'This AI feature part is built from its feature tree. Change sizes with an AI prompt (e.g. "make it 10 mm thicker") or in Part Modeler.',
+                            'Bu AI özellik parçası özellik ağacından üretilir. Ölçüleri bir AI komutuyla (ör. "10 mm kalınlaştır") veya Parça Modelleyicide değiştirin.'
                           )}
                         </p>
                       ) : (
@@ -2870,7 +2870,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
             <div className="flex items-center justify-between px-4 py-2.5 bg-[var(--bg-1)] border-b border-[var(--line)]">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-[var(--cyan)] font-mono">⚡ ALUCAD DYNAMIC BLOCKS & 3D STUDIO</span>
-                <span className="text-[10px] text-[var(--alu)] font-mono">AutoCAD-Grade Parametric Library</span>
+                <span className="text-[10px] text-[var(--alu)] font-mono">Professional-Grade Parametric Library</span>
               </div>
               <button
                 onClick={() => {

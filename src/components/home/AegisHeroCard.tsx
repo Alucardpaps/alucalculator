@@ -164,7 +164,14 @@ function AegisHeroCardImpl({ size = 260, lookAt = null, greet = false, forcedPos
   useEffect(() => {
     if (!visible || reduced || dragging || hovered || forcedPose) return;
     let waypoint = 0;
+    // a short show, then AeGiS settles (and the mascot rests its CPU-heavy part animations);
+    // hover, drag or scrolling back into view re-runs this effect and starts a new show
+    let rounds = 0;
     const interval = window.setInterval(() => {
+      if (++rounds > 2) {
+        clearInterval(interval);
+        return;
+      }
       const roll = Math.random();
       if (roll < 0.4) {
         waypoint = (waypoint + 1) % PATROL_WAYPOINTS.length;

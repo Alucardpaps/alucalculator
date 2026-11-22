@@ -16,7 +16,7 @@ export const DYN_ROOF_TRUSS: DynamicBlockDef = {
     category: 'Structural',
     subcategory: 'Roofing & Trusses',
     subcategoryTr: 'Çatı ve Makaslar',
-    description: 'AutoCAD-grade parametric roof truss: stretch span and pitch angle; struts and panels array automatically.',
+    description: 'Professional-grade parametric roof truss: stretch span and pitch angle; struts and panels array automatically.',
     descriptionTr: 'Açıklık ve çatı eğimi esnetilebilir, dikme ve diyagonalleri otomatik hesaplayıp dizen çatı makası.',
     icon: '🏠',
     citation: {

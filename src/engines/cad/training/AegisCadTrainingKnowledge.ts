@@ -306,7 +306,7 @@ ${IMAGE_VISUAL_DECOMPOSITION_PROTOCOL}
 OUTPUT: exactly ONE JSON object, no prose, no markdown fences. Choose the format:
 
 FORMAT D — feature part (PREFERRED for one machined part: flanges, plates, bushings, covers, hubs, spacers).
-The kernel builds it with real features (revolve/extrude, standard holes, bores, pockets) and keeps it editable in Part Studio.
+The kernel builds it with real features (revolve/extrude, standard holes, bores, pockets) and keeps it editable in the Part Modeler.
 { "format": "part", "name": string, "materialId": string,
   "base": { "type": "revolve", "profile": [{"x": radius ≥ 0, "y": height ≥ 0, "r"?: fillet, "c"?: chamfer}, …] }
         | { "type": "extrude", "rect": {"width" (X), "depth" (Z), "cornerRadius"?} | "circle": {"diameter"} | "outline": [{"x","y" (= Z), "r"?, "c"?}…],

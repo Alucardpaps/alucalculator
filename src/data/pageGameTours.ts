@@ -194,7 +194,7 @@ export const PAGE_GAME_TOURS: Record<PageGameTourConfig['pageKey'], PageGameTour
     routePattern: '/cad-editor',
     questTitleTr: 'BÖLÜM 3: 2B ALUCAD, 49+ DİNAMİK BLOK & KESİM OPTİMİZASYONU',
     questTitleEn: 'STAGE 3: 2D ALUCAD, 49+ DYNAMIC BLOCKS & NESTING',
-    subtitleTr: 'AutoCAD kalitesinde 2B teknik çizim yap, ISO 128 taramalı dinamik blokları sürükle ve sac kesim planı çıkar!',
+    subtitleTr: 'Profesyonel kalitede 2B teknik çizim yap, ISO 128 taramalı dinamik blokları sürükle ve sac kesim planı çıkar!',
     subtitleEn: 'Draft 2D drawings, stretch parametric ISO/DIN dynamic blocks with live grips, and optimize sheet cutting!',
     nextPageHref: '/calculators',
     nextPageLabelTr: 'Mühendislik Çözücüleri Turuna Geç →',

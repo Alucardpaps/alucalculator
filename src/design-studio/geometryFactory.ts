@@ -1618,7 +1618,11 @@ export function createRawBaseShapeGeometry(part: DesignPart, isSculpt = false): 
     }
 
     if (shape) {
-      const steps = Math.abs(betaDeg) > 0.1 ? Math.max(16, Math.round((depthMm / CAD_MM) * 15)) : 1;
+      // helix: one extrusion step per ~0.75° of profile twist over the face width (4…64). The old
+      // fixed 15 steps/cm built ~330k triangles for a 40 mm wide z=60 helical wheel whose face only
+      // twists ~4°; on a headset that much geometry could fail to upload and the gear went missing.
+      const twistDeg = specs.pitchRadius > 0.01 ? (Math.abs(depthMm * Math.tan((betaDeg * Math.PI) / 180)) / specs.pitchRadius) * (180 / Math.PI) : 0;
+      const steps = Math.abs(betaDeg) > 0.1 ? Math.min(64, Math.max(4, Math.ceil(twistDeg / 0.75))) : 1;
       const geom = extrudeClosedContour(shape, depthMm, steps);
       if (Math.abs(betaDeg) > 0.1 && specs.pitchRadius > 0.01) {
         const betaRad = (betaDeg * Math.PI) / 180;

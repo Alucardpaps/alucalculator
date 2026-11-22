@@ -1,10 +1,11 @@
 'use client';
 
 /**
- * The "paint palette": a radial menu held in the off hand (left controller grip, or the left palm
- * when hand tracking). Same pattern at every station: the ring shows the current page, the centre
- * goes back. Root page: Modules (summon a station in front of you), Tools of the active station,
- * Undo / Redo, Hub / 3D studio, AI, Exit VR.
+ * The "paint palette": the NAVIGATION wheel on the off hand (controller grip, or the palm when hand
+ * tracking). Same pattern at every station: the ring shows the current page, the centre goes back.
+ * Root page: Modules (summon a station in front of you), Tools of the active station, Project,
+ * Hub / 3D studio, Help, More, Back to room. Edit actions (Undo / Redo / Section / …) live on the
+ * main hand's action wheel (XrDock.tsx).
  *
  * One disc = one draw call; sectors are hit-tested by angle from the hit UV, so the dominant hand's
  * ray, a poke with the index finger, or the off-hand thumbstick (XrControllers) all pick the same way.
@@ -23,12 +24,14 @@ import { useXrScene } from './xrContext';
 import { DRAFT_SCALES, useXrUiStore, type DraftTool } from './xrUiStore';
 import { XR_UI, XrLabel, type XrPanelLine } from './XrCanvasUi';
 import { drawIcon, type XrIcon } from './xrIcons';
+import { XR_WHEEL, drawSectorKey, fitText, keyInk, type KeyState } from './xrPanelStyle';
 import { buildStations, paletteSector, summonPose, type Station } from './xrStations';
 import { spotInFrontMm } from './XrScene';
 import { XR_PRIMITIVES } from './XrMenu';
 import { pressFeedback } from './xrFeedback';
-import { draftActions, useCadUndoBridge } from './xrDraftBridge';
+import { draftActions } from './xrDraftBridge';
 import { useXrSettings } from './xrSettingsStore';
+import { backToRoomItem, goBackToRoom, nextExplode, paletteRootItems } from './xrActions';
 import { clearPendingOpen, pendingOpen, requestScreenshot, vrOpenPending, vrPickProject, vrSaveProject } from './xrProject';
 
 let stationsCache: Station[] | null = null;
@@ -56,7 +59,6 @@ export interface PaletteModel {
 }
 
 const MAX_RING = 12;
-const EXPLODE_STEPS = [0, 0.25, 0.5, 1];
 const NO_STATS = { calls: 0, triangles: 0, fps: 0 };
 
 function fmtK(n: number): string {
@@ -84,16 +86,12 @@ export function usePaletteModel(): PaletteModel {
   const settingsOpen = useXrSettings((s) => s.panelOpen);
   const helpOpen = useXrUiStore((s) => s.helpOpen);
   const selected = useDesignStore((s) => (s.selectedId ? s.parts.find((p) => p.id === s.selectedId) ?? null : null));
-  const canUndo3d = useDesignStore((s) => s.historyPast.length > 0);
-  const canRedo3d = useDesignStore((s) => s.historyFuture.length > 0);
-  const cad = useCadUndoBridge();
   const [pageOf, setPageOf] = useState<Record<string, number>>({});
   const ui = useXrUiStore.getState;
   const ds = useDesignStore.getState;
   const stations = getStations();
   const active = stations.find((s) => s.id === activeId) ?? stations[0];
   const page = path[path.length - 1] ?? 'root';
-  const drafting = active.kind === 'drafting';
 
   const summonStation = (st: Station) => {
     if (st.kind === 'studio') {
@@ -112,28 +110,7 @@ export function usePaletteModel(): PaletteModel {
   let items: PaletteItem[] = [];
   if (page === 'root') {
     title = t12(lang, active.label);
-    items = [
-      { icon: 'modules', label: t12(lang, 'Modules'), onSelect: () => ui().pushPalette('modules') },
-      { icon: 'tools', label: t12(lang, 'Tools'), onSelect: () => ui().pushPalette('tools') },
-      {
-        icon: 'undo',
-        label: t12(lang, 'Undo'),
-        disabled: drafting ? !cad.canUndo : !canUndo3d,
-        onSelect: () => (drafting ? cad.undo() : ds().undo()),
-      },
-      {
-        icon: 'redo',
-        label: t12(lang, 'Redo', 'Yinele'),
-        disabled: drafting ? !cad.canRedo : !canRedo3d,
-        onSelect: () => (drafting ? cad.redo() : ds().redo()),
-      },
-      mode === 'studio'
-        ? { icon: 'hub', label: t12(lang, 'Hub'), onSelect: () => ui().setMode('hub') }
-        : { icon: 'studio', label: t12(lang, '3D Studio'), onSelect: () => ui().setMode('studio') },
-      { icon: 'project', label: t12(lang, 'Project'), onSelect: () => ui().pushPalette('project') },
-      { icon: 'help', label: t12(lang, 'Help'), active: helpOpen, onSelect: () => ui().setHelp(!ui().helpOpen) },
-      { icon: 'palette', label: t12(lang, 'More'), onSelect: () => ui().pushPalette('more') },
-    ];
+    items = paletteRootItems({ mode, helpOpen }).map((a) => ({ icon: a.icon, label: t12(lang, a.labelKey, a.labelTr), active: a.active, disabled: a.disabled, onSelect: a.run }));
   } else if (page === 'more') {
     title = t12(lang, 'More');
     items = [
@@ -165,10 +142,12 @@ export function usePaletteModel(): PaletteModel {
           icon: 'explode',
           label: `${t12(lang, 'Exploded view')}: ${Math.round(explode * 100)} %`,
           active: explode > 0,
-          onSelect: () => ui().setExplode(EXPLODE_STEPS[(EXPLODE_STEPS.indexOf(explode) + 1) % EXPLODE_STEPS.length] ?? 0),
+          onSelect: () => ui().setExplode(nextExplode(explode)),
         },
         { icon: 'add', label: t12(lang, 'Add part'), onSelect: () => ui().pushPalette('add') },
         { icon: 'material', label: t12(lang, 'Material'), disabled: !selected, onSelect: () => ui().pushPalette('material') },
+        // VR Part Studio: feature tree + parameter steppers of the selected part (XrPartEditor)
+        { icon: 'tools', label: t12(lang, 'Part editor'), disabled: !selected, onSelect: () => selected && ui().setPartStudioPart(selected.id) },
         { icon: 'delete', label: t12(lang, 'Delete'), disabled: !selected, onSelect: () => ds().deleteSelected() },
         { icon: 'deselect', label: t12(lang, 'Deselect'), disabled: !selected, onSelect: () => ds().select(null) },
         { icon: 'snap', label: `${t12(lang, 'Move snap')}: ${moveSnap > 0 ? `${moveSnap} mm` : t12(lang, 'Off')}`, onSelect: () => ui().cycleMoveSnap() },
@@ -289,17 +268,21 @@ export function usePaletteModel(): PaletteModel {
     }));
   }
 
+  // every sub-page starts with Back to room (kept on every page of a long ring)
+  const roomItem: PaletteItem[] =
+    page === 'root' ? [] : [{ icon: 'hub', label: t12(lang, backToRoomItem().labelKey), onSelect: goBackToRoom }];
   // long rings are paged: the last sector becomes "More"
   const key = path.join('/');
-  if (items.length > MAX_RING) {
-    const per = MAX_RING - 1;
+  if (items.length + roomItem.length > MAX_RING) {
+    const per = MAX_RING - 1 - roomItem.length;
     const pages = Math.ceil(items.length / per);
     const pi = (pageOf[key] ?? 0) % pages;
     items = [
+      ...roomItem,
       ...items.slice(pi * per, pi * per + per),
       { label: `${t12(lang, 'More')} ${pi + 1}/${pages}`, onSelect: () => setPageOf((s) => ({ ...s, [key]: (pi + 1) % pages })) },
     ];
-  }
+  } else items = [...roomItem, ...items];
 
   const pageName: Record<string, string> = {
     modules: t12(lang, 'Modules'),
@@ -316,7 +299,8 @@ export function usePaletteModel(): PaletteModel {
     crumbs,
     items,
     centerLabel: path.length ? t12(lang, 'Back') : '◎',
-    onCenter: () => (path.length ? ui().popPalette() : undefined),
+    // root: the centre leaves the module view too, never a dead press
+    onCenter: () => (path.length ? ui().popPalette() : goBackToRoom()),
   };
 }
 
@@ -354,12 +338,114 @@ export interface XrPaletteProps {
   position?: [number, number, number];
   rotation?: [number, number, number];
   name?: string;
+  /** Receives the hovered sector label (default: the palette status line, `paletteHint`). */
+  onHint?: (label: string) => void;
 }
 
 const PX = 1024;
 
+/**
+ * Draws the whole wheel (sectors, icons, labels, centre button) on a PX×PX canvas. The only place
+ * the wheel's look lives, so a restyle touches this function alone (colours via XR_UI, icons via drawIcon).
+ */
+export function drawWheel(
+  g: CanvasRenderingContext2D,
+  model: Pick<PaletteModel, 'items' | 'centerLabel' | 'title'>,
+  st: { lit: number | null; pressedIdx: number | null; innerFrac: number },
+): void {
+  const { lit, pressedIdx, innerFrac } = st;
+  const n = Math.max(1, model.items.length);
+  const c = PX / 2;
+  const R = PX / 2 - 4;
+  const r0 = R * innerFrac;
+  g.clearRect(0, 0, PX, PX);
+  // housing: an anodised ring behind the keys, light on the upper rim, shadow on the lower
+  g.beginPath();
+  g.arc(c, c, R, 0, Math.PI * 2);
+  g.arc(c, c, r0 - 2, 0, Math.PI * 2, true);
+  g.fillStyle = XR_UI.bg;
+  g.fill('evenodd');
+  g.lineWidth = 3;
+  g.beginPath();
+  g.arc(c, c, R - 1.5, Math.PI * 1.05, Math.PI * 1.95);
+  g.strokeStyle = 'rgba(255,255,255,0.12)';
+  g.stroke();
+  g.beginPath();
+  g.arc(c, c, R - 1.5, Math.PI * 0.05, Math.PI * 0.95);
+  g.strokeStyle = 'rgba(0,0,0,0.5)';
+  g.stroke();
+  const step = (Math.PI * 2) / n;
+  for (let i = 0; i < n; i++) {
+    const it = model.items[i];
+    // sector i centred on 12 o'clock + i·step, clockwise (canvas angle 0 = 3 o'clock)
+    const mid = -Math.PI / 2 + i * step;
+    const ks: KeyState = {
+      hover: lit === i && !it.disabled,
+      pressed: pressedIdx === i && !it.disabled,
+      active: !!it.active,
+      disabled: !!it.disabled,
+    };
+    const rin = r0 + 4;
+    const rout = R - 6;
+    // a physical key: cap on a skirt, sinks when pressed, LED on the rim when active
+    const at = drawSectorKey(g, c, c, rin, rout, mid - step / 2, mid + step / 2, ks);
+    // legend: icon over up to two lines of text, all in the legend ink (state is shown by the LED)
+    const rm = Math.hypot(at.x - c, at.y - c);
+    const tx = at.x;
+    const ty = at.y;
+    const maxW = Math.min(rout - rin - 16, 2 * rm * Math.sin(step / 2) - 20);
+    const ink = keyInk(ks);
+    g.fillStyle = ink;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const iconSize = it.icon ? Math.round((rout - rin) * XR_WHEEL.iconFrac * (n > 9 ? 0.85 : 1)) : 0;
+    if (it.icon) drawIcon(g, it.icon, tx, ty - iconSize * 0.55, iconSize, ink);
+    const labelY = ty + (it.icon ? iconSize * 0.45 : 0);
+    const words = it.label.split(' ');
+    const linesOut: string[] = [];
+    let size = n > 9 ? 30 : 36;
+    g.font = `600 ${size}px ${XR_UI.font}`;
+    if (g.measureText(it.label).width > maxW && words.length > 1) {
+      const half = Math.ceil(words.length / 2);
+      linesOut.push(words.slice(0, half).join(' '), words.slice(half).join(' '));
+    } else linesOut.push(it.label);
+    while (size > 18 && linesOut.some((l) => g.measureText(l).width > maxW)) {
+      size -= 2;
+      g.font = `600 ${size}px ${XR_UI.font}`;
+    }
+    linesOut.forEach((l, k) => g.fillText(l, tx, labelY + (k - (linesOut.length - 1) / 2) * size * 1.1));
+  }
+  // centre button: a round key in a recessed well (back / close), the page title engraved under it
+  const hubPressed = pressedIdx === -1;
+  const hubHover = lit === -1;
+  g.beginPath();
+  g.arc(c, c, r0 - 2, 0, Math.PI * 2);
+  g.fillStyle = XR_UI.bg0;
+  g.fill();
+  const capR = r0 - (hubPressed ? 14 : 10);
+  g.beginPath();
+  g.arc(c, c + (hubPressed ? 3 : 0), capR, 0, Math.PI * 2);
+  g.fillStyle = hubPressed ? '#1a1f26' : hubHover ? XR_UI.bg4 : XR_UI.bg3;
+  g.fill();
+  g.lineWidth = 3;
+  g.strokeStyle = hubHover ? XR_UI.cyanDim : XR_UI.line;
+  g.stroke();
+  if (!hubPressed) {
+    g.beginPath();
+    g.arc(c, c, capR - 3, Math.PI * 1.1, Math.PI * 1.9);
+    g.strokeStyle = 'rgba(255,255,255,0.14)';
+    g.stroke();
+  }
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = XR_UI.ink;
+  fitText(g, model.centerLabel, c, c - 16 + (hubPressed ? 3 : 0), capR * 1.6, 34, '650', 'center');
+  g.fillStyle = XR_UI.muted;
+  fitText(g, model.title, c, c + 24 + (hubPressed ? 3 : 0), capR * 1.6, 24, '500', 'center');
+}
+
 /** Radial palette disc. Ray (trigger / pinch) and poke both press: pointer down + up on the same sector. */
-export function XrPalette({ model, highlight = null, radiusM = 0.12, position, rotation, name = 'xr-palette' }: XrPaletteProps) {
+export function XrPalette({ model, highlight = null, radiusM = 0.12, position, rotation, name = 'xr-palette', onHint }: XrPaletteProps) {
   const innerFrac = 0.3;
   const n = Math.max(1, model.items.length);
   const [hover, setHover] = useState<number | null>(null);
@@ -385,75 +471,16 @@ export function XrPalette({ model, highlight = null, radiusM = 0.12, position, r
   const key = JSON.stringify([model.title, model.centerLabel, model.items.map((i) => [i.label, i.icon, i.active, i.disabled]), lit, pressedIdx]);
   // hover hint line above the palette (store write only when the hovered sector changes)
   const hoverLabel = lit === -1 ? model.centerLabel : lit !== null ? (model.items[lit]?.label ?? '') : '';
+  const hintRef = useRef(onHint);
+  hintRef.current = onHint;
   useEffect(() => {
-    useXrUiStore.getState().setPaletteHint(hoverLabel);
+    if (hintRef.current) hintRef.current(hoverLabel);
+    else useXrUiStore.getState().setPaletteHint(hoverLabel);
   }, [hoverLabel]);
   useEffect(() => {
     const g = canvas.getContext('2d');
     if (!g) return;
-    const c = PX / 2;
-    const R = PX / 2 - 4;
-    const r0 = R * innerFrac;
-    g.clearRect(0, 0, PX, PX);
-    const step = (Math.PI * 2) / n;
-    for (let i = 0; i < n; i++) {
-      const it = model.items[i];
-      // sector i centred on 12 o'clock + i·step, clockwise (canvas angle 0 = 3 o'clock)
-      const mid = -Math.PI / 2 + i * step;
-      const a0 = mid - step / 2 + 0.012;
-      const a1 = mid + step / 2 - 0.012;
-      const sunk = pressedIdx === i && !it.disabled;
-      const rin = r0 + (sunk ? 10 : 4);
-      const rout = R - (sunk ? 10 : 0);
-      g.beginPath();
-      g.arc(c, c, rout, a0, a1);
-      g.arc(c, c, rin, a1, a0, true);
-      g.closePath();
-      g.fillStyle = sunk ? XR_UI.bg : it.active ? XR_UI.cyan : lit === i && !it.disabled ? XR_UI.bg3 : XR_UI.bg2;
-      g.fill();
-      g.lineWidth = lit === i ? 6 : 3;
-      g.strokeStyle = lit === i && !it.disabled ? XR_UI.cyan : XR_UI.line;
-      g.stroke();
-      // label: up to two lines at the sector's mid radius
-      const rm = (rin + rout) / 2;
-      const tx = c + Math.cos(mid) * rm;
-      const ty = c + Math.sin(mid) * rm;
-      const maxW = Math.min(rout - rin - 10, 2 * rm * Math.sin(step / 2) - 12);
-      g.fillStyle = it.disabled ? XR_UI.muted : it.active ? XR_UI.accentInk : XR_UI.ink;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      const iconSize = it.icon ? (n > 9 ? 44 : 52) : 0;
-      if (it.icon) drawIcon(g, it.icon, tx, ty - iconSize * 0.55, iconSize, it.disabled ? XR_UI.muted : it.active ? XR_UI.accentInk : XR_UI.cyan, 2.2);
-      const labelY = ty + (it.icon ? iconSize * 0.45 : 0);
-      const words = it.label.split(' ');
-      const linesOut: string[] = [];
-      let size = n > 9 ? 30 : 36;
-      g.font = `600 ${size}px ${XR_UI.font}`;
-      if (g.measureText(it.label).width > maxW && words.length > 1) {
-        const half = Math.ceil(words.length / 2);
-        linesOut.push(words.slice(0, half).join(' '), words.slice(half).join(' '));
-      } else linesOut.push(it.label);
-      while (size > 18 && linesOut.some((l) => g.measureText(l).width > maxW)) {
-        size -= 2;
-        g.font = `600 ${size}px ${XR_UI.font}`;
-      }
-      linesOut.forEach((l, k) => g.fillText(l, tx, labelY + (k - (linesOut.length - 1) / 2) * size * 1.1));
-    }
-    // centre button
-    g.beginPath();
-    g.arc(c, c, r0 - (pressedIdx === -1 ? 8 : 2), 0, Math.PI * 2);
-    g.fillStyle = lit === -1 ? XR_UI.bg3 : XR_UI.bg;
-    g.fill();
-    g.lineWidth = 4;
-    g.strokeStyle = XR_UI.cyan;
-    g.stroke();
-    g.fillStyle = XR_UI.cyan;
-    g.font = `700 34px ${XR_UI.font}`;
-    g.fillText(model.centerLabel, c, c - 18);
-    g.fillStyle = XR_UI.muted;
-    g.font = `500 24px ${XR_UI.font}`;
-    const tt = model.title.length > 18 ? model.title.slice(0, 17) + '…' : model.title;
-    g.fillText(tt, c, c + 22);
+    drawWheel(g, model, { lit, pressedIdx, innerFrac });
     texture.needsUpdate = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);

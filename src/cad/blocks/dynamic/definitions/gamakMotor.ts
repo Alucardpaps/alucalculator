@@ -69,7 +69,7 @@ export const DYN_GAMAK_MOTOR: DynamicBlockDef = {
     category: 'Mechanical',
     subcategory: 'Electric Motors & Drives',
     subcategoryTr: 'Elektrik Motorları & Sürücüler',
-    description: 'AutoCAD-grade dynamic Gamak 3-phase induction motor: AGM3EL IE3 series with true foot A/B, shaft d/l, B5 flange, terminal box, and live electrical metrics.',
+    description: 'Professional-grade dynamic Gamak 3-phase induction motor: AGM3EL IE3 series with true foot A/B, shaft d/l, B5 flange, terminal box, and live electrical metrics.',
     descriptionTr: 'Gamak Makina Sanayi A.Ş. AGM3EL IE3 serisi standart trifaze asenkron motor; B3 ayaklı, B5 flanşlı montaj, mil kama detayları ve canlı tork/akım hesabı.',
     icon: '⚡',
     calculatorRoute: '/calculators/3-phase-power/',

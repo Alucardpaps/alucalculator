@@ -49,7 +49,7 @@ export const DYN_SHEET_METAL_PLATE: DynamicBlockDef = {
     category: 'Mechanical',
     subcategory: 'Sheet Metal & Plates',
     subcategoryTr: 'Sac Metal, Plakalar ve Kesim',
-    description: 'AutoCAD-grade dynamic sheet metal plate: stretch W x L, configure 4-corner / grid / perimeter hole arrays, center cutouts, corner fillets, and cutting metrics.',
+    description: 'Professional-grade dynamic sheet metal plate: stretch W x L, configure 4-corner / grid / perimeter hole arrays, center cutouts, corner fillets, and cutting metrics.',
     descriptionTr: 'DIN EN 10131 normunda parametrik sac levha; en/boy esnetme, köşe/matris/çevre delik dizileri, merkez boşaltma kesikleri ve lazer kesim boyu.',
     icon: '📄',
     calculatorRoute: '/nesting-2d/',

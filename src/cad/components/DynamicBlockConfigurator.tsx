@@ -1467,7 +1467,7 @@ export function DynamicBlockConfigurator({
                         {/* On-canvas Grips Legend Overlay */}
                         <div className="absolute bottom-4 left-4 bg-[var(--bg-1)]/90 border border-[var(--line)] rounded p-2 text-[10px] font-mono space-y-1 shadow-lg pointer-events-none">
                             <div className="text-[9px] uppercase tracking-wider text-[var(--muted)] font-bold">
-                                {t12(language, 'Dynamic Grips', 'AutoCAD Dinamik Tutamaklar')}
+                                {t12(language, 'Dynamic Grips', 'Dinamik Tutamaklar')}
                             </div>
                             <div className="flex items-center gap-1.5 text-[var(--cyan)]">
                                 <span>▲</span>

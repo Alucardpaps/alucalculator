@@ -15,7 +15,7 @@ const DuolingoMainCampus = dynamic(
             🦉
           </div>
           <p className="text-xs font-mono text-cyan-400/80 uppercase tracking-widest">
-            Loading AluDuolingo Academy…
+            Loading AluCAD Academy…
           </p>
         </div>
       </div>

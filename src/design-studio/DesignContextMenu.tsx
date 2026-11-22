@@ -148,7 +148,7 @@ export function DesignContextMenu({
             <span className="flex items-center gap-2">
               <Box size={14} className="text-cyan-400 group-hover:scale-110 transition-transform" />
               <span className="text-xs font-bold text-[var(--ink)] group-hover:text-cyan-300">
-                {t12(language, 'Edit in Part Studio', 'Part Studio ile Düzenle')}
+                {t12(language, 'Edit in Part Modeler', 'Parça Modelleyici ile Düzenle')}
               </span>
             </span>
             <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-cyan-400 text-slate-950">STUDIO</span>
@@ -387,7 +387,7 @@ export function DesignContextMenu({
               onClose();
             }}
             className="w-full px-3 py-1.5 text-left hover:bg-[var(--bg-2)] hover:text-amber-300 flex items-center justify-between text-[var(--ink)] transition-colors group"
-            title={t12(language, 'Edit this part in assembly context (Inventor style)', 'Bu parçayı montaj içinde düzenle (Inventor stili)')}
+            title={t12(language, 'Edit this part in assembly context', 'Bu parçayı montaj içinde düzenle')}
           >
             <span className="flex items-center gap-2">
               <span className="text-amber-400 text-xs">🔧</span>

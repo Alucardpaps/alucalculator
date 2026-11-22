@@ -70,7 +70,7 @@ export const AD_LIMITS = {
  */
 export const NEVER_AD_ROUTES: readonly string[] = [
   '/', '/lite',
-  '/design-studio', '/part-studio', '/cad-editor', '/sketch-pad', '/parametric-cad', '/split-cad',
+  '/design-studio', '/part-modeler', '/part-studio', '/cad-editor', '/sketch-pad', '/parametric-cad', '/split-cad',
   '/flow', '/flow-world', '/fea', '/nesting-2d', '/cutting-optimizer',
   '/workspace', '/dashboard', '/login', '/settings', '/admin',
   '/pricing', '/license', '/verify', '/widget', '/mobile', '/field',

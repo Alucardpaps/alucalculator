@@ -2,7 +2,9 @@
 
 /**
  * Floating "Comfort & quality" panel (palette → Settings). Placed once in front of the user when
- * opened. Every value is a tap-to-cycle button; changes are saved in this browser right away.
+ * opened. Laid out like an instrument's setup page: section headings, latching keys with a status LED
+ * for on / off, detent sliders for stepped values (tap a detent to jump to it). Changes are saved in
+ * this browser right away.
  */
 
 import { useEffect, useState } from 'react';
@@ -71,11 +73,33 @@ export function SettingsPanel() {
   };
 
   const row = (label: string, value: string, onSelect: () => void, disabled = false): XrPanelButton[] => [
-    { label, info: true, tone: disabled ? 'muted' : 'ink' },
+    { label, info: true, tone: disabled ? 'muted' : 'ink', kind: 'label' },
     { label: value, onSelect, disabled },
   ];
+  /** On / Off as a latching key with a status LED. */
+  const toggle = (label: string, on: boolean, onSelect: () => void): XrPanelButton[] => [
+    { label, info: true, kind: 'label' },
+    { label: onOff(on), kind: 'toggle', active: on, onSelect },
+  ];
+  /** A stepped value as a detent slider: tap a detent to jump there; the value flag shows it. */
+  function slider<T>(label: string, list: readonly T[], current: T, show: (v: T) => string, apply: (v: T) => void, disabled = false): XrPanelButton[] {
+    return [
+      { label, info: true, tone: disabled ? 'muted' : 'ink', kind: 'label' },
+      {
+        label: show(current),
+        kind: 'slider',
+        detents: { count: list.length, index: Math.max(0, list.indexOf(current)) },
+        disabled,
+        onSelectIndex: (i) => apply(list[i]),
+        onSelect: () => apply(cycle(list, current)),
+      },
+    ];
+  }
+  const heading = (label: string): XrPanelButton => ({ label, info: true, kind: 'heading', span: 2 });
+  const turnLabel = (v: number) => (v === 0 ? t12(lang, 'Continuous') : `${v}°`);
 
   const buttons: XrPanelButton[] = [
+    heading(t12(lang, 'Comfort')),
     ...row(t12(lang, 'Dominant hand'), s.handedness === 'right' ? t12(lang, 'Right') : t12(lang, 'Left'), () =>
       set({ handedness: s.handedness === 'right' ? 'left' : 'right' }),
     ),
@@ -83,19 +107,21 @@ export function SettingsPanel() {
       set({ posture: s.posture === 'standing' ? 'seated' : 'standing' }),
     ),
     { label: t12(lang, 'Calibrate seated height (sit upright, look ahead)'), span: 2, onSelect: calibrate },
-    ...row(t12(lang, 'Turn style'), s.turn === 0 ? t12(lang, 'Continuous') : `${t12(lang, 'Snap')} ${s.turn}°`, () => set({ turn: cycle(TURN_STEPS, s.turn) })),
-    ...row(t12(lang, 'Movement'), s.locomotion === 'teleport' ? t12(lang, 'Teleport') : t12(lang, 'Continuous'), () =>
+    ...toggle(t12(lang, 'Comfort vignette'), s.vignette, () => set({ vignette: !s.vignette })),
+    ...slider(t12(lang, 'Menu size'), UI_SCALES, s.uiScale, pct, (v) => set({ uiScale: v })),
+    heading(t12(lang, 'Movement')),
+    ...row(t12(lang, 'Mode'), s.locomotion === 'teleport' ? t12(lang, 'Teleport') : t12(lang, 'Continuous'), () =>
       set({ locomotion: s.locomotion === 'teleport' ? 'smooth' : 'teleport' }),
     ),
-    ...row(t12(lang, 'Move speed'), `${s.moveSpeed} m/s`, () => set({ moveSpeed: cycle(MOVE_SPEEDS, s.moveSpeed) }), s.locomotion !== 'smooth'),
-    ...row(t12(lang, 'Comfort vignette'), onOff(s.vignette), () => set({ vignette: !s.vignette })),
-    ...row(t12(lang, 'Menu size'), pct(s.uiScale), () => set({ uiScale: cycle(UI_SCALES, s.uiScale) })),
-    ...row(t12(lang, 'Refresh rate'), hz(s.refresh), () => set({ refresh: cycle(REFRESH_STEPS, s.refresh) })),
-    ...row(t12(lang, 'Foveation'), fov(s.foveation), () => set({ foveation: cycle(FOVEATION_STEPS, s.foveation) })),
-    ...row(t12(lang, 'Auto quality'), onOff(s.autoQuality), () => set({ autoQuality: !s.autoQuality })),
-    ...row(`${t12(lang, 'Anti-aliasing (MSAA)')} *`, onOff(s.msaa), () => set({ msaa: !s.msaa })),
-    ...row(`${t12(lang, 'Render scale')} *`, pct(s.renderScale), () => set({ renderScale: cycle(RENDER_SCALES, s.renderScale) })),
-    ...row(t12(lang, 'Performance stats'), onOff(s.showStats), () => set({ showStats: !s.showStats })),
+    ...slider(t12(lang, 'Turn style'), TURN_STEPS, s.turn, turnLabel, (v) => set({ turn: v })),
+    ...slider(t12(lang, 'Move speed'), MOVE_SPEEDS, s.moveSpeed, (v) => `${v} m/s`, (v) => set({ moveSpeed: v }), s.locomotion !== 'smooth'),
+    heading(t12(lang, 'Display')),
+    ...slider(t12(lang, 'Refresh rate'), REFRESH_STEPS, s.refresh, hz, (v) => set({ refresh: v })),
+    ...slider(t12(lang, 'Foveation'), FOVEATION_STEPS, s.foveation, fov, (v) => set({ foveation: v })),
+    ...slider(`${t12(lang, 'Render scale')} *`, RENDER_SCALES, s.renderScale, pct, (v) => set({ renderScale: v })),
+    ...toggle(t12(lang, 'Auto quality'), s.autoQuality, () => set({ autoQuality: !s.autoQuality })),
+    ...toggle(`${t12(lang, 'Anti-aliasing (MSAA)')} *`, s.msaa, () => set({ msaa: !s.msaa })),
+    ...toggle(t12(lang, 'Performance stats'), s.showStats, () => set({ showStats: !s.showStats })),
     { label: t12(lang, 'Reset'), onSelect: () => s.reset() },
     { label: t12(lang, 'Close'), onSelect: () => s.setPanelOpen(false) },
   ];

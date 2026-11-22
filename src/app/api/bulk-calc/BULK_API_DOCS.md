@@ -1,6 +1,6 @@
 # AluCAD OS Bulk Calculation API Documentation
 
-Welcome to the AluCAD OS Commercial API. This endpoint allows professional engineering teams to perform large-scale calculations using our proprietary structural analysis engine and AI Copilot.
+Welcome to the AluCAD OS Commercial API. This endpoint allows professional engineering teams to perform large-scale calculations using our proprietary structural analysis engine and the AeGiS AI assistant.
 
 ## Base URL
 `POST /api/bulk-calc`
@@ -11,7 +11,7 @@ Welcome to the AluCAD OS Commercial API. This endpoint allows professional engin
 ## Request Modes
 
 ### 1. AI-Powered Natural Language Batch
-Pass multiple engineering queries in plain language. Our Copilot will resolve missing parameters using "Smart Assumptions".
+Pass multiple engineering queries in plain language. AeGiS will resolve missing parameters using "Smart Assumptions".
 
 **Payload:**
 ```json

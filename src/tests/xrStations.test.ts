@@ -8,6 +8,8 @@ import {
   nextPinch,
   twoHandZoom,
   summonPose,
+  hubArcLayout,
+  hubStationPoses,
 } from '@/design-studio/xr/xrStations';
 import { MODULE_REGISTRY } from '@/config/modules';
 import { CALCULATOR_REGISTRY_V2 } from '@/calculators/registry-v2';
@@ -90,5 +92,25 @@ describe('arc layout and palette math', () => {
     expect(p.z).toBeCloseTo(1.1, 9);
     expect(p.y).toBeCloseTo(1.05, 9);
     expect(p.rotY).toBeCloseTo(0, 9); // front (+Z) faces the user at +Z
+  });
+});
+
+describe('hub station poses', () => {
+  it('shifts the arc with its centre and puts the drafting table at its own pose', () => {
+    const a = hubArcLayout([0.9, 0.9, 0.9], 8);
+    const b = hubArcLayout([0.9, 0.9, 0.9], 8, undefined, undefined, { x: 1, z: -2 });
+    a.forEach((p, i) => {
+      expect(b[i].x).toBeCloseTo(p.x + 1, 9);
+      expect(b[i].z).toBeCloseTo(p.z - 2, 9);
+      expect(b[i].rotY).toBeCloseTo(p.rotY, 9);
+    });
+    const draftDesk = { x: -7, z: -3, rotY: 1 };
+    const poses = hubStationPoses(
+      [{ id: 'drafting', kind: 'drafting' }, { id: 'group:a', kind: 'calculators' }, { id: 'group:b', kind: 'calculators' }],
+      { calcArc: { x: 0, z: 0, radius: 8 }, draftDesk },
+    );
+    expect(poses.get('drafting')).toEqual(draftDesk);
+    expect(poses.size).toBe(3);
+    for (const id of ['group:a', 'group:b']) expect(Math.hypot(poses.get(id)!.x, poses.get(id)!.z)).toBeCloseTo(8, 9);
   });
 });

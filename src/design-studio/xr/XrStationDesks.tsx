@@ -2,42 +2,40 @@
 
 /**
  * Stations: one desk per module group, shown two ways with the same components —
- *  - the hub room: all stations on an arc in front of the start position (walk / teleport to them),
+ *  - the hub room: the drafting table in the drafting zone, calculator desks on the calculator
+ *    wing's arc (walk / teleport to them; poses from xrStations hubStationPoses),
  *  - summoned: picked from the palette's Modules ring, the station appears in front of the user
  *    (pin keeps it there, close sends it back).
  * The 3D studio station is entered by stepping onto its floor pad (or from the palette).
  */
 
-import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
+import { useXR } from '@react-three/xr';
 import { t12, t12f } from '@/locales/t12';
 import { useXrScene } from './xrContext';
 import { useXrUiStore, type SummonedStation } from './xrUiStore';
 import { XrPanel, type XrPanelButton } from './XrCanvasUi';
-import { DESK_DEPTH_M, HUB_ARC_RADIUS_M, hubArcLayout, stationTotals, summonPose, type Station } from './xrStations';
+import { DESK_DEPTH_M, deskWidth, hubStationPoses, stationTotals, summonPose, type Station } from './xrStations';
 import { getStations } from './XrPalette';
 import { XrSign } from './XrSigns';
 import { roomLayout } from './xrMedia';
 import { XrCalcStation } from './XrCalcStation';
 import { Workbench } from './XrFurniture';
+import { stationHeaderButtons } from './xrActions';
 
 // the 2D CAD kernel loads only when a drafting board is opened
 const XrDraftBoard = lazy(() => import(/* webpackChunkName: "alucad-xr-draft" */ './XrDraftBoard'));
 
 const noRaycast = () => null;
 const DESK_H = 0.78;
-const HUB_RADIUS = HUB_ARC_RADIUS_M;
 /** Desk width per station kind (also used by the hub layout). */
-export function deskWidth(st: Pick<Station, 'kind'>): number {
-  return st.kind === 'drafting' ? 1.3 : 0.9;
-}
+export { deskWidth };
 
 function StationContent({ station, summoned }: { station: Station; summoned: boolean }) {
   const ctx = useXrScene();
   const lang = ctx.language;
-  // the board is open by default: walking up to the table is enough to start drawing
-  const [boardOpen, setBoardOpen] = useState(true);
   void summoned;
   if (station.kind === 'studio') {
     return (
@@ -52,18 +50,6 @@ function StationContent({ station, summoned }: { station: Station; summoned: boo
     );
   }
   if (station.kind === 'drafting') {
-    if (!boardOpen) {
-      return (
-        <XrPanel
-          widthM={0.6}
-          rowHeightM={0.035}
-          position={[0, DESK_H + 0.28, -0.1]}
-          rotation={[-0.35, 0, 0]}
-          lines={[{ text: t12(lang, 'Draw lines, circles, arcs, rectangles and dimensions into the 2D drawing.'), tone: 'muted' }]}
-          buttons={[{ label: t12(lang, 'Open drafting board'), span: 2, onSelect: () => setBoardOpen(true) }]}
-        />
-      );
-    }
     return (
       // raised and leaned back ~26° so the board and its tool strip clear the desk and face a standing user
       <group position={[0, DESK_H + 0.55, -0.05]} rotation={[-0.45, 0, 0]}>
@@ -86,6 +72,7 @@ function StationShell({ station, pose, summoned }: { station: Station; pose: { x
   const lang = ctx.language;
   const camera = useThree((s) => s.camera);
   const ui = useXrUiStore.getState;
+  const passthrough = useXR((s) => s.mode) === 'immersive-ar';
   // summoned desks are raised / lowered to the user's height (y = desk top)
   const lift = summoned ? summoned.y - DESK_H : 0;
   const bring = () => {
@@ -95,14 +82,7 @@ function StationShell({ station, pose, summoned }: { station: Station; pose: { x
     camera.getWorldDirection(dir);
     ui().summon(station.id, summonPose(head, { x: dir.x, z: dir.z }, station.kind === 'drafting' ? 1.0 : 0.85));
   };
-  const header: XrPanelButton[] = summoned
-    ? [
-        { label: summoned.pinned ? t12(lang, 'Unpin') : t12(lang, 'Pin'), active: summoned.pinned, onSelect: () => ui().togglePin(station.id) },
-        { label: t12(lang, 'Close'), onSelect: () => ui().dismiss(station.id) },
-      ]
-    : station.kind === 'studio'
-      ? []
-      : [{ label: t12(lang, 'Bring here'), span: 2, onSelect: bring }];
+  const header: XrPanelButton[] = stationHeaderButtons(station, summoned, bring).map((b) => ({ label: t12(lang, b.labelKey), active: b.active, span: b.span, onSelect: b.run }));
   const count = station.entries.length;
   return (
     <group
@@ -113,7 +93,7 @@ function StationShell({ station, pose, summoned }: { station: Station; pose: { x
       onPointerDown={() => ui().setActiveStation(station.id)}
     >
       <Workbench width={deskWidth(station)} depth={DESK_DEPTH_M} height={DESK_H} kind={station.kind} />
-      {station.kind !== 'studio' && (
+      {station.kind !== 'studio' && !passthrough && (
         <XrSign
           name={`xr-sign:${station.id}`}
           icon={station.kind === 'drafting' ? 'draft' : 'calc'}
@@ -173,17 +153,22 @@ export function HubRoom() {
   const ctx = useXrScene();
   const stations = getStations();
   const summoned = useXrUiStore((s) => s.summoned);
-  const onArc = useMemo(() => stations.filter((st) => st.kind !== 'studio'), [stations]);
-  // spaced from the real desk widths with a walkway between desks (no overlaps)
-  const slots = useMemo(() => hubArcLayout(onArc.map((st) => deskWidth(st))), [onArc]);
-  const totals = useMemo(() => stationTotals(stations), [stations]);
+  const onFloor = useMemo(() => stations.filter((st) => st.kind !== 'studio'), [stations]);
   const L = useMemo(() => roomLayout(), []);
+  // drafting table in the drafting zone, calculator desks on the calculator wing's arc, spaced from
+  // the real desk widths with a walkway between desks (no overlaps; src/tests/xrLayout.test.ts)
+  const poses = useMemo(() => hubStationPoses(onFloor, L), [onFloor, L]);
+  const totals = useMemo(() => stationTotals(stations), [stations]);
+  // passthrough: only the desk in use (summoned stations) stays; no arc desks, pad, label, headline or signs
+  const passthrough = useXR((s) => s.mode) === 'immersive-ar';
+  if (passthrough) return <group name="xr-hub" />;
   return (
     <group name="xr-hub">
       <XrPanel
         widthM={1.1}
         rowHeightM={0.05}
-        position={[0, 2.35, -HUB_RADIUS - 0.6]}
+        // above and behind the middle calculator desk, in front of the live data wall
+        position={[L.calcArc.x, 2.35, L.calcArc.z - L.calcArc.radius - 0.6]}
         title="AluCAD VR"
         lines={[
           {
@@ -193,9 +178,10 @@ export function HubRoom() {
           { text: t12(ctx.language, 'Walk or teleport to a desk, or summon one with the palette in your hand.'), tone: 'muted' },
         ]}
       />
-      {onArc.map((st, i) =>
-        summoned[st.id] ? null : <StationShell key={st.id} station={st} pose={slots[i]} />,
-      )}
+      {onFloor.map((st) => {
+        const pose = poses.get(st.id);
+        return summoned[st.id] || !pose ? null : <StationShell key={st.id} station={st} pose={pose} />;
+      })}
       {/* 3D studio = the holo-table: step onto its pad, or press Enter on its label */}
       <StudioPad x={L.pad.x} z={L.pad.z} />
       <XrPanel

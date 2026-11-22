@@ -215,12 +215,12 @@ export function LiveWall({ L, language }: { L: RoomLayout; language: string }) {
     tex.needsUpdate = true;
   });
 
-  const y = 2.3;
-  const z = L.minZ + 0.1;
+  // three screens side by side on the calculator wing's back wall (roomLayout().liveWall)
+  const pose = L.liveWall;
   return (
-    <group name="xr-live-wall">
+    <group name="xr-live-wall" position={[pose.x, pose.y, pose.z]} rotation={[0, pose.rotY, 0]}>
       {[-1.95, 0, 1.95].map((x, k) => (
-        <mesh key={k} geometry={geos[k]} position={[x, y, z]} raycast={noRaycast}>
+        <mesh key={k} geometry={geos[k]} position={[x, 0, 0]} raycast={noRaycast}>
           <meshBasicMaterial map={tex} transparent toneMapped={false} />
         </mesh>
       ))}

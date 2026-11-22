@@ -534,10 +534,13 @@ function Radio({ position, rotation }: { position: [number, number, number]; rot
 export function RoomDevices() {
   const L = useMemo(() => roomLayout(), []);
   const lang = useXrScene().language;
+  // the TV hangs on its wall: screen and sign sit a few cm in front of it, along its facing direction
+  const fx = Math.sin(L.tv.rotY);
+  const fz = Math.cos(L.tv.rotY);
   return (
     <group name="xr-devices">
       <AudioListenerSync />
-      <MediaScreen id="tv" title={t12(lang, 'TV')} width={L.tv.width} position={[L.tv.x + 0.06, L.tv.y, L.tv.z]} rotation={[0, L.tv.rotY, 0]} />
+      <MediaScreen id="tv" title={t12(lang, 'TV')} width={L.tv.width} position={[L.tv.x + fx * 0.06, L.tv.y, L.tv.z + fz * 0.06]} rotation={[0, L.tv.rotY, 0]} />
       {/* laptop = browser handoff device (video stays on the TV) */}
       <LaptopBrowser position={[L.laptop.x, L.laptop.y, L.laptop.z]} rotY={L.laptop.rotY} tilt={L.laptop.tilt} />
       <Radio position={[L.radio.x, L.radio.y, L.radio.z]} rotation={[0, L.radio.rotY, 0]} />
@@ -546,7 +549,7 @@ export function RoomDevices() {
         icon="vr"
         title={t12(lang, 'TV')}
         desc={t12(lang, 'Plays your own video file or a direct video link')}
-        position={[L.tv.x + 0.08, L.tv.y + (L.tv.width * 9) / 32 + 0.2, L.tv.z]}
+        position={[L.tv.x + fx * 0.08, L.tv.y + (L.tv.width * 9) / 32 + 0.2, L.tv.z + fz * 0.08]}
         rotation={[0, L.tv.rotY, 0]}
         widthM={0.9}
       />

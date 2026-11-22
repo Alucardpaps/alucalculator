@@ -112,7 +112,7 @@ export function WeldmentPostWeldSection({
           data-testid="weldment-machining-open"
           onClick={() => onEditFeature(null)}
           className="px-1.5 py-0.5 rounded border border-[var(--line)] bg-[var(--bg-2)] text-[var(--ink)] hover:border-[var(--bad)] cursor-pointer normal-case tracking-normal"
-          title={t12(language, 'Machine the weldment with the Part Studio tools', 'Kaynaklı montajı Part Studio araçlarıyla işle')}
+          title={t12(language, 'Machine the weldment with the Part Modeler tools', 'Kaynaklı montajı Parça Modelleyici araçlarıyla işle')}
         >
           {t12(language, '+ Machine', '+ İşle')}
         </button>

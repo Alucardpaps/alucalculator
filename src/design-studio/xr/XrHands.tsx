@@ -9,11 +9,12 @@
  *  - pinch at a distance = select along the hand ray (same events as a controller trigger),
  *  - pinch close to a part (grab pointer) = grab, move and rotate it.
  * Joints are drawn as small instanced spheres (one draw call per hand).
- * The left (off) hand carries the palette on its palm, shown while the palm faces the user.
+ * Each hand carries its own wheel above the palm, shown while that palm faces the user: the off hand
+ * the navigation palette, the main hand the action wheel (Undo / Redo / Section / …).
  * TwoHandZoom: both hands pinching (or both grips held) in tabletop mode zooms the tabletop VIEW.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { createPortal, useFrame, useThree } from '@react-three/fiber';
 import { DefaultXRHand, XRSpace, useXR, useXRInputSourceStateContext } from '@react-three/xr';
@@ -22,7 +23,8 @@ import { useXrUiStore } from './xrUiStore';
 import { XrPalette, PaletteStatus, usePaletteModel } from './XrPalette';
 import { useXrSettings } from './xrSettingsStore';
 import { SectionHandleAnchor } from './xrSection';
-import { QuickDock } from './XrDock';
+import { ActionWheel, WheelMount, WHEEL_RADIUS_M } from './XrDock';
+import type { WheelSide } from './xrWheelLayout';
 import { nextPinch, twoHandZoom } from './xrStations';
 
 const JOINTS: XRHandJoint[] = [
@@ -71,10 +73,22 @@ function HandJoints() {
   return origin ? createPortal(<primitive object={mesh} />, origin) : null;
 }
 
-/** Palette on the off-hand palm, shown while the palm faces the head (hysteresis against flicker). */
-function PalmPalette() {
+/** Navigation palette of the off hand (status line above it). */
+function PalmNavPalette() {
   const model = usePaletteModel();
-  const uiScale = useXrSettings((s) => s.uiScale);
+  return (
+    <>
+      <XrPalette model={model} radiusM={WHEEL_RADIUS_M} name="xr-palm-palette" />
+      <PaletteStatus position={[0, WHEEL_RADIUS_M + 0.04, 0]} crumbs={model.crumbs} />
+    </>
+  );
+}
+
+/**
+ * A hand wheel shown while that palm faces the head (hysteresis against flicker). It floats above the
+ * palm, outside the hand and facing the head (WheelMount), so the fingers never cover it.
+ */
+function PalmWheel({ side, children }: { side: WheelSide; children: ReactNode }) {
   const camera = useThree((s) => s.camera);
   const wrist = useRef<THREE.Object3D>(null);
   const [show, setShow] = useState(false);
@@ -92,37 +106,35 @@ function PalmPalette() {
   });
   return (
     <XRSpace space="wrist" ref={wrist}>
-      {show && (
-        // palette plane facing out of the palm, centred over the palm
-        <group position={[0, -0.06, -0.07]} rotation={[Math.PI / 2, 0, 0]} scale={uiScale}>
-          <XrPalette model={model} radiusM={0.11} name="xr-palm-palette" />
-          <PaletteStatus position={[0, 0.15, 0]} crumbs={model.crumbs} />
-        </group>
-      )}
+      {show && <WheelMount side={side}>{children}</WheelMount>}
     </XRSpace>
   );
 }
 
-// the palm palette sits on the OFF hand (handedness setting); WebXR wrist −Y is the palm normal on both hands
-/** Main hand under hand tracking: carries the section blade (wrist −Z points toward the fingers). */
-function MainHandExtras() {
+// WebXR wrist −Y is the palm normal on both hands, so the same palm-up test serves either wheel
+/** Main hand under hand tracking: action wheel on the palm, section blade (wrist −Z points toward the fingers). */
+function MainHandExtras({ side }: { side: WheelSide }) {
   const sectionInHand = useXrUiStore((s) => s.section === 'hand');
-  return sectionInHand ? (
-    <XRSpace space="wrist">
-      <SectionHandleAnchor />
-    </XRSpace>
-  ) : null;
-}
-
-/** Off hand: palette on the palm, quick dock on the back of the wrist (+Y of the wrist joint). */
-function OffHandExtras() {
   return (
     <>
-      <PalmPalette />
-      <XRSpace space="wrist">
-        <QuickDock position={[0, 0.035, 0.05]} rotation={[-Math.PI / 2, 0, 0]} />
-      </XRSpace>
+      <PalmWheel side={side}>
+        <ActionWheel name="xr-palm-action-wheel" />
+      </PalmWheel>
+      {sectionInHand && (
+        <XRSpace space="wrist">
+          <SectionHandleAnchor />
+        </XRSpace>
+      )}
     </>
+  );
+}
+
+/** Off hand: navigation palette on the palm. */
+function OffHandExtras({ side }: { side: WheelSide }) {
+  return (
+    <PalmWheel side={side}>
+      <PalmNavPalette />
+    </PalmWheel>
   );
 }
 
@@ -132,7 +144,7 @@ export function LeftHand() {
     <>
       <DefaultXRHand model={false} />
       <HandJoints />
-      {offHand ? <OffHandExtras /> : <MainHandExtras />}
+      {offHand ? <OffHandExtras side="left" /> : <MainHandExtras side="left" />}
     </>
   );
 }
@@ -143,7 +155,7 @@ export function RightHand() {
     <>
       <DefaultXRHand model={false} />
       <HandJoints />
-      {offHand ? <OffHandExtras /> : <MainHandExtras />}
+      {offHand ? <OffHandExtras side="right" /> : <MainHandExtras side="right" />}
     </>
   );
 }
@@ -156,7 +168,7 @@ export function TwoHandZoom() {
   const { store } = useXrScene();
   const refSpace = useXR((s) => s.originReferenceSpace);
   const pinch = useRef<{ left: boolean; right: boolean }>({ left: false, right: false });
-  const active = useRef<{ dist0: number; zoom0: number } | null>(null);
+  const active = useRef<{ dist0: number; zoom0: number; ang0: number; yaw0: number } | null>(null);
   const a = useMemo(() => new THREE.Vector3(), []);
   const b = useMemo(() => new THREE.Vector3(), []);
   const pointOf = (src: XRInputSource, frame: XRFrame, out: THREE.Vector3, side: 'left' | 'right'): boolean => {
@@ -197,12 +209,19 @@ export function TwoHandZoom() {
       return;
     }
     const dist = a.distanceTo(b);
+    // hand-to-hand direction in the floor plane: turning it turns the whole assembly (view only)
+    const ang = Math.atan2(b.z - a.z, b.x - a.x);
     if (!active.current) {
-      active.current = { dist0: dist, zoom0: ui.tableZoom };
+      active.current = { dist0: dist, zoom0: ui.tableZoom, ang0: ang, yaw0: ui.tableYaw };
       return;
     }
     const z = twoHandZoom(active.current.dist0, dist, active.current.zoom0);
     if (Math.abs(z - ui.tableZoom) / ui.tableZoom > 0.01) ui.setTableZoom(z);
+    let dAng = ang - active.current.ang0;
+    if (dAng > Math.PI) dAng -= 2 * Math.PI;
+    if (dAng < -Math.PI) dAng += 2 * Math.PI;
+    const yaw = active.current.yaw0 - dAng;
+    if (Math.abs(yaw - ui.tableYaw) > 0.005) ui.setTableYaw(yaw);
   });
   return null;
 }

@@ -21,6 +21,7 @@ import { AegisMascot, type AegisPose } from '@/components/copilot/AegisMascot';
 import { solverCount } from '@/lib/registry/calculatorRegistry';
 import { searchTools } from '@/lib/search/toolSearch';
 import styles from './HomeStage.module.css';
+import { linkPrefetch } from '@/lib/routes/heavyRoutes';
 
 // ─── workspaces dock ────────────────────────────────────────────────────────
 
@@ -180,7 +181,7 @@ export function HomePageContent() {
           {results.map((r, i) => (
             <li key={r.route} id={`${listId}-${i}`} role="option" aria-selected={i === activeIdx}>
               <Link
-                href={r.route}
+                href={r.route} prefetch={linkPrefetch(r.route)}
                 tabIndex={-1}
                 onMouseDown={(e) => e.preventDefault()}
                 onMouseEnter={() => setActiveIdx(i)}
@@ -210,7 +211,7 @@ export function HomePageContent() {
           return (
             <Link
               key={w.href}
-              href={w.href}
+              href={w.href} prefetch={linkPrefetch(w.href)}
               title={language === 'tr' ? w.hintTr : w.hintEn}
               className="group flex flex-col items-center gap-1.5 rounded-[var(--radius-m)] px-1 py-2.5 text-[var(--alu)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
             >

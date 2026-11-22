@@ -13,6 +13,7 @@ import { CALCULATOR_REGISTRY_V2 } from '@/calculators/registry-v2';
 import type { CalculatorSchemaV2, SchemaInputField } from '@/types/calculator-schema-v2';
 import { t12, t12f } from '@/locales/t12';
 import { useXrUiStore } from './xrUiStore';
+import { goBackToRoom } from './xrActions';
 import { XrPanel, type XrPanelButton, type XrPanelLine } from './XrCanvasUi';
 import type { Station } from './xrStations';
 import { clampToField, defaultValues, engineResult, evaluateForm, fieldKind, renderability, stepFor, visibleInputs, type Renderability } from './xrCalcForm';
@@ -63,6 +64,7 @@ function CalcList({ station, language }: { station: Station; language: string })
           { label: '▶', disabled: page >= pages - 1, onSelect: () => setPage(page + 1) },
         ]
       : []),
+    { label: t12(language, 'Back to room'), span: pages > 1 ? 3 : 2, onSelect: goBackToRoom },
   ];
   return <XrPanel name="xr-calc-list" widthM={0.62} rowHeightM={0.034} cols={pages > 1 ? 3 : 2} title={t12(language, station.label)} lines={lines} buttons={pages > 1 ? buttons.map((b) => (b.span === 2 ? { ...b, span: 3 } : b)) : buttons} />;
 }
@@ -123,7 +125,10 @@ function CalcForm({ stationId, calcKey, language }: { stationId: string; calcKey
           { text: t12(language, 'This calculator cannot be shown as a VR form. Open it on the desktop.'), tone: 'warn' },
           ...(verdict.detail ? [{ text: verdict.detail, tone: 'muted' as const }] : []),
         ]}
-        buttons={[{ label: t12(language, 'Back'), span: 2, onSelect: back }]}
+        buttons={[
+          { label: t12(language, 'Back'), span: 1, onSelect: back },
+          { label: t12(language, 'Back to room'), span: 1, onSelect: goBackToRoom },
+        ]}
       />
     );
   }
@@ -163,6 +168,7 @@ function CalcForm({ stationId, calcKey, language }: { stationId: string; calcKey
   }
   rows.push({ label: t12(language, 'Back'), span: 2, onSelect: back });
   rows.push({ label: t12(language, 'Reset'), span: 2, onSelect: () => setValues(defaultValues(schema)) });
+  rows.push({ label: t12(language, 'Back to room'), span: 4, onSelect: goBackToRoom });
   if (pages.length > 1) {
     rows.push({ label: `◀ ${pg + 1}/${pages.length}`, span: 2, disabled: pg === 0, onSelect: () => setPage(pg - 1) });
     rows.push({ label: '▶', span: 2, disabled: pg >= pages.length - 1, onSelect: () => setPage(pg + 1) });

@@ -168,7 +168,7 @@ export function HomePanoramicShowcase() {
               <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--ok)]" />
             </span>
             <span className="font-bold text-[var(--ink)] tracking-wider">
-              AeGiS AUTONOMOUS COPILOT v{APP_MAJOR_MINOR}
+              AeGiS AUTONOMOUS ASSISTANT v{APP_MAJOR_MINOR}
             </span>
           </div>
 

@@ -9,16 +9,18 @@
  *        grip + thumbstick = point at a palette sector, release grip = pick it · thumbstick forward
  *        (grip released) = teleport arc, release to jump (or smooth movement when chosen) · top
  *        button (Y / B) = show / hide palette.
- * The MAIN hand: thumbstick left / right = snap or smooth turn (Locomotion in XrScene) · top button
- *        = undo · ray + trigger to select / grab, grip to grab parts within reach.
+ * The MAIN hand: the ACTION wheel (A / X = show / hide; Undo, Redo, Section, Measure, …) · thumbstick
+ *        left / right = snap or smooth turn (Locomotion) · top button (B / Y) = back to room · ray +
+ *        trigger to select / grab, grip to grab parts within reach. Each wheel floats above its own
+ *        controller facing the head (WheelMount in XrDock.tsx); the other hand's ray or a poke picks.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createPortal, useFrame, useThree } from '@react-three/fiber';
-import { DefaultXRController, XRSpace, useXRInputSourceStateContext } from '@react-three/xr';
-import { useDesignStore } from '@/design-studio/designStore';
+import { DefaultXRController, XRSpace, useXR, useXRInputSourceStateContext } from '@react-three/xr';
+import { roomLayout, teleportTargetOk, WALL_CLEARANCE_M } from './xrMedia';
 import { useXrScene } from './xrContext';
 import { useXrUiStore } from './xrUiStore';
 import { XrPalette, PaletteStatus, usePaletteModel, selectPaletteIndex } from './XrPalette';
@@ -26,7 +28,9 @@ import { stickSector } from './xrStations';
 import { useXrSettings } from './xrSettingsStore';
 import { pulseVignette, paletteGrip } from './xrComfort';
 import { SectionHandleAnchor } from './xrSection';
-import { QuickDock } from './XrDock';
+import { ActionWheel, WheelMount, WHEEL_RADIUS_M } from './XrDock';
+import type { WheelSide } from './xrWheelLayout';
+import { goBackToRoom, mainHandMapping, offHandMenuButton } from './xrActions';
 
 const noRaycast = () => null;
 
@@ -74,6 +78,8 @@ const ARC_POINTS = 40;
 const ARC_SPEED = 7; // m/s launch speed of the teleport arc
 const GRAVITY = 9.81;
 const ARC_MAX_RANGE = 25;
+const ARC_OK = new THREE.Color('#22d3ee');
+const ARC_BAD = new THREE.Color('#f87171');
 
 /** Left thumbstick forward shows a parabolic arc to the floor; releasing the stick teleports there. */
 function ThumbstickTeleport() {
@@ -106,6 +112,9 @@ function ThumbstickTeleport() {
   }, [lineGeom, lineObj]);
   (lineRef as React.MutableRefObject<THREE.Line | null>).current = lineObj;
   const tmp = useMemo(() => ({ p0: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(), head: new THREE.Vector3() }), []);
+  const room = useMemo(() => roomLayout(), []);
+  const passthrough = useRef(false);
+  passthrough.current = useXR((s) => s.mode) === 'immersive-ar';
 
   useFrame(() => {
     const stick = state.gamepad['xr-standard-thumbstick'];
@@ -138,6 +147,11 @@ function ThumbstickTeleport() {
             positions[(i - 1) * 3 + 2] + (pz - positions[(i - 1) * 3 + 2]) * k,
           );
           valid.current = Math.hypot(hit.x - tmp.p0.x, hit.z - tmp.p0.z) <= ARC_MAX_RANGE;
+          // VR room: never into or behind a wall (MR has no room: the real floor is the limit)
+          if (valid.current && !passthrough.current) {
+            camera.getWorldPosition(tmp.head);
+            valid.current = teleportTargetOk(room, tmp.head.x, tmp.head.z, hit.x, hit.z, WALL_CLEARANCE_M);
+          }
           positions.set([hit.x, 0, hit.z], i * 3);
           last = i;
           break;
@@ -148,6 +162,8 @@ function ThumbstickTeleport() {
       for (let i = last + 1; i < ARC_POINTS; i++) positions.copyWithin(i * 3, last * 3, last * 3 + 3);
       lineGeom.attributes.position.needsUpdate = true;
       line.visible = true;
+      // invalid target: the arc turns red and shows no landing ring
+      (line.material as THREE.LineBasicMaterial).color.copy(valid.current ? ARC_OK : ARC_BAD);
       marker.visible = valid.current;
       if (valid.current) marker.position.copy(hit);
     } else if (aiming.current) {
@@ -186,7 +202,6 @@ function ThumbstickTeleport() {
 function GripPalette() {
   const state = useXRInputSourceStateContext('controller');
   const model = usePaletteModel();
-  const uiScale = useXrSettings((s) => s.uiScale);
   const [highlight, setHighlight] = useState<number | null>(null);
   const held = useRef(false);
   const hl = useRef<number | null>(null);
@@ -213,17 +228,18 @@ function GripPalette() {
       selectPaletteIndex(modelRef.current, pick);
     }
   });
+  // the wheel floats above / outside the controller facing the head (WheelMount), so the
+  // controller never covers it; uiScale is applied by the mount
   return (
-    // above the controller, tilted toward the face
-    <group position={[0, 0.07, -0.03]} rotation={[-0.75, 0, 0]} scale={uiScale}>
-      <XrPalette model={model} highlight={highlight} radiusM={0.11} name="xr-grip-palette" />
-      <PaletteStatus position={[0, 0.15, 0]} crumbs={model.crumbs} />
-    </group>
+    <>
+      <XrPalette model={model} highlight={highlight} radiusM={WHEEL_RADIUS_M} name="xr-grip-palette" />
+      <PaletteStatus position={[0, WHEEL_RADIUS_M + 0.04, 0]} crumbs={model.crumbs} />
+    </>
   );
 }
 
-/** Off hand: palette, menu toggle and teleport. */
-function OffHandController({ menuButton }: { menuButton: string }) {
+/** Off hand: navigation palette (top button Y / B shows or hides it) and teleport. */
+function OffHandController({ side, menuButton }: { side: WheelSide; menuButton: string }) {
   const menuOpen = useXrUiStore((s) => s.menuOpen);
   const teleport = useXrSettings((s) => s.locomotion === 'teleport');
   usePressEdge(menuButton, () => {
@@ -237,29 +253,38 @@ function OffHandController({ menuButton }: { menuButton: string }) {
       {teleport && <ThumbstickTeleport />}
       <XRSpace space="grip-space">
         <ControllerStub />
-        {menuOpen && <GripPalette />}
-        {/* quick dock: always there, under the controller, facing you */}
-        <QuickDock position={[0, -0.035, 0.07]} rotation={[-1.0, 0, 0]} />
+        {menuOpen && (
+          <WheelMount side={side}>
+            <GripPalette />
+          </WheelMount>
+        )}
       </XRSpace>
     </>
   );
 }
 
-/** Main hand: ray, grab, turn (Locomotion) and undo. */
-function MainHandController({ undoButton, paletteButton }: { undoButton: string; paletteButton: string }) {
-  usePressEdge(undoButton, () => useDesignStore.getState().undo());
-  // A (right) / X (left): show or hide the palette from the main hand too
-  usePressEdge(paletteButton, () => {
+/** Main hand: action wheel (A / X shows or hides it), ray, grab, turn (Locomotion) and back to room. */
+function MainHandController({ side, topButton, wheelButton }: { side: WheelSide; topButton: string; wheelButton: string }) {
+  // B (right) / Y (left): always back to the room
+  usePressEdge(topButton, goBackToRoom);
+  // A (right) / X (left): show or hide this hand's action wheel
+  usePressEdge(wheelButton, () => {
     const s = useXrUiStore.getState();
-    s.setMenuOpen(!s.menuOpen);
+    s.setActionWheelOpen(!s.actionWheelOpen);
   });
   const sectionInHand = useXrUiStore((s) => s.section === 'hand');
+  const wheelOpen = useXrUiStore((s) => s.actionWheelOpen);
   return (
     <>
       <DefaultXRController model={false} teleportPointer={false} />
       <XRSpace space="grip-space">
         <ControllerStub />
         {sectionInHand && <SectionHandleAnchor />}
+        {wheelOpen && (
+          <WheelMount side={side}>
+            <ActionWheel name="xr-action-wheel" />
+          </WheelMount>
+        )}
       </XRSpace>
     </>
   );
@@ -267,10 +292,12 @@ function MainHandController({ undoButton, paletteButton }: { undoButton: string;
 
 export function LeftController() {
   const leftHanded = useXrSettings((s) => s.handedness === 'left');
-  return leftHanded ? <MainHandController undoButton="y-button" paletteButton="x-button" /> : <OffHandController menuButton="y-button" />;
+  const m = mainHandMapping(true);
+  return leftHanded ? <MainHandController side="left" topButton={m.top} wheelButton={m.wheel} /> : <OffHandController side="left" menuButton={offHandMenuButton(false)} />;
 }
 
 export function RightController() {
   const leftHanded = useXrSettings((s) => s.handedness === 'left');
-  return leftHanded ? <OffHandController menuButton="b-button" /> : <MainHandController undoButton="b-button" paletteButton="a-button" />;
+  const m = mainHandMapping(false);
+  return leftHanded ? <OffHandController side="right" menuButton={offHandMenuButton(true)} /> : <MainHandController side="right" topButton={m.top} wheelButton={m.wheel} />;
 }

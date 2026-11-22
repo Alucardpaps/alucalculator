@@ -148,7 +148,7 @@ export function DesignDoctorHud({ onNotification, defaultOpen = false }: DesignD
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         className={`flex items-center gap-2 px-2.5 py-1 rounded-[var(--radius-m)] border shadow-xl transition-all cursor-pointer ${badge.bg} hover:brightness-125`}
-        title={t12(language, 'AeGiS Design Doctor (Inventor & CATIA Rules)', 'AeGiS Tasarım Doktoru')}
+        title={t12(language, 'AeGiS Design Doctor (DFM & Assembly Rules)', 'AeGiS Tasarım Doktoru (DFM ve Montaj Kuralları)')}
       >
         <Activity size={13} className="text-[var(--cyan)]" />
         <span className="font-bold tracking-tight">DESIGN DOCTOR:</span>

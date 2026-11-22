@@ -56,7 +56,7 @@ export const DYN_INVOLUTE_GEAR: DynamicBlockDef = {
     category: 'Mechanical',
     subcategory: 'Gears & Power Transmission',
     subcategoryTr: 'Dişliler ve Güç Aktarımı',
-    description: 'AutoCAD-grade dynamic involute gear: x1/x2 profile shift, helix angle, crest shortening (k), DIN 6885 keyway or KTR CLAMPEX® conical locking sets (KTR 100/200/250/400).',
+    description: 'Professional-grade dynamic involute gear: x1/x2 profile shift, helix angle, crest shortening (k), DIN 6885 keyway or KTR CLAMPEX® conical locking sets (KTR 100/200/250/400).',
     descriptionTr: 'x1/x2 profil kaydırma, helis açısı, kafa kısaltma (k), DIN 6885 kamalı mil veya KTR CLAMPEX® konik kilitli (KTR 100/200/250/400) tam eksen mesafeli evolvent dişli.',
     icon: '⚙️',
     calculatorRoute: '/gears',

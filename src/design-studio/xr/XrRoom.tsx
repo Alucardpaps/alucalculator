@@ -14,11 +14,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { customCADGeometries, useDesignStore, type DesignPart } from '@/design-studio/designStore';
 import { createCustomGeometry } from '@/design-studio/geometryFactory';
 import { outOfScope } from '@/design-studio/subAssemblyScope';
-import { roomLayout, type RoomLayout } from './xrMedia';
+import { clampToRoom, roomLayout, WALL_CLEARANCE_M, type RoomLayout } from './xrMedia';
+import { buildFurnitureGeometry, buildSeamGeometry, buildShellGeometry, buildZoneFloorGeometry } from './xrRoomGeo';
+import { XrSign } from './XrSigns';
+import { XrGarden, XrWindows } from './XrGarden';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { planLod, sampleIndices } from './xrLod';
 import { AmbientParticles, HoloRings, LabClock, holoMaterial, makeColumnTexture, makeEmitterTexture } from './XrLab';
@@ -43,13 +45,6 @@ const COL = {
   holo: '#38bdf8',
 };
 
-function box(w: number, h: number, d: number, x: number, y: number, z: number, rotY = 0): THREE.BufferGeometry {
-  const g = new THREE.BoxGeometry(w, h, d);
-  if (rotY) g.rotateY(rotY);
-  g.translate(x, y, z);
-  return g;
-}
-
 /** Built once per mount (the room layout is constant), disposed on unmount. */
 function useDisposable<T extends { dispose: () => void }>(make: () => T): T {
   const [v] = useState(make);
@@ -57,45 +52,13 @@ function useDisposable<T extends { dispose: () => void }>(make: () => T): T {
   return v;
 }
 
-/** Walls, ceiling beams and wall panels: one merged mesh. Emissive panel seams: a second one. */
+/**
+ * Walls (following the floor-plan outline, cut around the windows), ceiling, beams and wall panels:
+ * one merged mesh. Emissive seams: a second one. Built from the plan data (xrRoomGeo.ts).
+ */
 function Shell({ L }: { L: RoomLayout }) {
-  const shell = useDisposable(() => {
-    const W = L.maxX - L.minX;
-    const D = L.maxZ - L.minZ;
-    const cx = (L.minX + L.maxX) / 2;
-    const cz = (L.minZ + L.maxZ) / 2;
-    const t = 0.12;
-    const parts: THREE.BufferGeometry[] = [
-      box(W + 2 * t, L.height, t, cx, L.height / 2, L.minZ - t / 2), // back
-      box(W + 2 * t, L.height, t, cx, L.height / 2, L.maxZ + t / 2), // front
-      box(t, L.height, D, L.minX - t / 2, L.height / 2, cz), // left
-      box(t, L.height, D, L.maxX + t / 2, L.height / 2, cz), // right
-      box(W + 2 * t, t, D + 2 * t, cx, L.height + t / 2, cz), // ceiling
-    ];
-    // ceiling beams
-    for (let x = L.minX + 1.5; x < L.maxX; x += 2) parts.push(box(0.18, 0.22, D, x, L.height - 0.11, cz));
-    // wall panels (slightly proud of the wall) with a dado rail
-    for (let x = L.minX + 0.75; x < L.maxX; x += 1.5) parts.push(box(1.42, 2.3, 0.04, x, 1.45, L.minZ + 0.02));
-    for (let z = L.minZ + 0.75; z < L.maxZ; z += 1.5) {
-      parts.push(box(0.04, 2.3, 1.42, L.minX + 0.02, 1.45, z));
-      parts.push(box(0.04, 2.3, 1.42, L.maxX - 0.02, 1.45, z));
-    }
-    const g = mergeGeometries(parts.map((p) => p.toNonIndexed()));
-    parts.forEach((p) => p.dispose());
-    return g;
-  });
-  const seams = useDisposable(() => {
-    const parts: THREE.BufferGeometry[] = [];
-    // thin glowing lines under the wall panels and along the ceiling edges
-    parts.push(box(L.maxX - L.minX, 0.025, 0.02, 0, 0.28, L.minZ + 0.05));
-    parts.push(box(0.02, 0.025, L.maxZ - L.minZ, L.minX + 0.05, 0.28, (L.minZ + L.maxZ) / 2));
-    parts.push(box(0.02, 0.025, L.maxZ - L.minZ, L.maxX - 0.05, 0.28, (L.minZ + L.maxZ) / 2));
-    parts.push(box(L.maxX - L.minX, 0.02, 0.03, 0, L.height - 0.25, L.minZ + 0.05));
-    for (let x = L.minX + 1.5; x < L.maxX; x += 2) parts.push(box(0.05, 0.02, L.maxZ - L.minZ - 0.4, x, L.height - 0.23, (L.minZ + L.maxZ) / 2));
-    const g = mergeGeometries(parts.map((p) => p.toNonIndexed()));
-    parts.forEach((p) => p.dispose());
-    return g;
-  });
+  const shell = useDisposable(() => buildShellGeometry(L));
+  const seams = useDisposable(() => buildSeamGeometry(L));
   // gentle pulse of the light strips (one material colour per frame, no extra draw calls)
   const seamMat = useRef<THREE.MeshBasicMaterial>(null);
   const base = useMemo(() => new THREE.Color(COL.seam), []);
@@ -149,32 +112,69 @@ function FloorStrips({ L }: { L: RoomLayout }) {
   return <primitive object={mesh.m} />;
 }
 
-/** Two side workbenches (one merged mesh): the radio and the laptop stand on them. */
+/** Benches (lounge sideboards, fabrication workbenches) and seats (sofa, window seat): one merged mesh. */
 function Benches({ L }: { L: RoomLayout }) {
-  const g = useDisposable(() => {
-    const parts: THREE.BufferGeometry[] = [];
-    for (const b of L.benches) {
-      const cos = Math.cos(b.rotY);
-      const sin = Math.sin(b.rotY);
-      const at = (lx: number, lz: number): [number, number] => [b.x + lx * cos + lz * sin, b.z - lx * sin + lz * cos];
-      const [tx, tz] = at(0, 0);
-      parts.push(box(b.width, 0.05, 0.7, tx, 0.82, tz, b.rotY));
-      for (const sx of [-1, 1]) {
-        const [lx, lz] = at((sx * (b.width - 0.1)) / 2, 0);
-        parts.push(box(0.06, 0.8, 0.6, lx, 0.4, lz, b.rotY));
-      }
-      const [bx, bz] = at(0, -0.3);
-      parts.push(box(b.width, 0.5, 0.03, bx, 1.1, bz, b.rotY)); // back panel
-    }
-    const m = mergeGeometries(parts.map((p) => p.toNonIndexed()));
-    parts.forEach((p) => p.dispose());
-    return m;
-  });
+  const g = useDisposable(() => buildFurnitureGeometry(L));
   return (
     <mesh geometry={g} raycast={noRaycast} name="xr-benches">
       <meshStandardMaterial color={COL.benchTop} roughness={0.6} metalness={0.4} />
     </mesh>
   );
+}
+
+/** Zone floor markings (colour wash + border band per zone): one additive vertex-coloured mesh. */
+function ZoneFloor({ L }: { L: RoomLayout }) {
+  const g = useDisposable(() => buildZoneFloorGeometry(L));
+  return (
+    <mesh geometry={g} raycast={noRaycast} name="xr-zone-floor" renderOrder={1}>
+      <meshBasicMaterial vertexColors transparent blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+    </mesh>
+  );
+}
+
+/** One overhead sign per zone (XrSigns; one canvas texture each, built at a coarse resolution). */
+function ZoneSigns({ L, language }: { L: RoomLayout; language: string }) {
+  return (
+    <group name="xr-zone-signs">
+      {L.zones.map((zn) => (
+        <XrSign
+          key={zn.id}
+          name={`xr-zone-sign:${zn.id}`}
+          icon={zn.icon}
+          title={t12(language, zn.label)}
+          desc={t12(language, zn.desc)}
+          position={[zn.sign.x, zn.sign.y, zn.sign.z]}
+          rotation={[0, zn.sign.rotY, 0]}
+          widthM={1.3}
+          pxPerM={640}
+          nearM={4}
+        />
+      ))}
+    </group>
+  );
+}
+
+
+/**
+ * Walk limit inside the floor plan (hub, VR only): when the head ends up in or behind a wall — a
+ * teleport aimed past a wall, smooth movement, or a step in the real room — the origin is shifted so
+ * the head stands at the nearest point inside the room (xrMedia clampToRoom). Allocation-free.
+ */
+function RoomBoundsGuard({ L }: { L: RoomLayout }) {
+  const { originRef } = useXrScene();
+  const camera = useThree((s) => s.camera);
+  const gl = useThree((s) => s.gl);
+  const head = useMemo(() => new THREE.Vector3(), []);
+  useFrame(() => {
+    const o = originRef.current;
+    if (!o || !gl.xr.isPresenting) return;
+    camera.getWorldPosition(head);
+    const c = clampToRoom(L, head.x, head.z, WALL_CLEARANCE_M);
+    if (!c.moved) return;
+    o.position.x += c.x - head.x;
+    o.position.z += c.z - head.z;
+  });
+  return null;
 }
 
 
@@ -349,22 +349,27 @@ export function HoloTable({ L = roomLayout(), hologram = true }: { L?: RoomLayou
   );
 }
 
-/** The room. `shell` = walls / floor decor (hidden in passthrough MR); furniture is always shown. */
+/**
+ * The room. `shell` = false in passthrough MR: then NOTHING of the room is drawn (walls, windows,
+ * garden, furniture, Sketch wall, holo-table, clock) — only the parts and the UI stay (XrScene).
+ */
 export function WorkshopRoom({ shell, hub }: { shell: boolean; hub: boolean }) {
   const L = useMemo(() => roomLayout(), []);
   const lang = useXrScene().language;
+  if (!shell) return <group name="xr-workshop" />;
   return (
     <group name="xr-workshop">
+      {hub && <RoomBoundsGuard L={L} />}
       <LabClock />
-      {shell && (
-        <>
-          <Shell L={L} />
-          <FloorStrips L={L} />
-          {/* live data screens replace the decorative tool wall / fake displays */}
-          <LiveWall L={L} language={lang} />
-          <AmbientParticles L={L} />
-        </>
-      )}
+      <Shell L={L} />
+      <XrWindows L={L} />
+      <XrGarden L={L} />
+      <ZoneFloor L={L} />
+      <FloorStrips L={L} />
+      <ZoneSigns L={L} language={lang} />
+      {/* live data screens replace the decorative tool wall / fake displays */}
+      <LiveWall L={L} language={lang} />
+      <AmbientParticles L={L} />
       <Benches L={L} />
       {/* right wall: the big Sketch Pad board (same storage as /sketch-pad/) */}
       <SketchWall />

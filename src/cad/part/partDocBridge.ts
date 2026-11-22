@@ -55,9 +55,11 @@ export function createOrGetPartDoc(part: DesignPart): PartDoc {
 
   const p = part.params || {};
   const width = Number(p.width) || 50;
-  const height = Number(p.height) || Number(p.extrudeDepth) || 30;
+  // cylinders are stored as { diameter, length } (designStore addPart): read those first so the
+  // synthesised history matches the part instead of falling back to 30 mm / Ø40
+  const height = Number(p.height) || Number(p.length) || Number(p.extrudeDepth) || 30;
   const depth = Number(p.depth) || 40;
-  const radius = Number(p.radius) || Math.min(width, depth) / 2 || 20;
+  const radius = Number(p.radius) || Number(p.diameter) / 2 || Math.min(width, depth) / 2 || 20;
 
   const doc: PartDoc = {
     name: part.name || 'Part',
@@ -95,7 +97,7 @@ export function createOrGetPartDoc(part: DesignPart): PartDoc {
     const exFeature: ExtrudeFeature = {
       id: featureId('ex'),
       type: 'extrude',
-      name: 'Boss-Extrude 1',
+      name: 'Extrude 1',
       sketchId: skFeature.id,
       regionKeys: [],
       distance: height,
@@ -134,7 +136,7 @@ export function createOrGetPartDoc(part: DesignPart): PartDoc {
     const exFeature: ExtrudeFeature = {
       id: featureId('ex'),
       type: 'extrude',
-      name: 'Boss-Extrude 1',
+      name: 'Extrude 1',
       sketchId: skFeature.id,
       regionKeys: [],
       distance: height,
@@ -180,7 +182,7 @@ export function createOrGetPartDoc(part: DesignPart): PartDoc {
     const exFeature: ExtrudeFeature = {
       id: featureId('ex'),
       type: 'extrude',
-      name: 'Boss-Extrude 1',
+      name: 'Extrude 1',
       sketchId: skFeature.id,
       regionKeys: [],
       distance: height,

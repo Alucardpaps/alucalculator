@@ -100,7 +100,7 @@ export const CadFlangePcdRuleNode: EngineeringNodeSchema = {
     { id: 'diameter_mm', label: 'Calculated PCD (mm)', type: 'diameter_mm' },
     { id: 'number', label: 'Bolt Count', type: 'number' },
     { id: 'string', label: 'Recommended Bolt', type: 'string' },
-    { id: 'validation_report', label: 'Knowledgeware Report', type: 'validation_report' },
+    { id: 'validation_report', label: 'DFM Rule Report', type: 'validation_report' },
   ],
   validate: (inputs: Record<string, any>) => {
     const errors: string[] = [];
@@ -176,7 +176,7 @@ export const CadFlangePcdRuleNode: EngineeringNodeSchema = {
 export const CadKnowledgewareRuleCheckNode: EngineeringNodeSchema = {
   id: 'cad-knowledgeware-check',
   version: '1.0.0',
-  title: 'Knowledgeware DFM Checker (CATIA Rules)',
+  title: 'DFM Rule Checker',
   description: 'Audits part geometry against Eurocode 3 and DFM manufacturing rules (minimum wall, hole edge tear-out).',
   category: 'validation',
   deterministic: true,
@@ -219,11 +219,11 @@ export const CadKnowledgewareRuleCheckNode: EngineeringNodeSchema = {
     const minMargin = Math.min(wallMargin, edgeMargin);
 
     const message = overallPass
-      ? `CATIA Knowledgeware: PASSED. Wall margin: ${wallMargin}x, Edge margin: ${edgeMargin}x.`
-      : `CATIA Knowledgeware: VIOLATION. ${!wallPass ? `Wall ${t}mm < ${tMin}mm min. ` : ''}${!edgePass ? `Edge distance ${e1}mm < ${minEdgeReq.toFixed(1)}mm min.` : ''}`;
+      ? `DFM rules: PASSED. Wall margin: ${wallMargin}x, Edge margin: ${edgeMargin}x.`
+      : `DFM rules: VIOLATION. ${!wallPass ? `Wall ${t}mm < ${tMin}mm min. ` : ''}${!edgePass ? `Edge distance ${e1}mm < ${minEdgeReq.toFixed(1)}mm min.` : ''}`;
 
     const report = {
-      ruleSet: 'CATIA Knowledgeware DFM + Eurocode 3 Clause 3.5.1',
+      ruleSet: 'DFM wall/edge rules + Eurocode 3 Clause 3.5.1',
       overallPass,
       minMargin,
       checks: [

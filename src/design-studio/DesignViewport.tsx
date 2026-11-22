@@ -3862,7 +3862,7 @@ function Instant3DDimensions({ part }: { part: DesignPart }) {
                 setTempVal(String(dim.value));
               }}
               className="group cursor-pointer select-none flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--bg-1)]/95 hover:bg-cyan-950 border border-cyan-500/60 hover:border-cyan-400 text-cyan-300 shadow-lg font-mono text-[9px] font-bold transition-all"
-              title={t12(language, 'Click to change the dimension or use -/+ (SolidWorks Instant3D)', 'Ölçüyü değiştirmek için tıkla veya -/+ kullan (SolidWorks Instant3D)')}
+              title={t12(language, 'Click to change the dimension or use -/+ (on-model dimension editing)', 'Ölçüyü değiştirmek için tıkla veya -/+ kullan (model üzerinde ölçü düzenleme)')}
             >
               <button
                 type="button"
@@ -4809,7 +4809,7 @@ export function DesignViewport() {
                   ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-black shadow-sm animate-pulse'
                   : 'text-rose-300 hover:text-white'
               }`}
-              title={t12(language, 'Trim Tool: Click any line segment or overhang to cut at intersection (AutoCAD / SolidWorks Trim)', 'Budama / Kırpma Aracı: Tıklanan çizgiyi kesişime kadar kırpar')}
+              title={t12(language, 'Trim Tool: Click any line segment or overhang to cut at intersection', 'Budama / Kırpma Aracı: Tıklanan çizgiyi kesişime kadar kırpar')}
             >
               <span>✂️</span>
               <span>{t12(language, 'Trim', 'Kırp')}</span>
@@ -6457,7 +6457,7 @@ export function DesignViewport() {
               type="button"
               onClick={() => subdivideSelectedPartMesh()}
               className="px-2.5 py-0.5 rounded-[var(--radius-s)] bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-black text-[9.5px] shadow transition flex items-center gap-1 cursor-pointer active:scale-95"
-              title={t12(language, 'Splits triangles into 4 and multiplies mesh resolution (Blender DynTopo/Multiresolution)', 'Üçgenleri 4\'e böler ve mesh çözünürlüğünü katlar (Blender DynTopo/Multiresolution)')}
+              title={t12(language, 'Splits triangles into 4 and multiplies mesh resolution (dynamic topology / multiresolution)', 'Üçgenleri 4\'e böler ve mesh çözünürlüğünü katlar (dinamik topoloji / çoklu çözünürlük)')}
             >
               <span>🌐</span>
               <span>{t12(language, 'Subdivide Mesh (4x)', 'Alt-Bölümle (4x)')}</span>

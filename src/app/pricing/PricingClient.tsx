@@ -137,7 +137,7 @@ export function PricingClient() {
       free: false, pro: true, team: true, enterprise: true,
     },
     {
-      feature: t12(language, 'AeGiS AI engineering copilot (daily quota)', 'AeGiS AI mühendislik copilotu (günlük kota)'),
+      feature: t12(language, 'AeGiS AI engineering assistant (daily quota)', 'AeGiS AI mühendislik asistanı (günlük kota)'),
       free: true, pro: true, team: true, enterprise: true,
     },
     {

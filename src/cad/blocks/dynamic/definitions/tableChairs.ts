@@ -19,8 +19,8 @@ export const DYN_TABLE_CHAIRS: DynamicBlockDef = {
     category: 'Furniture',
     subcategory: 'Dining & Meeting',
     subcategoryTr: 'Yemek ve Toplantı Grubu',
-    description: 'AutoCAD-style dynamic table: stretching table length automatically arrays chairs evenly along both sides.',
-    descriptionTr: 'AutoCAD tarzı dinamik masa: Masa boyu esnetildikçe iki yana sandalyeler otomatik olarak çoğalır.',
+    description: 'Professional-grade dynamic table: stretching table length automatically arrays chairs evenly along both sides.',
+    descriptionTr: 'Profesyonel dinamik masa: Masa boyu esnetildikçe iki yana sandalyeler otomatik olarak çoğalır.',
     icon: '🪑',
     citation: {
         tier: 2,

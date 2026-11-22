@@ -51,7 +51,7 @@ const BUBBLE_TEXTS: Record<Language, {
   },
   en: {
     title: 'AeGiS · Chief Research Engineer',
-    subtitle: 'Scientific Advisor & Copilot',
+    subtitle: 'Scientific Advisor & Assistant',
     greeting: 'Hello Engineer! Welcome to the AluCAD OS Lab. Which formula, material property, or 3D CAD design should we analyze today?',
     quickActions: 'Quick Engineering Topics:',
     askPlaceholder: 'Ask a formula or question...',
@@ -68,7 +68,7 @@ const BUBBLE_TEXTS: Record<Language, {
     ],
   },
   zh: {
-    title: 'AeGiS Copilot',
+    title: 'AeGiS Assistant',
     subtitle: '工程智能副驾驶',
     greeting: '您好，工程师！需要进行哪项力学求解、公差核对或 3D CAD 建模？',
     quickActions: '快速工程推导与求解：',
@@ -104,7 +104,7 @@ const BUBBLE_TEXTS: Record<Language, {
     ],
   },
   de: {
-    title: 'AeGiS Copilot',
+    title: 'AeGiS Assistant',
     subtitle: 'Ingenieur-Assistent',
     greeting: 'Hallo Ingenieur! Bei welcher Berechnung oder CAD-Modellierung kann ich helfen?',
     quickActions: 'Schnelle Themen:',
@@ -122,7 +122,7 @@ const BUBBLE_TEXTS: Record<Language, {
     ],
   },
   es: {
-    title: 'AeGiS Copilot',
+    title: 'AeGiS Assistant',
     subtitle: 'Asistente de Ingeniería',
     greeting: '¡Hola Ingeniero! ¿En qué cálculo o modelado 3D CAD puedo ayudarte hoy?',
     quickActions: 'Temas Rápidos:',
@@ -140,7 +140,7 @@ const BUBBLE_TEXTS: Record<Language, {
     ],
   },
   fr: {
-    title: 'AeGiS Copilot',
+    title: 'AeGiS Assistant',
     subtitle: "Assistant d'Ingénierie",
     greeting: 'Bonjour Ingénieur ! Quel calcul ou modélisation 3D puis-je vous aider à réaliser ?',
     quickActions: 'Sujets Rapides :',
@@ -158,7 +158,7 @@ const BUBBLE_TEXTS: Record<Language, {
     ],
   },
   it: {
-    title: 'AeGiS Copilot',
+    title: 'AeGiS Assistant',
     subtitle: 'Assistente di Ingegneria',
     greeting: 'Ciao Ingegnere! In quale calcolo o modellazione 3D posso assisterti oggi?',
     quickActions: 'Argomenti Rapidi:',
@@ -176,7 +176,7 @@ const BUBBLE_TEXTS: Record<Language, {
     ],
   },
   pt: {
-    title: 'AeGiS Copilot',
+    title: 'AeGiS Assistant',
     subtitle: 'Assistente de Engenharia',
     greeting: 'Olá Engenheiro! Em qual cálculo ou modelagem 3D posso ajudar hoje?',
     quickActions: 'Tópicos Rápidos:',
@@ -194,7 +194,7 @@ const BUBBLE_TEXTS: Record<Language, {
     ],
   },
   ru: {
-    title: 'AeGiS Copilot',
+    title: 'AeGiS Assistant',
     subtitle: 'Инженерный ассистент',
     greeting: 'Здравствуйте, инженер! В каких расчетах или 3D CAD моделировании вам помочь?',
     quickActions: 'Быстрые темы:',
@@ -212,7 +212,7 @@ const BUBBLE_TEXTS: Record<Language, {
     ],
   },
   ja: {
-    title: 'AeGiS Copilot',
+    title: 'AeGiS Assistant',
     subtitle: 'エンジニアリングアシスタント',
     greeting: 'エンジニアさん、こんにちは！計算や 3D CAD モデリングでお手伝いできることはありますか？',
     quickActions: 'クイック項目：',
@@ -230,7 +230,7 @@ const BUBBLE_TEXTS: Record<Language, {
     ],
   },
   ko: {
-    title: 'AeGiS Copilot',
+    title: 'AeGiS Assistant',
     subtitle: '엔지니어링 코파일럿',
     greeting: '엔지니어님, 안녕하세요! 어떤 계산이나 3D CAD 모델링을 도와드릴까요?',
     quickActions: '빠른 질문:',
@@ -350,7 +350,7 @@ export function AegisSidebarBubble({ collapsed = false }: AegisSidebarBubbleProp
             className="absolute bottom-full mb-2 left-0 right-0 rounded-[var(--radius-m)] bg-[var(--bg-1)] border border-[var(--line)] p-2.5 z-50 pointer-events-auto"
           >
             <div className="flex items-center justify-between gap-1 mb-1.5 border-b border-[var(--line)] pb-1">
-              <span className="text-[9px] font-mono font-semibold text-[var(--cyan)] truncate">AeGiS Copilot</span>
+              <span className="text-[9px] font-mono font-semibold text-[var(--cyan)] truncate">AeGiS Assistant</span>
               <span className="text-[9px] font-mono text-[var(--alu-dim)] shrink-0">ISO / DIN / VDI</span>
             </div>
 

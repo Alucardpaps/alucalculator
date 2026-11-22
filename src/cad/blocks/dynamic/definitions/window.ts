@@ -17,7 +17,7 @@ export const DYN_WINDOW: DynamicBlockDef = {
     category: 'Architectural',
     subcategory: 'Windows & Facade',
     subcategoryTr: 'Pencereler ve Cephe',
-    description: 'AutoCAD-grade dynamic window: stretches width/height, automatically adds vertical mullions and sashes.',
+    description: 'Professional-grade dynamic window: stretches width/height, automatically adds vertical mullions and sashes.',
     descriptionTr: 'Genişlik ve yüksekliği esnetilebilir, otomatik kanat/kayıt dizilimli dinamik mimari pencere.',
     icon: '🪟',
     citation: {

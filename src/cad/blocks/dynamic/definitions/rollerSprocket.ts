@@ -63,7 +63,7 @@ export const DYN_ROLLER_CHAIN_SPROCKET: DynamicBlockDef = {
     category: 'Mechanical',
     subcategory: 'Gears & Power Transmission',
     subcategoryTr: 'Dişliler ve Güç Aktarımı',
-    description: 'AutoCAD-grade dynamic chain sprocket & drive: ISO 606 tooth seating, single or 2-sprocket pair, center distance, link count, KTR CLAMPEX® conical lock & DIN 6885 bore.',
+    description: 'Professional-grade dynamic chain sprocket & drive: ISO 606 tooth seating, single or 2-sprocket pair, center distance, link count, KTR CLAMPEX® conical lock & DIN 6885 bore.',
     descriptionTr: 'ISO 606 makaralı zincir dişlisi ve 2\'li tahrik sistemi: eksen mesafesi, bakla sayısı, KTR CLAMPEX® konik kilit, yanaklar ve kamalı mil delikleri.',
     icon: '⛓️',
     calculatorRoute: '/chain-drive',

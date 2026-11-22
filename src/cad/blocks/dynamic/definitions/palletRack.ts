@@ -18,7 +18,7 @@ export const DYN_PALLET_RACK: DynamicBlockDef = {
     category: 'Structural',
     subcategory: 'Warehouse & Logistics',
     subcategoryTr: 'Depolama ve Lojistik',
-    description: 'AutoCAD-grade parametric heavy-duty warehouse pallet rack with automatic bay & tier arraying.',
+    description: 'Professional-grade parametric heavy-duty warehouse pallet rack with automatic bay & tier arraying.',
     descriptionTr: 'FEM 10.2.02 ve EN 15512 standardında otomatik modül çoğaltmalı, kat seviyeli endüstriyel depo rafı.',
     icon: '🏭',
     citation: {

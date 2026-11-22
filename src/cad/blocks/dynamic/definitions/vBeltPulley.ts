@@ -42,7 +42,7 @@ export const DYN_V_BELT_PULLEY: DynamicBlockDef = {
     category: 'Mechanical',
     subcategory: 'Gears & Power Transmission',
     subcategoryTr: 'Dişli ve Güç Aktarımı',
-    description: 'AutoCAD-grade dynamic narrow V-belt pulley: SPZ, SPA, SPB, SPC profiles with 1 to 6 grooves, axial section and front views.',
+    description: 'Professional-grade dynamic narrow V-belt pulley: SPZ, SPA, SPB, SPC profiles with 1 to 6 grooves, axial section and front views.',
     descriptionTr: 'DIN 2211 ve ISO 4183 normunda 1-6 kanallı SPZ, SPA, SPB, SPC dar V-kayış kasnakları; eksenel kesit ve ön görünüş.',
     icon: '⚡',
     calculatorRoute: '/belt-drive/',

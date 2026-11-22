@@ -753,7 +753,7 @@ export function DirectFaceModelingBar({
               ? 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/40 text-rose-300'
               : 'bg-[var(--bg-2)] border-[var(--line)] text-slate-500 hover:text-slate-300'
           }`}
-          title={t12(language, 'Siemens NX Delete Face & Auto-Heal', 'Siemens NX Yüzey Sil ve Otomatik Onar')}
+          title={t12(language, 'Delete Face & Auto-Heal', 'Yüzey Sil ve Otomatik Onar')}
         >
           <Trash2 size={11} className={hasFeaturesOnFace ? 'text-rose-400' : 'text-slate-500'} />
           <span className="hidden lg:inline">{t12(language, 'Del & Heal', 'Sil & Onar')}</span>

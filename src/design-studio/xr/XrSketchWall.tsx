@@ -47,6 +47,7 @@ import {
   type SketchElement,
   type SketchFile,
 } from '@/lib/sketchpad/sketchStore';
+import { goBackToRoom } from './xrActions';
 import { XR_UI, XrPanel, type XrPanelButton, type XrPanelLine } from './XrCanvasUi';
 import { useXrScene } from './xrContext';
 import { roomLayout } from './xrMedia';
@@ -61,7 +62,6 @@ const PX = CW / BOARD_SCENE_W; // canvas px per scene unit
 const BOARD_BOTTOM_M = 0.95;
 const STRIP_Y_M = 1.05;
 const KEYBOARD_Y_M = 1.25;
-const BOARD_CENTER_Z = -1.6;
 const BOARD_BG = '#121212'; // the desktop Sketch Pad's dark background
 
 type Tool = 'pen' | 'erase' | 'select' | 'note';
@@ -825,6 +825,7 @@ export function SketchWall() {
     { label: T('Pin image…'), span: 2, onSelect: pinFile },
     { label: T('Pin model screenshot'), span: 3, onSelect: () => void pinShot() },
     { label: T('Pin last calculation'), span: 3, onSelect: pinCalc },
+    { label: T('Back to room'), span: 2, onSelect: goBackToRoom },
   ];
   const stripLines: XrPanelLine[] = [
     { text: `${T('Sketch Pad')} · ${T('shared with the desktop /sketch-pad/')}`, bold: true, tone: 'cyan' },
@@ -841,8 +842,8 @@ export function SketchWall() {
   ];
 
   return (
-    // bottom edge above the station panels (they stand in front of the wall), centred behind the arc's end
-    <group name="xr-sketch-wall" position={[room.maxX - 0.08, BOARD_BOTTOM_M + BOARD_H_M / 2, BOARD_CENTER_Z]} rotation={[0, -Math.PI / 2, 0]}>
+    // drafting zone wall (roomLayout().sketchWall), the board's front (+Z) facing into the room
+    <group name="xr-sketch-wall" position={[room.sketchWall.x, BOARD_BOTTOM_M + BOARD_H_M / 2, room.sketchWall.z]} rotation={[0, room.sketchWall.rotY, 0]}>
       <mesh name="xr-sketch-board" geometry={geometry} pointerEventsType={{ deny: 'grab' }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}>
         <meshBasicMaterial map={texture} toneMapped={false} />
       </mesh>

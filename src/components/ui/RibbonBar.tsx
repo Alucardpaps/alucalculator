@@ -30,8 +30,8 @@ export default function RibbonBar() {
             />
             <RibbonBtn
                 icon={<Bot size={16} />}
-                label="Co-Pilot"
-                onClick={() => handleAddNode('aiNode', 'AI CO-PILOT')}
+                label="AeGiS"
+                onClick={() => handleAddNode('aiNode', 'AeGiS AI')}
             />
             <div className="w-[1px] bg-[var(--line-strong)] mx-1 my-1" />
             <RibbonBtn

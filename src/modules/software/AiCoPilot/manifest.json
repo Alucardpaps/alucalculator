@@ -3,7 +3,7 @@
     "version": "1.0.0",
     "type": "ai-copilot",
     "category": "software",
-    "title": "AI Co-Pilot",
+    "title": "AeGiS Assistant",
     "description": "Contextual engineering assistant powered by metadata analysis.",
     "icon": "Bot",
     "defaultSize": {

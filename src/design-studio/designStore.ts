@@ -1106,7 +1106,7 @@ export const useDesignStore = create<DesignState>()(
     try {
       openPartInPartStudio(partId, opts);
     } catch (e) {
-      console.warn('Failed to open Part Studio for part:', e);
+      console.warn('Failed to open the Part Modeler for part:', e);
     }
   },
   partMode: 'part' as const,

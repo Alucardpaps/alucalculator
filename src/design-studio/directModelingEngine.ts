@@ -781,8 +781,8 @@ export function parseAegis3DCommand(
     return {
       recognized: true,
       action: 'operator',
-      messageEn: 'Open SolidWorks Context Shortcut Bar [S]',
-      messageTr: "SolidWorks Bağlamsal Kısayol Menüsünü Aç [S]",
+      messageEn: 'Open Context Shortcut Bar [S]',
+      messageTr: "Bağlamsal Kısayol Menüsünü Aç [S]",
       details: { operator: 's-bar' },
     };
   }
@@ -791,8 +791,8 @@ export function parseAegis3DCommand(
     return {
       recognized: true,
       action: 'operator',
-      messageEn: 'Start Blender Modal Grab / Translate [G]',
-      messageTr: 'Blender Modal Taşıma Modunu Başlat [G]',
+      messageEn: 'Start Modal Grab / Translate [G]',
+      messageTr: 'Modal Taşıma Modunu Başlat [G]',
       details: { operator: 'grab' },
     };
   }
@@ -801,8 +801,8 @@ export function parseAegis3DCommand(
     return {
       recognized: true,
       action: 'operator',
-      messageEn: 'Start Blender Modal Rotate [R]',
-      messageTr: 'Blender Modal Döndürme Modunu Başlat [R]',
+      messageEn: 'Start Modal Rotate [R]',
+      messageTr: 'Modal Döndürme Modunu Başlat [R]',
       details: { operator: 'rotate' },
     };
   }
@@ -811,8 +811,8 @@ export function parseAegis3DCommand(
     return {
       recognized: true,
       action: 'operator',
-      messageEn: 'Start Blender Modal Scale [Alt+S]',
-      messageTr: 'Blender Modal Ölçekleme Modunu Başlat [Alt+S]',
+      messageEn: 'Start Modal Scale [Alt+S]',
+      messageTr: 'Modal Ölçekleme Modunu Başlat [Alt+S]',
       details: { operator: 'scale' },
     };
   }
@@ -871,8 +871,8 @@ export function parseAegis3DCommand(
     return {
       recognized: true,
       action: 'operator',
-      messageEn: 'Run CATIA/NX Style Assembly Interference & Clash Check',
-      messageTr: 'CATIA/NX Tarzı Montaj Çakışma Kontrolünü Çalıştır',
+      messageEn: 'Run Assembly Interference & Clash Check',
+      messageTr: 'Montaj Çakışma ve Girişim Kontrolünü Çalıştır',
       details: { operator: 'clash' },
     };
   }
@@ -892,8 +892,8 @@ export function parseAegis3DCommand(
     return {
       recognized: true,
       action: 'operator',
-      messageEn: 'Siemens NX Delete Face & Auto-Heal Feature',
-      messageTr: 'Siemens NX Yüzey Sil ve Otomatik Onar',
+      messageEn: 'Delete Face & Auto-Heal Feature',
+      messageTr: 'Yüzey Sil ve Otomatik Onar',
       details: { operator: 'delete-face' },
     };
   }
@@ -902,8 +902,8 @@ export function parseAegis3DCommand(
     return {
       recognized: true,
       action: 'operator',
-      messageEn: 'Apply Siemens NX 3° Mold Release Draft Angle',
-      messageTr: 'Siemens NX 3° Kalıp Çıkma Açısı (Draft) Uygula',
+      messageEn: 'Apply 3° Mold Release Draft Angle',
+      messageTr: '3° Kalıp Çıkma Açısı (Draft) Uygula',
       details: { operator: 'draft' },
     };
   }
@@ -912,8 +912,8 @@ export function parseAegis3DCommand(
     return {
       recognized: true,
       action: 'operator',
-      messageEn: 'Run Siemens NX Live Rules Coplanar Detector',
-      messageTr: 'Siemens NX Canlı Kurallar: Eş Düzlemli Yüzeyleri Algıla',
+      messageEn: 'Run Live-Rules Coplanar Face Detector',
+      messageTr: 'Canlı Kurallar: Eş Düzlemli Yüzeyleri Algıla',
       details: { operator: 'coplanar' },
     };
   }

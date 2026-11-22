@@ -1587,10 +1587,10 @@ export function DrawingWorkbenchView({ onClose }: DrawingWorkbenchViewProps) {
                 onClick={() => handleOpenAiModal(true)}
                 disabled={isAiLoading}
                 className="px-2.5 py-1.5 rounded-[var(--radius-s)] bg-white/5 hover:bg-white/10 border border-[var(--line)] text-[var(--ink)] text-[10px] font-bold flex items-center gap-1.5 cursor-pointer"
-                title="Use connected LLM Copilot for contextual reasoning"
+                title="Use the connected AeGiS AI for contextual reasoning"
               >
                 <Wand2 size={12} className="text-cyan-400" />
-                <span>{t12(language, 'Deep Copilot AI Analysis', 'Derin AI Copilot Analizi')}</span>
+                <span>{t12(language, 'Deep AeGiS AI Analysis', 'Derin AeGiS AI Analizi')}</span>
               </button>
 
               <div className="flex items-center gap-2">

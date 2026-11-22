@@ -18,7 +18,7 @@ export const DYN_VANITY_SINK: DynamicBlockDef = {
     category: 'Sanitary',
     subcategory: 'Plumbing & Fixtures',
     subcategoryTr: 'Sıhhi Tesisat ve Vitrifiye',
-    description: 'AutoCAD-grade parametric bathroom vanity with stretchable countertop, single/double sinks, and mirror elevation.',
+    description: 'Professional-grade parametric bathroom vanity with stretchable countertop, single/double sinks, and mirror elevation.',
     descriptionTr: 'Tezgah genişliği esnetilebilir, tekli/çiftli hazne seçimi ve ayna görünüşlü dinamik lavabo ünitesi.',
     icon: '🚿',
     citation: {

@@ -90,7 +90,7 @@ export default function AiCoPilotModule() {
                     <Bot className="w-5 h-5 text-[var(--alu)]" />
                 </div>
                 <div className="min-w-0">
-                    <h3 className="font-semibold tracking-tight">{t12(language, 'Copilot', 'Yardımcı')}</h3>
+                    <h3 className="font-semibold tracking-tight">{t12(language, 'AeGiS', 'AeGiS')}</h3>
                     <p className="text-[11px] text-[var(--muted)]">
                         {ready
                             ? t12(language, 'Answers come from your connected AI provider.', 'Yanıtlar bağladığınız yapay zekâ sağlayıcısından gelir.')
@@ -105,8 +105,8 @@ export default function AiCoPilotModule() {
                     <p className="text-sm text-[var(--muted)] max-w-sm">
                         {t12(
                             language,
-                            'The copilot runs on your own AI connection. Connect a provider to ask questions — no answer is shown until one is connected.',
-                            'Yardımcı kendi yapay zekâ bağlantınızla çalışır. Soru sormak için bir sağlayıcı bağlayın — bağlanana kadar hiçbir yanıt gösterilmez.',
+                            'AeGiS runs on your own AI connection. Connect a provider to ask questions — no answer is shown until one is connected.',
+                            'AeGiS kendi yapay zekâ bağlantınızla çalışır. Soru sormak için bir sağlayıcı bağlayın — bağlanana kadar hiçbir yanıt gösterilmez.',
                         )}
                     </p>
                     <Link
@@ -161,7 +161,7 @@ export default function AiCoPilotModule() {
                                     void send(input);
                                 }
                             }}
-                            placeholder={t12(language, 'Message the copilot (Enter to send)…', 'Yardımcıya yaz (göndermek için Enter)…')}
+                            placeholder={t12(language, 'Message AeGiS (Enter to send)…', 'AeGiS\'e yaz (göndermek için Enter)…')}
                             className="flex-1 bg-[var(--bg-1)] border border-[var(--line)] rounded-lg text-sm resize-none outline-none max-h-32 min-h-[40px] px-3 py-2 placeholder:text-[var(--muted)]"
                             rows={1}
                         />

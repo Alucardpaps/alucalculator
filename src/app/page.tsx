@@ -157,7 +157,7 @@ export default function HomePage() {
                     "name": "Does AluCalc OS offer 3D parametric CAD in the browser?",
                     "acceptedAnswer": {
                       "@type": "Answer",
-                      "text": "Yes, AluCalc OS includes a full 3D parametric Part Studio with extrude, revolve, hole wizard, 2D geometric constraint solving, and STL/DXF export."
+                      "text": "Yes, AluCalc OS includes a full 3D parametric Part Modeler with extrude, revolve, hole wizard, 2D geometric constraint solving, and STL/DXF export."
                     }
                   }
                 ]

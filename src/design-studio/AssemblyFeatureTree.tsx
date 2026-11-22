@@ -352,7 +352,7 @@ export function AssemblyFeatureTree({
             <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse shrink-0" />
             <div className="min-w-0">
               <div className="text-[7.5px] uppercase tracking-wider text-cyan-400 font-bold">
-                // {t12(language, 'INVENTOR PART EDIT', 'PARÇA DÜZENLEME MODU')}
+                // {t12(language, 'IN-PLACE PART EDIT', 'PARÇA DÜZENLEME MODU')}
               </div>
               <div className="text-[9.5px] font-bold text-white truncate">
                 {editingPart.name}
@@ -573,7 +573,7 @@ export function AssemblyFeatureTree({
                         title={
                           editingSubAssemblyId === sa.id
                             ? t12(language, 'Exit Sub-Assembly Focus', 'Alt Montaj Odaklamasından Çık')
-                            : t12(language, 'Focus / Edit Sub-Assembly (Ghost others / Inventor)', 'Alt Montaja Odaklan (Diğerlerini Yarı Saydam Yap)')
+                            : t12(language, 'Focus / Edit Sub-Assembly (ghost others)', 'Alt Montaja Odaklan (Diğerlerini Yarı Saydam Yap)')
                         }
                       >
                         <FolderTree size={10} />
@@ -770,7 +770,7 @@ export function AssemblyFeatureTree({
                     openMateModal();
                   }}
                   className="px-1.5 py-0.5 rounded bg-[var(--cyan)] hover:bg-[var(--cyan)] text-black font-extrabold text-[8px] flex items-center gap-1 shadow-xs cursor-pointer active:scale-95"
-                  title={t12(language, 'Add New Assembly Mate (SolidWorks)', 'Yeni Montaj İlişkisi Ekle')}
+                  title={t12(language, 'Add New Assembly Mate', 'Yeni Montaj İlişkisi Ekle')}
                 >
                   <Plus size={9} />
                   <span>{t12(language, '+ Mate', '+ İlişki')}</span>
@@ -931,7 +931,7 @@ export function AssemblyFeatureTree({
             className="w-full text-left px-1.5 py-1 rounded flex items-center gap-1.5 hover:bg-[var(--bg-2)]"
           >
             <Pencil size={10} className="text-[var(--cyan)]" />
-            <span>{t12(language, 'Edit in Part Studio', 'Parça Stüdyosunda Düzenle')}</span>
+            <span>{t12(language, 'Edit in Part Modeler', 'Parça Modelleyicide Düzenle')}</span>
           </button>
           <button
             type="button"
@@ -1128,7 +1128,7 @@ function PartFeatureNode({
             type="button"
             onClick={() => onSelect(part.id)}
             className="flex items-center gap-1.5 min-w-0 flex-1 text-left truncate cursor-pointer"
-            title={t12(language, 'Click to select · Double-click to Edit in Place (Inventor)', 'Tıklayarak seçin · Çift tıklayarak Parça Modunda Düzenleyin (Inventor)')}
+            title={t12(language, 'Click to select · Double-click to Edit in Place', 'Tıklayarak seçin · Çift tıklayarak Parça Modunda Düzenleyin')}
           >
             <span
               className="w-2 h-2 rounded-full shrink-0 border border-white/20"
@@ -1158,7 +1158,7 @@ function PartFeatureNode({
               onEditInPartStudio(part.id);
             }}
             className="p-1 rounded transition text-[8.5px] font-bold flex items-center gap-0.5 text-cyan-400 hover:text-white hover:bg-cyan-500/20"
-            title={t12(language, 'Edit in Part Studio (Full parametric sketch & solid modeling)', 'Parça Stüdyosunda Düzenle (Parametrik eskiz ve katı modelleme)')}
+            title={t12(language, 'Edit in Part Modeler (Full parametric sketch & solid modeling)', 'Parça Modelleyicide Düzenle (Parametrik eskiz ve katı modelleme)')}
           >
             <Pencil size={10} />
           </button>
@@ -1177,8 +1177,8 @@ function PartFeatureNode({
             }`}
             title={
               part.grounded
-                ? t12(language, 'Grounded Component (Pinned in place / Inventor 📌) - Click to unpin', 'Sabit Bileşen (Inventor 📌 Grounded) - Tıklayarak serbest bırakın')
-                : t12(language, 'Ground Component (Pin in place / Inventor 📌)', 'Bileşeni Sabitle (Inventor 📌 Ground)')
+                ? t12(language, 'Grounded Component (Pinned in place 📌) - Click to unpin', 'Sabit Bileşen (📌 yerine sabitlendi) - Tıklayarak serbest bırakın')
+                : t12(language, 'Ground Component (Pin in place 📌)', 'Bileşeni Sabitle (📌 yerine sabitle)')
             }
           >
             📌
@@ -1193,7 +1193,7 @@ function PartFeatureNode({
                 onPromote(part.id);
               }}
               className="p-1 text-slate-400 hover:text-emerald-300 hover:bg-white/10 rounded transition"
-              title={t12(language, 'Promote to Root/Parent Assembly (Inventor)', 'Üst / Kök Montaja Çıkar (Inventor Promote)')}
+              title={t12(language, 'Promote to Root/Parent Assembly', 'Üst / Kök Montaja Çıkar')}
             >
               <ArrowUp size={10} />
             </button>
@@ -1298,7 +1298,7 @@ function PartFeatureNode({
                     type="button"
                     onClick={() => onEditInPartStudio(part.id, { featureId: feat.id, featureSubtype: isSk ? 'sketch' : 'feature' })}
                     className="px-1.5 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/40 text-cyan-300 border border-cyan-500/40 text-[8px] font-bold transition flex items-center gap-1 shrink-0 cursor-pointer shadow-sm"
-                    title={t12(language, 'Edit in Part Studio', 'Parça Stüdyosunda Düzenle')}
+                    title={t12(language, 'Edit in Part Modeler', 'Parça Modelleyicide Düzenle')}
                   >
                     <Pencil size={8} />
                     <span>{t12(language, 'Edit', 'Düzenle')}</span>
@@ -1337,7 +1337,7 @@ function PartFeatureNode({
                   type="button"
                   onClick={() => onEditInPartStudio(part.id, { featureSubtype: 'sketch' })}
                   className="px-1.5 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/40 text-cyan-300 border border-cyan-500/40 text-[8px] font-bold transition flex items-center gap-1 shrink-0 cursor-pointer shadow-sm"
-                  title={t12(language, 'Edit 2D sketch profile in Part Studio', '2D taban profilini Parça Stüdyosunda düzenle')}
+                  title={t12(language, 'Edit 2D sketch profile in Part Modeler', '2D taban profilini Parça Modelleyicide düzenle')}
                 >
                   <Pencil size={8} />
                   <span>{t12(language, 'Edit', 'Düzenle')}</span>
@@ -1363,7 +1363,7 @@ function PartFeatureNode({
                       ? t12(language, 'Boss-Revolve', 'Katı-Döndürme')
                       : part.solidOp === 'loft'
                       ? t12(language, 'Boss-Loft', 'Katı-Loft')
-                      : t12(language, 'Boss-Extrude', 'Katı-Ekstrüzyon')}
+                      : t12(language, 'Extrude', 'Katı Yap')}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -1377,7 +1377,7 @@ function PartFeatureNode({
                       onEditInPartStudio(part.id, { featureSubtype: 'feature' });
                     }}
                     className="px-1.5 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 border border-emerald-500/40 text-[8px] font-bold transition flex items-center gap-1 shrink-0 cursor-pointer shadow-sm"
-                    title={t12(language, 'Edit Extrude in Part Studio', 'Ekstrüzyonu Parça Stüdyosunda düzenle')}
+                    title={t12(language, 'Edit Extrude in Part Modeler', 'Ekstrüzyonu Parça Modelleyicide düzenle')}
                   >
                     <Pencil size={8} />
                     <span>{t12(language, 'Edit', 'Düzenle')}</span>

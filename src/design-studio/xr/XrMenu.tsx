@@ -107,7 +107,7 @@ export function AiPanel() {
   };
 
   const lines: XrPanelLine[] = [
-    { text: text ? `› ${text}` : t12(lang, 'Type with the keyboard, then Send.'), tone: text ? 'ink' : 'muted', bold: !!text },
+    text ? { text, tone: 'cyan' as const, bold: true } : { text: t12(lang, 'Type with the keyboard, then Send.'), tone: 'muted' as const },
     ...(status === 'listening' ? [{ text: t12(lang, 'Listening…'), tone: 'cyan' as const }] : []),
     ...(status === 'busy' ? [{ text: t12(lang, 'Working…'), tone: 'cyan' as const }] : []),
     ...resultLines,

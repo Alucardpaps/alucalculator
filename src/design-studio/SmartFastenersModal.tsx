@@ -101,9 +101,9 @@ export function SmartFastenersModal() {
             </div>
             <div className="min-w-0">
               <div className="font-bold text-white text-xs flex items-center gap-1.5 truncate">
-                <span className="truncate">{t12(language, 'SolidWorks Smart Fasteners & Toolbox', 'SolidWorks Akıllı Bağlantı Elemanı')}</span>
+                <span className="truncate">{t12(language, 'Auto Fasteners & Fastener Library', 'Otomatik Bağlantı Elemanları ve Bağlantı Elemanı Kütüphanesi')}</span>
                 <span className="px-1 py-0.2 rounded bg-amber-400 text-black text-[7.5px] font-black uppercase shrink-0">
-                  TOOLBOX
+                  LIBRARY
                 </span>
               </div>
               <div className="text-[9px] text-[var(--alu-dim)] flex items-center gap-1">
@@ -196,8 +196,8 @@ export function SmartFastenersModal() {
                   <div>
                     {t12(
                       language,
-                      'SolidWorks Smart Fasteners traverses adjacent parts searching for coaxial cylindrical hole axes (clearance/tapped holes spanning 2 or more bodies). To see it immediately in action, click below to load a ready-made assembly with matching hole plates.',
-                      'SolidWorks Akıllı Bağlantı Elemanı motoru, bitişik parçalar arasında ortak eksenli silindirik delikleri (2 veya daha fazla parça boyunca uzanan delik çiftleri) arar. Hemen canlı denemek için aşağıdaki hazır montaj butonuna tıklayabilirsiniz.'
+                      'Auto Fasteners traverses adjacent parts searching for coaxial cylindrical hole axes (clearance/tapped holes spanning 2 or more bodies). To see it immediately in action, click below to load a ready-made assembly with matching hole plates.',
+                      'Otomatik Bağlantı Elemanları motoru, bitişik parçalar arasında ortak eksenli silindirik delikleri (2 veya daha fazla parça boyunca uzanan delik çiftleri) arar. Hemen canlı denemek için aşağıdaki hazır montaj butonuna tıklayabilirsiniz.'
                     )}
                   </div>
                 </div>

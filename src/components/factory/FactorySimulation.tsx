@@ -458,7 +458,7 @@ export function FactorySimulation() {
             }`}
           >
             <Compass size={12} />
-            <span>{t12(language, '2D Layout (AutoCAD)', '2D Kat Planı (DWG/CAD)')}</span>
+            <span>{t12(language, '2D Layout (CAD)', '2D Kat Planı (DWG/CAD)')}</span>
           </button>
         </div>
 
@@ -663,7 +663,7 @@ export function FactorySimulation() {
           <div className="w-full h-full bg-[var(--bg-0)] relative flex flex-col items-center justify-center p-4 overflow-hidden">
             <div className="absolute top-3 left-4 z-10 flex items-center gap-2">
               <span className="text-xs font-bold text-cyan-400">
-                {t12(language, '📐 2D AutoCAD Layout Blueprint (Top-Down)', '📐 2D AutoCAD Kat Planı (Kuşbakışı)')}
+                {t12(language, '📐 2D CAD Layout Blueprint (Top-Down)', '📐 2D CAD Kat Planı (Kuşbakışı)')}
               </span>
               <span className="text-[9px] text-[var(--alu-dim)]">
                 {t12(language, 'Click component to select · Snaps to 500mm grid', 'Bileşene tıklayarak seçin · 500mm ızgaraya kilitlenir')}

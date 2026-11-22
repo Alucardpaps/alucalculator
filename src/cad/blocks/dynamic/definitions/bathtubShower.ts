@@ -23,7 +23,7 @@ export const DYN_BATHTUB_SHOWER: DynamicBlockDef = {
     category: 'Sanitary',
     subcategory: 'Plumbing & Fixtures',
     subcategoryTr: 'Islak Hacim ve Vitrifiye',
-    description: 'AutoCAD-grade dynamic sanitary block: rectangular/oval bathtubs, square/curved shower cabins with stretchable dimensions.',
+    description: 'Professional-grade dynamic sanitary block: rectangular/oval bathtubs, square/curved shower cabins with stretchable dimensions.',
     descriptionTr: 'Dikdörtgen ve serbest küvetler ile kare ve köşe oval duşakabinleri barındıran parametrik vitrifiye bloğu.',
     icon: '🛁',
     citation: {
