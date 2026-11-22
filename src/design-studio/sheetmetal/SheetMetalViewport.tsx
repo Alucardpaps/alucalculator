@@ -9,7 +9,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
-import { Line, OrbitControls } from '@react-three/drei';
+import { Html, Line, OrbitControls } from '@react-three/drei';
+import { useFoldCollisions } from './useFoldCollisions';
+import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
 import { mergeVertices, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildFoldedMesh, foldedEdgeSegments } from './foldMesh';
 import { addFlange, flangeOf, foldPoint, regenerate, updateFeature, type SmFlange, type SmModel, type SmResult } from './model';
@@ -200,6 +203,30 @@ function edgeLength(m: SmModel, i: number): number {
   return Math.hypot(b.x - a.x, b.y - a.y);
 }
 
+/** Red marker at the worst point of every colliding pair, drawn through the part. */
+function CollisionMarks({ model, t }: { model: SmModel; t: number }) {
+  const col = useFoldCollisions(model);
+  const bad = useCssColor('--bad', '#ef4444');
+  const size = Math.max(1.5, 1.2 * t);
+  const language = useI18nStore((s) => s.language);
+  const name = (id: string) => (id === 'base' ? t12(language, 'Base flange', 'Taban flanşı') : flangeOf(model, id)?.name ?? id);
+  return (
+    <>
+      {col.map((c, i) => (
+        <group key={`${c.a}|${c.b}|${i}`} position={c.at}>
+          <mesh renderOrder={5}>
+            <sphereGeometry args={[size, 16, 12]} />
+            <meshBasicMaterial color={bad} transparent opacity={0.85} depthTest={false} />
+          </mesh>
+          <Html position={[size * 1.4, size * 1.4, 0]} zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
+            <div data-testid="sm-collision-marker" className="whitespace-nowrap rounded border border-[var(--line)] bg-[var(--bg-1)] px-1 font-mono text-[10px] text-[var(--bad)]">{name(c.a)} ↔ {name(c.b)}</div>
+          </Html>
+        </group>
+      ))}
+    </>
+  );
+}
+
 function Scene({ model, res }: { model: SmModel; res: SmResult }) {
   const tool = useSmStore((s) => s.tool);
   const hover = useSmStore((s) => s.hoverEdge);
@@ -278,6 +305,7 @@ function Scene({ model, res }: { model: SmModel; res: SmResult }) {
         />
       ))}
       <Handles model={model} res={res} accent={cyan} warn={warn} />
+      <CollisionMarks model={model} t={t} />
       <gridHelper args={[Math.max(400, 3 * Math.max(res.bounds.x1 - res.bounds.x0, res.bounds.y1 - res.bounds.y0)), 24, lineC, lineC]} position={[(res.bounds.x0 + res.bounds.x1) / 2, -0.6, -(res.bounds.y0 + res.bounds.y1) / 2]} />
     </>
   );

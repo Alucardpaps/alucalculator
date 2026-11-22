@@ -25,6 +25,9 @@ import {
 } from './model';
 import { convertibleParts, insertOrUpdateSheetPart, listSheetParts, modelWithPartDocCuts, openSheetPartInPartStudio, sheetModelOf } from './smAssembly';
 import { useSmStore, type SmTool } from './smStore';
+import { smClearance } from './collisions';
+import { runCollisionFix } from './smActions';
+import { useFoldCollisions } from './useFoldCollisions';
 import type { V2 } from './geom2d';
 
 const SheetMetalViewport = dynamic(() => import('./SheetMetalViewport').then((m) => m.SheetMetalViewport), { ssr: false });
@@ -304,6 +307,8 @@ export function SheetMetalWorkspace({ editingPartId = null, onClose }: SheetMeta
   const [msg, setMsg] = useState('');
   const [replaceId, setReplaceId] = useState<string | undefined>();
   const res = useMemo(() => (model ? regenerate(model) : null), [model]);
+  const collisions = useFoldCollisions(model);
+  const fixBusy = useSmStore((s) => s.fixBusy);
 
   // load the part being edited (or the selected sheet part) once
   const loaded = useRef(false);
@@ -439,6 +444,11 @@ export function SheetMetalWorkspace({ editingPartId = null, onClose }: SheetMeta
       <Slot region="ribbon" className="flex items-center gap-1.5 px-2 py-1.5 border-b border-[var(--line)] bg-[var(--bg-1)] flex-wrap" hostedClassName="flex shrink-0 flex-nowrap items-center gap-1">
         <button type="button" className={btnCls} disabled={!past} onClick={() => useSmStore.getState().undo()} title="Ctrl+Z" data-testid="sm-undo"><Undo2 size={13} />{T('Undo', 'Geri al')}</button>
         <button type="button" className={btnCls} disabled={!future} onClick={() => useSmStore.getState().redo()} title="Ctrl+Y" data-testid="sm-redo"><Redo2 size={13} />{T('Redo', 'Yinele')}</button>
+        {collisions.length > 0 && (
+          <button type="button" className={btnCls} disabled={fixBusy} onClick={runCollisionFix} data-testid="sm-fix-collisions-ribbon" title={T('Fix collisions', 'Çakışmaları düzelt')}>
+            <AlertTriangle size={13} className="text-[var(--bad)]" />{T('Fix collisions', 'Çakışmaları düzelt')} ({collisions.length})
+          </button>
+        )}
         <span className="w-px h-5 bg-[var(--line)]" />
         {toolBtn('select', <MousePointer2 size={13} />, T('Select', 'Seç'))}
         {toolBtn('flange', <Square size={13} />, T('Edge flange', 'Kenar flanşı'))}
@@ -465,7 +475,7 @@ export function SheetMetalWorkspace({ editingPartId = null, onClose }: SheetMeta
         <label className="block"><span className={lbl}>{T('Corner relief', 'Köşe boşaltması')}</span>
           <select className={inputCls} value={model.settings.cornerRelief ?? 'gap'} onChange={(e) => setSettings({ cornerRelief: e.target.value as 'gap' | 'round' | 'square' })}>
             <option value="gap">{T('Gap only', 'Yalnız aralık')}</option><option value="round">{T('Round', 'Yuvarlak')}</option><option value="square">{T('Square', 'Kare')}</option></select></label>
-        <div className="text-[10px] text-[var(--muted)] leading-tight" data-testid="sm-flat-size">{T('Flat', 'Düz')}: <b className="text-[var(--ink)]">{size.w.toFixed(2)} × {size.h.toFixed(2)}</b> mm<br />{warnCount ? <span className="text-[var(--warn)]">{warnCount} {T('warnings', 'uyarı')}</span> : <span className="text-[var(--ok)]">{T('no warnings', 'uyarı yok')}</span>}</div>
+        <div className="text-[10px] text-[var(--muted)] leading-tight" data-testid="sm-flat-size">{T('Flat', 'Düz')}: <b className="text-[var(--ink)]">{size.w.toFixed(2)} × {size.h.toFixed(2)}</b> mm<br />{warnCount ? <span className="text-[var(--warn)]">{warnCount} {T('warnings', 'uyarı')}</span> : <span className="text-[var(--ok)]">{T('no warnings', 'uyarı yok')}</span>}{collisions.length > 0 && <><br /><span className="text-[var(--bad)]">{collisions.length} {T('collisions', 'çakışma')}</span></>}</div>
       </Slot>
 
       <div className={regions ? "flex-1 min-h-0 flex" : "flex-1 min-h-0 grid grid-cols-[230px_minmax(0,1fr)_330px]"}>
@@ -499,9 +509,48 @@ export function SheetMetalWorkspace({ editingPartId = null, onClose }: SheetMeta
               <div key={i} className={`text-[10px] cursor-pointer ${w.severity === 'error' ? 'text-[var(--bad)]' : 'text-[var(--warn)]'}`} onClick={() => useSmStore.getState().select(w.featureId)}>⚠ {T(w.messageEn, w.messageTr)}</div>
             ))}
           </div>
+          <CollisionPanel model={model} res={res} T={T} />
           {msg && <div className="text-[10px] text-[var(--muted)]">{msg}</div>}
         </Slot>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Collisions of the folded part (flanges or bends that run into each other) and the
+ * "Fix collisions" command. The fix is one history step, so Ctrl+Z / Undo puts it back.
+ */
+function CollisionPanel({ model, res, T }: { model: SmModel; res: ReturnType<typeof regenerate>; T: TFn }) {
+  const col = useFoldCollisions(model);
+  const log = useSmStore((s) => s.fixLog);
+  const busy = useSmStore((s) => s.fixBusy);
+  const shortStraight = res.warnings.some((w) => w.code === 'short-straight');
+  const name = (id: string) => (id === 'base' ? T('Base flange', 'Taban flanşı') : model.features.find((f) => f.id === id)?.name ?? id);
+  const paramLabel = (p: 'length' | 'start' | 'end') => (p === 'length' ? T('Length (outside) mm', 'Boy (dış) mm') : p === 'start' ? T('Start offset mm', 'Başlangıç ofseti mm') : T('End offset mm', 'Bitiş ofseti mm'));
+  const shownLog = log && (log.model === model || !log.changes.length) ? log : null;
+  return (
+    <div className="space-y-1 rounded border border-[var(--line)] p-2" data-testid="sm-collisions">
+      <div className={lbl}>{T('Collision check', 'Çakışma kontrolü')}</div>
+      {col.length === 0 && !shortStraight && <div className="text-[11px] text-[var(--ok)]">{T('No collisions (clearance {c} mm).', 'Çakışma yok (emniyet aralığı {c} mm).').replace('{c}', smClearance(model).toFixed(2))}</div>}
+      {col.map((c, i) => (
+        <div key={i} className="cursor-pointer text-[10px] text-[var(--bad)]" onClick={() => useSmStore.getState().select(c.b === 'base' ? c.a : c.b)}>
+          ⚠ {name(c.a)} ↔ {name(c.b)}: {c.gap < 0 ? T('overlap {v} mm', '{v} mm iç içe').replace('{v}', (-c.gap).toFixed(2)) : T('gap {v} mm < clearance', 'boşluk {v} mm < emniyet aralığı').replace('{v}', c.gap.toFixed(2))}
+        </div>
+      ))}
+      <button type="button" className={btnCls} disabled={busy || (!col.length && !shortStraight)} onClick={runCollisionFix} data-testid="sm-fix-collisions">
+        <AlertTriangle size={12} />{busy ? '…' : T('Fix collisions', 'Çakışmaları düzelt')}
+      </button>
+      {shownLog && (
+        <div className="space-y-0.5 border-t border-[var(--line)] pt-1 font-mono text-[10px]" data-testid="sm-fix-log">
+          {shownLog.changes.map((c, i) => (
+            <div key={i} className="text-[var(--cyan)]">{c.name} · {paramLabel(c.param)}: {c.from === null ? '—' : c.from.toFixed(2)} → {c.to.toFixed(2)}</div>
+          ))}
+          {!shownLog.changes.length && <div className="text-[var(--muted)]">{T('Nothing could be changed automatically.', 'Otomatik değiştirilebilecek bir şey bulunamadı.')}</div>}
+          {shownLog.remaining.length > 0 && <div className="text-[var(--warn)]">{T('{n} collision(s) need a manual change.', '{n} çakışma için elle değişiklik gerekiyor.').replace('{n}', String(shownLog.remaining.length))}</div>}
+          {shownLog.changes.length > 0 && <div className="text-[var(--muted)]">{T('Undo with Ctrl+Z or the Undo button.', 'Ctrl+Z veya Geri al ile geri alınır.')}</div>}
+        </div>
+      )}
     </div>
   );
 }

@@ -7,6 +7,7 @@
  */
 import { create } from 'zustand';
 import type { SmModel } from './model';
+import type { SmFixResult } from './collisions';
 
 export type SmTool = 'select' | 'flange' | 'hole' | 'slot' | 'rect';
 
@@ -23,6 +24,9 @@ interface State {
   slotW: number;
   slotH: number;
   editingPartId: string | null;
+  /** last "Fix collisions" run (shown while its model is the current one) */
+  fixLog: SmFixResult | null;
+  fixBusy: boolean;
   setModel: (m: SmModel | null, opts?: { keepHistory?: boolean }) => void;
   /** discrete edit: pushes history */
   commit: (m: SmModel) => void;
@@ -51,6 +55,8 @@ export const useSmStore = create<State>((set, get) => ({
   slotW: 20,
   slotH: 6,
   editingPartId: null,
+  fixLog: null,
+  fixBusy: false,
   setModel: (m, opts) => set({ model: m, ...(opts?.keepHistory ? {} : { past: [], future: [] }), selectedId: null }),
   commit: (m) => { const cur = get().model; set({ model: m, past: cur ? [...get().past, cur].slice(-LIMIT) : get().past, future: [] }); },
   begin: () => { const cur = get().model; if (cur) set({ past: [...get().past, cur].slice(-LIMIT), future: [] }); },
