@@ -290,10 +290,9 @@ function FlatPreview({ res }: { res: ReturnType<typeof regenerate> }) {
 export interface SheetMetalWorkspaceProps {
   editingPartId?: string | null;
   onClose: () => void;
-  onSwitchToForm?: () => void;
 }
 
-export function SheetMetalWorkspace({ editingPartId = null, onClose, onSwitchToForm }: SheetMetalWorkspaceProps) {
+export function SheetMetalWorkspace({ editingPartId = null, onClose }: SheetMetalWorkspaceProps) {
   const regions = useStudioRegions();
   const language = useI18nStore((s) => s.language);
   const T: TFn = (en, tr) => t12(language, en, tr);
@@ -393,7 +392,6 @@ export function SheetMetalWorkspace({ editingPartId = null, onClose, onSwitchToF
         <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--line)] bg-[var(--bg-1)]">
           <span className="text-[12px] font-bold text-[var(--alu)]">{T('Sheet metal', 'Sac levha')}</span>
           <div className="flex gap-2">
-            {onSwitchToForm && <button type="button" className={btnCls} onClick={onSwitchToForm}>{T('Parametric form', 'Parametrik form')}</button>}
             <button type="button" className={btnCls} onClick={onClose} data-testid="sm-close"><X size={13} />{T('Close', 'Kapat')}</button>
           </div>
         </div>
@@ -452,7 +450,6 @@ export function SheetMetalWorkspace({ editingPartId = null, onClose, onSwitchToF
         <button type="button" className={btnCls} onClick={() => download('﻿' + ['Seq;Angle;Radius;Direction;K;BA;BD', ...modelBendTable(res).map((r) => [r.sequence, r.angle, r.radius, r.direction, r.k, r.ba, r.bd].join(';'))].join('\r\n'), `${base}_bend_table.csv`, 'text/csv;charset=utf-8')}><FileSpreadsheet size={13} />{T('Bend table', 'Büküm tablosu')}</button>
         <div className="ml-auto flex items-center gap-1.5">
           <button type="button" className={btnCls} onClick={() => { useSmStore.getState().setModel(null); setReplaceId(undefined); }} data-testid="sm-new">{T('New / convert', 'Yeni / dönüştür')}</button>
-          {onSwitchToForm && <button type="button" className={btnCls} onClick={onSwitchToForm}>{T('Parametric form', 'Parametrik form')}</button>}
           <button type="button" className={btnOn} onClick={sendToAssembly} data-testid="sm-send">{partId ? T('Update part', 'Parçayı güncelle') : T('Send to assembly', 'Montaja gönder')}</button>
           <button type="button" className={btnCls} onClick={onClose} data-testid="sm-close"><X size={13} />{T('Close', 'Kapat')}</button>
         </div>

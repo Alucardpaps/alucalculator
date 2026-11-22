@@ -177,44 +177,8 @@ export function DesignContextMenu({
                   <span>📐</span>
                   <span>{t12(language, 'Edit Bends & Flanges', 'Bükümleri & Sacı Düzenle')}</span>
                 </span>
-                <span className="text-[9px] font-mono font-bold bg-cyan-400 text-slate-950 px-1.5 py-0.2 rounded">
-                  MODAL
-                </span>
               </button>
 
-              {/* 2. Press Brake Simulation */}
-              <button
-                type="button"
-                onClick={() => {
-                  const spec = activePart.params.sheetMetalSpec;
-                  useDesignStore.getState().openSheetMetalModal(activePart.id, spec, 'pressbrake');
-                  onClose();
-                }}
-                className="w-full px-2.5 py-1.5 rounded text-left bg-[var(--bg-1)] hover:bg-cyan-950/60 text-slate-200 hover:text-cyan-300 border border-white/5 font-semibold text-[11px] flex items-center justify-between transition-all cursor-pointer"
-              >
-                <span className="flex items-center gap-1.5">
-                  <span>🚜</span>
-                  <span>{t12(language, 'Press Brake Bending Sim', 'Abkant Pres Büküm Simülasyonu')}</span>
-                </span>
-                <span className="text-[8.5px] font-mono text-cyan-400">VDI 3389</span>
-              </button>
-
-              {/* 3. Holes, Cutouts & Sünme (Distortion) Analysis */}
-              <button
-                type="button"
-                onClick={() => {
-                  const spec = activePart.params.sheetMetalSpec;
-                  useDesignStore.getState().openSheetMetalModal(activePart.id, spec, 'cutouts');
-                  onClose();
-                }}
-                className="w-full px-2.5 py-1.5 rounded text-left bg-[var(--bg-1)] hover:bg-cyan-950/60 text-slate-200 hover:text-cyan-300 border border-white/5 font-semibold text-[11px] flex items-center justify-between transition-all cursor-pointer"
-              >
-                <span className="flex items-center gap-1.5">
-                  <span>🕳️</span>
-                  <span>{t12(language, 'Holes & Distortion (Sünme)', 'Delikler & Sünme Analizi')}</span>
-                </span>
-                <span className="text-[8.5px] font-mono text-amber-400">DIN 6935</span>
-              </button>
 
               {/* 4. Export Flat Pattern DXF */}
               <button

@@ -88,9 +88,9 @@ export function SheetMetalStudioModal({
   const router = useRouter();
   const { language } = useI18nStore();
   const isTr = language === 'tr';
-  // direct (free) sheet-metal workspace by default; parts made with the parametric form open in the form
-  const [directMode, setDirectMode] = useState<boolean>(!initialSpec);
-  React.useEffect(() => { if (isOpen) setDirectMode(!initialSpec); }, [isOpen, initialSpec]);
+  // The parametric form is retired (user decision, 2026-11-22): sheet metal always opens the direct workspace.
+  // A part made with the old form is turned into a workspace model with "Convert to sheet metal".
+  const directMode = true;
 
   const defaultSpec = useMemo<SheetMetalSpec>(() => {
     if (initialSpec) return initialSpec;
@@ -121,7 +121,7 @@ export function SheetMetalStudioModal({
   if (directMode && embedded) {
     return (
       <div className="flex h-full w-full min-h-0 bg-[var(--bg-0)]">
-        <SheetMetalWorkspace editingPartId={editingPartId} onClose={onClose} onSwitchToForm={() => setDirectMode(false)} />
+        <SheetMetalWorkspace editingPartId={editingPartId} onClose={onClose} />
       </div>
     );
   }
@@ -129,7 +129,7 @@ export function SheetMetalStudioModal({
   if (directMode) {
     return (
       <div className="fixed left-0 right-0 bottom-0 top-[var(--studio-shell-top,0px)] z-[120] flex bg-[var(--bg-0)]">
-        <SheetMetalWorkspace editingPartId={editingPartId} onClose={onClose} onSwitchToForm={() => setDirectMode(false)} />
+        <SheetMetalWorkspace editingPartId={editingPartId} onClose={onClose} />
       </div>
     );
   }
