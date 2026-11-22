@@ -2,6 +2,18 @@
 
 import { useEffect } from "react";
 
+/** One reload per 30 s at most (shared stamp with the inline CHUNK_RECOVERY_SCRIPT), so a failing page cannot loop. */
+function reloadOnce() {
+    try {
+        const k = "alucalc-chunk-reload";
+        if (Date.now() - (Number(sessionStorage.getItem(k)) || 0) < 30000) return;
+        sessionStorage.setItem(k, String(Date.now()));
+    } catch {
+        return;
+    }
+    window.location.reload();
+}
+
 export function useChunkErrorFix() {
     useEffect(() => {
         if (process.env.NODE_ENV === "development") {
@@ -14,7 +26,7 @@ export function useChunkErrorFix() {
                 typeof args[0] === "string" &&
                 (args[0].includes("Loading chunk") || args[0].includes("ChunkLoadError"))
             ) {
-                window.location.reload();
+                reloadOnce();
             }
             originalError.apply(console, args);
         };
@@ -25,7 +37,7 @@ export function useChunkErrorFix() {
                 (event.message.includes("Loading chunk") ||
                     event.message.includes("ChunkLoadError"))
             ) {
-                window.location.reload();
+                reloadOnce();
             }
         };
 

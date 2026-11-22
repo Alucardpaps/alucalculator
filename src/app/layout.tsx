@@ -20,6 +20,7 @@ import { KeyboardShortcutsModal } from "@/components/ui/KeyboardShortcutsModal";
 import { EngineeringNavigatorModal } from "@/components/navigation/EngineeringNavigatorModal";
 import { AiAgentGate } from "@/components/AiAgentGate";
 import { THEME_INIT_SCRIPT, DEFAULT_THEME } from "@/lib/theme/themes";
+import { CHUNK_RECOVERY_SCRIPT } from "@/lib/chunkRecovery";
 import { CookieConsent, ConsentBootstrap } from "@/components/os/CookieConsent";
 import { consentModeInitScript } from "@/lib/ads/consent";
 import { ADSENSE_CLIENT } from "@/config/ads";
@@ -110,6 +111,8 @@ export default function RootLayout({
             <head>
                 {/* Applies the saved theme before first paint (no flash). */}
                 <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+                {/* Reloads once if a JS chunk fails to download (covers the root layout chunk too). */}
+                <script dangerouslySetInnerHTML={{ __html: CHUNK_RECOVERY_SCRIPT }} />
                 {/* Consent Mode v2 defaults (all denied). Only emitted when ads or analytics are configured. */}
                 {HAS_CONSENT_TECH && <script dangerouslySetInnerHTML={{ __html: consentModeInitScript() }} />}
                 {/* AI Agent & MCP Resource Discovery Links (RFC 8288 / SEP-1649) */}
