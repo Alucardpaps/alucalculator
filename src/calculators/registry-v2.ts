@@ -264,7 +264,7 @@ export const CALCULATOR_REGISTRY_V2: MixedCalculatorRegistry = {
     },
 
     'column-buckling': {
-        loader: () => import('./schemas-v2/column-buckling' as any),
+        loader: () => import('./schemas-v2/column-buckling'),
         metadata: {
             title: 'Column Buckling',
             description: 'Euler and Johnson buckling theories for structural members',

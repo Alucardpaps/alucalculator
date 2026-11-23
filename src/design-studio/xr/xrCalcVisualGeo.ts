@@ -495,7 +495,11 @@ export interface BearingParams {
 
 export function bearingParams(v: Vals): BearingParams | null {
   const m = v.model;
-  if (m === undefined || m === null || m === '') return null;
+  if (m === undefined || m === null || m === '') {
+    // the bearings schema takes the ISO 15 boundary dimensions directly
+    const d = Number(v.d), D = Number(v.D), B = Number(v.B);
+    return d > 0 && D > d && B > 0 ? { code: 'custom', d, D, B } : null;
+  }
   const row = getBearing(String(m));
   return row ? { code: row.code, d: row.d, D: row.D, B: row.B } : null;
 }

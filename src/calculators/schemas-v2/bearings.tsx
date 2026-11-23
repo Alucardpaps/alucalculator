@@ -63,6 +63,7 @@ export const bearingsSchema: CalculatorSchemaV2 = {
         },
         { key: 'd', label: 'Bore (d)', unit: 'mm', defaultValue: 20, description: 'Bore diameter — with D gives dm for ν1 and Cu', validation: { required: true, min: 1 } },
         { key: 'D', label: 'Outside Diameter (D)', unit: 'mm', defaultValue: 47, description: 'Outside diameter', validation: { required: true, min: 2 } },
+        { key: 'B', label: 'Width (B)', unit: 'mm', defaultValue: 14, description: 'Ring width (ISO 15 boundary dimension) — drawing only', validation: { required: true, min: 1 } },
         {
             key: 'reliability', label: 'Reliability', unit: '%', defaultValue: 90,
             description: 'ISO 281 Table 12 reliability factor a1',
@@ -104,7 +105,7 @@ export const bearingsSchema: CalculatorSchemaV2 = {
             type: roller ? 'cylindrical-roller' : 'deep-groove-ball',
             d: num('d', 20),
             D: num('D', 47),
-            B: 0,
+            B: num('B', 14),
             C: num('C') / 1000,   // N → kN (engine works in kN)
             C0: num('C0') / 1000,
         };
