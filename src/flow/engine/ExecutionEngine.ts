@@ -23,6 +23,8 @@ export interface ExecutionResult {
     errors: Map<string, string[]>;
     warnings: Map<string, string[]>;
     nodeStatus: Map<string, NodeRunStatus>;
+    /** Wall time of validate + compute per node (ms). Cached / skipped / blocked nodes are absent. */
+    nodeTimeMs: Map<string, number>;
     executionTimeMs: number;
 }
 
@@ -88,6 +90,7 @@ export class FlowEngine {
         const errors = new Map<string, string[]>();
         const warnings = new Map<string, string[]>();
         const nodeStatus = new Map<string, NodeRunStatus>();
+        const nodeTimeMs = new Map<string, number>();
 
         const order = getExecutionOrder(this.nodes, this.edges);
         if (!order.success) {
@@ -97,6 +100,7 @@ export class FlowEngine {
                 errors: new Map([['GRAPH', [order.error || 'Cycle detected']]]),
                 warnings,
                 nodeStatus,
+                nodeTimeMs,
                 executionTimeMs: nowMs() - startTime,
             };
         }
@@ -109,6 +113,7 @@ export class FlowEngine {
                 errors: new Map([['GRAPH', portCheck.mismatches.map((m) => m.message)]]),
                 warnings,
                 nodeStatus,
+                nodeTimeMs,
                 executionTimeMs: nowMs() - startTime,
             };
         }
@@ -173,6 +178,7 @@ export class FlowEngine {
                 continue;
             }
 
+            const nodeStart = nowMs();
             const validation = schema.validate(inputs);
             if (validation.warnings.length > 0) {
                 warnings.set(nodeId, validation.warnings);
@@ -181,6 +187,7 @@ export class FlowEngine {
             if (!validation.valid) {
                 errors.set(nodeId, validation.errors.length ? validation.errors : ['Validation failed.']);
                 nodeStatus.set(nodeId, 'error');
+                nodeTimeMs.set(nodeId, nowMs() - nodeStart);
                 continue;
             }
 
@@ -194,6 +201,7 @@ export class FlowEngine {
                 errors.set(nodeId, [`Computation Error: ${e instanceof Error ? e.message : String(e)}`]);
                 nodeStatus.set(nodeId, 'error');
             }
+            nodeTimeMs.set(nodeId, nowMs() - nodeStart);
         }
 
         this.dirty.clear();
@@ -204,6 +212,7 @@ export class FlowEngine {
             errors,
             warnings,
             nodeStatus,
+            nodeTimeMs,
             executionTimeMs: nowMs() - startTime,
         };
     }

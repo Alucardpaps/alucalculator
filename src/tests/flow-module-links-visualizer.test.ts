@@ -3,6 +3,10 @@ import { MODULE_LINK_REGISTRY, getModuleLinkInfo } from '@/flow/core/moduleLinks
 import { useAssemblyStore } from '@/lib/store/assemblyStore';
 import { useDesignStore } from '@/design-studio/designStore';
 import { useCutStore } from '@/store/useCutStore';
+import { installFlowHost } from '@/components/flow/flowHost';
+
+// flow/core reaches CrossModuleBridge only through the host adapter.
+installFlowHost();
 
 describe('Flow Module Links & Cross-Module Bridge', () => {
   it('registers all core engineering nodes with valid routes and metadata', () => {
