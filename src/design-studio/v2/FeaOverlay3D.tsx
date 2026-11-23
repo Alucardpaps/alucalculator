@@ -1,11 +1,12 @@
 'use client';
 
 /**
- * 🧮 3D FEA SIMULATION CONTROL & STRESS HUD (V2)
- * Renders real-time von Mises stress metrics, boundary constraints, and safety factor evaluations.
+ * Closed-form stress ESTIMATE HUD for the selected part (not finite elements).
+ * Treats the part as a prismatic bar using its parameter dimensions.
+ * Tier: Scientific closed forms (Roark Tables 8.1 and 10.1), Heuristic geometry mapping.
  */
 
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Activity,
   ShieldCheck,
@@ -34,9 +35,6 @@ export function FeaOverlay3D({ onClose }: FeaOverlay3DProps) {
   const setLoadType = useDesignStore((s) => s.setFeaLoadType);
   const selected = useDesignStore((s) => s.getSelected());
   const selectedMaterialId = useDesignStore((s) => s.selectedMaterialId);
-
-  const [meshDensity, setMeshDensity] = useState<'coarse' | 'medium' | 'fine'>('medium');
-  const [isSolving, setIsSolving] = useState<boolean>(false);
 
   // Material Yield Strength (ISO / EN Standards)
   const yieldStrengthMpa = selectedMaterialId?.includes('7075') ? 503 : selectedMaterialId?.includes('steel') ? 355 : 276;
@@ -68,10 +66,16 @@ export function FeaOverlay3D({ onClose }: FeaOverlay3DProps) {
   } else if (loadType === 'tension') {
     computedStressMpa = forceN / Math.max(areaMm2, 1);
   } else if (loadType === 'torsion') {
-    // Torsion shear: tau = T / Wt, von Mises equivalent: sigma_v = sqrt(3) * tau
+    // Torsion shear: tau = T / Wt, von Mises equivalent: sigma_v = sqrt(3) * tau.
+    // Round bar: Wt = pi*d^3/16 = 2*W (Roark Table 10.1, case 1).
+    // Rectangle a x b (a >= b): Wt ~ a*b^2 / (3 + 1.8*b/a) (Roark Table 10.1, case 4).
     const torqueNmm = forceN * (widthMm / 2);
-    const polarModulus = sectionModulusMm3 * 1.5;
-    computedStressMpa = Math.sqrt(3) * (torqueNmm / Math.max(polarModulus, 1));
+    const a = Math.max(widthMm, heightMm);
+    const b = Math.min(widthMm, heightMm);
+    const torsionModulus = selected?.kind === 'cylinder'
+      ? 2 * sectionModulusMm3
+      : (a * b * b) / (3 + 1.8 * (b / Math.max(a, 1e-9)));
+    computedStressMpa = Math.sqrt(3) * (torqueNmm / Math.max(torsionModulus, 1));
   }
 
   const maxStressMpa = Number(Math.max(computedStressMpa, 0.1).toFixed(1));
@@ -79,24 +83,17 @@ export function FeaOverlay3D({ onClose }: FeaOverlay3DProps) {
   const isSafe = safetyFactor >= 1.5;
   const isMarginal = safetyFactor >= 1.0 && safetyFactor < 1.5;
 
-  const handleRunFEA = () => {
-    setIsSolving(true);
-    setTimeout(() => {
-      setIsSolving(false);
-    }, 400);
-  };
-
   return (
     <div className="absolute top-3 left-4 z-30 w-84 max-w-[calc(100vw-2rem)] bg-[var(--bg-0)]/95 border border-[var(--line)] rounded-[var(--radius-m)] shadow-2xl font-mono text-[11px] text-[var(--ink)] animate-in slide-in-from-top-3 duration-200">
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--line)] bg-[var(--bg-1)] rounded-t-[var(--radius-m)]">
         <div className="flex items-center gap-1.5">
           <Activity size={14} className="text-rose-400" />
-          <span className="font-bold text-white text-[11px]">FEA VON MISES STRESS STUDIO</span>
+          <span className="font-bold text-white text-[11px]">{t12(language, 'Stress estimate (closed form)', 'Gerilme tahmini (kapalı form)')}</span>
         </div>
         <div className="flex items-center gap-1">
           <span className="text-[8px] px-1 py-0.2 rounded bg-black/40 text-rose-400 font-bold border border-rose-500/30">
-            EN 1993 · ASME
+            {t12(language, 'not FEA', 'FEA değil')}
           </span>
           {onClose && (
             <button
@@ -178,15 +175,9 @@ export function FeaOverlay3D({ onClose }: FeaOverlay3DProps) {
           <strong className="text-sm font-extrabold">{safetyFactor}</strong>
         </div>
 
-        {/* Solve Button */}
-        <button
-          onClick={handleRunFEA}
-          disabled={isSolving}
-          className="w-full py-1.5 rounded-[var(--radius-s)] bg-rose-500 hover:bg-rose-400 text-white font-bold text-[10px] flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer"
-        >
-          <Play size={11} className={isSolving ? 'animate-spin' : ''} />
-          <span>{isSolving ? 'RE-SOLVING MESH...' : 'UPDATE FEA STRESS FIELD'}</span>
-        </button>
+        <p className="text-[9px] leading-snug text-[var(--muted)]">
+          {t12(language, 'Bar-theory estimate from the part dimensions. It ignores holes, fillets and the real shape.', 'Parça ölçülerinden çubuk teorisi tahmini. Delikleri, radyüsleri ve gerçek şekli hesaba katmaz.')}
+        </p>
       </div>
     </div>
   );

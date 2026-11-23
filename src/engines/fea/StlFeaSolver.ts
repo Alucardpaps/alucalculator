@@ -1,9 +1,11 @@
 /**
- * 🔬 STL 3D FINITE ELEMENT ANALYSIS (FEA) SOLVER ENGINE
- * 
- * Computes 3D linear-elastic stress tensors, nodal deflections,
- * von Mises equivalent stress, and material yield safety factors
- * for imported STL meshes (ASCII & Binary) and standard CAD presets.
+ * FEA material table + legacy STL "bounding-box beam" estimator.
+ *
+ * `FEA_MATERIALS` (the material library used by every FEA surface) is the live part
+ * of this file. `solve3DFea` is NOT a finite-element solver: it treats the part's
+ * bounding box as a cantilever beam and paints a heuristic field on the surface
+ * (tier: Heuristic). It has no callers and is kept only for reference; the real
+ * solid FE solver is `src/engines/fea/solid/`.
  */
 
 import * as THREE from 'three';
@@ -238,10 +240,9 @@ export function generatePresetGeometry(preset: 'bracket' | 'i-beam' | 'plate-hol
 }
 
 /**
- * ⚡ CORE FEA LINEAR-ELASTIC SOLVER
- * 
- * Performs 3D surface stress tensor evaluation, moments,
- * nodal displacements, and von Mises equivalent stress calculation.
+ * Bounding-box beam estimate (Heuristic tier — NOT finite elements).
+ * Approximates the part as a cantilever along its longest bounding-box axis.
+ * @deprecated Use the solid FE solver in `src/engines/fea/solid/`.
  */
 export function solve3DFea(
   geometry: THREE.BufferGeometry,

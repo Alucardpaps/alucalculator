@@ -21,10 +21,10 @@ const SimulationFEAModule = dynamic(
           </div>
           <div>
             <h2 className="text-base font-bold text-white tracking-tight flex items-center justify-center gap-2">
-              <span>FEA Linear Static v1</span>
-              <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">v1.0</span>
+              <span>Analytical Stress Templates</span>
+              <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-[var(--bg-3)] text-[var(--alu)] border border-[var(--line)]">beam theory</span>
             </h2>
-            <p className="text-xs text-slate-400 mt-1 font-mono">Loading validated 3-template linear static solver & WebGL canvas...</p>
+            <p className="text-xs text-slate-400 mt-1 font-mono">Loading closed-form beam / plate templates (not FEA) & WebGL canvas...</p>
           </div>
           <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/5 text-[11px] font-mono text-slate-300">
             <div className="p-2 rounded-lg bg-white/5 border border-white/5 flex flex-col items-center gap-1">
