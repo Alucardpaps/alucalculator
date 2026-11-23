@@ -2,6 +2,9 @@
 
 import React, { Component, ErrorInfo, ReactNode } from "react";
 import { AlertCircle, RefreshCw, Terminal, Shield } from "lucide-react";
+import { isChunkLoadError, reloadOnce } from "@/hooks/use-chunk-error-fix";
+import { useI18nStore } from "@/store/i18nStore";
+import { t12 } from "@/locales/t12";
 
 interface Props {
   children?: ReactNode;
@@ -10,6 +13,10 @@ interface Props {
 interface State {
   hasError: boolean;
   error?: Error;
+  /** A JS chunk failed to download: a connection problem, not an app fault. */
+  network?: boolean;
+  /** A one-off reload is under way: render nothing instead of the fault screen. */
+  reloading?: boolean;
 }
 
 /**
@@ -22,14 +29,38 @@ export class ErrorBoundary extends Component<Props, State> {
   };
 
   public static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error };
+    return { hasError: true, error, network: isChunkLoadError(error) };
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    // a failed chunk download (slow or dropped connection) heals with one reload; only a repeat failure is shown
+    if (isChunkLoadError(error)) {
+      if (reloadOnce()) this.setState({ reloading: true });
+      else console.warn("ALUCALC_CHUNK_LOAD_FAILED:", error.message);
+      return;
+    }
     console.error("ALUCALC_OS_CRITICAL_FAULT:", error, errorInfo);
   }
 
   public render() {
+    if (this.state.hasError && this.state.reloading) return null;
+    if (this.state.hasError && this.state.network) {
+      const lang = useI18nStore.getState().language;
+      return (
+        <div className="min-h-screen bg-[var(--bg-0)] flex items-center justify-center p-6 text-[var(--ink)]">
+          <div className="max-w-md w-full p-6 bg-[var(--bg-1)] border border-[var(--line)] rounded-xl space-y-4 text-center">
+            <h1 className="text-base font-bold">{t12(lang, "Connection problem", "Bağlantı sorunu")}</h1>
+            <p className="text-xs text-[var(--muted)] leading-relaxed">
+              {t12(lang, "Part of the app could not be downloaded. Check your connection and reload; your work is saved in this browser.", "Uygulamanın bir parçası indirilemedi. Bağlantınızı kontrol edip yeniden yükleyin; çalışmanız bu tarayıcıda kayıtlı.")}
+            </p>
+            <button type="button" onClick={() => window.location.reload()} className="w-full py-2.5 rounded-lg border border-[var(--line)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] text-xs font-semibold flex items-center justify-center gap-2">
+              <RefreshCw size={14} />
+              {t12(lang, "Reload", "Yeniden yükle")}
+            </button>
+          </div>
+        </div>
+      );
+    }
     if (this.state.hasError) {
       return (
         <div className="min-h-screen bg-[var(--bg-0)] flex items-center justify-center p-6 text-slate-200">

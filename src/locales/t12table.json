@@ -143501,5 +143501,44 @@
     "ja": "レンダーが停止しました：GPU のメモリ不足、またはリセットが発生しました。解像度または品質を下げてから再構築してください。",
     "ko": "렌더 중지: GPU 메모리가 부족하거나 재설정되었습니다. 해상도나 품질을 낮춘 뒤 다시 빌드하세요.",
     "ar": "توقف التصيير: نفدت ذاكرة وحدة معالجة الرسوميات أو أُعيد ضبطها. اخفض الدقة أو الجودة ثم أعد البناء."
+  },
+  "Connection problem": {
+    "tr": "Bağlantı sorunu",
+    "de": "Verbindungsproblem",
+    "es": "Problema de conexión",
+    "fr": "Problème de connexion",
+    "it": "Problema di connessione",
+    "pt": "Problema de conexão",
+    "ru": "Проблема с подключением",
+    "zh": "连接问题",
+    "ja": "接続の問題",
+    "ko": "연결 문제",
+    "ar": "مشكلة في الاتصال"
+  },
+  "Part of the app could not be downloaded. Check your connection and reload; your work is saved in this browser.": {
+    "tr": "Uygulamanın bir parçası indirilemedi. Bağlantınızı kontrol edip yeniden yükleyin; çalışmanız bu tarayıcıda kayıtlı.",
+    "de": "Ein Teil der App konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie neu; Ihre Arbeit ist in diesem Browser gespeichert.",
+    "es": "No se pudo descargar una parte de la aplicación. Comprueba tu conexión y recarga; tu trabajo está guardado en este navegador.",
+    "fr": "Une partie de l’application n’a pas pu être téléchargée. Vérifiez votre connexion et rechargez ; votre travail est enregistré dans ce navigateur.",
+    "it": "Non è stato possibile scaricare una parte dell’app. Controlla la connessione e ricarica; il tuo lavoro è salvato in questo browser.",
+    "pt": "Não foi possível baixar parte do aplicativo. Verifique sua conexão e recarregue; seu trabalho está salvo neste navegador.",
+    "ru": "Не удалось загрузить часть приложения. Проверьте подключение и перезагрузите страницу; ваша работа сохранена в этом браузере.",
+    "zh": "应用的一部分无法下载。请检查网络连接并重新加载；您的工作已保存在此浏览器中。",
+    "ja": "アプリの一部をダウンロードできませんでした。接続を確認して再読み込みしてください。作業はこのブラウザに保存されています。",
+    "ko": "앱의 일부를 다운로드하지 못했습니다. 연결을 확인하고 새로 고치세요. 작업은 이 브라우저에 저장되어 있습니다.",
+    "ar": "تعذر تنزيل جزء من التطبيق. تحقق من اتصالك وأعد التحميل؛ عملك محفوظ في هذا المتصفح."
+  },
+  "Reload": {
+    "tr": "Yeniden yükle",
+    "de": "Neu laden",
+    "es": "Recargar",
+    "fr": "Recharger",
+    "it": "Ricarica",
+    "pt": "Recarregar",
+    "ru": "Перезагрузить",
+    "zh": "重新加载",
+    "ja": "再読み込み",
+    "ko": "새로 고침",
+    "ar": "إعادة التحميل"
   }
 }
