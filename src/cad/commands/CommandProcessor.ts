@@ -38,6 +38,8 @@ import { LeaderTool } from './tools/LeaderTool';
 import { MeasureTool } from './tools/MeasureTool';
 import { HatchTool } from './tools/HatchTool';
 import { JoinTool } from './tools/JoinTool';
+import { PolylineTool } from './tools/PolylineTool';
+import { PeditTool } from './tools/PeditTool';
 import { GroupTool } from './tools/GroupTool';
 import { UngroupTool } from './tools/UngroupTool';
 import { ExplodeTool } from './tools/ExplodeTool';
@@ -61,7 +63,8 @@ const COMMAND_REGISTRY: ReadonlyMap<string, () => Command> = new Map<string, () 
     ['LINE',                  () => new LineTool('2P')],
     ['XLINE',                 () => new LineTool('XLINE')],
     ['RAY',                   () => new LineTool('RAY')],
-    ['PLINE',                 () => new LineTool('2P')],
+    ['PLINE',                 () => new PolylineTool()],
+    ['PEDIT',                 () => new PeditTool()],
     ['CIRCLE',                () => new CircleTool('CENTER_RADIUS')],
     ['CIRCLE_RADIUS',         () => new CircleTool('CENTER_RADIUS')],
     ['CIRCLE_DIAMETER',       () => new CircleTool('CENTER_DIAMETER')],
@@ -181,6 +184,7 @@ const OPTION_WORDS: ReadonlySet<string> = new Set([
     'MULTIPLE', 'M', 'E', 'EDGE', 'I', 'INSCRIBED', 'CIRCUMSCRIBED', 'X', 'EXIT', 'Y', 'N',
     'YES', 'NO', 'CENTER', 'ANGLE', 'P', 'POINT', 'F', 'FIT', 'O', 'OBJECT', 'S', 'SIDES',
     'B', 'BASE', 'DISTANCE', 'THROUGH', 'ERASE', 'LAYER', 'ALL', 'LAST', 'PREVIOUS',
+    'J', 'OPEN', 'DECURVE', 'SECOND', 'AN',
 ]);
 
 /** Coordinates, distances, angles, polar/relative input or variables. */
@@ -200,6 +204,7 @@ export const COMMAND_ALIASES: Readonly<Record<string, string>> = {
     'XL': 'XLINE', 'XLINE': 'XLINE',
     'RAY': 'RAY',
     'PL': 'PLINE', 'PLINE': 'PLINE', 'POLYLINE': 'PLINE',
+    'PE': 'PEDIT', 'PEDIT': 'PEDIT',
     'C': 'CIRCLE', 'CIRCLE': 'CIRCLE', 'CIRC': 'CIRCLE',
     'CR': 'CIRCLE_RADIUS', 'CIRCLE_RADIUS': 'CIRCLE_RADIUS',
     'CD': 'CIRCLE_DIAMETER', 'CIRCLE_DIAMETER': 'CIRCLE_DIAMETER',

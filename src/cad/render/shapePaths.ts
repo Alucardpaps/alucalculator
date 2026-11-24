@@ -9,6 +9,7 @@
 import type { Point } from '../kernel/types';
 import { ellipseRange, polygonVertices, rectangleCorners, splineSegments } from '../kernel/shapes';
 import { hatchPatternName, hatchSegments } from '../kernel/hatchPatterns';
+import { polylineSegmentList } from '../kernel/polylineArcs';
 
 type W2S = (p: Point) => Point;
 
@@ -216,4 +217,37 @@ export function strokePrimitives(
                 break;
         }
     }
+}
+
+/**
+ * Adds a polyline (straight and bulge-arc segments) to the current path and returns the
+ * screen-space width of its constant `width` (0 = hairline). World arcs are counter-clockwise
+ * for positive bulges; screen Y is flipped, so the canvas sweep direction flips too.
+ */
+export function pathPolyline(ctx: CanvasRenderingContext2D, g: any, w2s: W2S): number {
+    const v: Point[] = g?.vertices ?? [];
+    if (v.length < 2) return 0;
+    const segs = polylineSegmentList(g);
+    const p0 = w2s(v[0]);
+    ctx.moveTo(p0.x, p0.y);
+    let scale = 0;
+    segs.forEach((s, i) => {
+        const sb = w2s(s.b);
+        if (!scale) {
+            const sa = w2s(s.a);
+            const chord = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
+            if (chord > 1e-12) scale = Math.hypot(sb.x - sa.x, sb.y - sa.y) / chord;
+        }
+        if (s.arc && scale) {
+            const c = w2s(s.arc.center);
+            const a0 = Math.atan2(s.a.y - s.arc.center.y, s.a.x - s.arc.center.x);
+            ctx.arc(c.x, c.y, s.arc.radius * scale, -a0, -(a0 + s.arc.sweep), s.arc.sweep > 0);
+        } else if (g.closed && i === segs.length - 1 && !s.arc) {
+            ctx.closePath();
+        } else {
+            ctx.lineTo(sb.x, sb.y);
+        }
+    });
+    const w = typeof g.width === 'number' && g.width > 0 ? g.width : 0;
+    return w * (scale || 0);
 }

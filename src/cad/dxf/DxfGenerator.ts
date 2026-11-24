@@ -329,7 +329,7 @@ class DxfDocument {
                     this.writeSolid(p.points, layer, color, o, owner);
                     break;
                 }
-                this.writePolyline(p.points, p.bulges, p.closed, layer, color, o, owner, extra);
+                this.writePolyline(p.points, p.bulges, p.closed, layer, color, o, owner, extra, p.width);
                 break;
             }
             case 'spline': {
@@ -389,14 +389,14 @@ class DxfDocument {
         }
     }
 
-    private writePolyline(points: Point[], bulges: number[] | undefined, closed: boolean, layer: string, color: number, o: Out, owner: string, extra?: { lineweight?: number }) {
+    private writePolyline(points: Point[], bulges: number[] | undefined, closed: boolean, layer: string, color: number, o: Out, owner: string, extra?: { lineweight?: number }, width = 0) {
         const k = this.k;
         if (this.r2000) {
             this.head(o, 'LWPOLYLINE', layer, color, owner, extra);
             o.g(100, 'AcDbPolyline');
             o.g(90, points.length);
             o.g(70, closed ? 1 : 0);
-            o.g(43, 0);
+            o.g(43, width * k);
             points.forEach((v, i) => {
                 o.g(10, v.x * k);
                 o.g(20, v.y * k);
@@ -409,6 +409,7 @@ class DxfDocument {
             o.g(66, 1);
             o.g(10, 0); o.g(20, 0); o.g(30, 0);
             o.g(70, closed ? 1 : 0);
+            if (width > 0) { o.g(40, width * k); o.g(41, width * k); }
             points.forEach((v, i) => {
                 o.g(0, 'VERTEX');
                 o.g(8, layer);

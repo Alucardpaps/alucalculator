@@ -8,6 +8,7 @@
 
 import { CadEntity, Point } from '../kernel/types';
 import { polygonVertices } from '../kernel/shapes';
+import { flattenPolyline, hasBulges, polylineSegmentList } from '../kernel/polylineArcs';
 import {
     Point2,
     computeSectionProperties,
@@ -71,7 +72,9 @@ function entityClosedPolygon(entity: CadEntity): ClosedContour | null {
     const g = entity.geometry;
     switch (g.type) {
         case 'POLYLINE': {
-            if (!g.vertices || g.vertices.length < 3) return null;
+            if (!g.vertices || g.vertices.length < 2) return null;
+            if (hasBulges(g)) return bulgedClosedPolygon(g);
+            if (g.vertices.length < 3) return null;
             const pts = sanitizePolygon(g.vertices);
             if (pts.length < 3) return null;
             const closed = g.closed || pointDist(pts[0], pts[pts.length - 1]) < STITCH_TOL;
@@ -116,6 +119,23 @@ function entityClosedPolygon(entity: CadEntity): ClosedContour | null {
     }
 }
 
+/** Closed polyline with arc segments: chorded points for area / tests, exact arc edges for the loop. */
+function bulgedClosedPolygon(g: Extract<CadEntity['geometry'], { type: 'POLYLINE' }>): ClosedContour | null {
+    if (!g.closed) return null;
+    const flat = sanitizePolygon(flattenPolyline(g, 0.02));
+    if (flat.length < 3) return null;
+    let edges: ProfileEdge[] = polylineSegmentList(g).map((s): ProfileEdge => (s.arc
+        ? { kind: 'arc', center: { ...s.arc.center }, radius: s.arc.radius, a0: Math.atan2(s.a.y - s.arc.center.y, s.a.x - s.arc.center.x), a1: Math.atan2(s.b.y - s.arc.center.y, s.b.x - s.arc.center.x), ccw: s.arc.sweep > 0 }
+        : { kind: 'line', a: { ...s.a }, b: { ...s.b } }));
+    const clean = ensureWinding(flat, true);
+    if (shoelaceArea(flat) < 0) {
+        // clockwise as drawn: reverse the loop so it runs counter-clockwise like the points
+        edges = edges.reverse().map((e): ProfileEdge => (e.kind === 'line' ? { kind: 'line', a: e.b, b: e.a }
+            : e.kind === 'arc' ? { ...e, a0: e.a1, a1: e.a0, ccw: !e.ccw } : e));
+    }
+    return { points: clean, area: shoelaceArea(clean), source: 'polyline', loop: { edges, winding: 'ccw' } };
+}
+
 function profileEdgesFromEntity(entity: CadEntity): ProfileEdge[] {
     const g = entity.geometry;
     switch (g.type) {
@@ -134,12 +154,10 @@ function profileEdgesFromEntity(entity: CadEntity): ProfileEdge[] {
             if (g.closed) return [];
             if (!g.vertices || g.vertices.length < 2) return [];
             const edges: ProfileEdge[] = [];
-            for (let i = 0; i < g.vertices.length - 1; i++) {
-                edges.push({
-                    kind: 'line',
-                    a: { ...g.vertices[i] },
-                    b: { ...g.vertices[i + 1] },
-                });
+            for (const s of polylineSegmentList(g)) {
+                edges.push(s.arc
+                    ? { kind: 'arc', center: { ...s.arc.center }, radius: s.arc.radius, a0: Math.atan2(s.a.y - s.arc.center.y, s.a.x - s.arc.center.x), a1: Math.atan2(s.b.y - s.arc.center.y, s.b.x - s.arc.center.x), ccw: s.arc.sweep > 0 }
+                    : { kind: 'line', a: { ...s.a }, b: { ...s.b } });
             }
             return edges;
         }

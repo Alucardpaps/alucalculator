@@ -23,7 +23,7 @@ import { worldToScreen, calculateGridSpacing } from '../kernel/CoordinateSystem'
 import * as parametric from './parametricDraw';
 import { DynamicBlockEngine } from '../blocks/dynamic/DynamicBlockEngine';
 import { DynamicBlockRegistry } from '../blocks/dynamic/registry';
-import { pathEllipse, pathPolygon, pathRectangle, pathSpline, drawHatch } from './shapePaths';
+import { pathEllipse, pathPolygon, pathPolyline, pathRectangle, pathSpline, drawHatch } from './shapePaths';
 import { canvasPalette, displayColor, snapAccent } from './canvasTheme';
 import { drawSnapMarker } from './snapMarkers';
 
@@ -286,14 +286,18 @@ class GeometryLayer extends RenderLayer {
                 case 'POLYLINE': {
                     if (g.vertices.length < 2) break;
                     ctx.beginPath();
-                    const first = worldToScreen(g.vertices[0]);
-                    ctx.moveTo(first.x, first.y);
-                    for (let i = 1; i < g.vertices.length; i++) {
-                        const p = worldToScreen(g.vertices[i]);
-                        ctx.lineTo(p.x, p.y);
+                    const widthPx = pathPolyline(ctx, g, worldToScreen);
+                    if (widthPx > ctx.lineWidth) {
+                        // constant-width polyline (PLINE W): stroke at its true drawing width
+                        ctx.save();
+                        ctx.lineWidth = widthPx;
+                        ctx.lineJoin = 'miter';
+                        ctx.lineCap = 'butt';
+                        ctx.stroke();
+                        ctx.restore();
+                    } else {
+                        ctx.stroke();
                     }
-                    if (g.closed) ctx.closePath();
-                    ctx.stroke();
                     break;
                 }
 
@@ -759,13 +763,7 @@ class OverlayLayer extends RenderLayer {
                     const gPoly = g as any;
                     if (!gPoly.vertices || gPoly.vertices.length < 2) break;
                     ctx.beginPath();
-                    const first = worldToScreen(gPoly.vertices[0]);
-                    ctx.moveTo(first.x, first.y);
-                    for (let i = 1; i < gPoly.vertices.length; i++) {
-                        const p = worldToScreen(gPoly.vertices[i]);
-                        ctx.lineTo(p.x, p.y);
-                    }
-                    if (gPoly.closed) ctx.closePath();
+                    pathPolyline(ctx, gPoly, worldToScreen);
                     ctx.stroke();
                     break;
                 }

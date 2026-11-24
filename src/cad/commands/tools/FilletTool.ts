@@ -19,6 +19,7 @@ import { findEntityAtPoint } from '../../geometry/GeometryUtils';
 import { intersectLineLine, distance, normalize } from '../../kernel/GeometryKernel';
 import { findAllIntersections } from '../../kernel/GeometryEngine';
 import { cadPrompt } from '../cadPrompt';
+import { hasBulges } from '../../kernel/polylineArcs';
 
 interface SelectedItem {
     entity: CadEntity;
@@ -444,6 +445,7 @@ export class FilletTool implements Command {
 
     private filletPolylineCorner(entity: CadEntity, clickPoint: Point, radius: number): void {
         if (entity.geometry.type !== 'POLYLINE') return;
+        if (hasBulges(entity.geometry)) { useCadStore.setState({ commandPrompt: cadPrompt('Polyline has arc segments — EXPLODE it (or PEDIT D) before this edit.') }); return; }
         const geom = entity.geometry;
         const verts = geom.vertices;
         if (verts.length < 3) return;
@@ -529,6 +531,7 @@ export class FilletTool implements Command {
 
     private filletAllPolylineCorners(entity: CadEntity, radius: number): void {
         if (entity.geometry.type !== 'POLYLINE') return;
+        if (hasBulges(entity.geometry)) { useCadStore.setState({ commandPrompt: cadPrompt('Polyline has arc segments — EXPLODE it (or PEDIT D) before this edit.') }); return; }
         const geom = entity.geometry;
         const verts = geom.vertices;
         if (verts.length < 3) return;

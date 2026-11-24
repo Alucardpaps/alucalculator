@@ -17,6 +17,7 @@ import { useCadStore } from '../../store/cadStore';
 import { findEntityAtPoint } from '../../geometry/GeometryUtils';
 import { intersectLineLine, distance, normalize } from '../../kernel/GeometryKernel';
 import { cadPrompt } from '../cadPrompt';
+import { hasBulges } from '../../kernel/polylineArcs';
 
 interface SelectedItem {
     entity: CadEntity;
@@ -400,6 +401,7 @@ export class ChamferTool implements Command {
 
     private chamferPolylineCorner(entity: CadEntity, clickPoint: Point, d1: number, d2: number): void {
         if (entity.geometry.type !== 'POLYLINE') return;
+        if (hasBulges(entity.geometry)) { useCadStore.setState({ commandPrompt: cadPrompt('Polyline has arc segments — EXPLODE it (or PEDIT D) before this edit.') }); return; }
         const geom = entity.geometry;
         const verts = geom.vertices;
         if (verts.length < 3) return;
@@ -474,6 +476,7 @@ export class ChamferTool implements Command {
 
     private chamferAllPolylineCorners(entity: CadEntity, d1: number, d2: number): void {
         if (entity.geometry.type !== 'POLYLINE') return;
+        if (hasBulges(entity.geometry)) { useCadStore.setState({ commandPrompt: cadPrompt('Polyline has arc segments — EXPLODE it (or PEDIT D) before this edit.') }); return; }
         const geom = entity.geometry;
         const verts = geom.vertices;
         if (verts.length < 3) return;

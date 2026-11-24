@@ -12,9 +12,10 @@
 
 import type { CadEntity, GeometryType, Layer, Point } from './types';
 import type { Primitive, PrimStyle } from './primitiveTypes';
-import { flattenPrimitive, geometryPrimitives } from './primitives';
+import { geometryPrimitives } from './primitives';
 import { ccwSweep, TAU } from './shapes';
 import { hatchSegments } from './hatchPatterns';
+import { bulgeToArc } from './polylineArcs';
 
 const EXPLODABLE: ReadonlyArray<GeometryType['type']> = [
     'POLYLINE', 'RECTANGLE', 'HEXAGON', 'GEAR', 'SPROCKET', 'PLANETARY_GEAR', 'FASTENER', 'BELT_PULLEY',
@@ -64,9 +65,9 @@ function pieces(p: Primitive, base: Omit<CadEntity, 'id' | 'geometry'>): CadEnti
             for (let i = 0; i < segs; i++) {
                 const a = p.points[i], b = p.points[(i + 1) % n];
                 const bulge = p.bulges?.[i] ?? 0;
-                if (Math.abs(bulge) > 1e-12) {
-                    const chain = flattenPrimitive({ kind: 'polyline', points: [a, b], bulges: [bulge], closed: false, style: p.style }, 0.01)[0];
-                    out.push(make({ type: 'POLYLINE', vertices: chain, closed: false }));
+                const arc = Math.abs(bulge) > 1e-12 ? bulgeToArc(a, b, bulge) : undefined;
+                if (arc) {
+                    out.push(make({ type: 'ARC', center: arc.center, radius: arc.radius, startAngle: arc.startAngle, endAngle: arc.endAngle }));
                 } else if (Math.hypot(b.x - a.x, b.y - a.y) > 1e-9) {
                     out.push(make({ type: 'LINE', start: a, end: b }));
                 }

@@ -32,8 +32,8 @@ import { toConstrainedLines } from '../constraints/constraintBuilder';
 import { Transformer } from '../kernel/Transformer';
 import { DynamicBlockEngine } from '../blocks/dynamic/DynamicBlockEngine';
 import { DynamicBlockRegistry } from '../blocks/dynamic/registry';
-import { geometryPrimitives, primitivesInBox } from '../kernel/primitives';
-import { isEntityEditable, publishLayers } from '../kernel/layers';
+import { geometryPrimitives, primitiveBounds, primitivesInBox } from '../kernel/primitives';
+import { isEntityEditable, isEntityShown, publishLayers } from '../kernel/layers';
 import { explodeEntity, isExplodable, missingReferenceLayers } from '../kernel/explode';
 import { cadPrompt } from '../commands/cadPrompt';
 
@@ -695,52 +695,18 @@ export const useCadStore = create<CadStore>((set, get) => ({
             return;
         }
 
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        const expand = (x: number, y: number) => {
-            if (Number.isFinite(x) && Number.isFinite(y)) {
-                if (x < minX) minX = x;
-                if (x > maxX) maxX = x;
-                if (y < minY) minY = y;
-                if (y > maxY) maxY = y;
-            }
-        };
-
-        for (const e of entities) {
-            const g = e.geometry as any;
-            if (!g) continue;
-            if (g.type === 'POINT' && g.x !== undefined) {
-                expand(g.x, g.y);
-            } else if (g.type === 'LINE' && g.start && g.end) {
-                expand(g.start.x, g.start.y);
-                expand(g.end.x, g.end.y);
-            } else if ((g.type === 'CIRCLE' || g.type === 'ARC') && g.center && g.radius) {
-                expand(g.center.x - g.radius, g.center.y - g.radius);
-                expand(g.center.x + g.radius, g.center.y + g.radius);
-            } else if (g.type === 'RECTANGLE' && g.x !== undefined && g.y !== undefined) {
-                expand(g.x, g.y);
-                expand(g.x + (g.width || 0), g.y + (g.height || 0));
-            } else if (g.type === 'POLYLINE' && Array.isArray(g.points)) {
-                for (const p of g.points) expand(p.x, p.y);
-            } else if (g.type === 'SPLINE' && Array.isArray(g.controlPoints)) {
-                for (const p of g.controlPoints) expand(p.x, p.y);
-            } else if (g.type === 'DIMENSION' && g.start && g.end) {
-                expand(g.start.x, g.start.y);
-                expand(g.end.x, g.end.y);
-            } else if (g.type === 'TEXT' && g.position) {
-                expand(g.position.x, g.position.y);
-            }
-        }
-
-        if (!Number.isFinite(minX) || !Number.isFinite(maxX) || minX >= maxX || minY >= maxY) {
-            set({
-                viewport: {
-                    ...viewport,
-                    center: { x: 0, y: 0 },
-                    zoom: 1
-                }
-            });
+        // Everything the canvas draws: geometry, dimension lines and their text, leaders, text,
+        // hatches and parametric blocks — the same primitives the exporters use, so a dimension
+        // label outside the part is never clipped (layers that are off / frozen are ignored).
+        const prims = entities
+            .filter((e) => e.isVisible !== false && isEntityShown(e))
+            .flatMap((e) => geometryPrimitives(e.geometry, get().units));
+        const bounds = primitiveBounds(prims);
+        if (!bounds || ![bounds.minX, bounds.minY, bounds.maxX, bounds.maxY].every(Number.isFinite)) {
+            set({ viewport: { ...viewport, center: { x: 0, y: 0 }, zoom: 1 } });
             return;
         }
+        const { minX, minY, maxX, maxY } = bounds;
 
         const bboxWidth = Math.max(10, maxX - minX);
         const bboxHeight = Math.max(10, maxY - minY);
