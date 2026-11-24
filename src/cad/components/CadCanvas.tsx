@@ -609,8 +609,9 @@ export function CadCanvas({ className, onContextMenuOpen }: CadCanvasProps) {
         }
 
         if (e.button === 2) {
+            // Right-click is Enter (AutoCAD): the contextmenu handler finishes the running
+            // command. Cancelling here dropped PLINE / centre-line state and then opened the menu.
             e.preventDefault();
-            commandProcessor.handleCancel();
         }
     }, [currentSnap, viewport, activeCommand, entities, selectedIds, deselectAll, selectEntity, updateDynamicBlock]);
 
@@ -1148,7 +1149,8 @@ export function CadCanvas({ className, onContextMenuOpen }: CadCanvasProps) {
                     }
                 }
                 if (!e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1) {
-                    if (/^[0-9.,\-+xX<@dDrRcCfFeEaAø⌀*\/=]$/.test(e.key)) {
+                    // digits, coordinate syntax and option letters (PLINE: A/L/C/U/W/H/S)
+                    if (/^[0-9.,\-+xX<@dDrRcCfFeEaAuUwWhHsSlLø⌀*\/=]$/.test(e.key)) {
                         e.preventDefault();
                         setDynamicInput(prev => (prev === null ? e.key : prev + e.key));
                         return;

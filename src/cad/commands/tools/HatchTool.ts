@@ -1,3 +1,4 @@
+import { flattenPolyline } from '../../kernel/polylineArcs';
 import { BaseCommand } from '../BaseCommand';
 import { Point, createHatchEntity } from '../../kernel/types';
 import { useCadStore } from '../../store/cadStore';
@@ -22,8 +23,8 @@ export class HatchTool extends BaseCommand {
         const selected = entities.filter(e => selectedIds.includes(e.id));
         for (const ent of selected) {
             const g = ent.geometry as any;
-            if (g.type === 'POLYLINE' && g.closed && g.vertices?.length >= 3) {
-                this.createHatch(g.vertices);
+            if (g.type === 'POLYLINE' && g.closed && flattenPolyline(g).length >= 3) {
+                this.createHatch(flattenPolyline(g));
                 return;
             }
             if (g.type === 'RECTANGLE') {
@@ -79,8 +80,8 @@ export class HatchTool extends BaseCommand {
             const clicked = findEntityAtPoint(point, entities, viewport.zoom);
             if (clicked) {
                 const g = clicked.geometry as any;
-                if (g.type === 'POLYLINE' && g.closed && g.vertices?.length >= 3) {
-                    this.createHatch(g.vertices);
+                if (g.type === 'POLYLINE' && g.closed && flattenPolyline(g).length >= 3) {
+                    this.createHatch(flattenPolyline(g));
                     return;
                 }
                 if (g.type === 'RECTANGLE') {

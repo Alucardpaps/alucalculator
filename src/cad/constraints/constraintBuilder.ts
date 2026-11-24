@@ -253,6 +253,8 @@ export function toConstrainedLines(e: CadEntity): { lines: CadEntity[]; constrai
         pts = rectangleCorners(g);
         closed = true;
     } else if (g.type === 'POLYLINE' && Array.isArray(g.vertices) && g.vertices.length >= 2) {
+        // arc (bulge) segments have no line equivalent: leave such polylines alone (EXPLODE first)
+        if (Array.isArray(g.bulges) && g.bulges.some((b: number) => Math.abs(b) > 1e-12)) return null;
         pts = g.vertices;
         closed = Boolean(g.closed) && pts.length > 2;
     } else if (g.type === 'HEXAGON') {

@@ -216,7 +216,9 @@ export function geometryPrimitives(g: GeometryType | undefined | null, units: st
         case 'POLYLINE': {
             const pts = (g.vertices ?? (geo.points as Point[]) ?? []).filter(Boolean);
             if (pts.length < 2) return [];
-            return [{ kind: 'polyline', points: pts, closed: Boolean(g.closed ?? geo.isClosed) && pts.length > 2, style: 'continuous' }];
+            const bulges = Array.isArray(g.bulges) && g.bulges.some((b) => b) ? g.bulges : undefined;
+            const width = typeof g.width === 'number' && g.width > 0 ? g.width : undefined;
+            return [{ kind: 'polyline', points: pts, ...(bulges ? { bulges } : {}), ...(width ? { width } : {}), closed: Boolean(g.closed ?? geo.isClosed) && pts.length > 2, style: 'continuous' }];
         }
         case 'POINT': {
             const x = geo.x ?? geo.position?.x;
