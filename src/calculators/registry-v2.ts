@@ -66,8 +66,8 @@ export const CALCULATOR_REGISTRY_V2: MixedCalculatorRegistry = {
     'bearings': {
         loader: () => import('./schemas-v2/bearings'),
         metadata: {
-            title: 'Bearings (SKF/ISO)',
-            description: 'Static & dynamic load ratings for deep groove ball bearings',
+            title: 'Bearing Rating Life (ISO 281)',
+            description: 'L10 and modified life with a1 and aISO (lubrication, contamination) per ISO 281:2007',
             category: 'mechanical',
             icon: 'Circle',
         },
@@ -264,7 +264,7 @@ export const CALCULATOR_REGISTRY_V2: MixedCalculatorRegistry = {
     },
 
     'column-buckling': {
-        loader: () => import('./schemas-v2/column-buckling' as any),
+        loader: () => import('./schemas-v2/column-buckling'),
         metadata: {
             title: 'Column Buckling',
             description: 'Euler and Johnson buckling theories for structural members',
@@ -334,11 +334,12 @@ export const CALCULATOR_REGISTRY_V2: MixedCalculatorRegistry = {
         },
     },
 
+    // Legacy id kept so saved XR desks and flows keep loading; it is the same schema as 'bearings'.
     'bearings-advanced': {
-        loader: () => import('./schemas-v2/bearings' as any),
+        loader: () => import('./schemas-v2/bearings'),
         metadata: {
-            title: 'Advanced Bearing Analysis',
-            description: 'Extended bearing life with visualizations and advanced parameters',
+            title: 'Bearing Rating Life (ISO 281)',
+            description: 'Alias of the bearings calculator — L10 and modified life with aISO',
             category: 'mechanical',
             icon: 'Target',
         },
@@ -361,7 +362,7 @@ export const CALCULATOR_REGISTRY_V2: MixedCalculatorRegistry = {
         loader: () => import('./schemas-v2/welding-fillet'),
         metadata: {
             title: 'Fillet Weld Calculator',
-            description: 'Weld capacity and stress per EN 1993-1-8',
+            description: 'Fillet weld throat shear vs the ASD allowable 0.30·FEXX (AISC 360-16 J2.4 / AWS D1.1)',
             category: 'fabrication',
             icon: 'Triangle',
         },

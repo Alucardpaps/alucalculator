@@ -66,8 +66,9 @@ describe('VR desks', () => {
     expect(failures).toEqual([]);
   }, 120000);
 
-  it('both bearings schema files render (webpack and Vitest resolve the registry import differently)', async () => {
-    for (const mod of [await import('@/calculators/schemas-v2/bearings.ts' as string), await import('@/calculators/schemas-v2/bearings.tsx' as string)]) {
+  it('the single bearings schema renders under both registry ids', async () => {
+    for (const id of ['bearings', 'bearings-advanced']) {
+      const mod = await CALCULATOR_REGISTRY_V2[id].loader();
       expect(renderability(schemaFromModule(mod)).ok).toBe(true);
     }
   });

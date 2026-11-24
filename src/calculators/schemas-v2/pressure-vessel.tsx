@@ -1,6 +1,16 @@
 import React from 'react';
 import type { CalculatorSchemaV2 } from '@/types/calculator-schema-v2';
 import { createValidatedValue } from '@/types/engineering';
+import { buildEngineMetadata } from '@/lib/calculations/engineTrace';
+
+/*
+ * Scientific tier — Lamé thick-cylinder solution (G. Lamé, 1852):
+ *   σt,r = A ± B/r²,  A = (pi·ri² − po·ro²)/(ro² − ri²),  B = ri²·ro²·(pi − po)/(ro² − ri²)
+ *   σl  = A (closed ends)
+ *   Roark's Formulas for Stress and Strain 8th ed., Table 13.5 case 1.
+ * This is a stress analysis, not a code wall-thickness design: required thickness, heads and test
+ * pressure per ASME VIII-1 UG-27/32/99 and EN 13445-3 §7 live on the /pressure-vessel page.
+ */
 
 export const pressureVesselSchema: CalculatorSchemaV2 = {
     id: 'pressure-vessel',
@@ -12,7 +22,7 @@ export const pressureVesselSchema: CalculatorSchemaV2 = {
         author: 'AluCAD OS',
         lastUpdated: '2026-02-12',
         tags: ['pressure', 'vessel', 'cylinder', 'lame', 'stress', 'thick-walled', 'thin-walled', 'machine elements'],
-        verifiedStandards: ['General Solid Mechanics']
+        verifiedStandards: ["Lamé thick-cylinder solution — Roark's Formulas 8th ed. Table 13.5 case 1"]
     },
     documentation: {
         assumptions: [
@@ -20,7 +30,7 @@ export const pressureVesselSchema: CalculatorSchemaV2 = {
             { id: 'a2', text: 'Plane strain condition assumed away from ends (open/closed ends affect longitudinal stress only).', impact: 'low' }
         ],
         standards: [
-            { code: 'Mechanics of Materials', title: 'Thick Cylinders - Lame Equations' }
+            { code: "Roark's Formulas 8th ed.", section: 'Table 13.5, case 1', title: 'Thick-walled cylinder under internal/external pressure — Lamé (Scientific tier)' }
         ],
         formulaLatex: '\\sigma_t = \\frac{p_i r_i^2 - p_o r_o^2}{r_o^2 - r_i^2} + \\frac{r_i^2 r_o^2 (p_i - p_o)}{r^2 (r_o^2 - r_i^2)}'
     },
@@ -107,7 +117,18 @@ export const pressureVesselSchema: CalculatorSchemaV2 = {
             },
             verified: true,
             warnings,
-            timestamp: Date.now()
+            timestamp: Date.now(),
+            metadata: buildEngineMetadata({
+                moduleName: 'pressure-vessel-lame',
+                engineVersion: '1.1.0',
+                tier: 'Scientific',
+                standardReference: "Lamé (1852); Roark's Formulas for Stress and Strain 8th ed. Table 13.5 case 1",
+                methodologyCitation: 'Elastic thick-cylinder stresses; closed-end longitudinal stress = A',
+                assumptions: ['linear elastic isotropic', 'far from ends and nozzles', 'no code allowable or corrosion allowance applied'],
+                input: { ri, ro, pi, po, closed },
+                result: { sigT_ri, sigT_ro, sigRMax, sigL, tauMax },
+                warnings: warnings.map((w) => w.message),
+            }),
         };
     },
     visualization: {

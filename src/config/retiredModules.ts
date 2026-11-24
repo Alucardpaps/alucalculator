@@ -4,6 +4,8 @@
  */
 export const RETIRED_MODULE_REDIRECTS: Record<string, string> = {
   'chemistry-solver': '/periodic-table/',
+  // Retired as a PAGE only: /welding/ (Eurocode / AWS tab) does the full fillet check. The
+  // 'welding-fillet' schema stays in registry-v2 as the quick ASD engine for VR desks and Flow.
   'welding-fillet': '/welding/',
   'holographic-viewer': '/design-studio/',
   'matrix-screensaver': '/',

@@ -11,6 +11,7 @@ import { t12 } from '@/locales/t12';
 import {
     calculateBoltGroup,
     calculateWeldGroup,
+    weldGroupResistanceEN1993,
     rectangularPattern,
     weldPatternSegments,
     type WeldPattern,
@@ -76,6 +77,15 @@ export function BoltGroupPanel() {
     );
 }
 
+/** EN 1993-1-1 Table 3.1 (t ≤ 40 mm) fu and EN 1993-1-8 Table 4.1 βw. */
+const WELD_STEELS = {
+    S235: { fu: 360, betaW: 0.8 },
+    S275: { fu: 430, betaW: 0.85 },
+    S355: { fu: 510, betaW: 0.9 },
+    S460: { fu: 540, betaW: 1.0 },
+} as const;
+type WeldSteel = keyof typeof WELD_STEELS;
+
 export function WeldGroupPanel() {
     const { language } = useI18nStore();
     const tr = (en: string, turkish: string) => t12(language, en, turkish);
@@ -85,6 +95,7 @@ export function WeldGroupPanel() {
     const [leg, setLeg] = useState(6);
     const [load, setLoad] = useState(10000);
     const [lever, setLever] = useState(300);
+    const [steel, setSteel] = useState<WeldSteel>('S235');
 
     const solved = useMemo(
         () =>
@@ -97,10 +108,21 @@ export function WeldGroupPanel() {
             ),
         [pattern, b, d, leg, load, lever],
     );
+    const strength = useMemo(
+        () =>
+            solved.ok
+                ? safeSolve(() =>
+                      weldGroupResistanceEN1993({ maxShear_mpa: solved.value.result.maxShear_mpa, leg_mm: leg, fu_mpa: WELD_STEELS[steel].fu, betaW: WELD_STEELS[steel].betaW }),
+                  )
+                : null,
+        [solved, leg, steel],
+    );
 
     const patterns: ReadonlyArray<{ value: WeldPattern; label: string }> = [
+        { value: 'single-vertical', label: tr('Single vertical weld', 'Tek düşey dikiş') },
         { value: 'two-vertical', label: tr('Two vertical welds', 'İki düşey dikiş') },
         { value: 'two-horizontal', label: tr('Two horizontal welds', 'İki yatay dikiş') },
+        { value: 'l-shape', label: tr('L-shape (left + bottom)', 'L şekli (sol + alt)') },
         { value: 'c-shape', label: tr('C-shape (open right)', 'C şekli (sağı açık)') },
         { value: 'box', label: tr('Box (all round)', 'Kutu (çepeçevre)') },
     ];
@@ -118,6 +140,14 @@ export function WeldGroupPanel() {
                 <div className="col-span-2">
                     <NumberInput label={tr('Load position x (from left weld)', 'Yük konumu x (sol dikişten)')} unit="mm" value={lever} onChange={setLever} />
                 </div>
+                <div className="col-span-2">
+                    <SelectInput
+                        label={tr('Steel grade (EN 1993-1-8 check)', 'Çelik kalitesi (EN 1993-1-8 kontrolü)')}
+                        value={steel}
+                        options={(Object.keys(WELD_STEELS) as WeldSteel[]).map((k) => ({ value: k, label: `${k} · fu ${WELD_STEELS[k].fu} MPa · βw ${WELD_STEELS[k].betaW}` }))}
+                        onChange={setSteel}
+                    />
+                </div>
             </InputsCard>
             {solved.ok ? (
                 <ResultsCard
@@ -132,6 +162,13 @@ export function WeldGroupPanel() {
                         { label: tr('Primary shear', 'Birincil kesme'), value: fmtNum(solved.value.result.primaryShear_mpa), unit: 'MPa' },
                         { label: tr('Max. secondary shear', 'En büyük ikincil kesme'), value: fmtNum(solved.value.result.maxSecondaryShear_mpa), unit: 'MPa' },
                         { label: tr('Max. throat shear stress', 'En büyük boğaz kesme gerilmesi'), value: fmtNum(solved.value.result.maxShear_mpa), unit: 'MPa' },
+                        ...(strength?.ok
+                            ? [
+                                  { label: 'fvw,d = fu/(√3·βw·γM2)', value: fmtNum(strength.value.result.fvwd_mpa), unit: 'MPa' },
+                                  { label: tr('Utilisation (EN 1993-1-8 §4.5.3.3)', 'Kullanım oranı (EN 1993-1-8 §4.5.3.3)'), value: fmtNum(strength.value.result.utilisation * 100, 1), unit: '%' },
+                                  { label: tr('Leg for 100 % utilisation', '%100 kullanım için bacak'), value: fmtNum(strength.value.result.requiredLeg_mm, 1), unit: 'mm' },
+                              ]
+                            : []),
                     ]}
                 />
             ) : (
