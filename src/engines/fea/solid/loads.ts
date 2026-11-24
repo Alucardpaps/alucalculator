@@ -199,11 +199,22 @@ export function assembleLoads(mesh: TetMesh, material: SolidMaterial, loads: Loa
       });
       if (!(S > 0)) { warnings.push(`Bearing load "${L.id}": no face of the selection faces the load direction.`); continue; }
       const p0 = mag / S;
+      // the faceted hole is not exactly symmetric: remove the small transverse resultant with a
+      // uniform shear over the loaded half so the resultant equals F exactly
+      let A = 0;
+      const R: Vec3 = [0, 0, 0];
+      forEachFacePoint(mesh, groups, (p) => {
+        const c = -(p.n[0] * d[0] + p.n[1] * d[1] + p.n[2] * d[2]);
+        if (c <= 0) return;
+        A += p.w;
+        for (let i = 0; i < 3; i++) R[i] += -p0 * c * p.n[i] * p.w;
+      });
+      const corr: Vec3 = [(L.force[0] - R[0]) / A, (L.force[1] - R[1]) / A, (L.force[2] - R[2]) / A];
       forEachFacePoint(mesh, groups, (p) => {
         const c = -(p.n[0] * d[0] + p.n[1] * d[1] + p.n[2] * d[2]);
         if (c <= 0) return;
         const q = p0 * c;
-        add(f, p.nodes, p.N, [-q * p.n[0], -q * p.n[1], -q * p.n[2]], p.w);
+        add(f, p.nodes, p.N, [-q * p.n[0] + corr[0], -q * p.n[1] + corr[1], -q * p.n[2] + corr[2]], p.w);
       });
     }
   }

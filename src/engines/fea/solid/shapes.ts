@@ -85,13 +85,25 @@ export function extrudeOutline(outline: [number, number][], holes: { cx: number;
   return { positions: Float64Array.from(p), indices: Uint32Array.from(f) };
 }
 
-/** L-bracket (two legs of length `leg`, thickness t, width w) with a bolt hole in each leg. */
-export function bracketSurface(leg = 80, t = 8, w = 40, holeD = 10): SurfaceMesh {
-  // L outline in the xy plane; width along z
-  const outline: [number, number][] = [[0, 0], [leg, 0], [leg, t], [t, t], [t, leg], [0, leg]];
-  const solid = extrudeOutline(outline, [], w);
-  void holeD;
-  return solid;
+/** L-bracket: two legs of length `leg`, thickness t, inner fillet r, width w (along z). */
+export function bracketSurface(leg = 80, t = 8, w = 40, r = 6): SurfaceMesh {
+  const outline: [number, number][] = [[0, 0], [leg, 0], [leg, t], [t + r, t]];
+  const n = 8;
+  for (let i = 1; i < n; i++) {
+    const a = 1.5 * Math.PI - (i / n) * 0.5 * Math.PI; // 270° → 180°
+    outline.push([t + r + r * Math.cos(a), t + r + r * Math.sin(a)]);
+  }
+  outline.push([t, t + r], [t, leg], [0, leg]);
+  return extrudeOutline(outline, [], w);
+}
+
+/** Lever arm: stadium outline between centres (0,0) and (L,0), end radius R, holes radius r. */
+export function leverSurface(L = 120, R = 15, r = 6, t = 10): SurfaceMesh {
+  const outline: [number, number][] = [];
+  const n = 24;
+  for (let i = 0; i <= n; i++) { const a = -Math.PI / 2 + (i / n) * Math.PI; outline.push([L + R * Math.cos(a), R * Math.sin(a)]); }
+  for (let i = 0; i <= n; i++) { const a = Math.PI / 2 + (i / n) * Math.PI; outline.push([R * Math.cos(a), R * Math.sin(a)]); }
+  return extrudeOutline(outline, [{ cx: 0, cy: 0, r, segments: 32 }, { cx: L, cy: 0, r, segments: 32 }], t);
 }
 
 /** Plate with a central circular hole (Kirsch problem), size a×b, thickness t. */

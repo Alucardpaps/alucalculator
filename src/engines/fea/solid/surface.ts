@@ -250,6 +250,8 @@ export function prepareSurface(input: SurfaceMesh, opts: PrepareOptions = {}): P
 
   const tJunction = new Uint8Array(edges.va.length);
   let tJunctionEdges = 0;
+  /** triangle pairs glued along T-junctions (for merging coplanar face groups) */
+  const tPairs: [number, number][] = [];
   if (bEdges.length) {
     const cell = Math.max(diag / 200, tol * 10);
     const grid = new Map<number, number[]>();
@@ -287,12 +289,18 @@ export function prepareSurface(input: SurfaceMesh, opts: PrepareOptions = {}): P
       const a = edges.va[e] * 3, b = edges.vb[e] * 3;
       // the edge is covered when two interior sample points lie on other boundary edges
       let covered = true;
+      let partner = -1;
       for (const f of [0.31, 0.69]) {
         const x = P[a] + f * (P[b] - P[a]), y = P[a + 1] + f * (P[b + 1] - P[a + 1]), z = P[a + 2] + f * (P[b + 2] - P[a + 2]);
         const list = grid.get(ck(x, y, z)) ?? [];
-        if (!list.some((o) => o !== e && onSeg(x, y, z, o, eps))) { covered = false; break; }
+        const o = list.find((q) => q !== e && onSeg(x, y, z, q, eps));
+        if (o === undefined) { covered = false; break; }
+        partner = o;
       }
-      if (covered) { tJunction[e] = 1; tJunctionEdges++; }
+      if (covered) {
+        tJunction[e] = 1; tJunctionEdges++;
+        tPairs.push([edges.tris[e][0], edges.tris[partner][0]]);
+      }
     }
   }
 
@@ -386,6 +394,51 @@ export function prepareSurface(input: SurfaceMesh, opts: PrepareOptions = {}): P
       }
     }
     groups.push(describeGroup(gid, members, P, I, normals, areas));
+  }
+
+  // T-junctions break edge adjacency, so one CAD face can arrive as several coplanar groups:
+  // merge planar groups lying in the same plane that share a vertex or a T-junction
+  if (tJunctionEdges > 0 && groups.length > 1) {
+    const parent = groups.map((g) => g.id);
+    const find = (x: number): number => (parent[x] === x ? x : (parent[x] = find(parent[x])));
+    const vGroups = new Map<number, Set<number>>();
+    for (let t = 0; t < nT; t++) {
+      if (groups[triGroup[t]].kind !== 'planar') continue;
+      for (let k = 0; k < 3; k++) {
+        const v = I[t * 3 + k];
+        (vGroups.get(v) ?? vGroups.set(v, new Set()).get(v)!).add(triGroup[t]);
+      }
+    }
+    // groups glued along a T-junction are candidates as well
+    tPairs.forEach(([t, s], i) => {
+      if (groups[triGroup[t]].kind === 'planar' && groups[triGroup[s]].kind === 'planar') vGroups.set(-1 - i, new Set([triGroup[t], triGroup[s]]));
+    });
+    const planeTol = Math.max(tol * 10, diag * 1e-7);
+    const cos05 = Math.cos((0.5 * Math.PI) / 180);
+    for (const set of vGroups.values()) {
+      if (set.size < 2) continue;
+      const ids = [...set];
+      for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+        const a = groups[ids[i]], b = groups[ids[j]];
+        const dot = a.normal[0] * b.normal[0] + a.normal[1] * b.normal[1] + a.normal[2] * b.normal[2];
+        if (dot < cos05) continue;
+        const off = (b.centroid[0] - a.centroid[0]) * a.normal[0] + (b.centroid[1] - a.centroid[1]) * a.normal[1] + (b.centroid[2] - a.centroid[2]) * a.normal[2];
+        if (Math.abs(off) > planeTol) continue;
+        parent[find(ids[j])] = find(ids[i]);
+      }
+    }
+    if (parent.some((p, i) => find(i) !== i)) {
+      const newId = new Map<number, number>();
+      const members = new Map<number, number[]>();
+      for (let t = 0; t < nT; t++) {
+        const r = find(triGroup[t]);
+        if (!newId.has(r)) newId.set(r, newId.size);
+        triGroup[t] = newId.get(r)!;
+        (members.get(triGroup[t]) ?? members.set(triGroup[t], []).get(triGroup[t])!).push(t);
+      }
+      groups.length = 0;
+      for (let g = 0; g < newId.size; g++) groups.push(describeGroup(g, members.get(g)!, P, I, normals, areas));
+    }
   }
 
   // sharp feature edges: manifold edges between two groups with a dihedral angle > 20°

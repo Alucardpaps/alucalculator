@@ -100,6 +100,18 @@ describe('solid FEA verification benchmarks', () => {
     expect(Math.abs(res.reaction[1] + F)).toBeLessThan(1e-3 * Math.abs(F));
   });
 
+  it('torsion of a square bar via a remote moment: twist within 1 % of St-Venant (J = 0.1406 a⁴)', { timeout: 60000 }, () => {
+    // Timoshenko & Goodier, Theory of Elasticity, §109 (square section, k1 = 0.1406)
+    const a = 20, L = 200, T = 100000;
+    const mesh = cantileverMesh(L, a, a, [30, 6, 6], 'tet10');
+    const res = solveStatic({ mesh, material: steel, loads: [{ kind: 'fixed', id: 'root', groups: [0] }, { kind: 'remote', id: 'm', groups: [1], point: [L, 0, 0], force: [0, 0, 0], moment: [T, 0, 0] }] });
+    const G = steel.E / (2 * (1 + steel.nu));
+    const theory = (T * L) / (G * 0.1406 * a ** 4);
+    const n = closestNode(mesh.nodes, L, a / 2, 0);
+    expect(Math.abs(res.displacement[n * 3 + 2] / (a / 2) / theory - 1)).toBeLessThan(0.01);
+    expect(Math.hypot(...res.reaction)).toBeLessThan(1e-3);
+  });
+
   it('gravity: reactions balance the weight ρ·g·V', () => {
     const mesh = cantileverMesh(100, 10, 10, [10, 2, 2], 'tet10');
     const g = 9806.65;

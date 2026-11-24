@@ -47,15 +47,31 @@ export class MeshError extends Error {
 const ALPHA_LONG = 0.24991;
 const ALPHA_SHORT = 0.41189;
 
-/** A suggested element size: ~25 elements across the bounding-box diagonal, capped by volume. */
-export function suggestElementSize(surface: PreparedSurface, targetElements = 40000): number {
+/** Mean wall thickness estimate 2V/A (exact for a plate, ≈ wall thickness for thin-walled parts). */
+export function wallThickness(surface: PreparedSurface): number {
+  const d = surface.diagnostics;
+  return d.area > 0 ? (2 * d.volume) / d.area : 0;
+}
+
+/**
+ * Suggested element size: ≥ 2 elements through the wall (2V/A), ~25 along the diagonal,
+ * but never more than ~maxElements elements.
+ */
+export function suggestElementSize(surface: PreparedSurface, maxElements = 60000): number {
   const d = surface.diagnostics;
   const sx = d.bboxMax[0] - d.bboxMin[0], sy = d.bboxMax[1] - d.bboxMin[1], sz = d.bboxMax[2] - d.bboxMin[2];
   const diag = Math.hypot(sx, sy, sz);
-  // BCC lattice: ≈ 6 tets per h³ of volume
-  const byVolume = Math.cbrt((6 * Math.max(d.volume, 1e-9)) / targetElements);
   const minDim = Math.min(sx, sy, sz);
-  return niceNumber(Math.max(Math.min(diag / 25, byVolume, minDim / 3), diag / 400));
+  const t = wallThickness(surface);
+  // BCC lattice: 12 tets per h³ of volume
+  const byVolume = Math.cbrt((12 * Math.max(d.volume, 1e-9)) / maxElements);
+  const wanted = Math.min(diag / 25, minDim / 3, t > 0 ? t / 2.2 : Infinity);
+  return niceNumber(Math.max(wanted, byVolume, diag / 400));
+}
+
+/** Expected element count for element size h (BCC lattice: 12 tets per h³). */
+export function estimateElements(surface: PreparedSurface, h: number): number {
+  return (12 * Math.max(surface.diagnostics.volume, 0)) / (h * h * h);
 }
 
 function niceNumber(x: number): number {
@@ -88,7 +104,7 @@ export function meshSolid(surface: PreparedSurface, opts: MeshOptions): TetMesh 
   const bx = nx - 1, by = ny - 1, bz = nz - 1;
   const nB = bx * by * bz;
   const nL = nA + nB;
-  const estElements = 6 * Math.max(d.volume, 0) / (h * h * h);
+  const estElements = estimateElements(surface, h);
   if (nL > 12_000_000 || estElements > maxElements * 1.3) {
     throw new MeshError(`Element size ${fmt(h)} mm is too small for this part (≈${Math.round(estElements).toLocaleString('en')} elements). Use a larger size.`);
   }
