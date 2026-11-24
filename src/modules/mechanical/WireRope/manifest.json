@@ -1,0 +1,24 @@
+{
+    "id": "alucalc.mechanical.wire-rope",
+    "version": "1.0.0",
+    "type": "wire-rope",
+    "category": "mechanical",
+    "title": "Wire Rope & Lifting: Hoist Rope Selection and Rope Slings",
+    "description": "Hoist rope pull with reeving losses, minimum breaking force and safety factor Zp, minimum drum and pulley diameters per FEM 1.001 / ISO 4308-1; rope sling working load limit by EN 13414-1 mode factors.",
+    "icon": "Anchor",
+    "defaultSize": {
+        "width": 1100,
+        "height": 760
+    },
+    "capabilities": [
+        "hoist-rope-selection-fem1001",
+        "drum-pulley-diameter",
+        "reeving-efficiency",
+        "rope-sling-wll-en13414-1"
+    ],
+    "permissions": [
+        "project.read"
+    ],
+    "engineVersionRequired": ">=1.0.0",
+    "author": "AluCalc Engineering OS"
+}
