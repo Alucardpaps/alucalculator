@@ -149,11 +149,11 @@ export interface WeldSegment {
     readonly y2_mm: number;
 }
 
-export type WeldPattern = 'two-vertical' | 'two-horizontal' | 'box' | 'c-shape';
+export type WeldPattern = 'single-vertical' | 'two-vertical' | 'two-horizontal' | 'l-shape' | 'box' | 'c-shape';
 
 /**
  * Standard patterns of Shigley Table 9-1, built from b (horizontal size) and d (vertical size).
- * The C-shape is open to the right (vertical weld on the left).
+ * The C-shape is open to the right (vertical weld on the left); the L-shape is the left vertical plus the bottom weld.
  */
 export function weldPatternSegments(pattern: WeldPattern, b_mm: number, d_mm: number): WeldSegment[] {
     const left: WeldSegment = { x1_mm: 0, y1_mm: 0, x2_mm: 0, y2_mm: d_mm };
@@ -161,7 +161,9 @@ export function weldPatternSegments(pattern: WeldPattern, b_mm: number, d_mm: nu
     const bottom: WeldSegment = { x1_mm: 0, y1_mm: 0, x2_mm: b_mm, y2_mm: 0 };
     const top: WeldSegment = { x1_mm: 0, y1_mm: d_mm, x2_mm: b_mm, y2_mm: d_mm };
     switch (pattern) {
+        case 'single-vertical': return [left];
         case 'two-vertical': return [left, right];
+        case 'l-shape': return [left, bottom];
         case 'two-horizontal': return [bottom, top];
         case 'box': return [left, right, bottom, top];
         case 'c-shape': return [left, bottom, top];
@@ -276,6 +278,68 @@ export function calculateWeldGroup(input: WeldGroupInput): { result: WeldGroupRe
                 'Connected parts are rigid; rotation is about the centroid of the weld group',
                 'In-plane loading only; no bending out of the plane of the welds',
             ],
+            input,
+            result,
+        }),
+    };
+}
+
+// ─────────────── Weld group resistance — EN 1993-1-8 simplified method ───────────────
+
+export interface WeldGroupResistanceInput {
+    /** Largest resultant throat shear from calculateWeldGroup, MPa. */
+    readonly maxShear_mpa: number;
+    readonly leg_mm: number;
+    /** Ultimate tensile strength of the weaker connected part, MPa (EN 1993-1-1 Table 3.1). */
+    readonly fu_mpa: number;
+    /** Correlation factor βw, EN 1993-1-8 Table 4.1 (S235 0.80, S275 0.85, S355 0.90, S420/S460 1.00). */
+    readonly betaW: number;
+    /** Partial factor γM2, EN 1993-1-8 Table 2.1 recommended 1.25. */
+    readonly gammaM2?: number;
+}
+
+export interface WeldGroupResistanceResult {
+    /** Design shear strength fvw,d = fu / (√3·βw·γM2), MPa — eq. (4.4). */
+    readonly fvwd_mpa: number;
+    /** Force per unit length at the critical point Fw,Ed = τ·a, N/mm. */
+    readonly fwEd_nPerMm: number;
+    /** Design resistance per unit length Fw,Rd = fvw,d·a, N/mm — eq. (4.3). */
+    readonly fwRd_nPerMm: number;
+    readonly utilisation: number;
+    /** Leg that brings the utilisation to 1.0 (τ ∝ 1/a for a fixed layout), mm. */
+    readonly requiredLeg_mm: number;
+}
+
+/**
+ * Normative tier — EN 1993-1-8:2005 §4.5.3.3 (simplified method): the resultant force per unit
+ * length on the throat, from the elastic weld-group analysis, must not exceed Fw,Rd = fvw,d·a.
+ * Steel only; aluminium welds follow EN 1999-1-1 §8.6.3 instead.
+ */
+export function weldGroupResistanceEN1993(input: WeldGroupResistanceInput): { result: WeldGroupResistanceResult; metadata: EngineMetadata } {
+    requirePositive(input.leg_mm, 'leg_mm');
+    requirePositive(input.fu_mpa, 'fu_mpa');
+    requirePositive(input.betaW, 'betaW');
+    const gammaM2 = input.gammaM2 ?? 1.25;
+    requirePositive(gammaM2, 'gammaM2');
+    const throat = FILLET_THROAT_FACTOR * input.leg_mm;
+    const fvwd = input.fu_mpa / (Math.sqrt(3) * input.betaW * gammaM2);
+    const utilisation = input.maxShear_mpa / fvwd;
+    const result: WeldGroupResistanceResult = {
+        fvwd_mpa: fvwd,
+        fwEd_nPerMm: input.maxShear_mpa * throat,
+        fwRd_nPerMm: fvwd * throat,
+        utilisation,
+        requiredLeg_mm: input.leg_mm * utilisation,
+    };
+    return {
+        result,
+        metadata: buildEngineMetadata({
+            moduleName: 'welding.weld-group-resistance',
+            engineVersion: JOINT_GROUP_ENGINE_VERSION,
+            tier: 'Normative',
+            standardReference: 'EN 1993-1-8:2005 §4.5.3.3 eqs. (4.3), (4.4); Table 4.1 (βw); Table 2.1 (γM2)',
+            methodologyCitation: 'Simplified method: Fw,Ed ≤ Fw,Rd = fu·a / (√3·βw·γM2), Fw,Ed from the elastic weld-group stress',
+            assumptions: ['steel parts with matching filler', 'resultant shear on the throat, direction ignored (simplified method)'],
             input,
             result,
         }),

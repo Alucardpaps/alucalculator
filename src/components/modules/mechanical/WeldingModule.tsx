@@ -24,7 +24,6 @@ import {
     calculateWeldingCostAndGas,
 } from '@/data/weldingData';
 import { computeFilletWeldDesign } from '@/data/mechanical/filletWeldDesign';
-import { WeldGroupPanel } from './welding/WeldGroupPanel';
 import { ShapeType } from '@/utils/sectionProperties';
 import {
     Flame,
@@ -36,7 +35,6 @@ import {
     Calculator,
     FlaskConical,
     Coins,
-    Network,
     Copy,
     Check,
     ArrowRight,
@@ -48,7 +46,7 @@ import { t12 } from '@/locales/t12';
 import { getWeldingModuleStrings } from '@/locales/weldingModuleTranslations';
 import { useGlobalPrecision, formatEngineeringValue } from '@/components/calculator-kit/precisionUtils';
 
-type WeldingActiveTab = 'eurocode_aws' | 'omni_joint_solver' | 'weld_group' | 'carbon_equivalent' | 'cost_gas';
+type WeldingActiveTab = 'eurocode_aws' | 'omni_joint_solver' | 'carbon_equivalent' | 'cost_gas';
 
 export function WeldingModule() {
     const precision = useGlobalPrecision();
@@ -416,22 +414,16 @@ export function WeldingModule() {
                                 labelTr: '2. Kaynak Yükü & Tersine Çözücü',
                             },
                             {
-                                id: 'weld_group' as WeldingActiveTab,
-                                icon: <Network size={13} />,
-                                labelEn: '3. Weld Group (Eccentric Load)',
-                                labelTr: '3. Kaynak Grubu (Eksantrik Yük)',
-                            },
-                            {
                                 id: 'carbon_equivalent' as WeldingActiveTab,
                                 icon: <FlaskConical size={13} />,
-                                labelEn: '4. Carbon Equivalent (CEV)',
-                                labelTr: '4. Karbon Eşdeğeri (CEV & Ön Tav)',
+                                labelEn: '3. Carbon Equivalent (CEV)',
+                                labelTr: '3. Karbon Eşdeğeri (CEV & Ön Tav)',
                             },
                             {
                                 id: 'cost_gas' as WeldingActiveTab,
                                 icon: <Coins size={13} />,
-                                labelEn: '5. Cost, Gas & Filler Wire',
-                                labelTr: '5. Maliyet, Gaz & Tel Tüketimi',
+                                labelEn: '4. Cost, Gas & Filler Wire',
+                                labelTr: '4. Maliyet, Gaz & Tel Tüketimi',
                             },
                         ].map((tab) => {
                             const active = activeTab === tab.id;
@@ -1301,9 +1293,6 @@ export function WeldingModule() {
                     </div>
                 </div>
             )}
-
-            {/* ═══ TAB 5: FILLET WELD GROUP UNDER ECCENTRIC LOAD (elastic method, EN 1993-1-8 §4.5.3.3) ═══ */}
-            {activeTab === 'weld_group' && <WeldGroupPanel language={language} baseMetal={activeBaseMetal} />}
 
             {/* ═══ TAB 4: WELDING COST, SHIELDING GAS & FILLER WIRE ESTIMATOR ═══ */}
             {activeTab === 'cost_gas' && (

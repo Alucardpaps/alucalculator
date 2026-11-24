@@ -143541,19 +143541,6 @@
     "ko": "새로 고침",
     "ar": "إعادة التحميل"
   },
-  "Weld group layout": {
-    "tr": "Kaynak grubu düzeni",
-    "de": "Anordnung der Schweißnahtgruppe",
-    "es": "Disposición del grupo de soldaduras",
-    "fr": "Disposition du groupe de soudures",
-    "it": "Disposizione del gruppo di saldature",
-    "pt": "Disposição do grupo de soldas",
-    "ru": "Схема группы швов",
-    "zh": "焊缝组布置",
-    "ja": "溶接群の配置",
-    "ko": "용접 그룹 배치",
-    "ar": "تخطيط مجموعة اللحامات"
-  },
   "Single line": {
     "tr": "Tek dikiş",
     "de": "Einzelne Naht",
@@ -143606,71 +143593,6 @@
     "ko": "L 형",
     "ar": "شكل L"
   },
-  "C shape": {
-    "tr": "C biçimi",
-    "de": "C-Form",
-    "es": "Forma de C",
-    "fr": "Forme en C",
-    "it": "Forma a C",
-    "pt": "Forma em C",
-    "ru": "C-образная",
-    "zh": "C 形",
-    "ja": "C 形",
-    "ko": "C 형",
-    "ar": "شكل C"
-  },
-  "All round": {
-    "tr": "Çepeçevre",
-    "de": "Umlaufend",
-    "es": "Perimetral",
-    "fr": "Périphérique",
-    "it": "Perimetrale",
-    "pt": "Perimetral",
-    "ru": "По контуру",
-    "zh": "四周焊",
-    "ja": "全周",
-    "ko": "전둘레",
-    "ar": "محيطي"
-  },
-  "Depth d": {
-    "tr": "Yükseklik d",
-    "de": "Höhe d",
-    "es": "Altura d",
-    "fr": "Hauteur d",
-    "it": "Altezza d",
-    "pt": "Altura d",
-    "ru": "Высота d",
-    "zh": "高度 d",
-    "ja": "高さ d",
-    "ko": "높이 d",
-    "ar": "العمق d"
-  },
-  "Fillet leg z": {
-    "tr": "Köşe kaynak kenarı z",
-    "de": "Kehlnaht-Schenkel z",
-    "es": "Cateto del filete z",
-    "fr": "Côté du cordon d'angle z",
-    "it": "Lato del cordone d'angolo z",
-    "pt": "Perna do filete z",
-    "ru": "Катет углового шва z",
-    "zh": "角焊缝焊脚 z",
-    "ja": "すみ肉脚長 z",
-    "ko": "필릿 각장 z",
-    "ar": "ساق اللحام الركني z"
-  },
-  "Throat a = z/√2": {
-    "tr": "Boğaz a = z/√2",
-    "de": "Nahtdicke a = z/√2",
-    "es": "Garganta a = z/√2",
-    "fr": "Gorge a = z/√2",
-    "it": "Gola a = z/√2",
-    "pt": "Garganta a = z/√2",
-    "ru": "Толщина шва a = z/√2",
-    "zh": "喉厚 a = z/√2",
-    "ja": "のど厚 a = z/√2",
-    "ko": "목두께 a = z/√2",
-    "ar": "الحلق a = z/√2"
-  },
   "Eccentric load": {
     "tr": "Eksantrik yük",
     "de": "Exzentrische Last",
@@ -143684,45 +143606,6 @@
     "ko": "편심 하중",
     "ar": "حمل لا مركزي"
   },
-  "Vertical load P": {
-    "tr": "Düşey yük P",
-    "de": "Vertikallast P",
-    "es": "Carga vertical P",
-    "fr": "Charge verticale P",
-    "it": "Carico verticale P",
-    "pt": "Carga vertical P",
-    "ru": "Вертикальная нагрузка P",
-    "zh": "竖向载荷 P",
-    "ja": "鉛直荷重 P",
-    "ko": "수직 하중 P",
-    "ar": "الحمل الرأسي P"
-  },
-  "Load line from left weld": {
-    "tr": "Yük hattı – sol dikişten",
-    "de": "Lastlinie ab linker Naht",
-    "es": "Línea de carga desde la soldadura izquierda",
-    "fr": "Ligne de charge depuis la soudure gauche",
-    "it": "Linea di carico dalla saldatura sinistra",
-    "pt": "Linha de carga a partir da solda esquerda",
-    "ru": "Линия нагрузки от левого шва",
-    "zh": "载荷线距左焊缝",
-    "ja": "左溶接からの荷重線位置",
-    "ko": "왼쪽 용접에서 하중선까지",
-    "ar": "خط الحمل من اللحام الأيسر"
-  },
-  "Horizontal load H": {
-    "tr": "Yatay yük H",
-    "de": "Horizontallast H",
-    "es": "Carga horizontal H",
-    "fr": "Charge horizontale H",
-    "it": "Carico orizzontale H",
-    "pt": "Carga horizontal H",
-    "ru": "Горизонтальная нагрузка H",
-    "zh": "水平载荷 H",
-    "ja": "水平荷重 H",
-    "ko": "수평 하중 H",
-    "ar": "الحمل الأفقي H"
-  },
   "Base metal": {
     "tr": "Ana malzeme",
     "de": "Grundwerkstoff",
@@ -143735,45 +143618,6 @@
     "ja": "母材",
     "ko": "모재",
     "ar": "المعدن الأساسي"
-  },
-  "Base metal comes from tab 1. H acts through the weld centroid.": {
-    "tr": "Ana malzeme 1. sekmeden gelir. H, kaynak ağırlık merkezinden etki eder.",
-    "de": "Der Grundwerkstoff kommt aus Reiter 1. H wirkt im Schwerpunkt der Nahtgruppe.",
-    "es": "El metal base viene de la pestaña 1. H actúa en el centroide de las soldaduras.",
-    "fr": "Le métal de base vient de l'onglet 1. H agit au centre de gravité des soudures.",
-    "it": "Il metallo base viene dalla scheda 1. H agisce nel baricentro delle saldature.",
-    "pt": "O metal de base vem da aba 1. H atua no centroide das soldas.",
-    "ru": "Основной металл берётся из вкладки 1. H приложена в центре тяжести швов.",
-    "zh": "母材取自第 1 页。H 作用于焊缝组形心。",
-    "ja": "母材はタブ 1 から取得します。H は溶接群の図心に作用します。",
-    "ko": "모재는 1번 탭에서 가져옵니다. H는 용접 도심에 작용합니다.",
-    "ar": "يُؤخذ المعدن الأساسي من التبويب 1. تؤثر H في مركز ثقل اللحامات."
-  },
-  "Weld group sketch": {
-    "tr": "Kaynak grubu çizimi",
-    "de": "Skizze der Nahtgruppe",
-    "es": "Croquis del grupo de soldaduras",
-    "fr": "Croquis du groupe de soudures",
-    "it": "Schizzo del gruppo di saldature",
-    "pt": "Esboço do grupo de soldas",
-    "ru": "Эскиз группы швов",
-    "zh": "焊缝组示意图",
-    "ja": "溶接群スケッチ",
-    "ko": "용접 그룹 스케치",
-    "ar": "رسم مجموعة اللحامات"
-  },
-  "Max resultant τ": {
-    "tr": "En büyük bileşke τ",
-    "de": "Max. resultierende τ",
-    "es": "τ resultante máx.",
-    "fr": "τ résultante max.",
-    "it": "τ risultante max",
-    "pt": "τ resultante máx.",
-    "ru": "Макс. результирующее τ",
-    "zh": "最大合成 τ",
-    "ja": "最大合成 τ",
-    "ko": "최대 합성 τ",
-    "ar": "أقصى τ محصلة"
   },
   "Utilisation": {
     "tr": "Kullanım oranı",
@@ -143800,32 +143644,6 @@
     "ja": "100 % となる脚長",
     "ko": "100 %에 필요한 각장",
     "ar": "الساق لـ 100 %"
-  },
-  "Aluminium base metal: this check uses EN 1993-1-8 (steel). Use the EN 1999-1-1 check in tab 1.": {
-    "tr": "Alüminyum ana malzeme: bu kontrol EN 1993-1-8 (çelik) kullanır. 1. sekmedeki EN 1999-1-1 kontrolünü kullanın.",
-    "de": "Grundwerkstoff Aluminium: Dieser Nachweis nutzt EN 1993-1-8 (Stahl). Nutzen Sie den EN 1999-1-1-Nachweis in Reiter 1.",
-    "es": "Metal base de aluminio: esta comprobación usa EN 1993-1-8 (acero). Use la comprobación EN 1999-1-1 de la pestaña 1.",
-    "fr": "Métal de base aluminium : cette vérification utilise l'EN 1993-1-8 (acier). Utilisez la vérification EN 1999-1-1 de l'onglet 1.",
-    "it": "Metallo base in alluminio: questa verifica usa la EN 1993-1-8 (acciaio). Usare la verifica EN 1999-1-1 della scheda 1.",
-    "pt": "Metal de base em alumínio: esta verificação usa a EN 1993-1-8 (aço). Use a verificação EN 1999-1-1 da aba 1.",
-    "ru": "Основной металл — алюминий: эта проверка по EN 1993-1-8 (сталь). Используйте проверку EN 1999-1-1 во вкладке 1.",
-    "zh": "铝母材：此校核采用 EN 1993-1-8（钢）。请使用第 1 页的 EN 1999-1-1 校核。",
-    "ja": "アルミ母材：この照査は EN 1993-1-8（鋼）を使います。タブ 1 の EN 1999-1-1 照査を使ってください。",
-    "ko": "알루미늄 모재: 이 검토는 EN 1993-1-8(강)을 사용합니다. 1번 탭의 EN 1999-1-1 검토를 사용하세요.",
-    "ar": "معدن أساسي من الألومنيوم: يستخدم هذا التحقق EN 1993-1-8 (الفولاذ). استخدم تحقق EN 1999-1-1 في التبويب 1."
-  },
-  "Elastic method — conservative vs the AISC instantaneous centre method.": {
-    "tr": "Elastik yöntem — AISC ani dönme merkezi yöntemine göre güvenli taraftadır.",
-    "de": "Elastisches Verfahren — konservativ gegenüber der AISC-Momentanpol-Methode.",
-    "es": "Método elástico — conservador frente al método del centro instantáneo de AISC.",
-    "fr": "Méthode élastique — conservatrice par rapport à la méthode du centre instantané de l'AISC.",
-    "it": "Metodo elastico — conservativo rispetto al metodo del centro istantaneo AISC.",
-    "pt": "Método elástico — conservador face ao método do centro instantâneo da AISC.",
-    "ru": "Упругий метод — консервативнее метода мгновенного центра AISC.",
-    "zh": "弹性法——相对 AISC 瞬时中心法偏保守。",
-    "ja": "弾性法 — AISC 瞬間中心法より安全側です。",
-    "ko": "탄성법 — AISC 순간중심법보다 보수적입니다.",
-    "ar": "الطريقة المرنة — متحفظة مقارنة بطريقة المركز اللحظي في AISC."
   },
   "UG-27 shells, UG-32 formed heads, UG-99 test pressure · EN 13445-3 §7 shells and ends": {
     "tr": "UG-27 gövde, UG-32 bombeler, UG-99 test basıncı · EN 13445-3 §7 gövde ve bombeler",
@@ -143904,5 +143722,70 @@
     "ja": "皿形鏡板 (R = D, r = 0.06D)",
     "ko": "접시형 경판 (R = D, r = 0.06D)",
     "ar": "رأس توري كروي (R = D, r = 0.06D)"
+  },
+  "Single vertical weld": {
+    "tr": "Tek düşey dikiş",
+    "de": "Einzelne vertikale Naht",
+    "es": "Una soldadura vertical",
+    "fr": "Une soudure verticale",
+    "it": "Una saldatura verticale",
+    "pt": "Uma solda vertical",
+    "ru": "Один вертикальный шов",
+    "zh": "单条竖向焊缝",
+    "ja": "縦溶接 1 本",
+    "ko": "수직 용접 1개",
+    "ar": "لحام رأسي واحد"
+  },
+  "L-shape (left + bottom)": {
+    "tr": "L şekli (sol + alt)",
+    "de": "L-Form (links + unten)",
+    "es": "Forma de L (izquierda + abajo)",
+    "fr": "Forme en L (gauche + bas)",
+    "it": "Forma a L (sinistra + basso)",
+    "pt": "Forma em L (esquerda + baixo)",
+    "ru": "L-образная (слева + снизу)",
+    "zh": "L 形（左 + 下）",
+    "ja": "L 形（左 + 下）",
+    "ko": "L 형 (왼쪽 + 아래)",
+    "ar": "شكل L (يسار + أسفل)"
+  },
+  "Steel grade (EN 1993-1-8 check)": {
+    "tr": "Çelik kalitesi (EN 1993-1-8 kontrolü)",
+    "de": "Stahlsorte (Nachweis EN 1993-1-8)",
+    "es": "Calidad de acero (comprobación EN 1993-1-8)",
+    "fr": "Nuance d'acier (vérification EN 1993-1-8)",
+    "it": "Qualità dell'acciaio (verifica EN 1993-1-8)",
+    "pt": "Classe do aço (verificação EN 1993-1-8)",
+    "ru": "Марка стали (проверка EN 1993-1-8)",
+    "zh": "钢材牌号（EN 1993-1-8 校核）",
+    "ja": "鋼種（EN 1993-1-8 照査）",
+    "ko": "강종 (EN 1993-1-8 검토)",
+    "ar": "درجة الفولاذ (تحقق EN 1993-1-8)"
+  },
+  "Utilisation (EN 1993-1-8 §4.5.3.3)": {
+    "tr": "Kullanım oranı (EN 1993-1-8 §4.5.3.3)",
+    "de": "Ausnutzung (EN 1993-1-8 §4.5.3.3)",
+    "es": "Aprovechamiento (EN 1993-1-8 §4.5.3.3)",
+    "fr": "Taux de travail (EN 1993-1-8 §4.5.3.3)",
+    "it": "Sfruttamento (EN 1993-1-8 §4.5.3.3)",
+    "pt": "Utilização (EN 1993-1-8 §4.5.3.3)",
+    "ru": "Коэффициент использования (EN 1993-1-8 §4.5.3.3)",
+    "zh": "利用率（EN 1993-1-8 §4.5.3.3）",
+    "ja": "利用率（EN 1993-1-8 §4.5.3.3）",
+    "ko": "이용률 (EN 1993-1-8 §4.5.3.3)",
+    "ar": "نسبة الاستغلال (EN 1993-1-8 §4.5.3.3)"
+  },
+  "Leg for 100 % utilisation": {
+    "tr": "%100 kullanım için bacak",
+    "de": "Schenkel für 100 % Ausnutzung",
+    "es": "Cateto para 100 % de aprovechamiento",
+    "fr": "Côté pour un taux de 100 %",
+    "it": "Lato per sfruttamento al 100 %",
+    "pt": "Perna para 100 % de utilização",
+    "ru": "Катет для 100 % использования",
+    "zh": "100% 利用率所需焊脚",
+    "ja": "利用率 100 % となる脚長",
+    "ko": "이용률 100 %에 필요한 각장",
+    "ar": "الساق لاستغلال 100 %"
   }
 }
