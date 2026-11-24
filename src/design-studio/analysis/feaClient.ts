@@ -65,6 +65,12 @@ function runInline<T>(req: FeaRequest, onProgress?: (p: SolveProgress) => void):
     try {
       if (req.op === 'prepare') return m.prepareSurface(req.surface, { featureAngleDeg: req.featureAngleDeg }) as T;
       if (req.op === 'mesh') return m.meshSolid(req.surface, { ...req.options, onProgress }) as T;
+      if (req.op === 'thermal') return m.solveThermal(req.problem, onProgress) as T;
+      if (req.op === 'thermoMechanical') {
+        const thermal = m.solveThermal(req.thermal, onProgress);
+        const structural = m.solveStatic({ ...req.structural, thermal: { temperature: thermal.temperature, reference: req.reference, alpha: req.alpha } }, onProgress);
+        return { thermal, structural } as T;
+      }
       return m.solveStatic(req.problem, onProgress) as T;
     } catch (e) {
       const err = e as Error & { diagnostics?: unknown };

@@ -174,6 +174,77 @@ export interface StaticProblem {
   material: SolidMaterial;
   loads: LoadSpec[];
   options?: SolverOptions;
+  /** thermo-mechanical coupling: nodal temperature field (°C) → initial strain α·(T − Tref) */
+  thermal?: { temperature: Float64Array; reference: number; alpha: number };
+}
+
+// ── heat transfer (phase 2) ─────────────────────────────────────────────────
+
+/** Time table: (t [s], factor) pairs, linear in between, constant outside. */
+export type TimeTable = [number, number][];
+
+export interface ThermalMaterial {
+  id: string;
+  name: string;
+  /** thermal conductivity, W/(m·K) */
+  k: number;
+  /** density, g/cm³ */
+  density: number;
+  /** specific heat, J/(kg·K) */
+  c: number;
+}
+
+export type ThermalLoadSpec =
+  /** prescribed temperature (°C) on faces and/or raw nodes */
+  | { kind: 'temperature'; id: string; groups: number[]; value: number; nodes?: number[]; table?: TimeTable }
+  /** total heat rate into the body through the faces, W */
+  | { kind: 'heatFlow'; id: string; groups: number[]; power: number; table?: TimeTable }
+  /** heat flux into the body, W/m² */
+  | { kind: 'heatFlux'; id: string; groups: number[]; flux: number; table?: TimeTable }
+  /** convection to an ambient fluid: q = h (T∞ − T), h in W/(m²·K), T∞ in °C */
+  | { kind: 'convection'; id: string; groups: number[]; h: number; ambient: number }
+  /** internal heat generation in the whole body, W/m³ */
+  | { kind: 'generation'; id: string; power: number; table?: TimeTable };
+
+export interface TransientOptions {
+  /** simulated time, s */
+  duration: number;
+  steps: number;
+  /** θ-scheme: 1 = backward Euler (default, no oscillation), 0.5 = Crank–Nicolson */
+  theta?: number;
+  /** initial temperature, °C */
+  initial: number;
+  /** keep every n-th step in the history (default: so that ≤ 100 frames are stored) */
+  outputEvery?: number;
+}
+
+export interface ThermalProblem {
+  mesh: TetMesh;
+  material: ThermalMaterial;
+  loads: ThermalLoadSpec[];
+  transient?: TransientOptions;
+  options?: SolverOptions;
+}
+
+export interface ThermalResult {
+  /** nodal temperature at the end (steady: the solution), °C */
+  temperature: Float64Array;
+  /** nodal heat flux vector q = −k∇T, W/m² (xyz per node) */
+  flux: Float64Array;
+  fluxMagnitude: Float64Array;
+  minTemperature: number;
+  maxTemperature: number;
+  maxFlux: number;
+  /** heat rates into the body at the end time, W (positive = into the body) */
+  heat: { fixedTemperature: number; convection: number; flux: number; generation: number; storage: number; imbalance: number };
+  /** transient only: output times (s) and nodal temperatures at those times */
+  times?: number[];
+  history?: Float32Array[];
+  iterations: number;
+  converged: boolean;
+  dofs: number;
+  solveMs: number;
+  warnings: string[];
 }
 
 export interface SolveProgress {

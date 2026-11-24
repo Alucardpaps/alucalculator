@@ -111,7 +111,7 @@ export function nodeAdjacency(elements: Uint32Array, npe: number, n: number): { 
 }
 
 /** Upper-triangular block pattern in permuted numbering (perm[old] = new). */
-export function buildPattern(n: number, adjPtr: Int32Array, adj: Int32Array, perm: Int32Array, order: Int32Array): BlockCsr {
+export function buildPattern(n: number, adjPtr: Int32Array, adj: Int32Array, perm: Int32Array, order: Int32Array, valuesPerEntry = 9): BlockCsr {
   const rowPtr = new Int32Array(n + 1);
   const rows: Int32Array[] = new Array(n);
   let total = 0;
@@ -129,7 +129,7 @@ export function buildPattern(n: number, adjPtr: Int32Array, adj: Int32Array, per
   }
   const col = new Int32Array(total);
   for (let r = 0; r < n; r++) col.set(rows[r], rowPtr[r]);
-  return { n, rowPtr, col, val: new Float64Array(total * 9) };
+  return { n, rowPtr, col, val: new Float64Array(total * valuesPerEntry) };
 }
 
 /** Position of block (r, c) (c ≥ r) or -1. */

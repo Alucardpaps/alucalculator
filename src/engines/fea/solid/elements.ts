@@ -250,3 +250,87 @@ export function principalStresses(s: ArrayLike<number>, o: number, out: Float64A
   out[oo + 1] = 3 * q - e1 - e3;
   out[oo + 2] = e3;
 }
+
+// ── heat conduction ────────────────────────────────────────────────────────
+
+/**
+ * Element conductivity matrix (npe × npe, row-major): K_ab = ∫ k ∇N_a·∇N_b dV.
+ * Returns the element volume.
+ */
+export function elementConductivity(xe: Float64Array, npe: 4 | 10, k: number, Ke: Float64Array, ws: ElementWorkspace): number {
+  Ke.fill(0, 0, npe * npe);
+  const pts = npe === 10 ? TET10_GAUSS : TET4_POINT;
+  const w = npe === 10 ? TET10_GAUSS_W : 1 / 6;
+  let vol = 0;
+  for (const L of pts) {
+    const det = shapeGradients(xe, npe, L, ws.g, ws.dN);
+    const f = det * w;
+    vol += f;
+    const g = ws.g;
+    for (let a = 0; a < npe; a++) {
+      const ax = g[a * 3], ay = g[a * 3 + 1], az = g[a * 3 + 2];
+      for (let b = a; b < npe; b++) {
+        const v = f * k * (ax * g[b * 3] + ay * g[b * 3 + 1] + az * g[b * 3 + 2]);
+        Ke[a * npe + b] += v;
+        if (b !== a) Ke[b * npe + a] += v;
+      }
+    }
+  }
+  return vol;
+}
+
+/**
+ * Consistent mass / capacity matrix per unit volume, ∫ N_a N_b dV / V, integrated exactly
+ * with ∫ L1^a L2^b L3^c L4^d dV = 3! a! b! c! d! / (a+b+c+d+3)! · V
+ * (Zienkiewicz, Taylor & Zhu 2013, eq. 6.41). Exact for straight-sided elements.
+ */
+function referenceMass(npe: 4 | 10): Float64Array {
+  // shape functions as monomials in (L0..L3): [coef, e0, e1, e2, e3]
+  type Mono = [number, number, number, number, number];
+  const unit = (i: number) => { const e = [0, 0, 0, 0]; e[i] = 1; return e; };
+  const polys: Mono[][] = [];
+  if (npe === 4) {
+    for (let i = 0; i < 4; i++) polys.push([[1, ...unit(i)] as Mono]);
+  } else {
+    for (let i = 0; i < 4; i++) {
+      const sq = [0, 0, 0, 0]; sq[i] = 2;
+      polys.push([[2, ...sq] as Mono, [-1, ...unit(i)] as Mono]);
+    }
+    for (const [i, j] of TET10_EDGES) {
+      const e = [0, 0, 0, 0]; e[i] = 1; e[j] = 1;
+      polys.push([[4, ...e] as Mono]);
+    }
+  }
+  const fact = (n: number) => { let f = 1; for (let i = 2; i <= n; i++) f *= i; return f; };
+  const M = new Float64Array(npe * npe);
+  for (let a = 0; a < npe; a++) for (let b = 0; b < npe; b++) {
+    let s = 0;
+    for (const p of polys[a]) for (const q of polys[b]) {
+      const e = [p[1] + q[1], p[2] + q[2], p[3] + q[3], p[4] + q[4]];
+      s += p[0] * q[0] * (6 * fact(e[0]) * fact(e[1]) * fact(e[2]) * fact(e[3])) / fact(e[0] + e[1] + e[2] + e[3] + 3);
+    }
+    M[a * npe + b] = s;
+  }
+  return M;
+}
+
+const MASS_REF: Record<4 | 10, Float64Array> = { 4: referenceMass(4), 10: referenceMass(10) };
+
+/** Consistent capacity matrix ρc ∫ N_a N_b dV using the corner-tet volume. */
+export function elementCapacity(xe: Float64Array, npe: 4 | 10, rhoC: number, Ce: Float64Array): number {
+  const ux = xe[3] - xe[0], uy = xe[4] - xe[1], uz = xe[5] - xe[2];
+  const vx = xe[6] - xe[0], vy = xe[7] - xe[1], vz = xe[8] - xe[2];
+  const wx = xe[9] - xe[0], wy = xe[10] - xe[1], wz = xe[11] - xe[2];
+  const V = Math.abs(ux * (vy * wz - vz * wy) - uy * (vx * wz - vz * wx) + uz * (vx * wy - vy * wx)) / 6;
+  const R = MASS_REF[npe];
+  for (let i = 0; i < npe * npe; i++) Ce[i] = rhoC * V * R[i];
+  return V;
+}
+
+/** Temperature gradient ∇T at L from element nodal temperatures. */
+export function elementGradient(xe: Float64Array, npe: 4 | 10, te: Float64Array, L: Bary, out: Float64Array, ws: ElementWorkspace): void {
+  shapeGradients(xe, npe, npe === 10 ? L : TET4_POINT[0], ws.g, ws.dN);
+  let gx = 0, gy = 0, gz = 0;
+  for (let a = 0; a < npe; a++) { gx += te[a] * ws.g[a * 3]; gy += te[a] * ws.g[a * 3 + 1]; gz += te[a] * ws.g[a * 3 + 2]; }
+  out[0] = gx; out[1] = gy; out[2] = gz;
+}
