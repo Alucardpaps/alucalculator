@@ -50,6 +50,8 @@ import { NodeLibrary } from './NodeLibrary';
 import { NodeSearchPopover, type PortFilter } from './NodeSearchPopover';
 import { WorkbenchBar, useWorkbenchActions } from './WorkbenchBar';
 import { FlowToast, ShortcutHelp, EmptyState } from './FlowOverlays';
+import './flowHost';
+import { FlowProbe, type ProbeTarget } from './FlowProbe';
 import type { StoredFlow } from '@/lib/flow/flowLibraryStorage';
 
 const nodeTypes: NodeTypes = {
@@ -113,6 +115,7 @@ const FlowCanvasContent = () => {
     const [showLibrary, setShowLibrary] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 1280 : true));
     const [helpOpen, setHelpOpen] = useState(false);
     const [computing, setComputing] = useState(false);
+    const [probe, setProbe] = useState<ProbeTarget | null>(null);
     const pointer = useRef({ x: 0, y: 0 });
     const connectStart = useRef<OnConnectStartParams | null>(null);
     const connectedOk = useRef(false);
@@ -370,6 +373,9 @@ const FlowCanvasContent = () => {
                         onConnectEnd={onConnectEnd}
                         onNodeClick={(_e, node) => setSelectedNode(node.id)}
                         onPaneClick={() => setSelectedNode(null)}
+                        onEdgeMouseEnter={(e, edge) => setProbe({ edgeId: edge.id, x: e.clientX, y: e.clientY })}
+                        onEdgeMouseMove={(e, edge) => setProbe({ edgeId: edge.id, x: e.clientX, y: e.clientY })}
+                        onEdgeMouseLeave={() => setProbe(null)}
                         onDoubleClick={(e) => {
                             if ((e.target as HTMLElement).classList.contains('react-flow__pane')) openSearchAt({ x: e.clientX, y: e.clientY });
                         }}
@@ -419,6 +425,7 @@ const FlowCanvasContent = () => {
                         />
                     )}
                     <FlowToast />
+                    <FlowProbe target={probe} language={language} />
                     <ShortcutHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
                 </div>
 

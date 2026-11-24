@@ -28,6 +28,7 @@ import { FLOW_STARTER_TEMPLATES } from '@/flow/templates/starterChains';
 import { explainPortConnection } from '@/flow/core/portCompat';
 import { createHistory, pushHistory, undoHistory, redoHistory, type History } from '@/flow/core/history';
 import { evaluateCheck, edgeTone } from '@/flow/core/nodeInsight';
+import { migrateFlowGraph } from '@/flow/core/graphMigrations';
 import { parseGraph, serializeGraph, type AluFlowFile } from '@/flow/core/graphSerialization';
 
 // ============================================
@@ -361,7 +362,13 @@ function hydrateLoadedNodes(nodes: FlowNode[]): FlowNode[] {
     });
 }
 
-const DEFAULT_TEMPLATE = FLOW_STARTER_TEMPLATES.find((t) => t.id === 'starter-gear-bearing-life') ?? FLOW_STARTER_TEMPLATES[0];
+/** Hydrate calculator schemas + run saved-graph migrations (see flow/core/graphMigrations). */
+function prepareLoadedGraph(nodes: FlowNode[], edges: FlowEdge[]): { nodes: FlowNode[]; edges: FlowEdge[]; notes: string[] } {
+    const migrated = migrateFlowGraph(hydrateLoadedNodes(nodes), edges, NODE_REGISTRY);
+    return { nodes: migrated.nodes, edges: migrated.edges, notes: migrated.notes };
+}
+
+const DEFAULT_TEMPLATE =FLOW_STARTER_TEMPLATES.find((t) => t.id === 'starter-gear-bearing-life') ?? FLOW_STARTER_TEMPLATES[0];
 
 // ============================================
 // Store Implementation
@@ -670,7 +677,8 @@ export const useFlowStore = create<FlowState & FlowActions>()(
                                 executionStatus: result.nodeStatus.get(node.id) ?? 'idle',
                                 executionErrors: result.errors.get(node.id) ?? [],
                                 executionWarnings: result.warnings.get(node.id) ?? [],
-                                executionTimeMs: result.executionTimeMs,
+                                // Per-node validate+compute time; undefined when served from cache.
+                                executionTimeMs: result.nodeTimeMs.get(node.id),
                             } as EngineeringNodeData,
                         };
                     });
@@ -982,7 +990,9 @@ export const useFlowStore = create<FlowState & FlowActions>()(
 
             loadFlow: (nodes: FlowNode[], edges: FlowEdge[]) => {
                 get().snapshot();
-                set({ nodes: hydrateLoadedNodes(nodes), edges, selectedNodeId: null });
+                const prepared = prepareLoadedGraph(nodes, edges);
+                set({ nodes: prepared.nodes, edges: prepared.edges, selectedNodeId: null });
+                if (prepared.notes.length) get().notify('info', prepared.notes.join(' '));
                 if (get().autoRun) {
                     setTimeout(() => get().executeGraph(), 20);
                 }
@@ -1199,10 +1209,12 @@ export const useFlowStore = create<FlowState & FlowActions>()(
 
             loadGraphFile: (file) => {
                 get().snapshot();
-                const nodes = hydrateLoadedNodes(file.nodes as unknown as FlowNode[]);
+                const prepared = prepareLoadedGraph(file.nodes as unknown as FlowNode[], file.edges as FlowEdge[]);
+                const nodes = prepared.nodes;
                 // Parents first (React Flow requirement for sub-flows).
                 const ordered = [...nodes.filter((n) => n.type === 'group'), ...nodes.filter((n) => n.type !== 'group')];
-                set({ nodes: ordered, edges: file.edges as FlowEdge[], selectedNodeId: null, flowName: file.name });
+                set({ nodes: ordered, edges: prepared.edges, selectedNodeId: null, flowName: file.name });
+                if (prepared.notes.length) get().notify('info', prepared.notes.join(' '));
                 setTimeout(() => get().executeGraph(), 10);
             },
 
@@ -1316,7 +1328,14 @@ export const useFlowStore = create<FlowState & FlowActions>()(
             // canvas never shows stale "—" values on load.
             onRehydrateStorage: () => (state) => {
                 if (!state || typeof window === 'undefined') return;
-                setTimeout(() => state.executeGraph(), 30);
+                const prepared = migrateFlowGraph(state.nodes, state.edges, NODE_REGISTRY);
+                setTimeout(() => {
+                    if (prepared.notes.length) {
+                        useFlowStore.setState({ nodes: prepared.nodes, edges: prepared.edges });
+                        state.notify('info', prepared.notes.join(' '));
+                    }
+                    state.executeGraph();
+                }, 30);
             },
             // OPTIMIZATION: Debounce persistence to prevent high-frequency localStorage writes during drags
             storage: {

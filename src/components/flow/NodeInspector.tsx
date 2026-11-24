@@ -32,6 +32,8 @@ import type { EngineeringNodeData } from '@/store/flowStore';
 import { dxfToSvgPreview } from '@/viewers/dxf-preview';
 import { getModuleLinkInfo } from '@/flow/core/moduleLinks';
 import { NodeVisualizerPreview } from '@/components/flow/NodeVisualizerPreview';
+import { DriveGeometryApply } from '@/components/flow/DriveGeometryApply';
+import '@/components/flow/flowHost';
 
 interface NodeInspectorProps {
     onClose?: () => void;
@@ -271,6 +273,10 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({ onClose }) => {
                             );
                         })()}
                     </div>
+                )}
+
+                {schema.id === 'cad-update-geometry' && (
+                    <DriveGeometryApply patch={outputs.patch} language={language} />
                 )}
 
                 {/* Live Engineering Blueprint Visualizer */}
