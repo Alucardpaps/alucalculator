@@ -1025,13 +1025,14 @@ export const DEFAULT_DEMO_PART: DesignPart = {
   position: { x: 0, y: 0, z: 0 },
   rotation: { x: 0, y: 0, z: 0 },
   scale: { x: 1, y: 1, z: 1 },
-  params: { width: 80, height: 40, depth: 10 },
+  // lying flat: 80 × 40 top face, 10 mm thick; hole coordinates are measured from the part centre
+  params: { width: 80, height: 10, depth: 40 },
   holes: [
     {
       id: 'hole-demo-1',
       size: 'M8',
-      x: 40,
-      y: 20,
+      x: 0,
+      y: 0,
       face: 'top',
       type: 'clearance',
       isThroughAll: true,
@@ -4670,6 +4671,15 @@ export const useDesignStore = create<DesignState>()(
   onRehydrateStorage: () => (state) => {
     if (state && typeof state.hydrateCADGeometries === 'function') {
       state.hydrateCADGeometries();
+    }
+    // the first demo plate stood on its 80 × 10 edge with the hole placed outside the part
+    // (corner-based coordinates), so it rendered without its hole — repair saved copies of it
+    const demo = state?.parts?.find((p) => p.id === DEFAULT_DEMO_PART.id);
+    const h = demo?.holes?.[0];
+    if (demo && demo.params?.height === 40 && demo.params?.depth === 10 && h?.id === 'hole-demo-1' && h.x === 40 && h.y === 20) {
+      queueMicrotask(() => useDesignStore.setState((s) => ({
+        parts: s.parts.map((p) => (p.id === DEFAULT_DEMO_PART.id ? { ...p, params: { ...p.params, height: 10, depth: 40 }, holes: DEFAULT_DEMO_PART.holes } : p)),
+      })));
     }
   },
 }

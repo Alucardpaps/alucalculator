@@ -6,6 +6,7 @@
  * src/tests/fea-solid-mesher.test.ts).
  */
 
+import { buildTriangleBvh, lineCrossings } from './bvh';
 import type { FaceGroup, PreparedSurface, SurfaceDiagnostics, SurfaceMesh } from './types';
 
 export interface PrepareOptions {
@@ -118,24 +119,7 @@ function signedVolume(P: Float64Array, I: Uint32Array, tris: number[] | null): n
   return v;
 }
 
-/** Point-in-shell parity test with a +x ray (used only to classify nested shells).
- *  The caller offsets the query point off the vertex so the ray misses edges. */
-function insideShell(P: Float64Array, I: Uint32Array, tris: number[], x: number, y: number, z: number): boolean {
-  let crossings = 0;
-  for (const t of tris) {
-    const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3;
-    const u0 = P[a + 1] - y, v0 = P[a + 2] - z;
-    const u1 = P[b + 1] - y, v1 = P[b + 2] - z;
-    const u2 = P[c + 1] - y, v2 = P[c + 2] - z;
-    const w0 = u1 * v2 - u2 * v1, w1 = u2 * v0 - u0 * v2, w2 = u0 * v1 - u1 * v0;
-    const s = w0 + w1 + w2;
-    if (s === 0) continue;
-    if ((w0 < 0 || w1 < 0 || w2 < 0) && (w0 > 0 || w1 > 0 || w2 > 0)) continue;
-    const hx = (w0 * P[a] + w1 * P[b] + w2 * P[c]) / s;
-    if (hx > x) crossings++;
-  }
-  return (crossings & 1) === 1;
-}
+
 
 /**
  * Prepare a raw triangle surface (mm) for meshing. Throws `SurfaceError` with a clear,
@@ -217,23 +201,14 @@ export function prepareSurface(input: SurfaceMesh, opts: PrepareOptions = {}): P
   }
   if (orientConflicts > 0) warnings.push(`${orientConflicts} edges could not be oriented consistently (non-orientable or self-overlapping surface).`);
 
-  // outward orientation: a shell nested inside an odd number of other shells is a cavity
-  const shellVol = shells.map((s) => signedVolume(P, I, s));
-  for (let s = 0; s < shells.length; s++) {
-    let depth = 0;
-    if (shells.length > 1) {
-      const v = I[shells[s][0] * 3] * 3;
-      for (let o = 0; o < shells.length; o++) {
-        if (o === s || Math.abs(shellVol[o]) < Math.abs(shellVol[s])) continue;
-        if (insideShell(P, I, shells[o], P[v] + tol * 3.7, P[v + 1] + tol * 1.3, P[v + 2] + tol * 2.1)) depth++;
-      }
-    }
-    const wantPositive = depth % 2 === 0;
-    if ((shellVol[s] > 0) !== wantPositive && shellVol[s] !== 0) {
-      for (const t of shells[s]) flip(t);
-      flipped += shells[s].length;
-      shellVol[s] = -shellVol[s];
-    }
+  // outward orientation
+  if (shells.length === 1) {
+    if (signedVolume(P, I, shells[0]) < 0) { for (const t of shells[0]) flip(t); flipped += shells[0].length; }
+  } else {
+    // Several shells: separate bodies, cavities, or one body cut into patches by T-junctions
+    // (typical CSG output). Orient each patch so that a point just outside its largest
+    // triangles is outside the whole surface (ray parity voted over two axes).
+    flipped += orientPatchesByParity(P, I, shells, diag, flip);
   }
 
   // 3. boundary edges: T-junctions vs real holes
@@ -251,7 +226,7 @@ export function prepareSurface(input: SurfaceMesh, opts: PrepareOptions = {}): P
   const tJunction = new Uint8Array(edges.va.length);
   let tJunctionEdges = 0;
   /** triangle pairs glued along T-junctions (for merging coplanar face groups) */
-  const tPairs: [number, number][] = [];
+  const tPairs: [number, number, number, number][] = [];
   if (bEdges.length) {
     const cell = Math.max(diag / 200, tol * 10);
     const grid = new Map<number, number[]>();
@@ -274,6 +249,14 @@ export function prepareSurface(input: SurfaceMesh, opts: PrepareOptions = {}): P
         if (list) list.push(e); else grid.set(k, [e]);
       }
     }
+    const near27 = (x: number, y: number, z: number): number[] => {
+      const out: number[] = [];
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+        const l = grid.get(ck(x + dx * cell, y + dy * cell, z + dz * cell));
+        if (l) for (const v of l) out.push(v);
+      }
+      return out;
+    };
     const onSeg = (x: number, y: number, z: number, e: number, eps: number) => {
       const a = edges.va[e] * 3, b = edges.vb[e] * 3;
       const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2];
@@ -292,14 +275,14 @@ export function prepareSurface(input: SurfaceMesh, opts: PrepareOptions = {}): P
       let partner = -1;
       for (const f of [0.31, 0.69]) {
         const x = P[a] + f * (P[b] - P[a]), y = P[a + 1] + f * (P[b + 1] - P[a + 1]), z = P[a + 2] + f * (P[b + 2] - P[a + 2]);
-        const list = grid.get(ck(x, y, z)) ?? [];
+        const list = near27(x, y, z);
         const o = list.find((q) => q !== e && onSeg(x, y, z, q, eps));
         if (o === undefined) { covered = false; break; }
         partner = o;
       }
       if (covered) {
         tJunction[e] = 1; tJunctionEdges++;
-        tPairs.push([edges.tris[e][0], edges.tris[partner][0]]);
+        tPairs.push([edges.tris[e][0], edges.tris[partner][0], edges.va[e], edges.vb[e]]);
       }
     }
   }
@@ -427,6 +410,14 @@ export function prepareSurface(input: SurfaceMesh, opts: PrepareOptions = {}): P
         parent[find(ids[j])] = find(ids[i]);
       }
     }
+    // curved faces (e.g. a drilled hole) cut into patches by T-junctions: join patches whose
+    // triangles meet smoothly across the junction
+    for (const [t, s] of tPairs) {
+      const gt = triGroup[t], gs = triGroup[s];
+      if (gt === gs || (groups[gt].kind === 'planar' && groups[gs].kind === 'planar')) continue;
+      const dot = normals[t * 3] * normals[s * 3] + normals[t * 3 + 1] * normals[s * 3 + 1] + normals[t * 3 + 2] * normals[s * 3 + 2];
+      if (dot >= cosFeature) parent[find(gs)] = find(gt);
+    }
     if (parent.some((p, i) => find(i) !== i)) {
       const newId = new Map<number, number>();
       const members = new Map<number, number[]>();
@@ -451,6 +442,12 @@ export function prepareSurface(input: SurfaceMesh, opts: PrepareOptions = {}): P
     if (triGroup[t] === triGroup[s]) continue;
     const dot = normals[t * 3] * normals[s * 3] + normals[t * 3 + 1] * normals[s * 3 + 1] + normals[t * 3 + 2] * normals[s * 3 + 2];
     if (dot < cosSharp) featureList.push(edges.va[e], edges.vb[e]);
+  }
+  // sharp edges hidden in T-junctions (CSG output): the shorter edge of each glued pair
+  for (const [t, s, a, b] of tPairs) {
+    if (triGroup[t] === triGroup[s]) continue;
+    const dot = normals[t * 3] * normals[s * 3] + normals[t * 3 + 1] * normals[s * 3 + 1] + normals[t * 3 + 2] * normals[s * 3 + 2];
+    if (dot < cosSharp) featureList.push(a, b);
   }
 
   const volume = signedVolume(P, I, null);
@@ -607,4 +604,49 @@ export function symmetricEigen3(s: number[]): { values: [number, number, number]
     values: [a[0][0], a[1][1], a[2][2]],
     vectors: [v[0][0], v[1][0], v[2][0], v[0][1], v[1][1], v[2][1], v[0][2], v[1][2], v[2][2]],
   };
+}
+
+/** Flip the patches whose normals point into the solid; returns the number of flipped triangles. */
+function orientPatchesByParity(P: Float64Array, I: Uint32Array, shells: number[][], diag: number, flip: (t: number) => void): number {
+  const bvh = buildTriangleBvh(P, I);
+  const hits: number[] = [];
+  const stack = new Int32Array(512);
+  const insideAt = (x: number, y: number, z: number): number => {
+    // votes over two axis-aligned rays (x and y); returns +1 inside, -1 outside, 0 undecided
+    let v = 0;
+    lineCrossings(bvh, 0, y, z, hits, stack);
+    v += hits.filter((h) => h > x).length % 2 ? 1 : -1;
+    lineCrossings(bvh, 1, x, z, hits, stack);
+    v += hits.filter((h) => h > y).length % 2 ? 1 : -1;
+    return Math.sign(v);
+  };
+  const off = diag * 1e-5;
+  let flipped = 0;
+  for (const shell of shells) {
+    // largest triangles first (most reliable normals)
+    const sample = shell
+      .map((t) => {
+        const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3;
+        const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2];
+        const vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        return { t, a2: Math.hypot(nx, ny, nz), nx, ny, nz, a, b, c };
+      })
+      .sort((p, q) => q.a2 - p.a2)
+      .slice(0, 5);
+    let vote = 0;
+    for (const s of sample) {
+      if (!(s.a2 > 0)) continue;
+      const k = off / s.a2;
+      // irrational-ish barycentric point so the axis rays miss mesh edges
+      const w0 = 0.3183, w1 = 0.4142, w2 = 1 - w0 - w1;
+      const cx = w0 * P[s.a] + w1 * P[s.b] + w2 * P[s.c];
+      const cy = w0 * P[s.a + 1] + w1 * P[s.b + 1] + w2 * P[s.c + 1];
+      const cz = w0 * P[s.a + 2] + w1 * P[s.b + 2] + w2 * P[s.c + 2];
+      // point just in front of the triangle: inside → the normal points into the solid
+      vote += insideAt(cx + s.nx * k, cy + s.ny * k, cz + s.nz * k);
+    }
+    if (vote > 0) { for (const t of shell) flip(t); flipped += shell.length; }
+  }
+  return flipped;
 }
