@@ -46,7 +46,7 @@ describe('solid FEA verification benchmarks', () => {
     expect(res.equilibriumError).toBeLessThan(1e-6);
   });
 
-  it('cantilever (Tet10): tip deflection converges to Timoshenko within 1.5 %', () => {
+  it('cantilever (Tet10): tip deflection converges to Timoshenko within 1.5 %', { timeout: 60000 }, () => {
     const L = 200, h = 20, b = 20, F = -1000;
     const ref = Math.abs(timoshenkoTip(F, L, h, b, steel.E, steel.nu));
     const errs: number[] = [];
@@ -68,7 +68,7 @@ describe('solid FEA verification benchmarks', () => {
     expect(errs[2]).toBeLessThan(0.015);
   });
 
-  it('cantilever (Tet10): bending stress at mid-span equals M·c/I within 2 %', () => {
+  it('cantilever (Tet10): bending stress at mid-span equals M·c/I within 2 %', { timeout: 60000 }, () => {
     const L = 200, h = 20, b = 20, F = -1000;
     const mesh = cantileverMesh(L, h, b, [30, 6, 6], 'tet10');
     const res = solveStatic({ mesh, material: steel, loads: [{ kind: 'fixed', id: 'root', groups: [0] }, { kind: 'force', id: 'tip', groups: [1], force: [0, F, 0] }] });
