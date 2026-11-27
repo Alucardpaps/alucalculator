@@ -218,7 +218,7 @@ export function MountingMatrixGrid({
                                     onClick={() => onSelectMounting(item.id)}
                                     className={`p-2.5 rounded-[var(--radius-s)] border text-left transition-all relative flex flex-col justify-between cursor-pointer ${
                                         isSelected
-                                            ? 'bg-[var(--cyan)]/15 border-[var(--cyan)] text-white'
+                                            ? 'bg-[var(--cyan)]/15 border-[var(--cyan)] text-[var(--ink)]'
                                             : 'bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border-[var(--line)] text-[var(--alu)]'
                                     }`}
                                 >
@@ -233,7 +233,7 @@ export function MountingMatrixGrid({
                                                 />
                                             </svg>
                                             <div>
-                                                <span className="text-xs font-bold block text-white">
+                                                <span className="text-xs font-bold block text-[var(--ink)]">
                                                     {item.code}
                                                 </span>
                                                 <span className="text-[9px] text-[var(--alu-dim)] block">
@@ -253,7 +253,7 @@ export function MountingMatrixGrid({
 
                                     {/* Name & Short description */}
                                     <div className="space-y-0.5 mt-1">
-                                        <div className="text-[11px] font-bold text-white leading-tight">
+                                        <div className="text-[11px] font-bold text-[var(--ink)] leading-tight">
                                             {t12(language, item.nameEn, item.nameTr)}
                                         </div>
                                         <p className="text-[10px] text-[var(--alu-dim)] leading-tight line-clamp-2">

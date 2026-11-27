@@ -12,6 +12,8 @@ import { drawingScale, partSheetDxf, partSheetsCsv, partSheetsPdf } from '@/modu
 import { ISO_CYLINDER_CATALOG, resolveCylinderCode } from '@/cad/blocks/dynamic/definitions/hydraulicCylinder';
 import { findPneumaticSize } from '@/data/mechanical/pneumaticCylinderSeries';
 import { parseDXF } from '@/cad/dxf/DxfParser';
+import hydraulicCylinderSchema from '@/calculators/schemas-v2/hydraulic-cylinder';
+import { createValidatedValue, type ValidatedEngineeringValue } from '@/types/engineering';
 
 const hyd = (bore: number, rod: number, over: Partial<PartSheetInput> = {}): PartSheetInput => ({
     medium: 'hydraulic_mineral_oil', bore_mm: bore, rod_mm: rod, stroke_mm: 300, tubeOD_mm: bore + 20, tubeLength_mm: 400,
@@ -168,5 +170,25 @@ describe('exported DXF opens in the 2D CAD importer', () => {
             expect(parsed.entities.length).toBeGreaterThanOrEqual(lines);
             expect(JSON.stringify(parsed.entities)).toContain(id === 'tube' ? 'H8' : 'f7');
         }
+    });
+});
+
+describe('V2 hydraulic-cylinder schema uses the ISO 6020-2 series', () => {
+    const run = (over: Record<string, number | string>) => {
+        const inputs: Record<string, ValidatedEngineeringValue> = {};
+        for (const fld of hydraulicCylinderSchema.inputs) inputs[fld.key] = createValidatedValue((fld.key in over ? over[fld.key] : fld.defaultValue) as number, '-', 'user');
+        return hydraulicCylinderSchema.calculationEngine(inputs);
+    };
+    it('50 kN at 160 bar: A = 31.25 cm², D = 63.1 → Ø80, smallest rod with S ≥ 3.5 → Ø36', () => {
+        const r = run({ F: 50, P: 160, stroke: 500 });
+        expect(Number(r.outputs.Ap.value)).toBeCloseTo(31.25, 9);
+        expect(Number(r.outputs.boreStd.value)).toBe(80);
+        expect(Number(r.outputs.rodStd.value)).toBe(36);
+        expect(r.metadata?.standardReference).toContain('ISO 6020-2');
+    });
+    it('a requirement above Ø200 is flagged instead of inventing a 250 / 320 bore', () => {
+        const r = run({ F: 600, P: 160, stroke: 500 });
+        expect(Number(r.outputs.boreStd.value)).toBe(200);
+        expect(r.verified).toBe(false);
     });
 });
