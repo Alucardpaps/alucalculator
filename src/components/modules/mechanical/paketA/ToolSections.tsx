@@ -96,7 +96,7 @@ const SECTIONS: Record<SectionHost, readonly SectionSpec[]> = {
     'profile-weight': [{ id: 'polygon-section', en: 'Section properties (polygon)', tr: 'Kesit özellikleri (poligon)', render: () => <PolygonSectionPanel /> }],
     cylinders: [
         { id: 'hydraulic-unit', en: 'Hydraulic power unit', tr: 'Hidrolik güç ünitesi', render: () => <HydraulicUnitPanel /> },
-        { id: 'pneumatic', en: 'Air consumption & valves', tr: 'Hava tüketimi ve valfler', render: () => <PneumaticPanel /> },
+        { id: 'pneumatic', en: 'Pneumatic cylinder (ISO 15552)', tr: 'Pnömatik silindir (ISO 15552)', render: () => <PneumaticPanel /> },
     ],
     'heat-sink': [{ id: 'heat-exchanger', en: 'Heat exchanger (LMTD / NTU)', tr: 'Isı değiştirici (LMTD / NTU)', render: () => <HeatExchangerPanel /> }],
 };

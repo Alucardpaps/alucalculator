@@ -7,6 +7,7 @@
 
 import type { EngineMetadata } from '@/engine/project/ProjectSchema';
 import { buildEngineMetadata, requireNonNegative, requirePositive } from './engineTrace';
+import { PNEUMATIC_SERIES, findPneumaticSize, type PneumaticCylinderSize, type PneumaticSeries } from '@/data/mechanical/pneumaticCylinderSeries';
 
 export const P_ATM_BAR = 1.013;
 const areaMm2 = (d_mm: number) => (Math.PI * d_mm * d_mm) / 4;
@@ -288,6 +289,189 @@ export function calculatePneumaticValve(input: PneumaticValveInput): { result: P
             assumptions: ['Flow at ANR reference conditions', 'Approximate Cv from C is Heuristic'],
             input,
             result,
+            warnings,
+        }),
+    };
+}
+
+// ─── 3. Pneumatic cylinder: force, selection, buckling, impact energy ───────
+
+/** Euler end conditions: effective length factor K (Euler cases 1–4). */
+export type BucklingMounting = 'fixed-free' | 'pinned-pinned' | 'fixed-pinned' | 'fixed-fixed';
+export const BUCKLING_K: Record<BucklingMounting, number> = {
+    'fixed-free': 2,
+    'pinned-pinned': 1,
+    'fixed-pinned': 0.7,
+    'fixed-fixed': 0.5,
+};
+/** Young's modulus of a steel piston rod, N/mm² (EN 1993-1-1 §3.2.6). */
+export const ROD_E_MPA = 210000;
+
+export interface PneumaticCylinderInput {
+    readonly series: PneumaticSeries;
+    readonly bore_mm: number;
+    readonly stroke_mm: number;
+    readonly pressure_bar: number;
+    /** Required working force, N. */
+    readonly load_n: number;
+    /** Stroke in which the load acts. Extend = push (rod in compression). */
+    readonly loadDirection: 'extend' | 'retract';
+    /** Effective-to-theoretical force (seal friction), 0–1. */
+    readonly efficiency?: number;
+    /** Maximum load ratio F_load / F_effective (dynamic duty about 0.5). */
+    readonly maxLoadRatio?: number;
+    readonly mounting: BucklingMounting;
+    readonly bucklingSafety?: number;
+    readonly movingMass_kg: number;
+    readonly endSpeed_mm_s: number;
+    readonly cyclesPerMin: number;
+    readonly strokeTime_s: number;
+    readonly valveDrop_bar?: number;
+    readonly criticalRatio_b?: number;
+}
+
+export interface PneumaticCheck {
+    readonly id: 'force' | 'buckling' | 'energy' | 'pressure';
+    readonly ok: boolean | null;
+    readonly value: number;
+    readonly limit: number;
+}
+
+export interface PneumaticCylinderResult {
+    readonly size: PneumaticCylinderSize;
+    readonly pistonArea_mm2: number;
+    readonly annulusArea_mm2: number;
+    readonly extendTheoretical_n: number;
+    readonly retractTheoretical_n: number;
+    readonly extendEffective_n: number;
+    readonly retractEffective_n: number;
+    readonly loadRatio: number;
+    /** Smallest size of the series that carries the load within maxLoadRatio (null: none). */
+    readonly recommendedBore_mm: number | null;
+    readonly bucklingLength_mm: number;
+    readonly eulerLoad_n: number;
+    readonly permissibleAxialLoad_n: number;
+    /** Longest stroke for which the full extend force stays below the permissible buckling load. */
+    readonly maxStrokeForBuckling_mm: number;
+    readonly impactEnergy_j: number;
+    readonly freeAirPerCycle_nl: number;
+    readonly airConsumption_nl_min: number;
+    readonly peakFlow_nl_min: number;
+    readonly requiredSonicConductance: number;
+    readonly checks: readonly PneumaticCheck[];
+}
+
+/** Longest stroke for which an axial load stays below Euler / safety (WH counted in the free length). */
+export function pneumaticMaxStroke(size: PneumaticCylinderSize, mounting: BucklingMounting, load_n: number, safety: number): number {
+    const I = (Math.PI * size.rod_mm ** 4) / 64;
+    const Lmax = (Math.PI * Math.sqrt((ROD_E_MPA * I) / (safety * Math.max(load_n, 1e-9)))) / BUCKLING_K[mounting];
+    return Math.max(0, Lmax - (size.wh_mm ?? 0));
+}
+
+export function calculatePneumaticCylinder(input: PneumaticCylinderInput): { result: PneumaticCylinderResult; metadata: EngineMetadata } {
+    const size = findPneumaticSize(input.series, input.bore_mm);
+    if (!size) throw new Error(`Bore ${input.bore_mm} mm is not part of ${PNEUMATIC_SERIES[input.series].standard}`);
+    requirePositive(input.stroke_mm, 'Stroke');
+    requirePositive(input.pressure_bar, 'Pressure');
+    requireNonNegative(input.load_n, 'Load');
+    requireNonNegative(input.movingMass_kg, 'Moving mass');
+    requireNonNegative(input.endSpeed_mm_s, 'End-position speed');
+    requireNonNegative(input.cyclesPerMin, 'Cycle rate');
+    requirePositive(input.strokeTime_s, 'Stroke time');
+    const eta = input.efficiency ?? 0.9;
+    const lrMax = input.maxLoadRatio ?? 0.5;
+    const S = input.bucklingSafety ?? 3.5;
+    const dp = input.valveDrop_bar ?? 1;
+    if (!(eta > 0 && eta <= 1)) throw new Error('Efficiency must be in (0, 1]');
+    if (!(lrMax > 0 && lrMax <= 1)) throw new Error('Maximum load ratio must be in (0, 1]');
+    requirePositive(S, 'Buckling safety factor');
+    if (!(dp > 0 && dp < input.pressure_bar)) throw new Error('Valve pressure drop must be between 0 and the supply pressure');
+
+    const warnings: string[] = [];
+    const A = areaMm2(input.bore_mm);
+    const Aa = A - areaMm2(size.rod_mm);
+    const fExtT = input.pressure_bar * 0.1 * A;
+    const fRetT = input.pressure_bar * 0.1 * Aa;
+    const fExt = fExtT * eta;
+    const fRet = fRetT * eta;
+    const fAvail = input.loadDirection === 'extend' ? fExt : fRet;
+    const loadRatio = input.load_n / fAvail;
+
+    // Selection: smallest size of the series whose effective force carries the load within lrMax.
+    const pick = PNEUMATIC_SERIES[input.series].sizes.find((s) => {
+        const a = areaMm2(s.bore_mm) - (input.loadDirection === 'retract' ? areaMm2(s.rod_mm) : 0);
+        return input.load_n <= lrMax * eta * input.pressure_bar * 0.1 * a;
+    });
+
+    // Buckling: the rod is checked against the full effective extend force (a blocked load sees it all);
+    // free length = stroke + WH.
+    const I = (Math.PI * size.rod_mm ** 4) / 64;
+    const Lk = BUCKLING_K[input.mounting] * (input.stroke_mm + (size.wh_mm ?? 0));
+    const Fcr = (Math.PI ** 2 * ROD_E_MPA * I) / (Lk * Lk);
+    const Fperm = Fcr / S;
+    const maxStroke = pneumaticMaxStroke(size, input.mounting, fExt, S);
+
+    const Ekin = 0.5 * input.movingMass_kg * (input.endSpeed_mm_s / 1000) ** 2;
+
+    const air = calculateAirConsumption({
+        bore_mm: input.bore_mm, rod_mm: size.rod_mm, stroke_mm: input.stroke_mm,
+        pressure_bar: input.pressure_bar, cyclesPerMin: input.cyclesPerMin, action: 'double',
+    }).result;
+    const peakFlow = (((A * input.stroke_mm) / input.strokeTime_s) * air.compressionRatio * 60) / 1e6; // NL/min
+    const valve = calculatePneumaticValve({
+        flow_nl_min: Math.max(peakFlow, 1e-6), upstream_bar: input.pressure_bar,
+        downstream_bar: input.pressure_bar - dp, criticalRatio_b: input.criticalRatio_b ?? 0.3,
+    }).result;
+
+    const checks: PneumaticCheck[] = [
+        { id: 'force', ok: loadRatio <= lrMax, value: loadRatio, limit: lrMax },
+        { id: 'buckling', ok: fExt <= Fperm, value: fExt, limit: Fperm },
+        { id: 'energy', ok: size.maxImpactEnergy_j === null ? null : Ekin <= size.maxImpactEnergy_j, value: Ekin, limit: size.maxImpactEnergy_j ?? Number.NaN },
+        { id: 'pressure', ok: input.pressure_bar <= size.maxPressure_bar, value: input.pressure_bar, limit: size.maxPressure_bar },
+    ];
+    if (loadRatio > lrMax) warnings.push('Load ratio above the limit: choose a larger bore or raise the pressure.');
+    if (fExt > Fperm) warnings.push('Piston rod buckling: shorten the stroke, choose a stiffer mounting or a larger bore.');
+    if (size.maxImpactEnergy_j !== null && Ekin > size.maxImpactEnergy_j) warnings.push('Impact energy above the cushioning limit: slow the end position or fit external shock absorbers.');
+    if (size.maxImpactEnergy_j === null) warnings.push('No catalogue impact-energy limit for this size: check the maker data sheet.');
+    if (input.pressure_bar > size.maxPressure_bar) warnings.push('Pressure above the rated range of this series.');
+
+    const result: PneumaticCylinderResult = {
+        size,
+        pistonArea_mm2: A,
+        annulusArea_mm2: Aa,
+        extendTheoretical_n: fExtT,
+        retractTheoretical_n: fRetT,
+        extendEffective_n: fExt,
+        retractEffective_n: fRet,
+        loadRatio,
+        recommendedBore_mm: pick ? pick.bore_mm : null,
+        bucklingLength_mm: Lk,
+        eulerLoad_n: Fcr,
+        permissibleAxialLoad_n: Fperm,
+        maxStrokeForBuckling_mm: maxStroke,
+        impactEnergy_j: Ekin,
+        freeAirPerCycle_nl: air.freeAirPerCycle_l,
+        airConsumption_nl_min: air.freeAirFlow_nl_min,
+        peakFlow_nl_min: peakFlow,
+        requiredSonicConductance: valve.sonicConductance,
+        checks,
+    };
+    return {
+        result,
+        metadata: buildEngineMetadata({
+            moduleName: 'pneumatic-cylinder',
+            engineVersion: '1.0.0',
+            tier: 'Normative',
+            standardReference: `${PNEUMATIC_SERIES[input.series].standard} (bore and piston rod series); impact-energy limits Festo DSBC PPVA catalogue; free air per ISO 8778 (ANR); valve per ISO 6358; Euler buckling with K = 2 / 1 / 0.7 / 0.5`,
+            methodologyCitation:
+                'F = p·A·η (retract on the annulus area); load ratio ≤ limit; Fcr = π²EI/(K·(s + WH))², permissible Fcr/S; E = ½mv² ≤ catalogue limit; peak flow = A·s/t·(p + 1.013)/1.013',
+            assumptions: [
+                'η (seal friction) and the load-ratio limit are design inputs (Heuristic; catalogues advise a factor of about 2 on the theoretical force for moving loads)',
+                'Buckling free length = stroke + WH, steel rod E = 210 GPa; the rod is checked against the full extend force (blocked load)',
+                'Double-acting cylinder, isothermal filling, no leakage',
+            ],
+            input,
+            result: { ...result, size: size.bore_mm },
             warnings,
         }),
     };
