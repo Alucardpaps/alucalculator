@@ -27,6 +27,7 @@ import {
     createLineEntity,
     createPointEntity,
     createPolylineEntity,
+    type PolylineGeometry,
     createTextEntity,
 } from '../kernel/types';
 import { DEFAULT_LAYER } from '../kernel/constants';
@@ -68,6 +69,9 @@ interface RawEntity {
     colorIndex?: number;
     inPaperSpace?: boolean;
     vertices?: Array<{ x: number; y: number; bulge?: number; splineControlPoint?: boolean }>;
+    width?: number;
+    startWidth?: number;
+    endWidth?: number;
     center?: { x: number; y: number };
     radius?: number;
     startAngle?: number;
@@ -311,6 +315,25 @@ export function parseDXF(dxfContent: string): DxfParseResult {
                         const verts = (e.vertices ?? []).filter((v) => !v.splineControlPoint);
                         if (verts.length < 2) break;
                         let closed = !!e.shape;
+                        if (similar) {
+                            // exact: keep arc segments as bulges (mirrored transforms flip their sense)
+                            const flip = mirrored ? -1 : 1;
+                            let vs = verts.map((v) => apply(local, v));
+                            let bulges = verts.map((v) => flip * (v.bulge ?? 0));
+                            if (!closed && vs.length > 2 && dist(vs[0], vs[vs.length - 1]) < 1e-9) {
+                                vs = vs.slice(0, -1);
+                                bulges = bulges.slice(0, -1);
+                                closed = true;
+                            }
+                            if (!closed) bulges = bulges.slice(0, -1);
+                            const ent = createPolylineEntity(vs, closed, layerId, color);
+                            const g = ent.geometry as PolylineGeometry;
+                            if (bulges.some((b) => Math.abs(b) > 1e-12)) g.bulges = bulges;
+                            const w = e.width ?? (e.startWidth !== undefined && e.startWidth === e.endWidth ? e.startWidth : undefined);
+                            if (w && w > 0) g.width = w * s;
+                            entities.push(ent);
+                            break;
+                        }
                         const pts = polylinePoints(verts, closed);
                         if (!closed && pts.length > 2 && dist(pts[0], pts[pts.length - 1]) < 1e-9) {
                             pts.pop();

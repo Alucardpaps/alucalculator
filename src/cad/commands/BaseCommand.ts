@@ -42,6 +42,12 @@ export abstract class BaseCommand implements Command {
     abstract onPointInput(point: Point): void;
 
     onValueInput(value: string): void {
+        // Right-click / double-click on the canvas send "ENTER": same as an empty Enter
+        const word = value.trim().toUpperCase();
+        if (word === '' || word === 'ENTER') {
+            this.onKeyInput('Enter');
+            return;
+        }
         // Try to parse "x,y" coordinates
         const parts = value.split(',');
         if (parts.length === 2) {
@@ -63,6 +69,10 @@ export abstract class BaseCommand implements Command {
     onKeyInput(key: string): void {
         if (key === 'Escape') {
             this.cancel();
+        } else if (key === 'Enter') {
+            // AutoCAD: Enter / right-click ends a command that has nothing pending to confirm
+            useCadStore.getState().setPreviewEntity(null);
+            this.finish();
         }
     }
 

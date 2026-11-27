@@ -960,7 +960,7 @@ export function AluCAD({
                   <div className="my-1 border-t border-[var(--line)]" />
                   <button type="button" onClick={() => { setShowExportMenu(false); handleTransferTo3D(); }} className={menuItemClass}>
                     <Box size={13} className="text-[var(--cyan)]" />
-                    <span>{t12(language, '3D STEP (OpenCascade Solid)', '3D STEP Katı Model')}</span>
+                    <span title={t12(language, '2D has no STEP export: the profile opens in the 3D Design Studio, extrude it there and export STEP.', '2D’de STEP dışa aktarımı yoktur: profil 3D Tasarım Stüdyosu’nda açılır; orada katılaştırıp STEP olarak dışa aktarın.')}>{t12(language, 'Send profile to 3D Studio (extrude → STEP)', 'Profili 3D Stüdyo’ya gönder (katılaştır → STEP)')}</span>
                   </button>
                   <button
                     type="button"

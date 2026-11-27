@@ -387,7 +387,9 @@ export class Transformer {
                 ...entity,
                 geometry: {
                     ...geom,
-                    vertices: geom.vertices.map(v => mirrorPoint(v, axisStart, axisEnd))
+                    vertices: geom.vertices.map(v => mirrorPoint(v, axisStart, axisEnd)),
+                    // a mirror reverses the turning sense of every arc segment
+                    ...(geom.bulges ? { bulges: geom.bulges.map(b => -b) } : {})
                 }
             };
         } else if (geom.type === 'ARC') {
@@ -567,7 +569,7 @@ export class Transformer {
             return { ...entity, geometry: { ...geom, center: sc(geom.center), radius: geom.radius * abs } };
         }
         if (geom.type === 'POLYLINE') {
-            return { ...entity, geometry: { ...geom, vertices: geom.vertices.map(sc) } };
+            return { ...entity, geometry: { ...geom, vertices: geom.vertices.map(sc), ...(geom.width ? { width: geom.width * abs } : {}) } };
         }
         if (geom.type === 'POINT') {
             const p = sc({ x: geom.x, y: geom.y });

@@ -40,6 +40,7 @@ import { SNAP_DISTANCE_PX, EPSILON, isZero } from '../kernel/constants';
 import { screenToWorldDistance } from '../kernel/CoordinateSystem';
 import { isEntityShown } from '../kernel/layers';
 import { TAU, ccwSweep, normAngle } from '../kernel/shapes';
+import { polylineSegmentList, segmentMidpoint } from '../kernel/polylineArcs';
 
 // ═══════════════════════════════════════════════════════════════
 // PRIORITY & TOLERANCE
@@ -195,8 +196,8 @@ export function nearestPointOnEntity(entity: CadEntity, cursor: Point): Point | 
         case 'POLYLINE': {
             let best: Point | null = null;
             let bestD = Infinity;
-            for (const [a, b] of polylineSegments(g)) {
-                const p = nearestPointOnLine(cursor, a, b);
+            for (const s of polylineSegmentList(g)) {
+                const p = s.arc ? nearestPointOnArc(cursor, s.arc) : nearestPointOnLine(cursor, s.a, s.b);
                 if (!p) continue;
                 const d = distance(cursor, p);
                 if (d < bestD) { bestD = d; best = p; }
@@ -442,14 +443,6 @@ function getArcSnaps(
 // POLYLINE SNAPS
 // ═══════════════════════════════════════════════════════════════
 
-function polylineSegments(geom: PolylineGeometry): Array<[Point, Point]> {
-    const v = geom.vertices ?? [];
-    const segs: Array<[Point, Point]> = [];
-    for (let i = 0; i < v.length - 1; i++) segs.push([v[i], v[i + 1]]);
-    if (geom.closed && v.length > 2) segs.push([v[v.length - 1], v[0]]);
-    return segs;
-}
-
 function getPolylineSnaps(
     geom: PolylineGeometry,
     cursor: Point,
@@ -467,9 +460,13 @@ function getPolylineSnaps(
         });
     }
 
-    const segs = polylineSegments(geom);
+    const segs = polylineSegmentList(geom);
     if (activeSnaps.includes('MID')) {
-        for (const [a, b] of segs) snaps.push({ point: midpoint(a, b), mode: 'MID', entityId });
+        // arc segments snap to the arc's midpoint, not the chord's
+        for (const s of segs) snaps.push({ point: segmentMidpoint(s), mode: 'MID', entityId });
+    }
+    if (activeSnaps.includes('CEN')) {
+        for (const s of segs) if (s.arc) snaps.push({ point: s.arc.center, mode: 'CEN', entityId });
     }
 
     if (activeSnaps.includes('NEA')) {
@@ -522,7 +519,9 @@ function entityPieces(e: CadEntity): Piece[] {
         case 'LINE': return [{ k: 'seg', a: g.start, b: g.end }];
         case 'CIRCLE': return g.radius > 0 ? [{ k: 'circ', c: g.center, r: g.radius }] : [];
         case 'ARC': return g.radius > 0 ? [{ k: 'circ', c: g.center, r: g.radius, arc: { start: g.startAngle, end: g.endAngle } }] : [];
-        case 'POLYLINE': return polylineSegments(g).map(([a, b]) => ({ k: 'seg' as const, a, b }));
+        case 'POLYLINE': return polylineSegmentList(g).map((s): Piece => (s.arc
+            ? { k: 'circ', c: s.arc.center, r: s.arc.radius, arc: { start: s.arc.startAngle, end: s.arc.endAngle } }
+            : { k: 'seg', a: s.a, b: s.b }));
     }
     return [];
 }

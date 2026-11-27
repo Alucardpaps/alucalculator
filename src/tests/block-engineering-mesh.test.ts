@@ -9,6 +9,10 @@ import { useCadStore } from '@/cad/store/cadStore';
 import { useFlowStore } from '@/store/flowStore';
 import { MODULE_LINK_REGISTRY, getModuleLinkInfo } from '@/flow/core/moduleLinks';
 import { INTERCONNECTION_GRAPH, InterconnectionGraphEngine } from '@/system/interconnectionGraph';
+import { installFlowHost } from '@/components/flow/flowHost';
+
+// flow/core reaches CrossModuleBridge only through the host adapter.
+installFlowHost();
 
 describe('Universal Block Engineering Mesh & Interconnected Ecosystem', () => {
   beforeEach(() => {

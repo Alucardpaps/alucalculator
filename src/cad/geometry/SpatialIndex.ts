@@ -11,6 +11,7 @@
  */
 
 import type { Point, CadEntity } from '../kernel/types';
+import { flattenPolyline } from '../kernel/polylineArcs';
 
 // ============================================
 // TYPES
@@ -223,7 +224,7 @@ export function computeEntityBBox(entity: CadEntity): BBox | null {
             if (g.vertices.length === 0) return null;
             let minX = Infinity, minY = Infinity;
             let maxX = -Infinity, maxY = -Infinity;
-            for (const v of g.vertices) {
+            for (const v of flattenPolyline(g, 0.5)) {
                 if (v.x < minX) minX = v.x;
                 if (v.y < minY) minY = v.y;
                 if (v.x > maxX) maxX = v.x;

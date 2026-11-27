@@ -1,17 +1,20 @@
 'use client';
 
 /**
- * 🔬 ALUCAD OS — FEA LINEAR STATIC V1.5
- * 
- * 6 Verified Linear Static FEA Templates:
+ * ALUCAD OS — ANALYTICAL STRESS TEMPLATES
+ *
+ * Closed-form beam / plate / shaft theory evaluated on a display mesh. These are
+ * NOT finite-element solutions (tier: Scientific closed forms, Heuristic field
+ * shapes). The real solid FE solver is the 3D Studio "Analysis" workspace
+ * (src/engines/fea/solid/).
+ *
+ * Templates:
  * 1. Cantilever Beam (Tip point load)
  * 2. Plate with Hole (Kirsch tension problem)
  * 3. L-Bracket (Filleted corner bending)
  * 4. 2D Truss & Frame (Method of Joints)
  * 5. Shaft in Pure Torsion (Coulomb Shear)
  * 6. Thermal Stress & Conduction (Fourier Conduction)
- * 
- * Strict Client-Side Execution with Real-Time Analytical Accuracy Benchmarks (< 8% Error).
  */
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -327,7 +330,7 @@ export function SimulationFEAModule() {
 
       doc.setTextColor(148, 163, 184);
       doc.setFontSize(9);
-      doc.text(`Generated on: ${new Date().toLocaleString('tr-TR')} | Standard: ISO/DIN EN 1999 FEA Benchmark`, 14, 27);
+      doc.text(`Generated on: ${new Date().toLocaleString('tr-TR')} | Method: analytical template (beam theory) — not FEA`, 14, 27);
 
       // Section 1: Config & Boundary Setup
       autoTable(doc, {
@@ -353,12 +356,12 @@ export function SimulationFEAModule() {
       // Section 2: Numerical FEA Output vs Analytical Benchmark
       autoTable(doc, {
         startY: nextY,
-        head: [['FEA Structural Metric', 'Computed (FEA)', 'Analytical Benchmark', 'Error %', 'Status']],
+        head: [['Metric', 'Field peak (template)', 'Closed form', 'Self-consistency %', 'Status']],
         body: [
-          ['Max von Mises Stress', `${feaResult.maxVonMisesMpa} MPa`, `${feaResult.analyticalStressMpa} MPa`, `${feaResult.stressErrorPct} %`, feaResult.withinTolerance ? 'VALIDATED' : 'REVIEW'],
-          ['Max Displacement', `${feaResult.maxDisplacementMm} mm`, `${feaResult.analyticalDispMm} mm`, `${feaResult.dispErrorPct} %`, 'PASS'],
+          ['Max von Mises Stress', `${feaResult.maxVonMisesMpa} MPa`, `${feaResult.analyticalStressMpa} MPa`, `${feaResult.stressErrorPct} %`, feaResult.withinTolerance ? 'CONSISTENT' : 'REVIEW'],
+          ['Max Displacement', `${feaResult.maxDisplacementMm} mm`, `${feaResult.analyticalDispMm} mm`, `${feaResult.dispErrorPct} %`, feaResult.dispErrorPct < 8 ? 'CONSISTENT' : 'REVIEW'],
           ['Safety Factor (SF)', `${feaResult.safetyFactor}x`, '>= 1.50x Target', '-', feaResult.safetyFactor >= 1.5 ? 'SAFE' : 'CRITICAL'],
-          ['Mesh Discretization', `${feaResult.nodeCount} Nodes`, `${feaResult.elementCount} Elements`, '-', 'FINE']
+          ['Mesh Discretization', `${feaResult.nodeCount} display vertices`, '-', '-', 'n/a']
         ],
         theme: 'grid',
         headStyles: { fillColor: [15, 118, 110], textColor: [255, 255, 255] },
@@ -398,14 +401,14 @@ export function SimulationFEAModule() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                FEA Linear Static v1.5
+                {t12(language, 'Analytical Stress Templates', 'Analitik Gerilme Şablonları')}
               </h1>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                7 Validated Templates
+              <span className="px-2 py-0.5 rounded-[var(--radius-s)] text-[10px] font-mono uppercase bg-[var(--bg-3)] text-[var(--alu)] border border-[var(--line)]">
+                {t12(language, 'Beam theory · not FEA', 'Kiriş teorisi · FEA değil')}
               </span>
             </div>
             <p className="text-xs font-mono text-slate-400 mt-0.5">
-              {t12(language, 'Deterministic Finite Element Solver · 100% Client-Side · Analytical Verification (< 8% Error)', 'Deterministik Sonlu Elemanlar Analizi · %100 İstemci Taraflı Çözücü · Analitik Doğrulama (< %8 Hata)')}
+              {t12(language, 'Closed-form beam, plate and shaft formulas drawn on a display mesh. For a real finite-element solve of your part, use Analysis in the 3D Studio.', 'Kapalı form kiriş, plaka ve mil formülleri bir görüntü ağı üzerinde çizilir. Parçanızın gerçek sonlu eleman çözümü için 3D Stüdyo’daki Analiz’i kullanın.')}
             </p>
           </div>
         </div>
@@ -425,9 +428,9 @@ export function SimulationFEAModule() {
           <div className="flex items-center gap-3 bg-black/40 border border-white/10 rounded-2xl px-4 py-2.5 shadow-inner">
             <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
             <div className="font-mono text-xs">
-              <span className="text-slate-400">{t12(language, 'Accuracy Benchmark:', 'Doğrulama Hatası:')} </span>
-              <span className="font-bold text-emerald-300">
-                {feaResult.stressErrorPct}% {t12(language, 'Error', 'Hata')} ({t12(language, 'Verified', 'Doğrulandı')})
+              <span className="text-slate-400">{t12(language, 'Self-consistency:', 'İç tutarlılık:')} </span>
+              <span className="font-bold text-[var(--alu)]">
+                {feaResult.stressErrorPct}% ({t12(language, 'formula vs. its closed form', 'formül ↔ kapalı formu')})
               </span>
             </div>
           </div>
@@ -927,12 +930,12 @@ export function SimulationFEAModule() {
             </div>
 
             <div className="p-4 rounded-2xl bg-[var(--bg-1)] border border-emerald-500/30 font-mono">
-              <span className="text-[10px] text-slate-500 uppercase block">{t12(language, 'Validation Status', 'Doğrulama Durumu')}</span>
+              <span className="text-[10px] text-slate-500 uppercase block">{t12(language, 'Self-consistency', 'İç tutarlılık')}</span>
               <p className="text-sm font-black text-emerald-400 mt-1 flex items-center gap-1">
                 <CheckCircle2 size={16} />
                 <span>{language === 'tr' ? `%${feaResult.stressErrorPct} ${t12(language, 'Error', 'Hata')}` : `${feaResult.stressErrorPct}% ${t12(language, 'Error', 'Hata')}`}</span>
               </p>
-              <span className="text-[10px] text-emerald-300/80 mt-0.5 block">{t12(language, '< 8% Accuracy Pass', '< %8 Hassasiyet Onaylı')}</span>
+              <span className="text-[10px] text-emerald-300/80 mt-0.5 block">{t12(language, 'Not an independent validation', 'Bağımsız doğrulama değildir')}</span>
             </div>
           </div>
 

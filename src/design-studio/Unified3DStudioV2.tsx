@@ -61,7 +61,6 @@ import {
 import { WorkbenchHeader, type V2WorkbenchId } from './v2/WorkbenchHeader';
 import { SolversDrawer } from './v2/SolversDrawer';
 import { CostOverlayHud } from './v2/CostOverlayHud';
-import { FeaOverlay3D } from './v2/FeaOverlay3D';
 import { CamOverlay3D } from './v2/CamOverlay3D';
 import { FactoryWorkbenchView } from './v2/FactoryWorkbenchView';
 import { DrawingWorkbenchView } from './v2/DrawingWorkbenchView';
@@ -143,6 +142,8 @@ const PartStudioHost = dynamic(() => import('./v2/PartStudioHost').then((m) => m
 const FreeformHost = dynamic(() => import('./v2/FreeformHost').then((m) => m.FreeformHost), { ssr: false });
 const WeldStudioHost = dynamic(() => import('./weldments/WeldStudioHost').then((m) => m.WeldStudioHost), { ssr: false });
 const SubAssemblyStudio = dynamic(() => import('./SubAssemblyStudio').then((m) => m.SubAssemblyStudio), { ssr: false });
+// Solid FEA (mesher + solver worker + result viewer) — loaded only when the FEA workbench opens
+const StudioAnalysis = dynamic(() => import('./analysis/StudioAnalysis'), { ssr: false });
 const RenderStudio = dynamic(() => import('./rendering/render/RenderStudio'), { ssr: false });
 const DesignViewport = dynamic(
   () => import('@/design-studio/DesignViewport').then((m) => m.DesignViewport || m.default),
@@ -1617,7 +1618,9 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
               )}
 
               {currentWorkbench === 'fea' && (
-                <FeaOverlay3D onClose={() => enterWorkMode('assembly')} />
+                <div className="absolute inset-0" style={{ zIndex: 16777272 /* above the studio canvas' drei <Html> labels */ }}>
+                  <StudioAnalysis onClose={() => enterWorkMode('assembly')} />
+                </div>
               )}
 
               {currentWorkbench === 'cam' && (

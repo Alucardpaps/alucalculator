@@ -26,6 +26,8 @@ export interface EllipsePrim extends PrimBase {
 /** Polyline; `bulges[i]` belongs to the segment from point i to point i+1 (+ = counter-clockwise). */
 export interface PolylinePrim extends PrimBase {
     kind: 'polyline'; points: Point[]; bulges?: number[]; closed: boolean; fill?: boolean;
+    /** Constant global width (drawing units, DXF code 43). */
+    width?: number;
 }
 /** Smooth curve through `points` (exact as cubic Bézier segments). */
 export interface SplinePrim extends PrimBase { kind: 'spline'; points: Point[]; closed: boolean; beziers: CubicSegment[] }

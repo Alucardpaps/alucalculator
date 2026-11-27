@@ -275,6 +275,8 @@ export class CenterLineTool extends BaseCommand {
 
     onValueInput(value: string): void {
         const v = value.trim().toUpperCase();
+        // Enter / right-click / double-click end the command (AutoCAD convention)
+        if (v === '' || v === 'ENTER') { this.end(); return; }
         if (this.mode === 'MARK' && v === 'B' && this.lastHole) { this.boltFor(this.lastHole.hole, this.lastHole.source); return; }
         if (this.mode === 'SYMMETRY' && v === 'S') {
             this.withSymbol = !this.withSymbol;
@@ -297,8 +299,16 @@ export class CenterLineTool extends BaseCommand {
     }
 
     onKeyInput(key: string): void {
-        if (key === 'Escape') { this.finish(); return; }
+        if (key === 'Escape' || key === 'Enter') { this.end(); return; }
         super.onKeyInput(key);
+    }
+
+    /** Ends the command: drops the half-picked state and its rubber band, then returns to idle. */
+    private end(): void {
+        this.firstLine = null;
+        this.firstPoint = null;
+        this.cursor = null;
+        this.finish();
     }
 
     cancel(): void {

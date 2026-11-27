@@ -11,6 +11,50 @@
 
 import React from 'react';
 import dynamic from 'next/dynamic';
+import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
+
+/** Fallback shown when the 2D engine throws: restart the desk or switch to the 3D studio. */
+function CadRecoveryPanel({ onRestart }: { onRestart: () => void }) {
+  const language = useI18nStore((s) => s.language);
+  return (
+    <div className="w-full h-full flex items-center justify-center bg-[var(--bg-0)] p-6 text-center text-[var(--ink)] font-mono">
+      <div className="max-w-md p-6 bg-[var(--bg-1)] border border-[var(--line)] rounded-lg space-y-4" role="alert">
+        <div className="w-12 h-12 mx-auto rounded-full border border-[var(--cyan)] flex items-center justify-center text-[var(--cyan)] text-xl font-bold">
+          CAD
+        </div>
+        <h3 className="text-sm font-bold uppercase tracking-wider text-[var(--cyan)]">
+          {t12(language, 'CAD Workspace Recovered', 'CAD Çalışma Alanı Kurtarıldı')}
+        </h3>
+        <p className="text-xs text-[var(--muted)] leading-relaxed">
+          {t12(
+            language,
+            'The drawing engine was reset in safe mode. Press the button below to reload your drawing and continue.',
+            'Çizim motoru güvenli modda sıfırlandı. Çiziminizi yeniden yüklemek veya devam etmek için aşağıdaki butona basabilirsiniz.',
+          )}
+        </p>
+        <div className="pt-2 flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={onRestart}
+            className="w-full py-2 px-4 rounded bg-[var(--cyan)] hover:opacity-90 text-[var(--accent-ink)] font-bold text-xs uppercase transition-opacity"
+          >
+            {t12(language, 'Restart the drawing desk', 'Çizim Masasını Yeniden Başlat')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof window !== 'undefined') window.location.href = '/design-studio/';
+            }}
+            className="w-full py-2 px-4 rounded bg-[var(--bg-3)] hover:bg-[var(--bg-2)] border border-[var(--line)] text-xs text-[var(--ink)] font-bold uppercase transition-colors"
+          >
+            {t12(language, 'Switch to the 3D Design Studio', '3D Design Studio’ya Geç')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -36,39 +80,7 @@ class CadErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
 
   render() {
     if (this.state.hasError) {
-      return (
-        <div className="w-full h-full flex items-center justify-center bg-[var(--bg-0)] p-6 text-center text-slate-300 font-mono">
-          <div className="max-w-md p-6 bg-[var(--bg-1)] border border-[var(--line)] rounded-lg shadow-2xl space-y-4">
-            <div className="w-12 h-12 mx-auto rounded-full bg-[var(--cyan-glow)] border border-[var(--cyan)]/40 flex items-center justify-center text-[var(--cyan)] text-xl font-bold">
-              CAD
-            </div>
-            <h3 className="text-sm font-bold uppercase tracking-wider text-cyan-400">
-              CAD Workspace Recovered
-            </h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Çizim motoru güvenli modda sıfırlandı. Çiziminizi yeniden yüklemek veya devam etmek için aşağıdaki butona basabilirsiniz.
-            </p>
-            <div className="pt-2 flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => this.setState({ hasError: false, error: null })}
-                className="w-full py-2 px-4 rounded bg-cyan-500 hover:bg-cyan-400 text-[var(--accent-ink)] font-bold text-xs uppercase transition-all shadow"
-              >
-                Çizim Masasını Yeniden Başlat
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof window !== 'undefined') window.location.href = '/design-studio/';
-                }}
-                className="w-full py-2 px-4 rounded bg-[var(--bg-3)] hover:bg-[var(--line-strong)] border border-[var(--line)] text-xs text-slate-300 font-bold uppercase transition-all"
-              >
-                3D Design Studio&apos;ya Geç
-              </button>
-            </div>
-          </div>
-        </div>
-      );
+      return <CadRecoveryPanel onRestart={() => this.setState({ hasError: false, error: null })} />;
     }
     return this.props.children;
   }

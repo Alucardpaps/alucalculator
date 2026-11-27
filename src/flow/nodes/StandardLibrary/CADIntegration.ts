@@ -1,16 +1,26 @@
-import { EngineeringNodeSchema } from '@/flow/types/core';
-import { useCADCanvasStore } from '@/store/CADCanvasStore';
+import type { EngineeringNodeSchema, ValidationResult } from '@/flow/types/core';
+import { getFlowHostAdapter } from '@/flow/core/hostAdapter';
+
+/**
+ * CAD integration nodes.
+ *
+ * Layer: flow/nodes — headless. Host CAD state is reached only through the
+ * `FlowHostAdapter` (read) or returned as a descriptor that the UI applies on
+ * an explicit user action (write). `compute()` never mutates anything.
+ */
 
 // ------------------------------------------------------------------
 // CAD: EXPOSE PARAMETER (READ)
 // ------------------------------------------------------------------
 export const ExposeParameterNode: EngineeringNodeSchema = {
     id: 'cad-expose-parameter',
-    version: '1.0.0',
+    version: '1.1.0',
     title: 'Get CAD Dimension',
-    description: 'Reads a named dimension from the CAD canvas.',
+    description: 'Reads a named dimension from the CAD canvas (through the host adapter). Returns 0 when not found.',
     category: 'input',
-    deterministic: false, // Relies on external mutable state
+    deterministic: false, // reads external, mutable host state
+    tier: 'heuristic',
+    source: 'Host read-through; no engineering formula.',
     inputs: [
         { id: 'paramName', label: 'Dim Name', type: 'string', required: true, defaultValue: 'Length_A' }
     ],
@@ -19,86 +29,124 @@ export const ExposeParameterNode: EngineeringNodeSchema = {
     ],
     validate: () => ({ valid: true, errors: [], warnings: [] }),
     compute: (inputs: { paramName: string }) => {
-        // Access Zustand store state directly (synchronously)
-        // In a real execution engine, this might need to be reactive or passed in context.
-        // For now, we assume global access or snapshot access via the hook/api.
-
-        try {
-            const state = useCADCanvasStore.getState();
-            // Find a dimension/annotation with content/label matching the name
-            // Or ideally, dimensions should have 'names' or 'labels'.
-            // Currently our Dimension type has 'displayValue' and 'id'.
-            // Let's assume we search by ID for now, or we need to add a 'name' field to Dimension.
-            // WORKAROUND: Use ID as the parameter name for MVP, or iterate all to find a match if we add metadata.
-
-            // For MVP: We return 0 if not found, or the value.
-            // Ideally we'd have a 'Variables' map in CAD store.
-
-            const dim = state.dimensions.find(d => d.id === inputs.paramName);
-            if (dim) return { value: dim.value };
-
-            return { value: 0 };
-        } catch (e) {
-            console.warn("CAD Store access failed", e);
-            return { value: 0 };
-        }
+        const read = getFlowHostAdapter().readCadParameter;
+        const value = read ? read(String(inputs.paramName ?? '')) : undefined;
+        return { value: typeof value === 'number' && Number.isFinite(value) ? value : 0 };
     }
 };
 
 // ------------------------------------------------------------------
-// CAD: UPDATE GEOMETRY (WRITE)
+// CAD: DRIVE GEOMETRY (WRITE, via explicit apply)
 // ------------------------------------------------------------------
+
+export type GeometryPatchTarget = 'design-part' | 'cad-entity';
+
+/**
+ * A pending parameter change for another module. Produced by the pure
+ * `cad-update-geometry` node; applied only when the user presses "Apply"
+ * (`CrossModuleBridge.applyFlowGeometryPatch`).
+ */
+export interface GeometryPatch {
+    kind: 'geometry-patch';
+    target: GeometryPatchTarget;
+    entityId: string;
+    property: string;
+    /** Always millimetres (port type `length_mm`). */
+    value: number;
+}
+
+export const GEOMETRY_PATCH_TARGETS: GeometryPatchTarget[] = ['design-part', 'cad-entity'];
+/** 2D CAD entities only expose these size parameters (CIRCLE / ARC). */
+export const CAD_ENTITY_PROPERTIES = ['radius', 'diameter'] as const;
+
+const PROPERTY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+export function isGeometryPatch(value: unknown): value is GeometryPatch {
+    if (!value || typeof value !== 'object') return false;
+    const v = value as Record<string, unknown>;
+    return v.kind === 'geometry-patch'
+        && (v.target === 'design-part' || v.target === 'cad-entity')
+        && typeof v.entityId === 'string'
+        && typeof v.property === 'string'
+        && typeof v.value === 'number';
+}
+
+interface DriveInputs {
+    target?: string;
+    entityId?: string;
+    property?: string;
+    value?: number;
+}
+
+export function validateDriveGeometry(inputs: DriveInputs): ValidationResult {
+    const errors: string[] = [];
+    const target = inputs.target ?? 'design-part';
+    if (!GEOMETRY_PATCH_TARGETS.includes(target as GeometryPatchTarget)) {
+        errors.push(`Unknown target '${target}'. Use ${GEOMETRY_PATCH_TARGETS.join(' or ')}.`);
+    }
+    if (!inputs.entityId || !String(inputs.entityId).trim()) {
+        errors.push('Entity ID is empty.');
+    }
+    const property = String(inputs.property ?? '');
+    if (!PROPERTY_RE.test(property)) {
+        errors.push(`Property '${property}' is not a valid parameter name.`);
+    } else if (target === 'cad-entity' && !(CAD_ENTITY_PROPERTIES as readonly string[]).includes(property)) {
+        errors.push(`2D CAD entities only accept ${CAD_ENTITY_PROPERTIES.join(' / ')}.`);
+    }
+    const value = Number(inputs.value);
+    if (!Number.isFinite(value) || value <= 0) {
+        errors.push('Value must be a positive length in mm.');
+    }
+    return { valid: errors.length === 0, errors, warnings: [] };
+}
+
 export const UpdateGeometryNode: EngineeringNodeSchema = {
     id: 'cad-update-geometry',
-    version: '1.0.0',
+    version: '2.0.0',
     title: 'Drive Geometry',
-    description: 'Updates a shape property based on calculation.',
+    description: 'Prepares a size change (mm) for a 3D Design Studio part parameter or a 2D CAD circle/arc. Nothing changes until you press Apply in the inspector.',
     category: 'export',
-    deterministic: false,
+    deterministic: true,
+    tier: 'heuristic',
+    source: 'Pure parameter-patch descriptor; side effect only on explicit user Apply.',
+    keyOutput: 'ready',
     inputs: [
-        { id: 'entityId', label: 'Entity ID', type: 'string', required: true, defaultValue: '' },
-        { id: 'property', label: 'Property', type: 'string', required: true, defaultValue: 'radius' }, // radius, length, x, y
-        { id: 'value', label: 'Value', type: 'number', required: true, defaultValue: 10 }
+        { id: 'target', label: 'Target', type: 'string', required: true, defaultValue: 'design-part', options: GEOMETRY_PATCH_TARGETS, hint: 'design-part = 3D Design Studio part params; cad-entity = 2D CAD circle/arc.' },
+        { id: 'entityId', label: 'Entity ID', type: 'string', required: true, defaultValue: '', hint: 'Part id (Design Studio) or entity id (2D CAD).' },
+        { id: 'property', label: 'Property', type: 'string', required: true, defaultValue: 'radius', hint: 'Existing numeric parameter, e.g. width, length, radius.' },
+        { id: 'value', label: 'Value', type: 'length_mm', required: true, defaultValue: 10, min: 0 }
     ],
     outputs: [
-        { id: 'success', label: 'Success', type: 'boolean' }
+        { id: 'patch', label: 'Patch', type: 'json' },
+        { id: 'ready', label: 'Ready', type: 'boolean' }
     ],
-    validate: () => ({ valid: true, errors: [], warnings: [] }),
-    compute: (inputs: { entityId: string, property: string, value: number }) => {
-        try {
-            const state = useCADCanvasStore.getState();
-            // We need to implement specific update logic
-            // This is a side-effect. The compute function usually should be pure.
-            // But for "Action" nodes, we allow side effects.
-
-            // Note: In ReactFlow, re-renders might trigger compute.
-            // We should guard against infinite loops or excessive updates.
-
-            const shape = state.shapes.find(s => s.id === inputs.entityId);
-            if (!shape) return { success: false };
-
-            // Apply updates
-            // We can't easily update complicated geometry here without more logic.
-            // But for simple things like Circle Radius:
-
-            if (shape.type === 'circle' && inputs.property === 'radius') {
-                // For circle, we store points. Point 0 is center, Point 1 defines radius.
-                // This is tricky with point-based storage.
-                // Let's assume we have a helper or we manually calc new point position.
-            }
-
-            // For MVP, allow updating "user-data" or just returning success to signal intent.
-            // Real implementation requires robust geometry engine access.
-
-            // Let's just log it for now to prove connection.
-            console.log(`[CAD-DRIVE] Updating ${inputs.entityId}.${inputs.property} = ${inputs.value}`);
-
-            // Actually call the store update if possible
-            // updateShape(id, { ... })
-
-            return { success: true };
-        } catch (e) {
-            return { success: false };
-        }
+    validate: (inputs: DriveInputs) => validateDriveGeometry(inputs),
+    compute: (inputs: DriveInputs) => {
+        const patch: GeometryPatch = {
+            kind: 'geometry-patch',
+            target: (inputs.target ?? 'design-part') as GeometryPatchTarget,
+            entityId: String(inputs.entityId ?? '').trim(),
+            property: String(inputs.property ?? ''),
+            value: Number(inputs.value),
+        };
+        return { patch, ready: true };
     }
 };
+
+/**
+ * Saved-graph migration for `cad-update-geometry` < 2.0.0: the old node had no
+ * `target` and a generic `number` value port. Old graphs drove the legacy
+ * CADCanvas `shapes` (circle radius) and never actually changed anything, so the
+ * closest real target is a 2D CAD entity. Returns the data unchanged when it is
+ * not an old Drive Geometry node.
+ */
+export function migrateDriveGeometryData<T extends Record<string, unknown>>(data: T): T {
+    if (data?.schemaId !== 'cad-update-geometry') return data;
+    const version = typeof data.nodeVersion === 'string' ? data.nodeVersion : '1.0.0';
+    if (!version.startsWith('1.')) return data;
+    return {
+        ...data,
+        target: typeof data.target === 'string' ? data.target : 'cad-entity',
+        nodeVersion: UpdateGeometryNode.version,
+    };
+}

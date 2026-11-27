@@ -5147,4 +5147,60 @@ export class CrossModuleBridge {
       }
     ];
   }
+
+  /**
+   * Applies a Flow "Drive Geometry" patch (mm) to a real model parameter.
+   * Called only from an explicit user "Apply" click — never from a node's compute().
+   *  - design-part: an EXISTING numeric `params[property]` of a 3D Design Studio part
+   *    (locked parts are refused; no new keys are invented).
+   *  - cad-entity: radius / diameter of a 2D CAD CIRCLE or ARC entity.
+   * Returns the previous value so the UI can report the change.
+   */
+  static applyFlowGeometryPatch(patch: {
+    target: 'design-part' | 'cad-entity';
+    entityId: string;
+    property: string;
+    value: number;
+  }): { success: boolean; message: string; previous?: number } {
+    const value = Number(patch.value);
+    if (!Number.isFinite(value) || value <= 0) {
+      return { success: false, message: 'Value must be a positive length in mm.' };
+    }
+
+    if (patch.target === 'design-part') {
+      const design = useDesignStore.getState();
+      const part = design.parts.find((p) => p.id === patch.entityId);
+      if (!part) return { success: false, message: `3D part '${patch.entityId}' not found.` };
+      if (part.locked) return { success: false, message: `3D part '${part.name}' is locked.` };
+      const previous = part.params?.[patch.property];
+      if (typeof previous !== 'number') {
+        const numeric = Object.keys(part.params ?? {}).filter((k) => typeof part.params[k] === 'number');
+        return {
+          success: false,
+          message: `Part '${part.name}' has no numeric parameter '${patch.property}'. Available: ${numeric.join(', ') || '—'}.`,
+        };
+      }
+      design.updatePartParams(part.id, { [patch.property]: value });
+      return { success: true, previous, message: `${part.name}.${patch.property}: ${previous} → ${value} mm` };
+    }
+
+    if (patch.target === 'cad-entity') {
+      const cad = useCadStore.getState();
+      const entity = cad.entities.find((e) => e.id === patch.entityId);
+      if (!entity) return { success: false, message: `2D CAD entity '${patch.entityId}' not found.` };
+      const geom = entity.geometry as { type: string; radius?: number };
+      if ((geom.type !== 'CIRCLE' && geom.type !== 'ARC') || typeof geom.radius !== 'number') {
+        return { success: false, message: `2D CAD entity '${patch.entityId}' is a ${geom.type}; only circles and arcs can be driven.` };
+      }
+      let radius: number;
+      if (patch.property === 'radius') radius = value;
+      else if (patch.property === 'diameter') radius = value / 2;
+      else return { success: false, message: `2D CAD entities accept radius or diameter, not '${patch.property}'.` };
+      const previous = patch.property === 'diameter' ? geom.radius * 2 : geom.radius;
+      cad.updateEntity(entity.id, { geometry: { ...entity.geometry, radius } as CadEntity['geometry'] });
+      return { success: true, previous, message: `${entity.id}.${patch.property}: ${previous} → ${value} mm` };
+    }
+
+    return { success: false, message: `Unknown target '${String(patch.target)}'.` };
+  }
 }

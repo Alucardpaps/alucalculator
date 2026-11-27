@@ -1,55 +1,63 @@
 'use client';
 
 /**
- * Dedicated FEA Stress Simulator Client Component
- * Route: /fea
+ * /fea — solid FE analysis of real parts (default) and the analytical beam/plate templates.
+ * Both are heavy (Three.js, mesher, solver) and load on demand.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Activity, ShieldCheck, Cpu } from 'lucide-react';
+import { Activity, Loader2 } from 'lucide-react';
+import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
+
+function Loading({ label }: { label: string }) {
+  return (
+    <div className="flex h-full min-h-[500px] w-full items-center justify-center bg-[var(--bg-0)] px-4 text-center">
+      <div className="flex items-center gap-2 rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] px-4 py-3 text-[12px] text-[var(--alu)]">
+        <Loader2 size={14} className="animate-spin text-[var(--cyan)]" />
+        {label}
+      </div>
+    </div>
+  );
+}
+
+const StudioAnalysis = dynamic(() => import('@/design-studio/analysis/StudioAnalysis'), {
+  ssr: false,
+  loading: () => <Loading label="Loading solid FEA…" />,
+});
 
 const SimulationFEAModule = dynamic(
   () => import('@/components/modules/mechanical/SimulationFEAModule').then((m) => m.SimulationFEAModule as any),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="w-full h-full min-h-[500px] flex flex-col items-center justify-center bg-[var(--bg-0)] px-4 text-center">
-        <div className="max-w-md w-full p-6 rounded-2xl bg-[var(--bg-1)] border border-cyan-500/20 shadow-2xl space-y-4">
-          <div className="w-12 h-12 rounded-xl bg-[var(--cyan-glow)] border border-[var(--cyan)]/40 flex items-center justify-center mx-auto text-[var(--cyan)]">
-            <Activity className="w-6 h-6 animate-pulse" />
-          </div>
-          <div>
-            <h2 className="text-base font-bold text-white tracking-tight flex items-center justify-center gap-2">
-              <span>FEA Linear Static v1</span>
-              <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">v1.0</span>
-            </h2>
-            <p className="text-xs text-slate-400 mt-1 font-mono">Loading validated 3-template linear static solver & WebGL canvas...</p>
-          </div>
-          <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/5 text-[11px] font-mono text-slate-300">
-            <div className="p-2 rounded-lg bg-white/5 border border-white/5 flex flex-col items-center gap-1">
-              <Cpu size={14} className="text-cyan-400" />
-              <span>von Mises</span>
-            </div>
-            <div className="p-2 rounded-lg bg-white/5 border border-white/5 flex flex-col items-center gap-1">
-              <Activity size={14} className="text-emerald-400" />
-              <span>Displacements</span>
-            </div>
-            <div className="p-2 rounded-lg bg-white/5 border border-white/5 flex flex-col items-center gap-1">
-              <ShieldCheck size={14} className="text-purple-400" />
-              <span>Safety Factor</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    ),
-  }
+  { ssr: false, loading: () => <Loading label="Loading analytical templates (beam theory, not FEA)…" /> },
 );
 
 export function FeaClient() {
+  const { language } = useI18nStore();
+  const [tab, setTab] = useState<'solid' | 'templates'>('solid');
   return (
-    <div className="w-full h-full overflow-hidden bg-[var(--bg-0)] select-none">
-      <SimulationFEAModule />
+    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-0)]">
+      <nav className="flex shrink-0 items-center gap-1 border-b border-[var(--line)] bg-[var(--bg-1)] px-3 py-1.5">
+        <Activity size={14} className="mr-1 text-[var(--cyan)]" />
+        {([
+          ['solid', t12(language, 'Solid FEA (your parts)', 'Katı FEA (parçalarınız)')],
+          ['templates', t12(language, 'Analytical templates', 'Analitik şablonlar')],
+        ] as const).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTab(id)}
+            className={`rounded-[var(--radius-s)] px-2.5 py-1 text-[12px] focus-visible:[box-shadow:var(--focus-ring)] ${tab === id ? 'bg-[var(--accent-soft)] text-[var(--cyan)]' : 'text-[var(--alu-dim)] hover:bg-[var(--hover)] hover:text-[var(--ink)]'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      <div className="min-h-0 flex-1 overflow-auto">
+        {tab === 'solid'
+          ? <div className="h-full min-h-[640px]"><StudioAnalysis withSamples allowImport title={t12(language, 'Solid FEA — linear static', 'Katı FEA — doğrusal statik')} /></div>
+          : <SimulationFEAModule />}
+      </div>
     </div>
   );
 }

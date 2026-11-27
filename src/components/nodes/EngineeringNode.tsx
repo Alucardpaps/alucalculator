@@ -1,7 +1,8 @@
 import React, { memo, useMemo } from 'react';
 import { Handle, Position, NodeProps } from 'reactflow';
 import { ChevronDown, ChevronRight, Eye, EyeOff, ExternalLink, Box, Download, AlertTriangle, Loader2 } from 'lucide-react';
-import { getSchema } from '@/flow/nodes/Registry';
+import { getSchema, NODE_REGISTRY } from '@/flow/nodes/Registry';
+import { probeEdge, formatComputeTime } from '@/flow/core/probe';
 import { describePort, PORT_UNITS, arePortsCompatible } from '@/flow/core/ports';
 import { portColor } from '@/flow/core/portCompat';
 import { evaluateCheck, keyOutputPort, formatValue } from '@/flow/core/nodeInsight';
@@ -10,6 +11,7 @@ import type { EngineeringNodeData } from '@/store/flowStore';
 import type { EngineeringPortType, PortDefinition } from '@/flow/types/core';
 import { getModuleLinkInfo } from '@/flow/core/moduleLinks';
 import { NodeVisualizerPreview } from '@/components/flow/NodeVisualizerPreview';
+import '@/components/flow/flowHost';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 
@@ -45,6 +47,23 @@ function useConnectedHandles(id: string): Set<string> {
     return useMemo(() => new Set(key.split('|').filter(Boolean)), [key]);
 }
 
+/**
+ * Probe for wired inputs: the value arriving on each wired input port, as a
+ * stable string key so the node re-renders only when those values change.
+ */
+function useWiredInputValues(id: string): Record<string, { text: string; from: string }> {
+    const key = useFlowStore((s) => {
+        const out: Record<string, { text: string; from: string }> = {};
+        for (const e of s.edges) {
+            if (e.target !== id || !e.targetHandle) continue;
+            const r = probeEdge(e, s.nodes, NODE_REGISTRY);
+            if (r) out[e.targetHandle] = { text: r.unit ? `${r.formatted} ${r.unit}` : r.formatted, from: `${r.sourceTitle}.${r.sourcePort}` };
+        }
+        return JSON.stringify(out);
+    });
+    return useMemo(() => JSON.parse(key) as Record<string, { text: string; from: string }>, [key]);
+}
+
 function PortHandle({ port, kind, connected, hint }: { port: PortDefinition; kind: 'target' | 'source'; connected: boolean; hint: 'match' | 'dim' | null }) {
     const color = portColor(port.type);
     return (
@@ -72,6 +91,7 @@ const EngineeringNode = ({ data, id, selected }: NodeProps<EngineeringNodeData>)
     const updateNodeData = useFlowStore((s) => s.updateNodeData);
     const connecting = useFlowStore((s) => s.connecting);
     const connected = useConnectedHandles(id);
+    const wiredValues = useWiredInputValues(id);
 
     const outputs = data.outputs ?? {};
     const errors = data.executionErrors ?? [];
@@ -105,6 +125,7 @@ const EngineeringNode = ({ data, id, selected }: NodeProps<EngineeringNodeData>)
         ok: t12(language, 'Valid', 'Geçerli'),
         idle: t12(language, 'Not computed', 'Hesaplanmadı'),
     }[state];
+    const computeTime = formatComputeTime(data.executionTimeMs, status);
     const stateColor = { error: 'var(--bad)', blocked: 'var(--warn)', warn: 'var(--warn)', ok: 'var(--ok)', idle: 'var(--muted)' }[state];
     const tone = CATEGORY_TONE[schema.category] ?? 'var(--alu-dim)';
     const borderColor = check?.state === 'fail' || state === 'error' ? 'var(--bad)' : selected ? 'var(--cyan)' : check?.state === 'warn' || state === 'blocked' ? 'var(--warn)' : 'var(--line)';
@@ -177,6 +198,7 @@ const EngineeringNode = ({ data, id, selected }: NodeProps<EngineeringNodeData>)
                 <span className="flex shrink-0 items-center gap-1 font-mono text-[9px]" style={{ color: stateColor }} title={errors[0] ?? warnings[0] ?? stateText}>
                     <span className="h-1.5 w-1.5 rounded-full" style={{ background: stateColor }} />
                     {stateText}
+                    {computeTime && <span className="text-[var(--muted)]" data-testid="node-compute-time">· {computeTime}</span>}
                 </span>
                 <div className="flex shrink-0 items-center gap-0.5">
                     <button
@@ -280,7 +302,13 @@ const EngineeringNode = ({ data, id, selected }: NodeProps<EngineeringNodeData>)
                                 <PortHandle port={p} kind="target" connected={isWired} hint={hintFor(p, 'target')} />
                                 <span className="min-w-0 flex-1 truncate text-[10.5px] text-[var(--alu)]">{p.label}</span>
                                 {isWired ? (
-                                    <span className="font-mono text-[10px] text-[var(--cyan)]">{t12(language, 'linked', 'bağlı')}</span>
+                                    <span
+                                        className="max-w-[110px] truncate font-mono text-[10px] tabular-nums text-[var(--cyan)]"
+                                        title={wiredValues[p.id] ? `${t12(language, 'from', 'kaynak')} ${wiredValues[p.id].from}` : undefined}
+                                        data-probe-port={p.id}
+                                    >
+                                        {wiredValues[p.id]?.text ?? t12(language, 'linked', 'bağlı')}
+                                    </span>
                                 ) : p.options ? (
                                     <select
                                         className="nodrag h-[19px] max-w-[110px] rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-3)] px-1 font-mono text-[10px] text-[var(--ink)] outline-none focus-visible:[box-shadow:var(--focus-ring)]"
