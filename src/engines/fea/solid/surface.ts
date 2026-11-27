@@ -342,7 +342,8 @@ export function prepareSurface(input: SurfaceMesh, opts: PrepareOptions = {}): P
     }
     openEdges = unresolved;
   }
-  if (tJunctionEdges > 0) warnings.push(`${tJunctionEdges} T-junction edges (geometrically closed); meshed with a ray-parity inside test.`);
+  // T-junctions are normal in CSG output and handled (ray-parity inside test, patch merge):
+  // reported in diagnostics.tJunctionEdges, not as a warning
 
   // 5. face groups by feature angle (region growing over manifold edges)
   const normals = new Float64Array(nT * 3);

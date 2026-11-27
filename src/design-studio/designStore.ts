@@ -1025,15 +1025,16 @@ export const DEFAULT_DEMO_PART: DesignPart = {
   position: { x: 0, y: 0, z: 0 },
   rotation: { x: 0, y: 0, z: 0 },
   scale: { x: 1, y: 1, z: 1 },
-  // lying flat: 80 × 40 top face, 10 mm thick; hole coordinates are measured from the part centre
-  params: { width: 80, height: 10, depth: 40 },
+  // 80 wide × 40 high × 10 thick; the hole goes through the 10 mm thickness (front face).
+  // Hole coordinates are measured from the part centre.
+  params: { width: 80, height: 40, depth: 10 },
   holes: [
     {
       id: 'hole-demo-1',
       size: 'M8',
       x: 0,
       y: 0,
-      face: 'top',
+      face: 'front',
       type: 'clearance',
       isThroughAll: true,
       depth: 10,
@@ -4672,13 +4673,14 @@ export const useDesignStore = create<DesignState>()(
     if (state && typeof state.hydrateCADGeometries === 'function') {
       state.hydrateCADGeometries();
     }
-    // the first demo plate stood on its 80 × 10 edge with the hole placed outside the part
-    // (corner-based coordinates), so it rendered without its hole — repair saved copies of it
+    // the first demo plate drilled its hole into the 80 × 10 top edge at corner-based
+    // coordinates (holes are centre-based), so the cutter missed the part and it rendered
+    // without a hole — repair saved, unedited copies of it
     const demo = state?.parts?.find((p) => p.id === DEFAULT_DEMO_PART.id);
     const h = demo?.holes?.[0];
-    if (demo && demo.params?.height === 40 && demo.params?.depth === 10 && h?.id === 'hole-demo-1' && h.x === 40 && h.y === 20) {
+    if (demo && demo.params?.height === 40 && demo.params?.depth === 10 && h?.id === 'hole-demo-1' && h.face === 'top' && h.x === 40 && h.y === 20) {
       queueMicrotask(() => useDesignStore.setState((s) => ({
-        parts: s.parts.map((p) => (p.id === DEFAULT_DEMO_PART.id ? { ...p, params: { ...p.params, height: 10, depth: 40 }, holes: DEFAULT_DEMO_PART.holes } : p)),
+        parts: s.parts.map((p) => (p.id === DEFAULT_DEMO_PART.id ? { ...p, holes: DEFAULT_DEMO_PART.holes } : p)),
       })));
     }
   },

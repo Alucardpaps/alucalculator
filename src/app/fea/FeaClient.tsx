@@ -55,7 +55,7 @@ export function FeaClient() {
       </nav>
       <div className="min-h-0 flex-1 overflow-auto">
         {tab === 'solid'
-          ? <div className="h-full min-h-[640px]"><StudioAnalysis withSamples allowImport title={t12(language, 'Solid FEA — linear static', 'Katı FEA — doğrusal statik')} /></div>
+          ? <div className="h-full min-h-[640px]"><StudioAnalysis withSamples allowImport title={t12(language, 'Solid FEA', 'Katı FEA')} /></div>
           : <SimulationFEAModule />}
       </div>
     </div>

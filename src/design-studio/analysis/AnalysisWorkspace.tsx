@@ -1,7 +1,8 @@
 'use client';
 /**
- * Analysis workspace — linear-static solid FEA on a real part (studio part, imported
- * STL/STEP or a sample). Steps: part & material → mesh → supports & loads → solve → results.
+ * Analysis workspace — solid FEA on a real part (studio part, imported STL/STEP or a sample):
+ * structural (linear static), thermal steady, thermal transient and thermo-mechanical.
+ * Steps: analysis type → part & material → mesh → boundary conditions → solve → results.
  * The numbers come from src/engines/fea/solid (run in a Web Worker); this file is UI only.
  */
 
@@ -11,12 +12,14 @@ import * as THREE from 'three';
 import {
   Activity, Anchor, ArrowDownToLine, CircleDot, Crosshair, Grid3x3, Layers, Loader2, MousePointerClick,
   Play, Plus, Square, Trash2, Upload, Weight, X, AlertTriangle, CheckCircle2, Move3d,
+  Thermometer, Flame, Wind, Sun, Pause,
 } from 'lucide-react';
+import { thermalPropsFor } from '@/materials/thermalCatalog';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 import { CANONICAL_MATERIALS, resolveMaterial } from '@/materials/canonical';
 import type { EngineMetadata } from '@/engine/project/ProjectSchema';
-import type { LoadSpec, PreparedSurface, SolidMaterial, SolveProgress, StaticResult, TetMesh, Vec3 } from '@/engines/fea/solid/types';
+import type { LoadSpec, PreparedSurface, SolidMaterial, SolveProgress, StaticResult, TetMesh, ThermalLoadSpec, ThermalMaterial, ThermalResult, Vec3 } from '@/engines/fea/solid/types';
 import { runFeaJob, FeaCancelled, FeaJobError, type FeaJob } from './feaClient';
 import { applyDeformation, applyField, applyGroupColors, buildMeshDisplay, buildSurfaceDisplay, disposeDisplay, type DisplayMesh } from './displayMesh';
 import { legendGradient, makeColormapTexture } from './colormap';
@@ -25,9 +28,19 @@ import type { Glyph, Marker } from './AnalysisViewport';
 
 const AnalysisViewport = dynamic(() => import('./AnalysisViewport'), { ssr: false });
 
-type ResultField = 'vm' | 'disp' | 'ux' | 'uy' | 'uz' | 's1' | 's3' | 'sf';
+type ResultField = 'vm' | 'disp' | 'ux' | 'uy' | 'uz' | 's1' | 's3' | 'sf' | 'temp' | 'hflux';
 type Solved = StaticResult & { metadata: EngineMetadata };
-type LoadKind = LoadSpec['kind'];
+type ThermalSolved = ThermalResult & { metadata: EngineMetadata };
+type AnyLoad = LoadSpec | ThermalLoadSpec;
+type LoadKind = AnyLoad['kind'];
+export type AnalysisType = 'structural' | 'thermal-steady' | 'thermal-transient' | 'thermo-mechanical';
+
+const THERMAL_KINDS: ReadonlySet<LoadKind> = new Set<LoadKind>(['temperature', 'heatFlow', 'heatFlux', 'convection', 'generation']);
+const isThermalLoad = (l: AnyLoad): l is ThermalLoadSpec => THERMAL_KINDS.has(l.kind);
+const hasGroups = (l: AnyLoad): l is Extract<AnyLoad, { groups: number[] }> => l.kind !== 'gravity' && l.kind !== 'generation';
+const usesThermal = (t: AnalysisType) => t !== 'structural';
+const usesStructural = (t: AnalysisType) => t === 'structural' || t === 'thermo-mechanical';
+const relevant = (t: AnalysisType, l: AnyLoad) => (isThermalLoad(l) ? usesThermal(t) : usesStructural(t));
 
 interface Tokens { ink: string; alu: string; aluDim: string; cyan: string; ok: string; warn: string; bad: string; std: string; line: string; bg2: string }
 
@@ -74,9 +87,14 @@ const fmt = (v: number, digits = 3) => {
 let uid = 0;
 const newId = (k: string) => `${k}-${++uid}`;
 
-function defaultLoad(kind: LoadKind): LoadSpec {
+function defaultLoad(kind: LoadKind): AnyLoad {
   const id = newId(kind);
   switch (kind) {
+    case 'temperature': return { kind, id, groups: [], value: 100 };
+    case 'heatFlow': return { kind, id, groups: [], power: 10 };
+    case 'heatFlux': return { kind, id, groups: [], flux: 10000 };
+    case 'convection': return { kind, id, groups: [], h: 10, ambient: 20 };
+    case 'generation': return { kind, id, power: 1e5 };
     case 'fixed': return { kind, id, groups: [] };
     case 'support': return { kind, id, groups: [], fix: [false, false, true] };
     case 'force': return { kind, id, groups: [], force: [0, -1000, 0] };
@@ -113,7 +131,13 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
   const [elementSize, setElementSize] = useState(0);
   const [elementType, setElementType] = useState<'tet10' | 'tet4'>('tet10');
   const [mesh, setMesh] = useState<TetMesh | null>(null);
-  const [loads, setLoads] = useState<LoadSpec[]>([]);
+  const [loads, setLoads] = useState<AnyLoad[]>([]);
+  const [analysisType, setAnalysisType] = useState<AnalysisType>('structural');
+  const [transient, setTransient] = useState({ duration: 600, steps: 60, theta: 1, initial: 20 });
+  const [refTemp, setRefTemp] = useState(20);
+  const [thermalResult, setThermalResult] = useState<ThermalSolved | null>(null);
+  const [timeIndex, setTimeIndex] = useState(0);
+  const [playing, setPlaying] = useState(false);
   const [picking, setPickingState] = useState<string | null>(null);
   // the R3F root re-renders one effect later than this component; event handlers read the ref
   const pickingRef = useRef<string | null>(null);
@@ -132,11 +156,30 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
   const [trueScale, setTrueScale] = useState(false);
   const [bands, setBands] = useState(12);
   const [showEdges, setShowEdges] = useState(false);
-  const [probes, setProbes] = useState<{ key: string; pos: [number, number, number]; value: number }[]>([]);
+  /** probes remember their triangle (FE nodes + barycentrics) so they follow the field and time */
+  const [probes, setProbes] = useState<{ key: string; pos: [number, number, number]; nodes: [number, number, number]; bary: [number, number, number] }[]>([]);
   const [version, setVersion] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const material = useMemo(() => toSolidMaterial(materialId), [materialId]);
+  const thermalProps = useMemo(() => thermalPropsFor(materialId), [materialId]);
+  const thermalMaterial = useMemo<ThermalMaterial>(() => ({ id: material.id, name: material.name, k: thermalProps.k, density: material.density, c: thermalProps.c }), [material, thermalProps]);
+  const activeLoads = useMemo(() => loads.filter((l) => relevant(analysisType, l)), [loads, analysisType]);
+  /** conduction time across the largest part dimension, L²/α (α = k/ρc) */
+  const conductionTime = useMemo(() => {
+    if (!prepared) return 0;
+    const d = prepared.diagnostics;
+    const L = Math.max(d.bboxMax[0] - d.bboxMin[0], d.bboxMax[1] - d.bboxMin[1], d.bboxMax[2] - d.bboxMin[2]) / 1000;
+    const a = thermalProps.k / (material.density * 1000 * thermalProps.c);
+    return a > 0 ? (L * L) / a : 0;
+  }, [prepared, thermalProps, material.density]);
+  const durationTouched = useRef(false);
+  useEffect(() => {
+    if (analysisType !== 'thermal-transient' || durationTouched.current || !(conductionTime > 0)) return;
+    const p = Math.pow(10, Math.floor(Math.log10(conductionTime)));
+    const nice = [1, 2, 5, 10].map((m) => m * p).find((v) => v >= conductionTime) ?? 10 * p;
+    setTransient((s) => ({ ...s, duration: nice }));
+  }, [analysisType, conductionTime]);
   const groups = prepared?.groups ?? [];
   const diag = prepared ? Math.hypot(...prepared.diagnostics.bboxMax.map((v, i) => v - prepared.diagnostics.bboxMin[i])) : 1;
 
@@ -144,7 +187,7 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
   useEffect(() => {
     let alive = true;
     jobRef.current?.cancel();
-    setPrepared(null); setMesh(null); setResult(null); setLoads([]); setProbes([]); setError(null); setPrepError(null); setView('setup');
+    setPrepared(null); setMesh(null); setResult(null); setThermalResult(null); setLoads([]); setProbes([]); setError(null); setPrepError(null); setView('setup');
     const source = sourcesRef.current.find((s) => s.id === sourceId);
     if (!source) return;
     const m = source.materialId ? resolveMaterial(source.materialId) : undefined;
@@ -183,27 +226,31 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
 
   // set-up colouring by face-group role
   const groupRole = useMemo(() => {
-    const role = new Map<number, 'fixed' | 'load'>();
-    for (const l of loads) {
-      if (l.kind === 'gravity') continue;
-      for (const g of l.groups) role.set(g, l.kind === 'fixed' || l.kind === 'support' ? 'fixed' : 'load');
+    const role = new Map<number, 'fixed' | 'load' | 'hot' | 'cool'>();
+    for (const l of activeLoads) {
+      if (!hasGroups(l)) continue;
+      const r = l.kind === 'fixed' || l.kind === 'support' ? 'fixed' : l.kind === 'temperature' ? 'hot' : l.kind === 'convection' ? 'cool' : 'load';
+      for (const g of l.groups) role.set(g, r);
     }
     return role;
-  }, [loads]);
+  }, [activeLoads]);
   const pickedGroups = useMemo(() => {
     const l = loads.find((x) => x.id === picking);
-    return new Set(l && l.kind !== 'gravity' ? l.groups : []);
+    return new Set(l && hasGroups(l) ? l.groups : []);
   }, [loads, picking]);
 
   useEffect(() => {
     if (!display || view === 'results') return;
     const base = new THREE.Color(tokens.alu).lerp(new THREE.Color(tokens.bg2), 0.25);
     const ok = new THREE.Color(tokens.ok), warn = new THREE.Color(tokens.warn), cyan = new THREE.Color(tokens.cyan);
+    const bad = new THREE.Color(tokens.bad), std = new THREE.Color(tokens.std);
     applyGroupColors(display, (g) => {
       let c = base.clone();
       const r = groupRole.get(g);
       if (r === 'fixed') c = base.clone().lerp(ok, 0.75);
       else if (r === 'load') c = base.clone().lerp(warn, 0.75);
+      else if (r === 'hot') c = base.clone().lerp(bad, 0.7);
+      else if (r === 'cool') c = base.clone().lerp(std, 0.7);
       if (pickedGroups.has(g)) c = c.lerp(cyan, 0.7);
       if (g === hoverGroup && picking) c = c.lerp(cyan, 0.45);
       return c;
@@ -213,13 +260,27 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
   }, [display, view, groupRole, pickedGroups, hoverGroup, picking, tokens]);
 
   // ── result fields ───────────────────────────────────────────────────────
+  const historyLen = thermalResult?.history?.length ?? 0;
   const fieldData = useMemo(() => {
-    if (!result || !mesh) return null;
+    if (!mesh) return null;
+    const thermalField = field === 'temp' || field === 'hflux';
+    if (thermalField ? !thermalResult : !result) return null;
     const n = mesh.nodes.length / 3;
     const out = new Float64Array(n);
-    const u = result.displacement;
     let unit = 'MPa', name = T('von Mises stress', 'von Mises gerilmesi'), invert = false;
-    for (let i = 0; i < n; i++) {
+    if (thermalField && thermalResult) {
+      const hist = thermalResult.history;
+      if (field === 'temp') {
+        const src = hist && hist.length ? hist[Math.min(timeIndex, hist.length - 1)] : thermalResult.temperature;
+        for (let i = 0; i < n; i++) out[i] = src[i];
+        unit = '°C'; name = T('Temperature', 'Sıcaklık');
+      } else {
+        out.set(thermalResult.fluxMagnitude);
+        unit = 'W/m²'; name = T('Heat flux', 'Isı akısı');
+      }
+    }
+    const u = result?.displacement ?? new Float64Array(n * 3);
+    if (!thermalField && result) for (let i = 0; i < n; i++) {
       switch (field) {
         case 'vm': out[i] = result.vonMises[i]; break;
         case 'disp': out[i] = Math.hypot(u[i * 3], u[i * 3 + 1], u[i * 3 + 2]); break;
@@ -232,6 +293,7 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
       }
     }
     if (field === 'disp') { unit = 'mm'; name = T('Total displacement', 'Toplam yer değiştirme'); }
+    if (field === 'vm' && thermalResult && result) name = T('von Mises stress (mechanical + thermal)', 'von Mises gerilmesi (mekanik + ısıl)');
     if (field === 'ux' || field === 'uy' || field === 'uz') { unit = 'mm'; name = `${T('Displacement', 'Yer değiştirme')} ${field.slice(1).toUpperCase()}`; }
     if (field === 's1') name = T('Max principal stress σ1', 'En büyük asal gerilme σ1');
     if (field === 's3') name = T('Min principal stress σ3', 'En küçük asal gerilme σ3');
@@ -245,18 +307,33 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
       if (v > max) { max = v; maxN = F[k]; }
     }
     if (field === 'sf') max = Math.min(max, 15);
-    return { values: out, min, max, minN, maxN, unit, name, invert };
-  }, [result, mesh, field, material.yieldStrength, T]);
+    // markers report the current frame; the colour scale of a transient spans the whole
+    // history so frames stay comparable
+    const frameMin = min, frameMax = max;
+    if (field === 'temp' && thermalResult?.history?.length) {
+      let lo = Infinity, hi = -Infinity;
+      for (const h of thermalResult.history) for (let k = 0; k < F.length; k++) { const v = h[F[k]]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      min = lo; max = hi;
+    }
+    return { values: out, min, max, minN, maxN, frameMin, frameMax, unit, name, invert };
+  }, [result, thermalResult, mesh, field, timeIndex, material.yieldStrength, T]);
 
   const autoScale = result && result.maxDisplacement > 0 ? (0.06 * diag) / result.maxDisplacement : 0;
-  const scale = trueScale ? 1 : autoScale * deform * 2;
+  const scale = !result ? 0 : trueScale ? 1 : autoScale * deform * 2;
 
   useEffect(() => {
-    if (view !== 'results' || !meshDisplay || !fieldData || !result) return;
+    if (view !== 'results' || !meshDisplay || !fieldData) return;
     applyField(meshDisplay, fieldData.values, fieldData.min, fieldData.max, fieldData.invert);
-    applyDeformation(meshDisplay, result.displacement, scale);
+    applyDeformation(meshDisplay, result?.displacement ?? null, scale);
     setVersion((v) => v + 1);
   }, [view, meshDisplay, fieldData, result, scale]);
+
+  // transient playback
+  useEffect(() => {
+    if (!playing || historyLen < 2) return;
+    const id = window.setInterval(() => setTimeIndex((i) => (i + 1 >= historyLen ? 0 : i + 1)), 120);
+    return () => window.clearInterval(id);
+  }, [playing, historyLen]);
 
   // ── jobs ────────────────────────────────────────────────────────────────
   const runMesh = useCallback(async (): Promise<TetMesh | null> => {
@@ -267,7 +344,7 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
     setJob({ label: T('Meshing…', 'Ağ örülüyor…'), p: null });
     try {
       const m = await j.promise;
-      setMesh(m); setResult(null); setProbes([]); setView('setup');
+      setMesh(m); setResult(null); setThermalResult(null); setProbes([]); setView('setup');
       return m;
     } catch (e) {
       if (!(e instanceof FeaCancelled)) setError((e as Error).message);
@@ -276,26 +353,48 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
   }, [prepared, elementSize, elementType, T]);
 
   const meshMatches = mesh && mesh.elementSize === elementSize && mesh.type === elementType;
-  const hasSupport = loads.some((l) => (l.kind === 'fixed' || l.kind === 'support') && l.groups.length > 0);
-  const emptyFaces = loads.filter((l) => l.kind !== 'gravity' && l.groups.length === 0);
+  const hasSupport = activeLoads.some((l) => (l.kind === 'fixed' || l.kind === 'support') && l.groups.length > 0);
+  const hasThermalBc = activeLoads.some((l) => (l.kind === 'temperature' || l.kind === 'convection') && l.groups.length > 0);
+  const emptyFaces = activeLoads.filter((l) => hasGroups(l) && l.groups.length === 0);
+  const canSolve = (!usesStructural(analysisType) || hasSupport) && (analysisType === 'thermal-steady' || analysisType === 'thermo-mechanical' ? hasThermalBc : true);
 
   const runSolve = useCallback(async () => {
     setError(null);
     setPicking(null);
     const m = meshMatches ? mesh : await runMesh();
     if (!m) return;
-    const j = runFeaJob<Solved>({ op: 'solve', problem: { mesh: m, material, loads } }, (p) => setJob({ label: T('Solving…', 'Çözülüyor…'), p }));
+    const structuralLoads = activeLoads.filter((l): l is LoadSpec => !isThermalLoad(l));
+    const thermalLoads = activeLoads.filter(isThermalLoad);
+    const onProg = (p: SolveProgress) => setJob({ label: T('Solving…', 'Çözülüyor…'), p });
+    const thermalProblem = {
+      mesh: m, material: thermalMaterial, loads: thermalLoads,
+      transient: analysisType === 'thermal-transient' ? { ...transient } : undefined,
+    };
+    const j = analysisType === 'structural'
+      ? runFeaJob<Solved>({ op: 'solve', problem: { mesh: m, material, loads: structuralLoads } }, onProg)
+      : analysisType === 'thermo-mechanical'
+        ? runFeaJob<{ thermal: ThermalSolved; structural: Solved }>({ op: 'thermoMechanical', thermal: thermalProblem, structural: { mesh: m, material, loads: structuralLoads }, reference: refTemp, alpha: thermalProps.alpha }, onProg)
+        : runFeaJob<ThermalSolved>({ op: 'thermal', problem: thermalProblem }, onProg);
     jobRef.current = j as FeaJob<unknown>;
     setJob({ label: T('Solving…', 'Çözülüyor…'), p: null });
     try {
       const r = await j.promise;
-      setResult(r); setResultStale(false); setView('results'); setProbes([]);
+      if (analysisType === 'structural') { setResult(r as Solved); setThermalResult(null); setField('vm'); }
+      else if (analysisType === 'thermo-mechanical') {
+        const tm = r as { thermal: ThermalSolved; structural: Solved };
+        setResult(tm.structural); setThermalResult(tm.thermal); setField('vm');
+      } else {
+        const th = r as ThermalSolved;
+        setResult(null); setThermalResult(th); setField('temp');
+        setTimeIndex(th.history?.length ? th.history.length - 1 : 0);
+      }
+      setResultStale(false); setView('results'); setProbes([]); setPlaying(false);
     } catch (e) {
       if (!(e instanceof FeaCancelled)) setError((e as FeaJobError).message);
     } finally { setJob(null); jobRef.current = null; }
-  }, [meshMatches, mesh, runMesh, material, loads, T]);
+  }, [meshMatches, mesh, runMesh, material, thermalMaterial, thermalProps.alpha, activeLoads, analysisType, transient, refTemp, T]);
 
-  useEffect(() => { if (result) setResultStale(true); /* inputs changed after a solve */ }, [loads, materialId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (result || thermalResult) setResultStale(true); /* inputs changed after a solve */ }, [loads, materialId, analysisType, transient, refTemp]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => jobRef.current?.cancel(), []);
 
   // ── picking ─────────────────────────────────────────────────────────────
@@ -318,14 +417,16 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
       );
       const bc = tri.getBarycoord(point, new THREE.Vector3()) ?? new THREE.Vector3(1 / 3, 1 / 3, 1 / 3);
       const src = meshDisplay.source;
-      const value = bc.x * fieldData.values[src[idx[fi * 3]]] + bc.y * fieldData.values[src[idx[fi * 3 + 1]]] + bc.z * fieldData.values[src[idx[fi * 3 + 2]]];
-      setProbes((p) => [...p.slice(-5), { key: newId('probe'), pos: [point.x, point.y, point.z], value }]);
+      setProbes((p) => [...p.slice(-5), {
+        key: newId('probe'), pos: [point.x, point.y, point.z],
+        nodes: [src[idx[fi * 3]], src[idx[fi * 3 + 1]], src[idx[fi * 3 + 2]]], bary: [bc.x, bc.y, bc.z],
+      }]);
       return;
     }
     if (!pick) return;
     const g = display.triGroup[fi];
     setLoads((ls) => ls.map((l) => {
-      if (l.id !== pick || l.kind === 'gravity') return l;
+      if (l.id !== pick || !hasGroups(l)) return l;
       const has = l.groups.includes(g);
       const next = { ...l, groups: has ? l.groups.filter((x) => x !== g) : [...l.groups, g] };
       if (next.kind === 'remote' && !has && l.groups.length === 0) {
@@ -339,10 +440,10 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
   const addLoad = (kind: LoadKind) => {
     const l = defaultLoad(kind);
     setLoads((ls) => [...ls, l]);
-    setPicking(kind === 'gravity' ? null : l.id);
+    setPicking(hasGroups(l) ? l.id : null);
     setView('setup');
   };
-  const updateLoad = (id: string, patch: Partial<LoadSpec>) => setLoads((ls) => ls.map((l) => (l.id === id ? ({ ...l, ...patch } as LoadSpec) : l)));
+  const updateLoad = (id: string, patch: Partial<AnyLoad>) => setLoads((ls) => ls.map((l) => (l.id === id ? ({ ...l, ...patch } as AnyLoad) : l)));
   const removeLoad = (id: string) => { setLoads((ls) => ls.filter((l) => l.id !== id)); if (picking === id) setPicking(null); };
 
   // ── glyphs & markers ────────────────────────────────────────────────────
@@ -356,8 +457,17 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
       for (const id of gs) { const g = byId.get(id); if (!g) continue; a += g.area; x += g.area * g.centroid[0]; y += g.area * g.centroid[1]; z += g.area * g.centroid[2]; }
       return a > 0 ? [x / a, y / a, z / a] : null;
     };
-    for (const l of loads) {
-      if (l.kind === 'fixed' || l.kind === 'support') continue;
+    for (const l of activeLoads) {
+      if (l.kind === 'fixed' || l.kind === 'support' || l.kind === 'temperature' || l.kind === 'convection' || l.kind === 'generation') continue;
+      if (l.kind === 'heatFlux' || l.kind === 'heatFlow') {
+        // heat into the face: arrow along the inward normal
+        const into = (l.kind === 'heatFlux' ? l.flux : l.power) >= 0 ? 1 : -1;
+        for (const id of l.groups) {
+          const g = byId.get(id);
+          if (g) out.push({ key: `${l.id}-${id}`, origin: g.centroid, dir: [-g.normal[0] * into, -g.normal[1] * into, -g.normal[2] * into], length: len * 0.7, color: tokens.bad, pointing: true });
+        }
+        continue;
+      }
       if (l.kind === 'gravity') {
         const c = prepared.diagnostics.bboxMin.map((v, i) => (v + prepared.diagnostics.bboxMax[i]) / 2) as Vec3;
         const m = Math.hypot(...l.acceleration);
@@ -379,23 +489,46 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
       if (c && m > 0) out.push({ key: l.id, origin: c, dir: f.map((v) => v / m) as Vec3, length: len, color: tokens.warn, pointing: true });
     }
     return out;
-  }, [prepared, loads, groups, diag, tokens]);
+  }, [prepared, activeLoads, groups, diag, tokens]);
 
+  const probeValue = (p: { nodes: [number, number, number]; bary: [number, number, number] }, v: ArrayLike<number>) =>
+    p.bary[0] * v[p.nodes[0]] + p.bary[1] * v[p.nodes[1]] + p.bary[2] * v[p.nodes[2]];
   const markers = useMemo<Marker[]>(() => {
-    if (view !== 'results' || !fieldData || !mesh || !result) return [];
+    if (view !== 'results' || !fieldData || !mesh) return [];
+    const d = result?.displacement;
     const at = (n: number): [number, number, number] => [
-      mesh.nodes[n * 3] + scale * result.displacement[n * 3],
-      mesh.nodes[n * 3 + 1] + scale * result.displacement[n * 3 + 1],
-      mesh.nodes[n * 3 + 2] + scale * result.displacement[n * 3 + 2],
+      mesh.nodes[n * 3] + (d ? scale * d[n * 3] : 0),
+      mesh.nodes[n * 3 + 1] + (d ? scale * d[n * 3 + 1] : 0),
+      mesh.nodes[n * 3 + 2] + (d ? scale * d[n * 3 + 2] : 0),
     ];
     const u = fieldData.unit === '—' ? '' : ` ${fieldData.unit}`;
     const list: Marker[] = [
-      { key: 'max', position: at(fieldData.maxN), label: `${T('Max', 'Maks')} ${fmt(fieldData.max)}${u}`, tone: 'max' },
-      { key: 'min', position: at(fieldData.minN), label: `${T('Min', 'Min')} ${fmt(fieldData.min)}${u}`, tone: 'min' },
+      { key: 'max', position: at(fieldData.maxN), label: `${T('Max', 'Maks')} ${fmt(fieldData.frameMax)}${u}`, tone: 'max' },
+      { key: 'min', position: at(fieldData.minN), label: `${T('Min', 'Min')} ${fmt(fieldData.frameMin)}${u}`, tone: 'min' },
     ];
-    for (const p of probes) list.push({ key: p.key, position: p.pos, label: `${fmt(p.value)}${u}`, tone: 'probe' });
+    for (const p of probes) {
+      const [a, b, c] = p.nodes;
+      const pos = [0, 1, 2].map((k) => p.bary[0] * at(a)[k] + p.bary[1] * at(b)[k] + p.bary[2] * at(c)[k]) as [number, number, number];
+      list.push({ key: p.key, position: pos, label: `${fmt(probeValue(p, fieldData.values))}${u}`, tone: 'probe' });
+    }
     return list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, fieldData, mesh, result, scale, probes, T]);
+
+  // temperature vs time at the latest probe (or at the hottest node)
+  const timeSeries = useMemo(() => {
+    const h = thermalResult?.history, times = thermalResult?.times;
+    if (!h || !times || h.length < 2) return null;
+    const p = probes[probes.length - 1];
+    let hot = 0;
+    if (!p) { const last = h[h.length - 1]; for (let i = 1; i < last.length; i++) if (last[i] > last[hot]) hot = i; }
+    return {
+      label: p ? T('at the probe', 'prob noktasında') : T('at the hottest point', 'en sıcak noktada'),
+      t: times,
+      v: h.map((snap) => (p ? probeValue(p, snap) : snap[hot])),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [thermalResult, probes, T]);
 
   // ── import ──────────────────────────────────────────────────────────────
   const onImport = async (file: File) => {
@@ -420,10 +553,37 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
     remote: T('Remote force / moment', 'Uzak kuvvet / moment'),
     gravity: T('Gravity', 'Yerçekimi'),
     bearing: T('Bolt bearing', 'Cıvata yatak yükü'),
+    temperature: T('Temperature', 'Sıcaklık'),
+    heatFlow: T('Heat flow', 'Isı akışı'),
+    heatFlux: T('Heat flux', 'Isı akısı'),
+    convection: T('Convection', 'Taşınım'),
+    generation: T('Heat generation', 'Isı üretimi'),
   };
+  const typeLabel: Record<AnalysisType, string> = {
+    structural: T('Structural', 'Yapısal'),
+    'thermal-steady': T('Thermal steady', 'Isıl kararlı'),
+    'thermal-transient': T('Thermal transient', 'Isıl geçici'),
+    'thermo-mechanical': T('Thermo-mechanical', 'Termo-mekanik'),
+  };
+  const addKinds: LoadKind[] = [
+    ...(usesStructural(analysisType) ? (['fixed', 'support', 'force', 'pressure', 'bearing', 'remote', 'gravity'] as LoadKind[]) : []),
+    ...(usesThermal(analysisType) ? (['temperature', 'convection', 'heatFlux', 'heatFlow', 'generation'] as LoadKind[]) : []),
+  ];
+  const kindTone = (k: LoadKind) =>
+    k === 'fixed' || k === 'support' ? 'text-[var(--ok)]' : k === 'gravity' || k === 'convection' ? 'text-[var(--std)]' : k === 'temperature' || k === 'heatFlux' || k === 'heatFlow' || k === 'generation' ? 'text-[var(--bad)]' : 'text-[var(--warn)]';
+  const hasResults = !!result || !!thermalResult;
+  const fieldOptions: [ResultField, string][] = [
+    ...(thermalResult ? ([['temp', T('Temperature', 'Sıcaklık')], ['hflux', T('Heat flux', 'Isı akısı')]] as [ResultField, string][]) : []),
+    ...(result ? ([
+      ['vm', T('von Mises stress', 'von Mises gerilmesi')], ['s1', T('Max principal σ1', 'En büyük asal σ1')], ['s3', T('Min principal σ3', 'En küçük asal σ3')],
+      ['disp', T('Total displacement', 'Toplam yer değiştirme')], ['ux', `${T('Displacement', 'Yer değiştirme')} X`], ['uy', `${T('Displacement', 'Yer değiştirme')} Y`],
+      ['uz', `${T('Displacement', 'Yer değiştirme')} Z`], ['sf', T('Safety factor (yield)', 'Güvenlik katsayısı (akma)')],
+    ] as [ResultField, string][]) : []),
+  ];
   const loadIcon: Record<LoadKind, React.ReactNode> = {
     fixed: <Anchor size={13} />, support: <Move3d size={13} />, force: <ArrowDownToLine size={13} />, pressure: <Layers size={13} />,
     remote: <Crosshair size={13} />, gravity: <Weight size={13} />, bearing: <CircleDot size={13} />,
+    temperature: <Thermometer size={13} />, heatFlow: <Flame size={13} />, heatFlux: <Sun size={13} />, convection: <Wind size={13} />, generation: <Flame size={13} />,
   };
   const groupName = (id: number) => {
     const g = groups.find((x) => x.id === id);
@@ -440,7 +600,7 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
       <header className="flex h-11 shrink-0 items-center gap-3 border-b border-[var(--line)] bg-[var(--bg-1)] px-3">
         <Activity size={16} className="text-[var(--cyan)]" />
         <div className="min-w-0">
-          <div className="truncate text-[13px] font-semibold">{title ?? T('Analysis — linear static', 'Analiz — doğrusal statik')}</div>
+          <div className="truncate text-[13px] font-semibold">{title ?? T('Analysis', 'Analiz')} · {typeLabel[analysisType]}</div>
         </div>
         <span className="hidden rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-3)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--alu)] sm:inline">
           {T('Solid FEA · Tet10 · Scientific tier', 'Katı FEA · Tet10 · Bilimsel seviye')}
@@ -456,6 +616,20 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {/* left: steps */}
         <aside className="order-2 max-h-[46vh] w-full shrink-0 overflow-y-auto border-t border-[var(--line)] bg-[var(--bg-1)] md:order-1 md:max-h-none md:w-[320px] md:border-r md:border-t-0">
+          {/* analysis type */}
+          <div className="border-b border-[var(--line)] px-3 py-3">
+            <div className="mb-1.5 text-[10.5px] text-[var(--alu-dim)]">{T('Analysis type', 'Analiz türü')}</div>
+            <div role="radiogroup" aria-label={T('Analysis type', 'Analiz türü')} className="grid grid-cols-2 gap-1">
+              {(['structural', 'thermal-steady', 'thermal-transient', 'thermo-mechanical'] as AnalysisType[]).map((t) => (
+                <button key={t} type="button" role="radio" aria-checked={analysisType === t} disabled={busy}
+                  onClick={() => { setAnalysisType(t); setPicking(null); }}
+                  className={`rounded-[var(--radius-s)] border px-2 py-1.5 text-left text-[11px] focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)] ${analysisType === t ? 'border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--cyan)]' : 'border-[var(--line)] bg-[var(--bg-2)] text-[var(--alu)] hover:border-[var(--line-strong)]'}`}>
+                  {typeLabel[t]}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* 1 part */}
           <Section n={1} title={T('Part & material', 'Parça ve malzeme')}>
             <Label>{T('Part', 'Parça')}</Label>
@@ -492,6 +666,11 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
             <div className="mt-1 font-mono text-[10px] tabular-nums text-[var(--muted)]">
               E {fmt(material.E / 1000)} GPa · ν {material.nu} · Re {material.yieldStrength} MPa · ρ {material.density} g/cm³
             </div>
+            {usesThermal(analysisType) && (
+              <div className="mt-0.5 font-mono text-[10px] tabular-nums text-[var(--muted)]" title={thermalProps.source}>
+                k {fmt(thermalProps.k)} W/(m·K) · c {fmt(thermalProps.c)} J/(kg·K) · α {fmt(thermalProps.alpha * 1e6)}·10⁻⁶/K
+              </div>
+            )}
           </Section>
 
           {/* 2 mesh */}
@@ -553,34 +732,34 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
           </Section>
 
           {/* 3 loads */}
-          <Section n={3} title={T('Supports & loads', 'Mesnetler ve yükler')}>
+          <Section n={3} title={analysisType === 'structural' ? T('Supports & loads', 'Mesnetler ve yükler') : T('Boundary conditions', 'Sınır koşulları')}>
             <div className="grid grid-cols-2 gap-1.5">
-              {(['fixed', 'support', 'force', 'pressure', 'bearing', 'remote', 'gravity'] as LoadKind[]).map((k) => (
+              {addKinds.map((k) => (
                 <button key={k} type="button" disabled={!prepared} onClick={() => addLoad(k)} className={btnCls + ' justify-start text-left'}>
                   <Plus size={11} className="text-[var(--muted)]" />{loadIcon[k]}<span className="truncate">{loadLabel[k]}</span>
                 </button>
               ))}
             </div>
             <div className="mt-2 space-y-2">
-              {loads.map((l) => (
+              {activeLoads.map((l) => (
                 <div key={l.id} className={`rounded-[var(--radius-m)] border p-2 ${picking === l.id ? 'border-[var(--accent-line)] bg-[var(--accent-soft)]' : 'border-[var(--line)] bg-[var(--bg-2)]'}`}>
                   <div className="flex items-center gap-1.5 text-[11.5px] font-medium">
-                    <span className={l.kind === 'fixed' || l.kind === 'support' ? 'text-[var(--ok)]' : l.kind === 'gravity' ? 'text-[var(--std)]' : 'text-[var(--warn)]'}>{loadIcon[l.kind]}</span>
+                    <span className={kindTone(l.kind)}>{loadIcon[l.kind]}</span>
                     <span className="flex-1 truncate">{loadLabel[l.kind]}</span>
-                    {l.kind !== 'gravity' && (
+                    {hasGroups(l) && (
                       <button type="button" onClick={() => setPicking(picking === l.id ? null : l.id)} className={`flex items-center gap-1 rounded-[var(--radius-s)] px-1.5 py-0.5 text-[10px] ${picking === l.id ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'text-[var(--alu-dim)] hover:bg-[var(--hover)]'}`}>
                         <MousePointerClick size={11} />{picking === l.id ? T('Done', 'Tamam') : T('Pick faces', 'Yüz seç')}
                       </button>
                     )}
                     <button type="button" onClick={() => removeLoad(l.id)} className="rounded-[var(--radius-s)] p-0.5 text-[var(--muted)] hover:text-[var(--bad)]" aria-label={T('Remove', 'Kaldır')}><Trash2 size={12} /></button>
                   </div>
-                  {l.kind !== 'gravity' && (
+                  {hasGroups(l) && (
                     <div className="mt-1 flex flex-wrap gap-1">
                       {l.groups.length === 0 && <span className="text-[10.5px] text-[var(--warn)]">{T('Click faces on the model', 'Modelde yüzlere tıklayın')}</span>}
                       {l.groups.map((g) => (
                         <span key={g} className="flex items-center gap-1 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-3)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--alu)]">
                           {groupName(g)}
-                          <button type="button" onClick={() => updateLoad(l.id, { groups: l.groups.filter((x) => x !== g) } as Partial<LoadSpec>)} className="text-[var(--muted)] hover:text-[var(--bad)]" aria-label="×"><X size={9} /></button>
+                          <button type="button" onClick={() => updateLoad(l.id, { groups: l.groups.filter((x) => x !== g) } as Partial<AnyLoad>)} className="text-[var(--muted)] hover:text-[var(--bad)]" aria-label="×"><X size={9} /></button>
                         </span>
                       ))}
                     </div>
@@ -588,18 +767,71 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
                   <LoadFields load={l} T={T} onChange={(p) => updateLoad(l.id, p)} groups={groups} />
                 </div>
               ))}
-              {prepared && loads.length === 0 && <p className="text-[11px] leading-snug text-[var(--muted)]">{T('Add a fixed support and at least one load, then pick their faces on the model.', 'Bir ankastre mesnet ve en az bir yük ekleyin, sonra yüzlerini modelde seçin.')}</p>}
+              {prepared && activeLoads.length === 0 && (
+                <p className="text-[11px] leading-snug text-[var(--muted)]">
+                  {analysisType === 'structural'
+                    ? T('Add a fixed support and at least one load, then pick their faces on the model.', 'Bir ankastre mesnet ve en az bir yük ekleyin, sonra yüzlerini modelde seçin.')
+                    : T('Add a temperature or convection boundary and a heat input, then pick their faces on the model.', 'Bir sıcaklık veya taşınım sınırı ve bir ısı girdisi ekleyin, sonra yüzlerini modelde seçin.')}
+                </p>
+              )}
             </div>
           </Section>
 
           {/* 4 solve */}
           <Section n={4} title={T('Solve', 'Çöz')}>
-            {!hasSupport && prepared && <Alert tone="warn">{T('A fixed support with faces is required.', 'Yüzü seçilmiş bir ankastre mesnet gerekli.')}</Alert>}
+            {usesStructural(analysisType) && !hasSupport && prepared && <Alert tone="warn">{T('A fixed support with faces is required.', 'Yüzü seçilmiş bir ankastre mesnet gerekli.')}</Alert>}
+            {(analysisType === 'thermal-steady' || analysisType === 'thermo-mechanical') && !hasThermalBc && prepared && <Alert tone="warn">{T('A steady temperature field needs a temperature or convection boundary with faces.', 'Kararlı sıcaklık alanı için yüzü seçilmiş bir sıcaklık veya taşınım sınırı gerekir.')}</Alert>}
+            {analysisType === 'thermal-transient' && (
+              <div className="mb-2 grid grid-cols-2 gap-2">
+                <NumField label={T('Duration (s)', 'Süre (s)')} value={transient.duration} onChange={(v) => { durationTouched.current = true; setTransient((s) => ({ ...s, duration: Math.max(1e-3, v) })); }} />
+                <NumField label={T('Time steps', 'Zaman adımı')} value={transient.steps} step={1} onChange={(v) => setTransient((s) => ({ ...s, steps: Math.max(1, Math.min(2000, Math.round(v))) }))} />
+                <NumField label={T('Initial temperature (°C)', 'Başlangıç sıcaklığı (°C)')} value={transient.initial} onChange={(v) => setTransient((s) => ({ ...s, initial: v }))} />
+                <label className="block">
+                  <span className="mb-1 block text-[10.5px] text-[var(--alu-dim)]">{T('Time scheme', 'Zaman şeması')}</span>
+                  <select value={transient.theta} onChange={(e) => setTransient((s) => ({ ...s, theta: Number(e.target.value) }))} className={inputCls}>
+                    <option value={1}>{T('Backward Euler (robust)', 'Geri Euler (kararlı)')}</option>
+                    <option value={0.5}>{T('Crank–Nicolson (2nd order)', 'Crank–Nicolson (2. derece)')}</option>
+                  </select>
+                </label>
+                {conductionTime > 0 && (
+                  <p className="col-span-2 font-mono text-[10px] tabular-nums text-[var(--muted)]">
+                    {T('Conduction time across the part L²/α', 'Parça boyunca iletim süresi L²/α')} ≈ {fmt(conductionTime)} s
+                  </p>
+                )}
+              </div>
+            )}
+            {analysisType === 'thermo-mechanical' && (
+              <div className="mb-2">
+                <NumField label={T('Stress-free reference temperature (°C)', 'Gerilmesiz referans sıcaklık (°C)')} value={refTemp} onChange={setRefTemp} />
+              </div>
+            )}
             {emptyFaces.length > 0 && <Alert tone="warn">{T('Some items have no faces and will be ignored.', 'Bazı öğelerin yüzü yok; yok sayılacak.')}</Alert>}
-            <button type="button" onClick={() => void runSolve()} disabled={!prepared || busy || !hasSupport || !(elementSize > 0)} className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] px-3 py-2 text-[12px] font-semibold text-[var(--accent-ink)] hover:bg-[var(--cyan-dim)] disabled:cursor-not-allowed disabled:opacity-45 focus-visible:[box-shadow:var(--focus-ring)]">
+            <button type="button" onClick={() => void runSolve()} disabled={!prepared || busy || !canSolve || !(elementSize > 0)} className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] px-3 py-2 text-[12px] font-semibold text-[var(--accent-ink)] hover:bg-[var(--cyan-dim)] disabled:cursor-not-allowed disabled:opacity-45 focus-visible:[box-shadow:var(--focus-ring)]">
               <Play size={13} /> {T('Run analysis', 'Analizi çalıştır')}
             </button>
             {error && <Alert tone="bad">{error}</Alert>}
+            {thermalResult && (
+              <div className="mt-2 space-y-1">
+                {resultStale && !result && <Alert tone="warn">{T('Inputs changed — results are out of date.', 'Girdiler değişti — sonuçlar güncel değil.')}</Alert>}
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[10.5px] tabular-nums text-[var(--alu)]">
+                  <span className="text-[var(--alu-dim)]">{T('Temperature min / max', 'Sıcaklık min / maks')}</span><span className="text-[var(--ink)]">{fmt(thermalResult.minTemperature, 4)} / {fmt(thermalResult.maxTemperature, 4)} °C</span>
+                  <span className="text-[var(--alu-dim)]">{T('Max heat flux', 'Maks ısı akısı')}</span><span className="text-[var(--ink)]">{fmt(thermalResult.maxFlux)} W/m²</span>
+                  <span className="text-[var(--alu-dim)]">{T('Heat in: fixed T / convection', 'Isı girişi: sabit T / taşınım')}</span><span>{fmt(thermalResult.heat.fixedTemperature)} / {fmt(thermalResult.heat.convection)} W</span>
+                  <span className="text-[var(--alu-dim)]">{T('Heat in: flux / generation', 'Isı girişi: akı / üretim')}</span><span>{fmt(thermalResult.heat.flux)} / {fmt(thermalResult.heat.generation)} W</span>
+                  {thermalResult.history && <><span className="text-[var(--alu-dim)]">{T('Stored heat rate', 'Depolanan ısı hızı')}</span><span>{fmt(thermalResult.heat.storage)} W</span></>}
+                  <span className="text-[var(--alu-dim)]">{T('Heat balance error', 'Isı dengesi hatası')}</span><span>{(Math.abs(thermalResult.heat.imbalance) * 100).toExponential(1)} %</span>
+                  <span className="text-[var(--alu-dim)]">{T('Solver', 'Çözücü')}</span><span>{thermalResult.iterations} it · {(thermalResult.solveMs / 1000).toFixed(1)} s · {thermalResult.dofs.toLocaleString('en')} DOF</span>
+                </div>
+                {thermalResult.warnings.map((w) => <Alert key={w} tone="warn">{w}</Alert>)}
+                <details className="mt-1 text-[10.5px] text-[var(--muted)]">
+                  <summary className="cursor-pointer text-[var(--alu-dim)]">{T('Thermal method & verification', 'Isıl yöntem ve doğrulama')}</summary>
+                  <p className="mt-1 leading-snug">{thermalResult.metadata.methodologyCitation}</p>
+                  <p className="mt-1 leading-snug">{T('Verified in the test suite against Incropera closed forms (plane wall, film, generation, fin, lumped capacitance, semi-infinite solid) and NAFEMS T3 (within 1 %).', 'Test paketinde Incropera kapalı formlarına (düzlem duvar, film, ısı üretimi, kanat, toplu kapasite, yarı-sonsuz katı) ve NAFEMS T3’e (%1 içinde) karşı doğrulandı.')}</p>
+                  <p className="mt-1">{T('Material data', 'Malzeme verisi')}: {thermalProps.source}</p>
+                  <p className="mt-1 font-mono">hash {thermalResult.metadata.calculationHash}</p>
+                </details>
+              </div>
+            )}
             {result && (
               <div className="mt-2 space-y-1">
                 {resultStale && <Alert tone="warn">{T('Inputs changed — results are out of date.', 'Girdiler değişti — sonuçlar güncel değil.')}</Alert>}
@@ -629,7 +861,7 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
           {display ? (
             <AnalysisViewport
               display={display}
-              mode={view === 'results' && result ? 'results' : 'setup'}
+              mode={view === 'results' && hasResults ? 'results' : 'setup'}
               colorTexture={colorTexture}
               version={version}
               showEdges={showEdges && !!meshDisplay && display === meshDisplay}
@@ -649,7 +881,7 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
           )}
 
           {/* view switch + result controls */}
-          {result && (
+          {hasResults && (
             <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
               <div className="flex overflow-hidden rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-1)] shadow-[var(--shadow-1)]">
                 {(['setup', 'results'] as const).map((v) => (
@@ -660,23 +892,31 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
               </div>
               {view === 'results' && (
                 <select value={field} onChange={(e) => setField(e.target.value as ResultField)} className={inputCls + ' w-auto py-1 shadow-[var(--shadow-1)]'}>
-                  <option value="vm">{T('von Mises stress', 'von Mises gerilmesi')}</option>
-                  <option value="s1">{T('Max principal σ1', 'En büyük asal σ1')}</option>
-                  <option value="s3">{T('Min principal σ3', 'En küçük asal σ3')}</option>
-                  <option value="disp">{T('Total displacement', 'Toplam yer değiştirme')}</option>
-                  <option value="ux">{T('Displacement', 'Yer değiştirme')} X</option>
-                  <option value="uy">{T('Displacement', 'Yer değiştirme')} Y</option>
-                  <option value="uz">{T('Displacement', 'Yer değiştirme')} Z</option>
-                  <option value="sf">{T('Safety factor (yield)', 'Güvenlik katsayısı (akma)')}</option>
+                  {fieldOptions.map(([v, lab]) => <option key={v} value={v}>{lab}</option>)}
                 </select>
               )}
             </div>
           )}
 
-          {view === 'results' && fieldData && result && (
+          {view === 'results' && fieldData && hasResults && (
             <>
               <Legend name={fieldData.name} unit={fieldData.unit} min={fieldData.min} max={fieldData.max} bands={bands} invert={fieldData.invert} />
+              {thermalResult?.times && thermalResult.history && thermalResult.history.length > 1 && (
+                <div className="absolute bottom-[58px] left-3 right-3 flex flex-col gap-2 md:right-auto md:w-[440px]">
+                  {timeSeries && field === 'temp' && (
+                    <TimeChart t={timeSeries.t} v={timeSeries.v} cursor={timeIndex} title={`${T('Temperature', 'Sıcaklık')} — ${timeSeries.label}`} />
+                  )}
+                  <div className="flex items-center gap-2 rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] px-3 py-2 text-[11px] text-[var(--alu)] shadow-[var(--shadow-1)]">
+                    <button type="button" onClick={() => setPlaying((p) => !p)} className={btnCls + ' px-1.5'} aria-label={playing ? T('Pause', 'Duraklat') : T('Play', 'Oynat')}>
+                      {playing ? <Pause size={12} /> : <Play size={12} />}
+                    </button>
+                    <input type="range" min={0} max={thermalResult.history.length - 1} step={1} value={timeIndex} onChange={(e) => { setPlaying(false); setTimeIndex(Number(e.target.value)); }} className="min-w-0 flex-1 accent-[var(--cyan)]" aria-label={T('Time', 'Zaman')} />
+                    <span className="w-20 text-right font-mono tabular-nums">t = {fmt(thermalResult.times[Math.min(timeIndex, thermalResult.times.length - 1)], 4)} s</span>
+                  </div>
+                </div>
+              )}
               <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] px-3 py-2 text-[11px] text-[var(--alu)] shadow-[var(--shadow-1)] md:right-auto">
+                {result && <>
                 <label className="flex items-center gap-2">
                   <span className="text-[var(--alu-dim)]">{T('Deformation', 'Deformasyon')}</span>
                   <input type="range" min={0} max={1} step={0.01} value={deform} disabled={trueScale} onChange={(e) => setDeform(Number(e.target.value))} className="w-28 accent-[var(--cyan)]" />
@@ -685,6 +925,7 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
                 <label className="flex cursor-pointer items-center gap-1.5">
                   <input type="checkbox" checked={trueScale} onChange={(e) => setTrueScale(e.target.checked)} className="accent-[var(--cyan)]" />{T('True scale', 'Gerçek ölçek')}
                 </label>
+                </>}
                 <label className="flex cursor-pointer items-center gap-1.5">
                   <input type="checkbox" checked={bands > 0} onChange={(e) => setBands(e.target.checked ? 12 : 0)} className="accent-[var(--cyan)]" />{T('Banded', 'Bantlı')}
                 </label>
@@ -711,7 +952,7 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
                   <div className="flex justify-between text-[11px]">
                     <span>{job.label}</span>
                     <span className="font-mono tabular-nums text-[var(--alu-dim)]">
-                      {job.p?.phase === 'solve' && job.p.iteration != null ? `it ${job.p.iteration} · r ${job.p.residual?.toExponential(1)}` : progressPct != null ? `${progressPct} %` : ''}
+                      {job.p?.phase === 'solve' && job.p.iteration != null ? (job.p.residual != null ? `it ${job.p.iteration} · r ${job.p.residual.toExponential(1)}` : `${job.p.message ?? job.p.iteration} · ${progressPct ?? 0} %`) : progressPct != null ? `${progressPct} %` : ''}
                     </span>
                   </div>
                   <div className="mt-1 h-1 overflow-hidden rounded-full bg-[var(--bg-3)]">
@@ -804,10 +1045,10 @@ function VecInput({ value, onChange, unit }: { value: Vec3; onChange: (v: Vec3) 
   );
 }
 
-function LoadFields({ load, onChange, T, groups }: { load: LoadSpec; onChange: (p: Partial<LoadSpec>) => void; T: (en: string, tr: string) => string; groups: PreparedSurface['groups'] }) {
+function LoadFields({ load, onChange, T, groups }: { load: AnyLoad; onChange: (p: Partial<AnyLoad>) => void; T: (en: string, tr: string) => string; groups: PreparedSurface['groups'] }) {
   const dirButtons = (f: Vec3, set: (v: Vec3) => void) => {
     const m = Math.hypot(...f) || 1000;
-    const g = load.kind !== 'gravity' ? groups.find((x) => x.id === load.groups[0]) : undefined;
+    const g = hasGroups(load) ? groups.find((x) => x.id === load.groups[0]) : undefined;
     return (
       <div className="mt-1 flex flex-wrap gap-1">
         {([['+X', [1, 0, 0]], ['−X', [-1, 0, 0]], ['+Y', [0, 1, 0]], ['−Y', [0, -1, 0]], ['+Z', [0, 0, 1]], ['−Z', [0, 0, -1]]] as [string, Vec3][]).map(([lab, d]) => (
@@ -869,5 +1110,78 @@ function LoadFields({ load, onChange, T, groups }: { load: LoadSpec; onChange: (
           <VecInput value={load.acceleration} unit="mm/s²" onChange={(v) => onChange({ acceleration: v } as Partial<LoadSpec>)} />
         </div>
       );
+    case 'temperature':
+      return <div className="mt-1.5"><NumField label={T('Temperature (°C)', 'Sıcaklık (°C)')} value={load.value} onChange={(v) => onChange({ value: v } as Partial<AnyLoad>)} /></div>;
+    case 'convection':
+      return (
+        <div className="mt-1.5 grid grid-cols-2 gap-2">
+          <NumField label={T('h (W/m²·K)', 'h (W/m²·K)')} value={load.h} onChange={(v) => onChange({ h: Math.max(0, v) } as Partial<AnyLoad>)} />
+          <NumField label={T('Ambient (°C)', 'Ortam (°C)')} value={load.ambient} onChange={(v) => onChange({ ambient: v } as Partial<AnyLoad>)} />
+          <p className="col-span-2 text-[10px] text-[var(--muted)]">{T('Typical h: still air 5–25, forced air 25–250, water 500–10 000 W/m²·K.', 'Tipik h: durgun hava 5–25, zorlanmış hava 25–250, su 500–10 000 W/m²·K.')}</p>
+        </div>
+      );
+    case 'heatFlux':
+      return <div className="mt-1.5"><NumField label={T('Heat flux into the face (W/m²)', 'Yüzeye giren ısı akısı (W/m²)')} value={load.flux} onChange={(v) => onChange({ flux: v } as Partial<AnyLoad>)} /></div>;
+    case 'heatFlow':
+      return <div className="mt-1.5"><NumField label={T('Total heat into the faces (W)', 'Yüzeylere giren toplam ısı (W)')} value={load.power} onChange={(v) => onChange({ power: v } as Partial<AnyLoad>)} /></div>;
+    case 'generation':
+      return <div className="mt-1.5"><NumField label={T('Heat generated in the whole part (W/m³)', 'Parçanın tamamında üretilen ısı (W/m³)')} value={load.power} onChange={(v) => onChange({ power: v } as Partial<AnyLoad>)} /></div>;
   }
+}
+
+function NumField({ label, value, onChange, step }: { label: string; value: number; onChange: (v: number) => void; step?: number }) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-[10.5px] text-[var(--alu-dim)]">{label}</span>
+      <input type="number" step={step ?? 'any'} value={value} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) onChange(v); }} className={inputCls + ' font-mono tabular-nums'} />
+    </label>
+  );
+}
+
+/**
+ * Single-series line chart (temperature vs time) with a time cursor and a hover crosshair.
+ * No legend (one series, named by the title); thin 2 px line in the accent token; recessive axes.
+ */
+function TimeChart({ t, v, cursor, title }: { t: number[]; v: number[]; cursor: number; title: string }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const W = 420, H = 120, padL = 40, padR = 10, padT = 8, padB = 20;
+  const tMax = t[t.length - 1] || 1;
+  let lo = Math.min(...v), hi = Math.max(...v);
+  if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+  const x = (tt: number) => padL + ((W - padL - padR) * tt) / tMax;
+  const y = (vv: number) => padT + (H - padT - padB) * (1 - (vv - lo) / (hi - lo));
+  const d = v.map((vv, i) => `${i ? 'L' : 'M'}${x(t[i]).toFixed(1)},${y(vv).toFixed(1)}`).join(' ');
+  const ticks = [lo, (lo + hi) / 2, hi];
+  const ci = Math.min(cursor, v.length - 1);
+  const hi2 = hover ?? ci;
+  return (
+    <div className="rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] px-2 pb-1 pt-1.5 shadow-[var(--shadow-1)]">
+      <div className="flex justify-between px-1 text-[10.5px]">
+        <span className="text-[var(--ink)]">{title}</span>
+        <span className="font-mono tabular-nums text-[var(--alu)]">t = {fmt(t[hi2], 4)} s · {fmt(v[hi2], 4)} °C</span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="block h-[120px] w-full" role="img" aria-label={title}
+        onMouseMove={(e) => {
+          const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
+          const tt = (((e.clientX - r.left) / r.width) * W - padL) / (W - padL - padR) * tMax;
+          let best = 0;
+          for (let i = 1; i < t.length; i++) if (Math.abs(t[i] - tt) < Math.abs(t[best] - tt)) best = i;
+          setHover(best);
+        }}
+        onMouseLeave={() => setHover(null)}>
+        {ticks.map((tv, i) => (
+          <g key={i}>
+            <line x1={padL} x2={W - padR} y1={y(tv)} y2={y(tv)} stroke="var(--line)" strokeWidth={1} />
+            <text x={padL - 4} y={y(tv) + 3} textAnchor="end" className="fill-[var(--muted)] font-mono" fontSize={9}>{fmt(tv, 3)}</text>
+          </g>
+        ))}
+        <text x={padL} y={H - 5} className="fill-[var(--muted)] font-mono" fontSize={9}>0</text>
+        <text x={W - padR} y={H - 5} textAnchor="end" className="fill-[var(--muted)] font-mono" fontSize={9}>{fmt(tMax, 3)} s</text>
+        <path d={d} fill="none" stroke="var(--cyan)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        <line x1={x(t[ci])} x2={x(t[ci])} y1={padT} y2={H - padB} stroke="var(--alu-dim)" strokeWidth={1} strokeDasharray="3 3" />
+        {hover != null && <line x1={x(t[hover])} x2={x(t[hover])} y1={padT} y2={H - padB} stroke="var(--line-strong)" strokeWidth={1} />}
+        <circle cx={x(t[hi2])} cy={y(v[hi2])} r={4} fill="var(--cyan)" stroke="var(--bg-1)" strokeWidth={2} />
+      </svg>
+    </div>
+  );
 }
