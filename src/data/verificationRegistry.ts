@@ -477,6 +477,28 @@ SOLVER_VERIFICATION_LEDGER['linear-motion'] = {
   benchmarks: [],
 };
 
+// Wire rope & lifting. The Zp and H tables were checked against a published reproduction of the
+// FEM 1.001 Booklet 4 tables (not the printed standard); EN 12385-4 K1 (fibre core) is unverified.
+// Status therefore stays PARTIAL until someone checks the printed FEM / ISO 16625 / EN 12385-4 tables.
+SOLVER_VERIFICATION_LEDGER['wire-rope'] = {
+  solverId: 'wire-rope',
+  name: 'Wire Rope & Lifting: Hoist Rope Selection and Rope Slings',
+  route: '/wire-rope',
+  domains: ['mechanical', 'lifting'],
+  standards: [
+    'FEM 1.001 (1998) Booklet 4 Tables T.4.2.2.1.2 (Zp) and T.4.2.3.1.1 (H) — same as ISO 4308-1:2003',
+    'EN 12385-4:2002+A1:2008 Annex A (minimum breaking force factor K)',
+    'EN 13414-1:2003+A2:2008 (rope sling mode factors)',
+    'DIN 15020-1 (reeving efficiency)',
+  ],
+  verificationTier: VerificationTier.TIER_1_FORMULA_VERIFIED,
+  benchmarkCount: 2,
+  hasBoundaryCase: true,
+  hasIndependentReference: true,
+  referenceProvenanceStatus: 'PARTIAL',
+  benchmarks: [],
+};
+
 // Hosted inside existing tools (no catalog entry of their own): hardness conversion lives in
 // the Handbook, tolerance stack-up in Fits. Listed under their own ids for traceability only.
 SOLVER_VERIFICATION_LEDGER['hardness-conversion'] = {

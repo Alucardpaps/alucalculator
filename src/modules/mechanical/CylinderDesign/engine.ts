@@ -22,6 +22,7 @@
  * - MAG Hidrolik (2019-12): KHS (Compact threaded gland), NHS (CETOP R58H / ISO 6022), THS (Agricultural)
  */
 
+import { ISO_15552_SIZES } from '@/data/mechanical/pneumaticCylinderSeries';
 import { EngineMetadata } from '@/engine/project/ProjectSchema';
 import { 
     KASTAS_SERIES, 
@@ -144,6 +145,29 @@ export const ISO_3320_BORES: CylinderBoreOption[] = [
     { boreD: 200, standardRods: [110, 140], recommendedTubeOD: 230 },
     { boreD: 250, standardRods: [140, 180], recommendedTubeOD: 290 },
 ];
+
+/**
+ * Pneumatic bores and rods: ISO 15552 (32–320), NOT the hydraulic ISO 3320 / DIN 24338 pairing.
+ * Before this, air cylinders were offered hydraulic rods (e.g. Ø63 → Ø36/Ø45 instead of Ø20).
+ * recommendedTubeOD = 0: profile barrels have no single honed-tube OD.
+ */
+export const ISO_15552_BORE_OPTIONS: CylinderBoreOption[] = ISO_15552_SIZES.map((s) => ({
+    boreD: s.bore_mm,
+    standardRods: [s.rod_mm],
+    recommendedTubeOD: 0,
+}));
+
+/** Bore / rod series for the chosen medium. */
+export function boreOptionsFor(medium: CylinderFluidMedium): CylinderBoreOption[] {
+    return medium === 'pneumatic_air' ? ISO_15552_BORE_OPTIONS : ISO_3320_BORES;
+}
+
+/** Snap a bore / rod pair to the series of the medium (nearest bore, standard rod if the rod is not standard). */
+export function snapBoreAndRod(medium: CylinderFluidMedium, bore: number, rod: number): { bore: number; rod: number } {
+    const list = boreOptionsFor(medium);
+    const opt = list.reduce((best, o) => (Math.abs(o.boreD - bore) < Math.abs(best.boreD - bore) ? o : best), list[0]);
+    return { bore: opt.boreD, rod: opt.standardRods.includes(rod) ? rod : opt.standardRods[0] };
+}
 
 export type CylinderCatalogSeries = 
     | 'custom'

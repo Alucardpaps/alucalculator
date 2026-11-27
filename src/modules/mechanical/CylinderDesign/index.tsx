@@ -20,7 +20,7 @@ import {
 import { useI18nStore } from '@/store/i18nStore';
 import { useGlobalPrecision, formatEngineeringValue } from '@/components/calculator-kit/precisionUtils';
 import { 
-    ISO_3320_BORES, 
+    boreOptionsFor,
     CylinderFluidMedium, 
     CylinderMountingStyle,
     BarrelConnectionStyle,
@@ -310,7 +310,8 @@ export default function CylinderDesignModule() {
     };
 
     const isPneumatic = fluidMedium === 'pneumatic_air';
-    const currentBoreOption = ISO_3320_BORES.find(b => b.boreD === boreDiameterD) ?? ISO_3320_BORES[5];
+    const boreOptions = boreOptionsFor(fluidMedium);
+    const currentBoreOption = boreOptions.find(b => b.boreD === boreDiameterD) ?? boreOptions[Math.min(5, boreOptions.length - 1)];
     const selectedPart = result?.billOfMaterials.find(p => p.partNumber === selectedPartNumber) ?? null;
 
     // BOM search & category state
@@ -695,6 +696,9 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                 onChange={(e) => loadPreset(e.target.value)}
                                 className="w-full h-8 px-2.5 py-0 rounded bg-[var(--bg-0)] border border-[var(--line)] text-xs text-white font-mono font-bold cursor-pointer hover:border-[var(--cyan)]/60 transition-colors"
                             >
+                                {!CYLINDER_PRESETS.some((p) => p.id === presetId) && (
+                                    <option value={presetId ?? 'custom'}>{t12(language, 'Custom design', 'Özel tasarım')}</option>
+                                )}
                                 {CYLINDER_PRESETS.map((p) => (
                                     <option key={p.id} value={p.id}>
                                         {t12(language, p.titleEn, p.titleTr)}
@@ -903,9 +907,9 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                 onChange={(e) => setBoreDiameter(Number(e.target.value))}
                                                 className="w-full h-8 px-2 py-0 rounded bg-[var(--bg-0)] border border-[var(--line)] text-xs text-white font-mono font-bold"
                                             >
-                                                {ISO_3320_BORES.map((b) => (
+                                                {boreOptions.map((b) => (
                                                     <option key={b.boreD} value={b.boreD}>
-                                                        Ø{b.boreD} mm (OD: {b.recommendedTubeOD})
+                                                        {isPneumatic ? `Ø${b.boreD} mm (ISO 15552)` : `Ø${b.boreD} mm (OD: ${b.recommendedTubeOD})`}
                                                     </option>
                                                 ))}
                                             </select>
@@ -923,7 +927,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             >
                                                 {currentBoreOption.standardRods.map((rd) => (
                                                     <option key={rd} value={rd}>
-                                                        Ø{rd} mm (DIN 24338)
+                                                        Ø{rd} mm ({isPneumatic ? 'ISO 15552' : 'DIN 24338'})
                                                     </option>
                                                 ))}
                                                 {!currentBoreOption.standardRods.includes(rodDiameterD) && (

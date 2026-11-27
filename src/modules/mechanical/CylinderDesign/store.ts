@@ -15,7 +15,9 @@ import {
     CylinderDesignInput,
     CylinderDesignResult,
     CylinderDesignEngine,
-    ISO_3320_BORES
+    ISO_3320_BORES,
+    boreOptionsFor,
+    snapBoreAndRod
 } from './engine';
 import { EngineMetadata } from '@/engine/project/ProjectSchema';
 
@@ -684,8 +686,14 @@ export const useCylinderDesignStore = create<CylinderDesignState>((set, get) => 
 
         setFluidMedium: (medium) => {
             const isPneumatic = medium === 'pneumatic_air';
+            // Pneumatic → ISO 15552 bore/rod series; hydraulic → ISO 3320 / DIN 24338.
+            const snapped = snapBoreAndRod(medium, get().boreDiameterD, get().rodDiameterD);
             set({
                 fluidMedium: medium,
+                boreDiameterD: snapped.bore,
+                rodDiameterD: snapped.rod,
+                // the MAG / Rexroth catalogues are hydraulic series: an air cylinder is never matched to them
+                ...(isPneumatic ? { catalogSeries: 'custom' as const, presetId: 'custom' } : {}),
                 operatingPressureBar: isPneumatic ? 6 : 160,
                 peakPressureBar: isPneumatic ? 10 : 210,
                 tubeMaterialId: isPneumatic ? 'al6063_t6' : 'st52_e355'
@@ -704,7 +712,7 @@ export const useCylinderDesignStore = create<CylinderDesignState>((set, get) => 
         },
 
         setBoreDiameter: (d) => {
-            const std = ISO_3320_BORES.find(b => b.boreD === d);
+            const std = boreOptionsFor(get().fluidMedium).find(b => b.boreD === d);
             const currentRod = get().rodDiameterD;
             let newRod = currentRod;
             if (std && !std.standardRods.includes(currentRod)) {

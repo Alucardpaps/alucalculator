@@ -202,7 +202,7 @@ const RAW_CANONICAL_TOOLS = [
   {
     id: 'flow',
     route: '/flow',
-    titleEn: 'Engineering Flow Engine (Node-RED/NX)',
+    titleEn: 'Engineering Flow Engine',
     titleTr: 'Görsel Mühendislik Akış Motoru',
     pillar: 'cad_design',
     badge: 'FLOW',
@@ -434,6 +434,17 @@ const RAW_CANONICAL_TOOLS = [
     engineType: 'deterministic_solver',
     standards: ['ISO 3408-5:2006', 'ISO 14728-1:2017', "Shigley's MED 10th ed. §8-2"],
     keywords: ['power screw', 'lead screw', 'ball screw', 'linear guide', 'vidalı mil', 'bilyalı vida', 'trapez mil', 'lineer kızak', 'critical speed', 'buckling', 'self-locking', 'acme']
+  },
+  {
+    id: 'wire-rope',
+    route: '/wire-rope',
+    titleEn: 'Wire Rope & Lifting: Hoist Rope Selection and Rope Slings',
+    titleTr: 'Çelik Halat ve Kaldırma: Kaldırma Halatı Seçimi ve Halat Sapanlar',
+    pillar: 'mechanical',
+    iconName: 'Anchor',
+    engineType: 'deterministic_solver',
+    standards: ['FEM 1.001 Booklet 4 / ISO 4308-1:2003', 'EN 12385-4:2002+A1:2008', 'EN 13414-1:2003+A2:2008'],
+    keywords: ['wire rope', 'çelik halat', 'hoist rope', 'vinç halatı', 'crane', 'vinç', 'drum diameter', 'tambur çapı', 'sheave', 'makara', 'sling', 'sapan', 'zp', 'mechanism group', 'lifting', 'kaldırma']
   },
   {
     id: 'thread-stripping-area',

@@ -34,6 +34,8 @@ import ShaftDesignModule from '@/modules/mechanical/ShaftDesign';
 import CylinderDesignModule from '@/modules/mechanical/CylinderDesign';
 import LinearMotionModule from '@/modules/mechanical/LinearMotion';
 import linearMotionManifest from '@/modules/mechanical/LinearMotion/manifest.json';
+import WireRopeModule from '@/modules/mechanical/WireRope';
+import wireRopeManifest from '@/modules/mechanical/WireRope/manifest.json';
 import GrossNetFloorAreaModule from '@/modules/civil/GrossNetFloorArea';
 import FarTaksKaksModule from '@/modules/civil/FarTaksKaks';
 import StairGeometryModule from '@/modules/civil/StairGeometry';
@@ -58,6 +60,7 @@ export function UDA_Bootstrapper() {
         ModuleRegistry.register(shaftManifest as any, ShaftDesignModule);
         ModuleRegistry.register(cylinderManifest as any, CylinderDesignModule);
         ModuleRegistry.register(linearMotionManifest as any, LinearMotionModule);
+        ModuleRegistry.register(wireRopeManifest as any, WireRopeModule);
         ModuleRegistry.register(grossNetFloorAreaManifest as any, GrossNetFloorAreaModule);
         ModuleRegistry.register(farTaksKaksManifest as any, FarTaksKaksModule);
         ModuleRegistry.register(stairGeometryManifest as any, StairGeometryModule);
