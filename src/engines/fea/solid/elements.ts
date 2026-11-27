@@ -334,3 +334,21 @@ export function elementGradient(xe: Float64Array, npe: 4 | 10, te: Float64Array,
   for (let a = 0; a < npe; a++) { gx += te[a] * ws.g[a * 3]; gy += te[a] * ws.g[a * 3 + 1]; gz += te[a] * ws.g[a * 3 + 2]; }
   out[0] = gx; out[1] = gy; out[2] = gz;
 }
+
+/**
+ * Thermal load of an initial strain ε₀ = α ΔT I:  f_a = ∫ Bᵀ D ε₀ dV  =  ∫ (3λ+2μ) α ΔT ∇N_a dV
+ * (Zienkiewicz, Taylor & Zhu 2013, §6.2.4). Adds into fe (3·npe). te = nodal temperatures.
+ */
+export function elementThermalLoad(xe: Float64Array, npe: 4 | 10, te: Float64Array, tRef: number, alpha: number, m: Lame, fe: Float64Array, ws: ElementWorkspace): void {
+  const beta = (3 * m.lambda + 2 * m.mu) * alpha;
+  const pts = npe === 10 ? TET10_GAUSS : TET4_POINT;
+  const w = npe === 10 ? TET10_GAUSS_W : 1 / 6;
+  for (const L of pts) {
+    const det = shapeGradients(xe, npe, L, ws.g, ws.dN);
+    let T = 0;
+    if (npe === 10) { tet10N(L, ws.N); for (let a = 0; a < 10; a++) T += ws.N[a] * te[a]; }
+    else T = 0.25 * (te[0] + te[1] + te[2] + te[3]);
+    const s = beta * (T - tRef) * det * w;
+    for (let a = 0; a < npe; a++) { fe[a * 3] += s * ws.g[a * 3]; fe[a * 3 + 1] += s * ws.g[a * 3 + 1]; fe[a * 3 + 2] += s * ws.g[a * 3 + 2]; }
+  }
+}

@@ -12,7 +12,7 @@
 import type { EngineMetadata } from '@/engine/project/ProjectSchema';
 import { buildEngineMetadata } from '@/lib/calculations/engineTrace';
 import {
-  TET10_NODE_BARY, elementStiffness, elementStress, lame, makeWorkspace, principalStresses, vonMises,
+  TET10_NODE_BARY, elementStiffness, elementStress, elementThermalLoad, lame, makeWorkspace, principalStresses, vonMises,
 } from './elements';
 import { assembleLoads } from './loads';
 import {
@@ -44,6 +44,26 @@ export function solveStatic(problem: StaticProblem, onProgress?: ProgressFn): St
   for (let i = 0; i < L.fixed.length; i++) nFixed += L.fixed[i];
   if (nFixed === 0) throw new SolveError('Add at least one fixed support — without it the part can move freely and the problem has no unique solution.');
   const fmag = Math.hypot(...L.resultant);
+  const th = problem.thermal;
+  const m0 = lame(material.E, material.nu);
+  if (th) {
+    // initial-strain load α·(T − Tref); self-equilibrated, so the resultant is unchanged
+    const xe0 = new Float64Array(npe * 3), te0 = new Float64Array(npe), fe0 = new Float64Array(npe * 3);
+    const ws0 = makeWorkspace();
+    for (let e = 0; e < nE; e++) {
+      for (let k = 0; k < npe; k++) {
+        const n = mesh.elements[e * npe + k];
+        xe0[k * 3] = mesh.nodes[n * 3]; xe0[k * 3 + 1] = mesh.nodes[n * 3 + 1]; xe0[k * 3 + 2] = mesh.nodes[n * 3 + 2];
+        te0[k] = th.temperature[n];
+      }
+      fe0.fill(0);
+      elementThermalLoad(xe0, npe, te0, th.reference, th.alpha, m0, fe0, ws0);
+      for (let k = 0; k < npe; k++) {
+        const o = mesh.elements[e * npe + k] * 3;
+        L.f[o] += fe0[k * 3]; L.f[o + 1] += fe0[k * 3 + 1]; L.f[o + 2] += fe0[k * 3 + 2];
+      }
+    }
+  }
 
   // ── ordering & pattern ─────────────────────────────────────────────────
   progress({ phase: 'assemble', fraction: 0, message: 'ordering' });
@@ -164,6 +184,11 @@ export function solveStatic(problem: StaticProblem, onProgress?: ProgressFn): St
     const w = elementVolume(xe);
     for (let k = 0; k < npe; k++) {
       elementStress(xe, npe, ue, m, pts[k], sp, 0, ws);
+      if (th) {
+        // σ = D (ε − α ΔT I): subtract (3λ+2μ) α ΔT from the normal stresses at this node
+        const s0 = (3 * m.lambda + 2 * m.mu) * th.alpha * (th.temperature[mesh.elements[e * npe + k]] - th.reference);
+        sp[0] -= s0; sp[1] -= s0; sp[2] -= s0;
+      }
       const vm = vonMises(sp);
       if (vm > maxElemVm) maxElemVm = vm;
       const n = mesh.elements[e * npe + k];

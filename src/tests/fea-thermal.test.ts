@@ -148,3 +148,56 @@ describe('solid FEA — transient heat conduction', () => {
     expect(Math.abs(T / 36.6 - 1), `T = ${T}`).toBeLessThan(0.01);
   });
 });
+
+import { solveStatic } from '@/engines/fea/solid/staticSolver';
+
+describe('solid FEA — thermal stress coupling (α·ΔT initial strain)', () => {
+  // Timoshenko & Goodier, Theory of Elasticity, §150: a free body under uniform ΔT is
+  // stress free with δ = αLΔT; a bar whose ends cannot move axially carries σ = −EαΔT.
+  const steel = { id: 's', name: 's', E: 210000, nu: 0.3, yieldStrength: 355, density: 7.85 };
+  const alpha = 12e-6, L = 100, dT = 100;
+  const kinematic = (X: Float64Array) => [
+    { kind: 'support' as const, id: 'y0', groups: [], fix: [false, true, true] as [boolean, boolean, boolean], nodes: nodesWhere(X, (x, y, z) => x === 0 && Math.abs(y) < 1e-9 && Math.abs(z) < 1e-9) },
+    { kind: 'support' as const, id: 'z0', groups: [], fix: [false, false, true] as [boolean, boolean, boolean], nodes: nodesWhere(X, (x, y, z) => x === 0 && Math.abs(y - 5) < 1e-9 && Math.abs(z) < 1e-9) },
+  ];
+
+  it('free bar under uniform ΔT: no stress, δ = αLΔT', () => {
+    const mesh = bar(L, 10, 10, [10, 2, 2]);
+    const T = new Float64Array(mesh.nodes.length / 3).fill(20 + dT);
+    const r = solveStatic({
+      mesh, material: steel,
+      loads: [{ kind: 'support', id: 'x0', groups: [0], fix: [true, false, false] }, ...kinematic(mesh.nodes)],
+      thermal: { temperature: T, reference: 20, alpha },
+    });
+    expect(r.maxVonMises).toBeLessThan(1e-4); // round-off vs. a 252 MPa scale
+    expect(meanAtX(mesh.nodes, r.displacement.filter((_, i) => i % 3 === 0), L)).toBeCloseTo(alpha * L * dT, 8); // 0.12 mm
+  });
+
+  it('bar with both ends held axially: σxx = −EαΔT, lateral stresses zero', () => {
+    const mesh = bar(L, 10, 10, [10, 2, 2]);
+    const T = new Float64Array(mesh.nodes.length / 3).fill(20 + dT);
+    const r = solveStatic({
+      mesh, material: steel,
+      loads: [{ kind: 'support', id: 'ends', groups: [0, 1], fix: [true, false, false] }, ...kinematic(mesh.nodes)],
+      thermal: { temperature: T, reference: 20, alpha },
+    });
+    const expected = -steel.E * alpha * dT; // −252 MPa
+    for (let n = 0; n < r.vonMises.length; n++) {
+      expect(r.stress[n * 6] / expected).toBeCloseTo(1, 6);
+      expect(Math.abs(r.stress[n * 6 + 1])).toBeLessThan(1e-4);
+    }
+    // reactions balance each other (self-equilibrated thermal load)
+    expect(Math.abs(r.reaction[0]) / (steel.E * alpha * dT * 100)).toBeLessThan(1e-8); // vs. 25 200 N end forces
+  });
+
+  it('thermo-mechanical chain: steady thermal solve feeds the structural solve', () => {
+    const mesh = bar(L, 10, 10, [10, 2, 2]);
+    const th = solveThermal({ mesh, material: mat(50), loads: [{ kind: 'temperature', id: 't', groups: [0, 1], value: 20 + dT }] });
+    const r = solveStatic({
+      mesh, material: steel,
+      loads: [{ kind: 'support', id: 'ends', groups: [0, 1], fix: [true, false, false] }, ...kinematic(mesh.nodes)],
+      thermal: { temperature: th.temperature, reference: 20, alpha },
+    });
+    expect(r.stress[0] / (-steel.E * alpha * dT)).toBeCloseTo(1, 6);
+  });
+});
