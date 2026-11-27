@@ -310,7 +310,7 @@ export default function CylinderDesignModule() {
     };
 
     const isPneumatic = fluidMedium === 'pneumatic_air';
-    const boreOptions = boreOptionsFor(fluidMedium);
+    const boreOptions = boreOptionsFor(fluidMedium, cylinderConstruction);
     const currentBoreOption = boreOptions.find(b => b.boreD === boreDiameterD) ?? boreOptions[Math.min(5, boreOptions.length - 1)];
     const selectedPart = result?.billOfMaterials.find(p => p.partNumber === selectedPartNumber) ?? null;
 

@@ -687,7 +687,7 @@ export const useCylinderDesignStore = create<CylinderDesignState>((set, get) => 
         setFluidMedium: (medium) => {
             const isPneumatic = medium === 'pneumatic_air';
             // Pneumatic → ISO 15552 bore/rod series; hydraulic → ISO 3320 / DIN 24338.
-            const snapped = snapBoreAndRod(medium, get().boreDiameterD, get().rodDiameterD);
+            const snapped = snapBoreAndRod(medium, get().boreDiameterD, get().rodDiameterD, get().cylinderConstruction);
             set({
                 fluidMedium: medium,
                 boreDiameterD: snapped.bore,
@@ -712,7 +712,7 @@ export const useCylinderDesignStore = create<CylinderDesignState>((set, get) => 
         },
 
         setBoreDiameter: (d) => {
-            const std = boreOptionsFor(get().fluidMedium).find(b => b.boreD === d);
+            const std = boreOptionsFor(get().fluidMedium, get().cylinderConstruction).find(b => b.boreD === d);
             const currentRod = get().rodDiameterD;
             let newRod = currentRod;
             if (std && !std.standardRods.includes(currentRod)) {
@@ -827,7 +827,9 @@ export const useCylinderDesignStore = create<CylinderDesignState>((set, get) => 
             else if (c === 'welded_round_iso6022' && (conn === 'tie_rod_studs' || conn === 'bolted_flange')) {
                 conn = 'welded_cap_threaded_gland';
             }
-            set({ cylinderConstruction: c, barrelConnectionStyle: conn });
+            // the bore / rod series depends on the construction (ISO 6020-2 has its own rod table)
+            const snappedC = snapBoreAndRod(get().fluidMedium, get().boreDiameterD, get().rodDiameterD, c);
+            set({ cylinderConstruction: c, barrelConnectionStyle: conn, boreDiameterD: snappedC.bore, rodDiameterD: snappedC.rod });
             get().recalculate();
         },
 

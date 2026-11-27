@@ -23,6 +23,8 @@
  */
 
 import { ISO_15552_SIZES } from '@/data/mechanical/pneumaticCylinderSeries';
+import { ISO_6020_2, ISO_6020_2_FINISH, findIso6020Bore } from '@/data/mechanical/hydraulicCylinderSeries';
+import { holeDeviations, shaftDeviations } from '@/lib/engine/iso286';
 import { EngineMetadata } from '@/engine/project/ProjectSchema';
 import { 
     KASTAS_SERIES, 
@@ -157,16 +159,39 @@ export const ISO_15552_BORE_OPTIONS: CylinderBoreOption[] = ISO_15552_SIZES.map(
     recommendedTubeOD: 0,
 }));
 
-/** Bore / rod series for the chosen medium. */
-export function boreOptionsFor(medium: CylinderFluidMedium): CylinderBoreOption[] {
-    return medium === 'pneumatic_air' ? ISO_15552_BORE_OPTIONS : ISO_3320_BORES;
+/** ISO 6020-2 (Atos CK B137) bores 25–200 with their tabulated rods. */
+export const ISO_6020_2_BORE_OPTIONS: CylinderBoreOption[] = ISO_6020_2.map((b) => ({
+    boreD: b.bore_mm,
+    standardRods: b.rods.map((r) => r.rod_mm),
+    recommendedTubeOD: ISO_3320_BORES.find((x) => x.boreD === b.bore_mm)?.recommendedTubeOD ?? 0,
+}));
+
+/**
+ * Bore / rod series for the chosen medium and construction: air → ISO 15552; tie-rod ISO 6020-2 →
+ * the ISO 6020-2 rod table (e.g. Ø25 → Ø12 / Ø18, not Ø14 / Ø18); other hydraulic constructions →
+ * the ISO 3320 bore list with its catalogue rod pairs.
+ */
+export function boreOptionsFor(medium: CylinderFluidMedium, construction?: CylinderConstruction): CylinderBoreOption[] {
+    if (medium === 'pneumatic_air') return ISO_15552_BORE_OPTIONS;
+    if (construction === 'tie_rod_iso6020_2') return ISO_6020_2_BORE_OPTIONS;
+    return ISO_3320_BORES;
 }
 
 /** Snap a bore / rod pair to the series of the medium (nearest bore, standard rod if the rod is not standard). */
-export function snapBoreAndRod(medium: CylinderFluidMedium, bore: number, rod: number): { bore: number; rod: number } {
-    const list = boreOptionsFor(medium);
+export function snapBoreAndRod(medium: CylinderFluidMedium, bore: number, rod: number, construction?: CylinderConstruction): { bore: number; rod: number } {
+    const list = boreOptionsFor(medium, construction);
     const opt = list.reduce((best, o) => (Math.abs(o.boreD - bore) < Math.abs(best.boreD - bore) ? o : best), list[0]);
     return { bore: opt.boreD, rod: opt.standardRods.includes(rod) ? rod : opt.standardRods[0] };
+}
+
+/** "Ø50 H8 (+0.039 / 0)" from the ISO 286-1/-2 tables (src/lib/engine/iso286). */
+export function iso286Label(nominal: number, fit: string): string {
+    const m = /^([A-Za-z]{1,2})(\d{1,2})$/.exec(fit);
+    if (!m) return `Ø${nominal} ${fit}`;
+    const isHole = m[1][0] === m[1][0].toUpperCase();
+    const dev = isHole ? holeDeviations(nominal, m[1], Number(m[2])) : shaftDeviations(nominal, m[1], Number(m[2]));
+    const mm = (um: number) => `${um > 0 ? '+' : um < 0 ? '−' : ''}${(Math.abs(um) / 1000).toFixed(3)}`;
+    return `Ø${nominal} ${fit} (${mm(dev.upper)} / ${mm(dev.lower)} mm)`;
 }
 
 export type CylinderCatalogSeries = 
@@ -872,18 +897,23 @@ export class CylinderDesignEngine {
 
         // 8. Tie-Rod Fastener Stress Analysis (ISO 6020-2 Compact Series)
         const tieRodCount = 4;
+        // ISO 6020-2 tie-rod thread RT (Atos CK B137 §3); a bore outside the series keeps the
+        // previous bore-band estimate and says so.
+        const iso6020Row = findIso6020Bore(D);
         let tieRodNominalD = 12;
         let tieRodSize = '4x M12 (Grade 8.8)';
-        if (D <= 40) { tieRodNominalD = 10; tieRodSize = '4x M10 (Grade 8.8)'; }
-        else if (D <= 63) { tieRodNominalD = 12; tieRodSize = '4x M12 (Grade 8.8)'; }
-        else if (D <= 100) { tieRodNominalD = 16; tieRodSize = '4x M16 (Grade 8.8)'; }
-        else if (D <= 160) { tieRodNominalD = 22; tieRodSize = '4x M22 (Grade 8.8)'; }
-        else { tieRodNominalD = 27; tieRodSize = '4x M27 (Grade 8.8)'; }
+        if (iso6020Row) { tieRodNominalD = iso6020Row.tieRod_mm; tieRodSize = `4x ${iso6020Row.rt} (ISO 6020-2)`; }
+        else if (D <= 40) { tieRodNominalD = 10; tieRodSize = '4x M10 (estimate, not ISO 6020-2)'; }
+        else if (D <= 63) { tieRodNominalD = 12; tieRodSize = '4x M12 (estimate, not ISO 6020-2)'; }
+        else if (D <= 100) { tieRodNominalD = 16; tieRodSize = '4x M16 (estimate, not ISO 6020-2)'; }
+        else if (D <= 160) { tieRodNominalD = 22; tieRodSize = '4x M22 (estimate, not ISO 6020-2)'; }
+        else { tieRodNominalD = 27; tieRodSize = '4x M27 (estimate, not ISO 6020-2)'; }
 
         const tieRodCoreArea = 0.78 * (Math.PI * Math.pow(tieRodNominalD, 2)) / 4;
         const totalCapTensionForceN = p_peak_bar * 0.1 * pushAreaMm2;
         const tieRodTensileStressMPa = Math.round((totalCapTensionForceN / (tieRodCount * tieRodCoreArea)));
-        const tieRodTighteningTorqueNm = Math.round(0.2 * (totalCapTensionForceN / tieRodCount) * (tieRodNominalD / 1000));
+        // Maker tightening torque for ISO 6020-2 bores (Atos B137 §8); otherwise T = 0.2·F·d for a preload equal to the cap load share.
+        const tieRodTighteningTorqueNm = iso6020Row ? iso6020Row.tieRodTorque_nm : Math.round(0.2 * (totalCapTensionForceN / tieRodCount) * (tieRodNominalD / 1000));
         const tieRodSafetyFactor = Number((640 / Math.max(1, tieRodTensileStressMPa)).toFixed(2));
 
         // 9. Bolted Flange Analysis (ISO 6022 Mill Duty / Bolted Construction)
@@ -970,9 +1000,11 @@ export class CylinderDesignEngine {
         const minTankVolumeLiters = Math.round(Math.max(input.pumpFlowRateLMin * 3, oilVolumeExtendedLiters * 5));
 
         // 16. Manufacturing Fits & Tolerances
-        const tubeBoreTolerance = `Ø${D} H8 (+${D <= 50 ? '0.039' : D <= 80 ? '0.046' : '0.054'} / 0 mm), Ra ≤ 0.40 µm`;
-        const rodTolerance = `Ø${d} f7 (-${d <= 30 ? '0.020' : d <= 50 ? '0.025' : '0.030'} / -${d <= 30 ? '0.041' : d <= 50 ? '0.050' : '0.060'} mm), Ra ≤ 0.20 µm, Chrome 25-30 µm`;
-        const pistonTolerance = `Ø${D} h8 (0 / -${D <= 50 ? '0.039' : D <= 80 ? '0.046' : '0.054'} mm)`;
+        // ISO 286 limits from the real tables (the old strings stopped at the 80–120 mm step).
+        // Bore H8 / rod f7, Ra ≤ 0.25 µm: Atos B137 §7, §9 (maker data for ISO 6020-2 cylinders).
+        const tubeBoreTolerance = `${iso286Label(D, ISO_6020_2_FINISH.boreFit)}, Ra ≤ ${ISO_6020_2_FINISH.boreRa_um} µm`;
+        const rodTolerance = `${iso286Label(d, ISO_6020_2_FINISH.rodFit)}, Ra ≤ ${ISO_6020_2_FINISH.rodRa_um} µm, chrome ≥ ${ISO_6020_2_FINISH.rodChrome_um} µm`;
+        const pistonTolerance = `${iso286Label(D, 'h8')} (piston body; guide-ring clearance per seal maker)`;
         const glandTolerance = `Bore H9 / OD f8`;
 
         // 17. Sealing Elements
@@ -1008,7 +1040,7 @@ export class CylinderDesignEngine {
             {
                 partNumber: 1,
                 name: 'Silindir Borusu (Honed Kovan)',
-                description: `H8 Hassas honlanmış boru, Ra <= 0.4 µm`,
+                description: `${tubeBoreTolerance} (honed)`,
                 standard: 'EN 10305-1 / DIN 2391',
                 material: input.tubeMaterialId === 'al6063_t6' ? 'AlMgSi0.5 (Al 6063-T6)' : 'St 52-3 BK+S (E355)',
                 quantity: 1,
