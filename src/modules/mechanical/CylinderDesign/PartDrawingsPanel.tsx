@@ -59,7 +59,13 @@ export default function PartDrawingsPanel(props: { language: Language | string; 
     const sheet = sheets.find((s) => s.id === partId) ?? sheets[0];
     const b = sheet.bounds;
     const pad = Math.max(10, (b.maxX - b.minX) * 0.04);
-    const vb = `${b.minX - pad} ${-b.maxY - pad} ${b.maxX - b.minX + 2 * pad} ${b.maxY - b.minY + 2 * pad}`;
+    // On screen the whole part is fitted, so a 5 mm text on a 500 mm tube would be ~3 px: draw the
+    // labels at least 1/55 of the view width (the PDF / DXF keep the model text height), and widen
+    // the view so the enlarged right-hand labels stay inside it.
+    const minTextH = (b.maxX - b.minX + 2 * pad) / 55;
+    const textRight = sheet.prims.reduce((m, p) => (p.k === 'text' && p.anchor === 'start' ? Math.max(m, p.x + p.text.length * Math.max(p.h, minTextH) * 0.62) : m), b.maxX);
+    const textLeft = sheet.prims.reduce((m, p) => (p.k === 'text' && p.anchor === 'end' ? Math.min(m, p.x - p.text.length * Math.max(p.h, minTextH) * 0.62) : m), b.minX);
+    const vb = `${textLeft - pad} ${-b.maxY - pad} ${textRight - textLeft + 2 * pad} ${b.maxY - b.minY + 2 * pad}`;
     const unverified = sheet.features.filter((f) => !f.verified).length;
 
     const exportPdf = async () => {
@@ -96,7 +102,7 @@ export default function PartDrawingsPanel(props: { language: Language | string; 
                             if (p.k === 'line') return <line key={i} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} stroke={st.stroke} strokeWidth={st.width} strokeDasharray={st.dash} vectorEffect="non-scaling-stroke" />;
                             if (p.k === 'circle') return <circle key={i} cx={p.cx} cy={p.cy} r={p.r} fill="none" stroke={st.stroke} strokeWidth={st.width} strokeDasharray={st.dash} vectorEffect="non-scaling-stroke" />;
                             return (
-                                <text key={i} x={p.x} y={-p.y} transform="scale(1,-1)" fontSize={p.h} textAnchor={p.anchor ?? 'middle'} fill="var(--ink)" style={{ fontFamily: 'var(--font-mono)' }}>
+                                <text key={i} x={p.x} y={-p.y} transform="scale(1,-1)" fontSize={Math.max(p.h, minTextH)} textAnchor={p.anchor ?? 'middle'} fill="var(--ink)" style={{ fontFamily: 'var(--font-mono)' }}>
                                     {p.text}
                                 </text>
                             );

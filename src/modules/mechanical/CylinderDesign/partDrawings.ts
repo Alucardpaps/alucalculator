@@ -123,7 +123,8 @@ const open = (id: string, label: string, nominal: number, why: string): DimFeatu
 export function toleranceText(f: DimFeature): string {
     if (!Number.isFinite(f.upper_mm) || !Number.isFinite(f.lower_mm)) return f.spec;
     if (Math.abs(f.upper_mm + f.lower_mm) < 1e-9 && f.upper_mm > 0) return `±${f.upper_mm.toFixed(f.upper_mm < 0.1 ? 3 : 1)}`;
-    const s = (v: number) => (v === 0 ? '0' : `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(3)}`);
+    // ASCII '-': the PDF generator drops U+2212, which would print a negative deviation as positive
+    const s = (v: number) => (v === 0 ? '0' : `${v > 0 ? '+' : '-'}${Math.abs(v).toFixed(3)}`);
     return `${f.spec === 'ISO 2768-m' ? '' : f.spec + ' '}(${s(f.upper_mm)} / ${s(f.lower_mm)})`;
 }
 
@@ -148,12 +149,13 @@ class Sheet {
         this.text((x1 + x2) / 2, y + th * 0.4, th, label);
     }
     /** Vertical (diameter) dimension between y1 and y2 at x (extension lines from xRef). */
-    vDim(y1: number, y2: number, xRef: number, x: number, label: string, th: number) {
+    vDim(y1: number, y2: number, xRef: number, x: number, label: string, th: number, side: 'left' | 'right' = 'right') {
         this.line(xRef, y1, x + th * 0.4, y1, 'dim');
         this.line(xRef, y2, x + th * 0.4, y2, 'dim');
         this.line(x, y1, x, y2, 'dim');
         this.arrow(x, y1, 0, 1, th); this.arrow(x, y2, 0, -1, th);
-        this.text(x + th * 0.5, (y1 + y2) / 2, th, label, 'start');
+        if (side === 'right') this.text(x + th * 0.5, (y1 + y2) / 2, th, label, 'start');
+        else this.text(x - th * 0.5, (y1 + y2) / 2, th, label, 'end');
     }
     arrow(x: number, y: number, dx: number, dy: number, th: number) {
         const a = th * 0.8, w = th * 0.25;
@@ -209,7 +211,7 @@ export function buildCylinderPartSheets(input: PartSheetInput): { sheets: PartSh
         sheets.push({
             id: 'tube', name: 'Cylinder tube', nameTr: 'Silindir borusu', material: input.tubeMaterial, quantity: 1,
             prims: s.prims, bounds: s.bounds(),
-            features: [boreFeature, fOD, fL, open('leadin', 'Seal lead-in chamfer at tube ends', 0, 'Lead-in angle / length per seal maker (ISO 5597 housing table not available)')],
+            features: [boreFeature, fOD, fL, open('leadin', 'Seal lead-in chamfer at tube ends', NaN, 'Lead-in angle / length per seal maker (ISO 5597 housing table not available)')],
         });
     }
 
@@ -230,7 +232,7 @@ export function buildCylinderPartSheets(input: PartSheetInput): { sheets: PartSh
         }
         const fL = general('length', 'Rod length (shoulder to piston end)', L);
         s.hDim(0, L, -r, -r - 3 * th, `${L} ${toleranceText(fL)}`, th);
-        s.vDim(-r, r, 0, -6 * th, `${dimLabel(rodFeature)}${rodFeature.ra_um ? ` Ra ${rodFeature.ra_um}` : ''}`, th);
+        s.vDim(-r, r, 0, -3 * th, `${dimLabel(rodFeature)}${rodFeature.ra_um ? ` Ra ${rodFeature.ra_um}` : ''}`, th, 'left');
         const feats: DimFeature[] = [rodFeature, fL];
         if (kk) feats.push(thread('kk', 'Rod-end thread KK', kkNom, '6g', rodRow ? atos : 'ISO 15552 rod-end thread (pneumaticCylinderSeries.ts)', rodRow ? 'Normative' : 'Normative'));
         if (rodRow) {
@@ -240,7 +242,7 @@ export function buildCylinderPartSheets(input: PartSheetInput): { sheets: PartSh
         } else {
             feats.push(open('a', 'Thread length A', NaN, 'Not tabulated for this series in the available sources'));
         }
-        if (!pneumatic) feats.push({ ...open('chrome', 'Hard chrome thickness', ISO_6020_2_FINISH.rodChrome_um / 1000, ''), spec: `≥ ${ISO_6020_2_FINISH.rodChrome_um} µm`, source: finishSrc, tier: 'Scientific', verified: true });
+        if (!pneumatic) feats.push({ ...open('chrome', 'Hard chrome thickness', NaN, ''), spec: `min. ${ISO_6020_2_FINISH.rodChrome_um} µm`, source: finishSrc, tier: 'Scientific', verified: true });
         feats.push(open('straightness', 'Rod straightness (ISO 1101)', NaN, 'Not given by the available sources — specify per chrome-bar supplier'));
         sheets.push({ id: 'rod', name: 'Piston rod', nameTr: 'Piston mili', material: input.rodMaterial, quantity: 1, prims: s.prims, bounds: s.bounds(), features: feats });
     }
@@ -293,7 +295,7 @@ export function buildCylinderPartSheets(input: PartSheetInput): { sheets: PartSh
         if (rodRow) {
             const fB = iso286('b', 'Front pilot B', rodRow.b_mm, 'f9', atos, 'Normative');
             feats.push(fB, general('f', 'Pilot length F (max)', rodRow.f_mm));
-            s.vDim(-pilot / 2, pilot / 2, -rodRow.f_mm, -rodRow.f_mm - 8 * th, dimLabel(fB), th);
+            s.vDim(-pilot / 2, pilot / 2, -rodRow.f_mm, -rodRow.f_mm - 3 * th, dimLabel(fB), th, 'left');
         }
         const fGuide = iso286('guide', 'Rod guide bore', d, 'H8', 'running fit to the f7 rod; guide-bush bore per seal maker', 'Heuristic');
         feats.push({ ...fGuide, verified: false });
@@ -379,7 +381,7 @@ export function buildCylinderPartSheets(input: PartSheetInput): { sheets: PartSh
         s.circle(w / 2, R - H + g.compressedHeight / 2, input.oringCord_mm / 2, 'hidden');
         const sc = Math.max(1, 20 / b);
         const fH = plusMinus('depth', 'Groove depth H', Number(H.toFixed(2)), 0.05, 'ISO 3601-2 static radial gland, src/lib/calculations/oringGland.ts', 'Normative');
-        const fB = { ...plusMinus('width', 'Groove width b', Number(b.toFixed(2)), 0.1, 'ISO 3601-2 static radial gland, src/lib/calculations/oringGland.ts', 'Normative'), spec: '+0.2 / 0', upper_mm: 0.2, lower_mm: 0 };
+        const fB = { ...plusMinus('width', 'Groove width b', Number(b.toFixed(2)), 0.1, 'ISO 3601-2 static radial gland, src/lib/calculations/oringGland.ts', 'Normative'), spec: 'ISO 3601-2', upper_mm: 0.2, lower_mm: 0 };
         s.hDim((w - b) / 2, (w + b) / 2, R - H, R + 3 * th / sc, `b ${fB.nominal_mm} ${toleranceText(fB)}`, th / sc);
         s.vDim(R - H, R, w, w + 2 * th / sc, `H ${fH.nominal_mm} ±0.05`, th / sc);
         sheets.push({

@@ -7,10 +7,11 @@ import { describe, expect, it } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
 import { ISO_6020_2, findIso6020Bore, findIso6020Rod, ISO_6020_2_FINISH } from '@/data/mechanical/hydraulicCylinderSeries';
 import { boreOptionsFor, iso286Label } from '@/modules/mechanical/CylinderDesign/engine';
-import { buildCylinderPartSheets, iso2768m, type PartSheetInput } from '@/modules/mechanical/CylinderDesign/partDrawings';
+import { buildCylinderPartSheets, iso2768m, toleranceText, type PartSheetInput } from '@/modules/mechanical/CylinderDesign/partDrawings';
 import { drawingScale, partSheetDxf, partSheetsCsv, partSheetsPdf } from '@/modules/mechanical/CylinderDesign/partExports';
 import { ISO_CYLINDER_CATALOG, resolveCylinderCode } from '@/cad/blocks/dynamic/definitions/hydraulicCylinder';
 import { findPneumaticSize } from '@/data/mechanical/pneumaticCylinderSeries';
+import { parseDXF } from '@/cad/dxf/DxfParser';
 
 const hyd = (bore: number, rod: number, over: Partial<PartSheetInput> = {}): PartSheetInput => ({
     medium: 'hydraulic_mineral_oil', bore_mm: bore, rod_mm: rod, stroke_mm: 300, tubeOD_mm: bore + 20, tubeLength_mm: 400,
@@ -136,6 +137,10 @@ describe('exports', () => {
         const doc = await PDFDocument.load(bytes);
         expect(doc.getPageCount()).toBe(sheets.length);
     }, 30000);
+    it('negative deviations keep their sign in the PDF text (ASCII minus)', async () => {
+        const rod = buildCylinderPartSheets(hyd(63, 36)).sheets.find((s) => s.id === 'rod')!;
+        expect(toleranceText(rod.features[0])).toBe('f7 (-0.025 / -0.050)');
+    }, 30000);
 });
 
 describe('2D dynamic cylinder block catalogue', () => {
@@ -150,5 +155,18 @@ describe('2D dynamic cylinder block catalogue', () => {
     it('legacy codes from saved drawings still resolve', () => {
         expect(resolveCylinderCode('ISO_63_40').code).toBe('H6020_63_45');
         expect(resolveCylinderCode('nonsense').code).toBe('H6020_63_36');
+    });
+});
+
+describe('exported DXF opens in the 2D CAD importer', () => {
+    it('tube and rod DXF round-trip through parseDXF', () => {
+        const { sheets } = buildCylinderPartSheets(hyd(80, 45));
+        for (const id of ['tube', 'rod'] as const) {
+            const sheet = sheets.find((s) => s.id === id)!;
+            const parsed = parseDXF(partSheetDxf(sheet));
+            const lines = sheet.prims.filter((p) => p.k === 'line').length;
+            expect(parsed.entities.length).toBeGreaterThanOrEqual(lines);
+            expect(JSON.stringify(parsed.entities)).toContain(id === 'tube' ? 'H8' : 'f7');
+        }
     });
 });
