@@ -120,7 +120,7 @@ export function CylinderReportModal({
                             </div>
                             <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)]">
                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Rod Dia (Ød):', 'Mil Çapı (Ød):')}</span>
-                                <div className="text-white font-bold text-xs">Ø{result.rodSelfWeightKg > 0 ? (result.tubeInnerDiaD >= 80 ? 45 : 28) : 45} mm (f7)</div>
+                                <div className="text-white font-bold text-xs">Ø{result.billOfMaterials.find((p) => p.partNumber === 2)?.outerDiaMm ?? '—'} mm (f7)</div>
                             </div>
                             <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)]">
                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Closed / Open Length:', 'Kapalı / Açık Boy:')}</span>

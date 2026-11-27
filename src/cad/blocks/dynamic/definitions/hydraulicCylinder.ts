@@ -1,7 +1,7 @@
 /**
  * 🔩 Dynamic Hydraulic & Pneumatic Actuator Cylinder (ISO 6020-2 / ISO 15552)
  *
- * - Lookup Catalog: ISO 15552 Pneumatic & ISO 6020-2 160 bar Hydraulic Cylinders (Ø32 to Ø160)
+ * - Lookup Catalog: ISO 6020-2 160 bar hydraulic (Ø25–200, all tabulated rods) and ISO 15552 pneumatic (Ø32–125)
  * - Linear Params: Stroke (50–2000 mm), Extension % (0–100%), Bore Diameter, Rod Diameter
  * - Visibility States:
  *    - Axial Cross-Section (Boyuna Kesit — Piston, Keçe, Silindir Gömleği, Kapaklar ve ISO 128 Tarama)
@@ -18,6 +18,8 @@ import {
     createHatchEntity
 } from '../../../kernel/types';
 import { DynamicBlockDef, DynamicGrip, DynamicPart3DDef } from '../types';
+import { ISO_6020_2 } from '@/data/mechanical/hydraulicCylinderSeries';
+import { ISO_15552_SIZES } from '@/data/mechanical/pneumaticCylinderSeries';
 
 export interface CylinderCatalogSpec {
     code: string;
@@ -32,104 +34,58 @@ export interface CylinderCatalogSpec {
     forcePush100BarKn: number;
 }
 
-export const ISO_CYLINDER_CATALOG: Record<string, CylinderCatalogSpec> = {
-    ISO_32_20: {
-        code: 'ISO_32_20',
-        series: 'ISO 6020-2 / ISO 15552 Ø32xØ20',
-        boreD: 32,
-        rodD: 20,
-        barrelOD: 47,
-        headL: 28,
-        baseDeadL: 120,
-        rodExtL: 26,
-        portSize: 'G1/4"',
-        forcePush100BarKn: 8.04
-    },
-    ISO_40_25: {
-        code: 'ISO_40_25',
-        series: 'ISO 6020-2 / ISO 15552 Ø40xØ25',
-        boreD: 40,
-        rodD: 25,
-        barrelOD: 56,
-        headL: 32,
-        baseDeadL: 135,
-        rodExtL: 30,
-        portSize: 'G3/8"',
-        forcePush100BarKn: 12.57
-    },
-    ISO_50_32: {
-        code: 'ISO_50_32',
-        series: 'ISO 6020-2 / ISO 15552 Ø50xØ32',
-        boreD: 50,
-        rodD: 32,
-        barrelOD: 68,
-        headL: 36,
-        baseDeadL: 143,
-        rodExtL: 37,
-        portSize: 'G1/2"',
-        forcePush100BarKn: 19.63
-    },
-    ISO_63_40: {
-        code: 'ISO_63_40',
-        series: 'ISO 6020-2 / ISO 15552 Ø63xØ40',
-        boreD: 63,
-        rodD: 40,
-        barrelOD: 82,
-        headL: 40,
-        baseDeadL: 158,
-        rodExtL: 37,
-        portSize: 'G1/2"',
-        forcePush100BarKn: 31.17
-    },
-    ISO_80_50: {
-        code: 'ISO_80_50',
-        series: 'ISO 6020-2 / ISO 15552 Ø80xØ50',
-        boreD: 80,
-        rodD: 50,
-        barrelOD: 102,
-        headL: 45,
-        baseDeadL: 174,
-        rodExtL: 46,
-        portSize: 'G3/4"',
-        forcePush100BarKn: 50.27
-    },
-    ISO_100_63: {
-        code: 'ISO_100_63',
-        series: 'ISO 6020-2 / ISO 15552 Ø100xØ63',
-        boreD: 100,
-        rodD: 63,
-        barrelOD: 125,
-        headL: 50,
-        baseDeadL: 189,
-        rodExtL: 51,
-        portSize: 'G3/4"',
-        forcePush100BarKn: 78.54
-    },
-    ISO_125_80: {
-        code: 'ISO_125_80',
-        series: 'ISO 6020-2 / ISO 15552 Ø125xØ80',
-        boreD: 125,
-        rodD: 80,
-        barrelOD: 155,
-        headL: 58,
-        baseDeadL: 225,
-        rodExtL: 65,
-        portSize: 'G1"',
-        forcePush100BarKn: 122.72
-    },
-    ISO_160_100: {
-        code: 'ISO_160_100',
-        series: 'ISO 6020-2 / ISO 15552 Ø160xØ100',
-        boreD: 160,
-        rodD: 100,
-        barrelOD: 196,
-        headL: 65,
-        baseDeadL: 260,
-        rodExtL: 80,
-        portSize: 'G1-1/4"',
-        forcePush100BarKn: 201.06
-    }
+/**
+ * Catalogue built from the series tables (no hand-typed bore/rod pairs):
+ *  - Hydraulic ISO 6020-2 (160 bar), every tabulated rod: square head E = barrelOD, WH = rodExtL,
+ *    port EE — src/data/mechanical/hydraulicCylinderSeries.ts (Atos B137-29/E).
+ *  - Pneumatic ISO 15552 Ø32–125: rod MM, WH, port EE — src/data/mechanical/pneumaticCylinderSeries.ts.
+ * headL / baseDeadL and the pneumatic profile width (1.4·TG) are drawing proportions, not catalogue
+ * values. The old list paired hydraulic rods (e.g. Ø63 × Ø40) with an "ISO 15552" label; those codes
+ * now resolve to the nearest ISO 6020-2 pair through LEGACY_CYLINDER_CODES.
+ */
+const HEAD_L: Record<number, number> = { 25: 26, 32: 28, 40: 32, 50: 36, 63: 40, 80: 45, 100: 50, 125: 58, 160: 65, 200: 72, 250: 80, 320: 90 };
+const BASE_DEAD: Record<number, number> = { 25: 110, 32: 120, 40: 135, 50: 143, 63: 158, 80: 174, 100: 189, 125: 225, 160: 260, 200: 290 };
+const force100 = (bore: number) => Number(((Math.PI * bore * bore) / 4 / 100).toFixed(2)); // kN at 100 bar
+
+export const ISO_CYLINDER_CATALOG: Record<string, CylinderCatalogSpec> = Object.fromEntries([
+    ...ISO_6020_2.flatMap((b) =>
+        b.rods.map((r): [string, CylinderCatalogSpec] => [`H6020_${b.bore_mm}_${r.rod_mm}`, {
+            code: `H6020_${b.bore_mm}_${r.rod_mm}`,
+            series: `ISO 6020-2 hydraulic Ø${b.bore_mm}×Ø${r.rod_mm} (KK ${r.kk})`,
+            boreD: b.bore_mm,
+            rodD: r.rod_mm,
+            barrelOD: b.e_mm,
+            headL: HEAD_L[b.bore_mm] ?? Math.round(b.bore_mm * 0.4),
+            baseDeadL: BASE_DEAD[b.bore_mm] ?? b.zj_mm,
+            rodExtL: r.wh_mm,
+            portSize: b.ee,
+            forcePush100BarKn: force100(b.bore_mm),
+        }]),
+    ),
+    ...ISO_15552_SIZES.filter((z) => z.wh_mm !== null).map((z): [string, CylinderCatalogSpec] => [`P15552_${z.bore_mm}_${z.rod_mm}`, {
+        code: `P15552_${z.bore_mm}_${z.rod_mm}`,
+        series: `ISO 15552 pneumatic Ø${z.bore_mm}×Ø${z.rod_mm} (KK ${z.rodThread})`,
+        boreD: z.bore_mm,
+        rodD: z.rod_mm,
+        barrelOD: Math.round((z.tg_mm ?? z.bore_mm) * 1.4),
+        headL: HEAD_L[z.bore_mm] ?? Math.round(z.bore_mm * 0.4),
+        baseDeadL: BASE_DEAD[z.bore_mm] ?? Math.round(z.bore_mm * 2),
+        rodExtL: z.wh_mm ?? 0,
+        portSize: z.port,
+        forcePush100BarKn: force100(z.bore_mm),
+    }]),
+]);
+
+/** Saved drawings used these codes; they map to the nearest ISO 6020-2 bore/rod pair. */
+export const LEGACY_CYLINDER_CODES: Record<string, string> = {
+    ISO_32_20: 'H6020_32_22', ISO_40_25: 'H6020_40_28', ISO_50_32: 'H6020_50_36', ISO_63_40: 'H6020_63_45',
+    ISO_80_50: 'H6020_80_56', ISO_100_63: 'H6020_100_70', ISO_125_80: 'H6020_125_90', ISO_160_100: 'H6020_160_110',
 };
+const DEFAULT_CYLINDER_CODE = 'H6020_63_36';
+export function resolveCylinderCode(code: unknown): CylinderCatalogSpec {
+    const key = String(code ?? DEFAULT_CYLINDER_CODE);
+    return ISO_CYLINDER_CATALOG[key] ?? ISO_CYLINDER_CATALOG[LEGACY_CYLINDER_CODES[key]] ?? ISO_CYLINDER_CATALOG[DEFAULT_CYLINDER_CODE];
+}
 
 export const DYN_HYDRAULIC_CYLINDER: DynamicBlockDef = {
     id: 'dyn_hydraulic_cylinder',
@@ -207,22 +163,21 @@ export const DYN_HYDRAULIC_CYLINDER: DynamicBlockDef = {
             options: Object.values(ISO_CYLINDER_CATALOG).map((c) => ({
                 id: c.code,
                 label: `${c.series} (Port: ${c.portSize} — F_100bar: ${c.forcePush100BarKn} kN)`,
-                standard: 'ISO 6020-2',
+                standard: c.code.startsWith('P15552') ? 'ISO 15552' : 'ISO 6020-2',
                 values: { cylSize: c.code }
             })),
-            default: 'ISO_63_40'
+            default: DEFAULT_CYLINDER_CODE
         }
     ],
     defaultValues: {
-        cylSize: 'ISO_63_40',
+        cylSize: DEFAULT_CYLINDER_CODE,
         stroke: 300,
         extensionPct: 40,
         flipX: false,
         viewMode: 'axial_section'
     },
     generate2D: (params, basePoint = { x: 0, y: 0 }) => {
-        const sizeKey = String(params.cylSize || 'ISO_63_40');
-        const spec = ISO_CYLINDER_CATALOG[sizeKey] || ISO_CYLINDER_CATALOG.ISO_63_40;
+        const spec = resolveCylinderCode(params.cylSize);
         const stroke = Math.max(50, Number(params.stroke) || 300);
         const extPct = Math.min(100, Math.max(0, Number(params.extensionPct ?? 40)));
         const viewMode = String(params.viewMode || 'axial_section');
@@ -474,8 +429,7 @@ export const DYN_HYDRAULIC_CYLINDER: DynamicBlockDef = {
         return entities;
     },
     generate3D: (params, basePos = { x: 0, y: 0, z: 0 }) => {
-        const sizeKey = String(params.cylSize || 'ISO_63_40');
-        const spec = ISO_CYLINDER_CATALOG[sizeKey] || ISO_CYLINDER_CATALOG.ISO_63_40;
+        const spec = resolveCylinderCode(params.cylSize);
         const stroke = Math.max(50, Number(params.stroke) || 300);
         const extPct = Math.min(100, Math.max(0, Number(params.extensionPct ?? 40)));
         const { boreD, rodD, barrelOD, headL, rodExtL } = spec;
@@ -536,8 +490,7 @@ export const DYN_HYDRAULIC_CYLINDER: DynamicBlockDef = {
         return parts;
     },
     getGrips: (params, basePoint = { x: 0, y: 0 }) => {
-        const sizeKey = String(params.cylSize || 'ISO_63_40');
-        const spec = ISO_CYLINDER_CATALOG[sizeKey] || ISO_CYLINDER_CATALOG.ISO_63_40;
+        const spec = resolveCylinderCode(params.cylSize);
         const stroke = Math.max(50, Number(params.stroke) || 300);
         const extPct = Math.min(100, Math.max(0, Number(params.extensionPct ?? 40)));
         const pistonWidth = Math.max(20, Math.round(spec.boreD * 0.42));

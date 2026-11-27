@@ -9,6 +9,8 @@ import { ISO_6020_2, findIso6020Bore, findIso6020Rod, ISO_6020_2_FINISH } from '
 import { boreOptionsFor, iso286Label } from '@/modules/mechanical/CylinderDesign/engine';
 import { buildCylinderPartSheets, iso2768m, type PartSheetInput } from '@/modules/mechanical/CylinderDesign/partDrawings';
 import { drawingScale, partSheetDxf, partSheetsCsv, partSheetsPdf } from '@/modules/mechanical/CylinderDesign/partExports';
+import { ISO_CYLINDER_CATALOG, resolveCylinderCode } from '@/cad/blocks/dynamic/definitions/hydraulicCylinder';
+import { findPneumaticSize } from '@/data/mechanical/pneumaticCylinderSeries';
 
 const hyd = (bore: number, rod: number, over: Partial<PartSheetInput> = {}): PartSheetInput => ({
     medium: 'hydraulic_mineral_oil', bore_mm: bore, rod_mm: rod, stroke_mm: 300, tubeOD_mm: bore + 20, tubeLength_mm: 400,
@@ -134,4 +136,19 @@ describe('exports', () => {
         const doc = await PDFDocument.load(bytes);
         expect(doc.getPageCount()).toBe(sheets.length);
     }, 30000);
+});
+
+describe('2D dynamic cylinder block catalogue', () => {
+    it('every ISO 15552 entry carries the ISO 15552 rod; every ISO 6020-2 entry a tabulated rod', () => {
+        for (const spec of Object.values(ISO_CYLINDER_CATALOG)) {
+            if (spec.series.includes('ISO 15552')) expect(spec.rodD).toBe(findPneumaticSize('iso15552', spec.boreD)!.rod_mm);
+            else expect(findIso6020Rod(spec.boreD, spec.rodD)).toBeDefined();
+        }
+        expect(ISO_CYLINDER_CATALOG['P15552_63_20'].rodExtL).toBe(37);
+        expect(ISO_CYLINDER_CATALOG['H6020_63_36'].barrelOD).toBe(90);
+    });
+    it('legacy codes from saved drawings still resolve', () => {
+        expect(resolveCylinderCode('ISO_63_40').code).toBe('H6020_63_45');
+        expect(resolveCylinderCode('nonsense').code).toBe('H6020_63_36');
+    });
 });

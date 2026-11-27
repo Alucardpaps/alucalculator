@@ -435,7 +435,7 @@ export interface CylinderDesignState {
     playbackSpeed: number; // 0.5x, 1x, 2x
     animationDirection: number; // 1 (extending), -1 (retracting)
     selectedPartNumber: number | null;
-    activeTab: 'cutaway' | 'bom' | 'calculations' | 'mountings' | 'seals' | 'cushioning' | 'manufacturing' | 'connections';
+    activeTab: 'cutaway' | 'bom' | 'calculations' | 'mountings' | 'seals' | 'cushioning' | 'manufacturing' | 'connections' | 'parts';
     presetId: string;
 
     // Solved Results
@@ -487,7 +487,7 @@ export interface CylinderDesignState {
     stepAnimation: (deltaSec: number) => void;
 
     setSelectedPartNumber: (partNo: number | null) => void;
-    setActiveTab: (tab: 'cutaway' | 'bom' | 'calculations' | 'mountings' | 'seals' | 'cushioning' | 'manufacturing' | 'connections') => void;
+    setActiveTab: (tab: 'cutaway' | 'bom' | 'calculations' | 'mountings' | 'seals' | 'cushioning' | 'manufacturing' | 'connections' | 'parts') => void;
     loadPreset: (presetId: string) => void;
     recalculate: () => void;
 }

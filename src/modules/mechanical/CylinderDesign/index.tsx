@@ -7,7 +7,7 @@
 
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
     useCylinderDesignStore, 
     CYLINDER_PRESETS,
@@ -18,6 +18,8 @@ import {
     CylinderFlowUnit
 } from './store';
 import { useI18nStore } from '@/store/i18nStore';
+import PartDrawingsPanel, { partSheetInputFromResult } from './PartDrawingsPanel';
+import { findIso6020Bore } from '@/data/mechanical/hydraulicCylinderSeries';
 import { useGlobalPrecision, formatEngineeringValue } from '@/components/calculator-kit/precisionUtils';
 import { 
     boreOptionsFor,
@@ -311,6 +313,10 @@ export default function CylinderDesignModule() {
 
     const isPneumatic = fluidMedium === 'pneumatic_air';
     const boreOptions = boreOptionsFor(fluidMedium, cylinderConstruction);
+    const partSheetInput = useMemo(
+        () => (result ? partSheetInputFromResult(result, { medium: fluidMedium, bore: boreDiameterD, rod: rodDiameterD, stroke: strokeS, pressure: operatingPressureBar }) : null),
+        [result, fluidMedium, boreDiameterD, rodDiameterD, strokeS, operatingPressureBar],
+    );
     const currentBoreOption = boreOptions.find(b => b.boreD === boreDiameterD) ?? boreOptions[Math.min(5, boreOptions.length - 1)];
     const selectedPart = result?.billOfMaterials.find(p => p.partNumber === selectedPartNumber) ?? null;
 
@@ -396,23 +402,12 @@ export default function CylinderDesignModule() {
     // Handle 3D CAD export
     const handleExportTo3D = () => {
         if (!result) return;
+        // Real data, no bore-band guesses: tie-rod Ø and square head E from the ISO 6020-2 table
+        // (Atos B137; the old list had bore 40 → E 65, the table says 63).
+        const iso6020 = fluidMedium !== 'pneumatic_air' ? findIso6020Bore(boreDiameterD) : undefined;
         const mMatch = result.tieRodSize ? result.tieRodSize.match(/M(\d+)/i) : null;
-        const tieDia = mMatch 
-            ? parseInt(mMatch[1], 10)
-            : (boreDiameterD >= 100 ? 20 : boreDiameterD >= 80 ? 16 : 12);
-
-        const iso6020SquareE = boreDiameterD <= 25 ? 40
-            : boreDiameterD <= 32 ? 45
-            : boreDiameterD <= 40 ? 65
-            : boreDiameterD <= 50 ? 75
-            : boreDiameterD <= 63 ? 90
-            : boreDiameterD <= 80 ? 115
-            : boreDiameterD <= 100 ? 130
-            : boreDiameterD <= 125 ? 165
-            : boreDiameterD <= 160 ? 205
-            : 245;
-
-        const squareE = Math.max(iso6020SquareE, Math.round(result.tubeOuterDiaDo + tieDia * 2 + 18));
+        const tieDia = iso6020 ? iso6020.tieRod_mm : mMatch ? parseInt(mMatch[1], 10) : 12;
+        const squareE = iso6020 ? iso6020.e_mm : Math.round(result.tubeOuterDiaDo + tieDia * 2 + 18);
 
         CrossModuleBridge.exportCylinderTo3D({
             boreD: boreDiameterD,
@@ -1484,6 +1479,22 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                     H8/f7
                                 </span>
                             </button>
+
+                            <button
+                                type="button"
+                                onClick={() => setActiveTab('parts')}
+                                className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                                    activeTab === 'parts'
+                                        ? 'bg-[var(--cyan)]/20 border border-[var(--cyan)]/50 text-[var(--cyan)] font-bold'
+                                        : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
+                                }`}
+                            >
+                                <FileText size={13} />
+                                <span>{t12(language, 'Part drawings', 'Parça resimleri')}</span>
+                                <span className="text-[9px] px-1 py-0.2 rounded bg-[var(--bg-2)] text-[var(--alu-dim)] border border-[var(--line)]">
+                                    DXF/PDF
+                                </span>
+                            </button>
                         </div>
 
                         <button
@@ -1660,6 +1671,14 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                     </div>
                                 )}
                             </div>
+                        )}
+
+                        {activeTab === 'parts' && result && partSheetInput && (
+                            <PartDrawingsPanel
+                                language={language}
+                                input={partSheetInput}
+                                drawingNumber={`CYL-${boreDiameterD}-${rodDiameterD}-${strokeS}`}
+                            />
                         )}
 
                         {activeTab === 'bom' && result && (() => {
