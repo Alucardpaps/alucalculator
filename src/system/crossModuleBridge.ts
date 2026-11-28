@@ -2230,39 +2230,44 @@ export class CrossModuleBridge {
         designStandard: 'ISO 6149 / ISO 228-1',
       });
     } else {
-      // Welded Port Collars on Honed Tube OD (Y = +tubeOD / 2)
-      const portY = tubeOD / 2 + portBossH / 2;
+      // Ports sit on the end caps, not on the honed tube: a boss on the bore would cut through the
+      // honed running surface and leave dead volume past the piston. Port A is drilled radially in the
+      // rear cap into the cap-end chamber, port B in the front head (gland) into the rod-end chamber.
+      const rearCapR = connStyle === 'bolted_flange' ? (tubeOD + 48) / 2 : tubeOD / 2;
+      const frontHeadR = connStyle === 'welded_cap_threaded_gland' ? (tubeOD + 6) / 2 : (tubeOD + 10) / 2;
 
       parts.push({
         id: `cyl-port-a-welded-${stamp}`,
         kind: 'tube',
-        name: `Boru Manşonu Port A (${portLabel} Kaynaklı Manşon)`,
+        name: `Arka Kapak Portu A (${portLabel} - ISO 6149 / BSPP)`,
         color: '#38bdf8',
         visible: true,
         locked: false,
         parentId: null,
         subAssemblyId: subAssyHardware,
-        position: { x: 0, y: portY, z: 25 },
+        position: { x: 0, y: rearCapR + portBossH / 2, z: -rearCapLen / 2 },
         rotation: { x: 90, y: 0, z: 0 },
         scale: { x: 1, y: 1, z: 1 },
         params: { diameter: portBossDia, wall: (portBossDia - portHoleDia) / 2, length: portBossH },
-        designStandard: 'ISO 6149 / DIN 2413',
+        manufacturingNotes: ['Radial port in the rear cap with an internal gallery into the cap-end chamber (chamber A).'],
+        designStandard: 'ISO 6149 / ISO 228-1',
       });
 
       parts.push({
         id: `cyl-port-b-welded-${stamp}`,
         kind: 'tube',
-        name: `Boru Manşonu Port B (${portLabel} Kaynaklı Manşon)`,
+        name: `Ön Kapak Portu B (${portLabel} - ISO 6149 / BSPP)`,
         color: '#38bdf8',
         visible: true,
         locked: false,
         parentId: null,
         subAssemblyId: subAssyHardware,
-        position: { x: 0, y: portY, z: tubeLen - 25 },
+        position: { x: 0, y: frontHeadR + portBossH / 2, z: tubeLen + glandLen / 2 },
         rotation: { x: 90, y: 0, z: 0 },
         scale: { x: 1, y: 1, z: 1 },
         params: { diameter: portBossDia, wall: (portBossDia - portHoleDia) / 2, length: portBossH },
-        designStandard: 'ISO 6149 / DIN 2413',
+        manufacturingNotes: ['Radial port in the front head with an internal gallery into the rod-end chamber (chamber B).'],
+        designStandard: 'ISO 6149 / ISO 228-1',
       });
     }
 

@@ -84,3 +84,20 @@ describe('tube cutaway shells stay on the axis', () => {
         expect(all.max.y).toBeCloseTo(20, 3);
     });
 });
+
+describe('ports on the end caps, not on the honed tube', () => {
+    for (const style of ['welded_cap_bolted_gland', 'welded_cap_threaded_gland', 'bolted_flange', 'tie_rod_studs']) {
+        it(style, () => {
+            CrossModuleBridge.exportCylinderTo3D({ boreD: 80, rodD: 45, strokeS: 400, barrelConnectionStyle: style, hasTieRods: style === 'tie_rod_studs', switchWindow: false } as Parameters<typeof CrossModuleBridge.exportCylinderTo3D>[0]);
+            const parts = useDesignStore.getState().parts;
+            const tube = parts.filter((q) => /^cyl-tube-(?!cover)/.test(q.id)).slice(-1)[0];
+            const tubeLen = tube.params.length as number;
+            const ports = parts.filter((q) => q.id.startsWith('cyl-port-')).slice(-2);
+            expect(ports).toHaveLength(2);
+            for (const port of ports) {
+                const z = port.position.z;
+                expect(z < 0 || z > tubeLen, port.id).toBe(true);
+            }
+        });
+    }
+});
