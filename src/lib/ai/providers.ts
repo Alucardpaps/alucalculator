@@ -582,14 +582,32 @@ export async function streamChat(req: ChatRequest): Promise<string> {
         ...(images.length > 0 ? { images } : {}),
       };
     });
-    let res: Response;
-    try {
-      res = await fetch(`${base}/api/chat`, {
+    // Ollama loads a model with a small default context (often 4096 tokens) and rejects longer requests
+    // with "exceeds the available context size". Size num_ctx from the request instead.
+    let numCtx = ollamaContextFor(formatted, maxTokens);
+    const send = () =>
+      fetch(`${base}/api/chat`, {
         method: 'POST',
         signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, messages: formatted, stream: true, options: { temperature, num_predict: maxTokens } }),
+        body: JSON.stringify({ model, messages: formatted, stream: true, options: { temperature, num_predict: maxTokens, num_ctx: numCtx } }),
       });
+    let res: Response;
+    try {
+      res = await send();
+      if (res.status === 400) {
+        // our estimate was short: Ollama says how many tokens the request really has; retry once with room for it
+        const body = await res.clone().text().catch(() => '');
+        const m = /request \((\d+) tokens\) exceeds/i.exec(body);
+        const tooLong = m || /context (length|size)/i.test(body);
+        if (tooLong) {
+          const want = m ? ollamaContextRound(Number(m[1]) + maxTokens + 512) : OLLAMA_CTX_MAX;
+          if (want > numCtx) {
+            numCtx = want;
+            res = await send();
+          }
+        }
+      }
     } catch (e) {
       if (signal?.aborted) throw e;
       const probe = await probeOllama(base);
@@ -669,6 +687,27 @@ export function ollamaBase(url?: string): string {
   let u = (url || '').trim() || 'http://localhost:11434';
   if (!/^https?:\/\//i.test(u)) u = 'http://' + u.replace(/^\/+/, '');
   return u.replace(/\/+$/, '');
+}
+
+/** Smallest context we ask for, and the largest (memory grows with num_ctx; 32k fits a 12B model on 16 GB). */
+const OLLAMA_CTX_MIN = 8192;
+const OLLAMA_CTX_MAX = 32768;
+
+/** Round a token need up to the next 4k step within [min, max]. */
+export function ollamaContextRound(tokens: number): number {
+  const stepped = Math.ceil(tokens / 4096) * 4096;
+  return Math.min(OLLAMA_CTX_MAX, Math.max(OLLAMA_CTX_MIN, stepped));
+}
+
+/**
+ * Context window for an Ollama chat: prompt estimate (≈ 3 characters per token for mixed
+ * Turkish/English/JSON text, plus a fixed allowance per image) + the answer budget + headroom.
+ * Heuristic tier: a deliberately generous estimate; the caller retries with Ollama's exact count.
+ */
+export function ollamaContextFor(messages: Array<{ content: string; images?: string[] }>, maxTokens: number): number {
+  const chars = messages.reduce((n, m) => n + (m.content?.length ?? 0), 0);
+  const images = messages.reduce((n, m) => n + (m.images?.length ?? 0), 0);
+  return ollamaContextRound(Math.ceil(chars / 3) + images * 1024 + maxTokens + 512);
 }
 
 export type OllamaProbe =
