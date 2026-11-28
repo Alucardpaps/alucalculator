@@ -33,6 +33,7 @@ import { DynamicBlockRegistry } from '@/cad/blocks/dynamic/registry';
 import { DynamicBlockEngine } from '@/cad/blocks/dynamic/DynamicBlockEngine';
 import { useFlowStore } from '@/store/flowStore';
 import { BLOCK_ENGINEERING_MESH } from './blockEngineeringMesh';
+import { SLYDRING_PISTON, SLYDRING_ROD, dasCompactFor, glydRingFor, slydringClearance, slydringFor, stepsealFor } from '@/data/mechanical/sealHousings';
 import type { Part2D, Polygon as NestingPolygon } from '@/types/nesting2d.types';
 import { buildPartHierarchy } from '@/cam/core/hierarchy';
 import { computeSignedArea, computeBoundingBox, isPolygonClockwise } from '@/cam/core/geometry';
@@ -1526,24 +1527,43 @@ export class CrossModuleBridge {
     // Piston Z coordinates and groove dimensions
     const zPistonStart = 15;
     const pSealType = params.pistonSealType || 'K16';
-    let sealGrooveW = 14;
-    let sealRootDia = Math.max(rodD + 10, boreD - 12);
-
-    if (pSealType === 'K21') {
-      sealGrooveW = 10;
-      sealRootDia = Math.max(rodD + 8, boreD - 10);
-    } else if (pSealType === 'K40') {
-      sealGrooveW = 6.5;
-      sealRootDia = Math.max(rodD + 8, boreD - 10);
+    // Groove sizes 1:1 from the maker housing tables (same source as the 2D section and part sheets):
+    //   K16 → D-A-S compact set type A (B+S Table XLIII, ISO 6547 bores): seal groove d1 between two steps d2, piston OD d3
+    //   K40 → Glyd Ring (Trelleborg Table 100, ISO 7425-1) between two Slydring guides (ISO 10766), land gap per Slydring table
+    //   K21 → no housing table: previous schematic sizes, named as such
+    let sealGrooveW = 10;
+    let sealRootDia = Math.max(rodD + 8, boreD - 10);
+    let guideW = 9.0;
+    let guideRootDia = Math.max(rodD + 6, boreD - 6);
+    let guideOD = boreD - 0.2;
+    let landDia = boreD - 0.6;
+    let midLandW = 7.0;
+    let pistonHousingSource = 'schematic (no housing table for this seal type)';
+    const das = pSealType === 'K16' ? dasCompactFor(boreD) : undefined;
+    const glyd = pSealType === 'K40' ? glydRingFor(boreD) : undefined;
+    const pGuide = slydringFor(SLYDRING_PISTON, boreD);
+    if (das) {
+      sealGrooveW = Number((das.L1 - 2 * das.L2).toFixed(2));
+      sealRootDia = das.d1;
+      guideW = das.L2;
+      guideRootDia = das.d2;
+      guideOD = boreD;
+      landDia = das.d3;
+      midLandW = 0;
+      pistonHousingSource = `D-A-S type A, B+S Table XLIII (ISO 6547)${das.d3Misprint ? ' — d3 misprinted in the catalogue, not verified' : ''}`;
+    } else if (glyd && pGuide) {
+      const clr = slydringClearance(boreD);
+      sealGrooveW = glyd.width;
+      sealRootDia = Number((boreD - glyd.offset).toFixed(2));
+      guideW = pGuide.width;
+      guideRootDia = Number((boreD - pGuide.offset).toFixed(2));
+      guideOD = boreD;
+      landDia = Number((boreD - 2 * (clr?.min ?? 0.3)).toFixed(2));
+      midLandW = Math.max(3, Math.round(0.04 * boreD));
+      pistonHousingSource = `Glyd Ring Table 100 (ISO 7425-1) + Slydring ${pGuide.series} (ISO 10766)`;
     }
 
-    const guideW = 9.0;
-    const guideRootDia = Math.max(rodD + 6, boreD - 6);
-    const guideOD = boreD - 0.2;
-    const landDia = boreD - 0.6; // Bearing clearance diameter (ISO 7425 land)
-
     // Segment widths along piston length
-    const midLandW = 7.0;
     const remainingW = Math.max(12, pistonLen - (guideW * 2 + sealGrooveW + midLandW * 2));
     const rearLandW = Math.round(remainingW / 2);
     const frontLandW = remainingW - rearLandW;
@@ -1593,7 +1613,7 @@ export class CrossModuleBridge {
     });
 
     // 4c. Center Land Collar 1
-    parts.push({
+    if (midLandW > 0) parts.push({
       id: `cyl-piston-land-mid1-${stamp}`,
       kind: 'cylinder',
       name: `Piston Orta Faturası 1 (Center Land 1 Ø${landDia.toFixed(1)} L=${midLandW})`,
@@ -1631,7 +1651,7 @@ export class CrossModuleBridge {
     });
 
     // 4e. Center Land Collar 2
-    parts.push({
+    if (midLandW > 0) parts.push({
       id: `cyl-piston-land-mid2-${stamp}`,
       kind: 'cylinder',
       name: `Piston Orta Faturası 2 (Center Land 2 Ø${landDia.toFixed(1)} L=${midLandW})`,
@@ -2000,6 +2020,7 @@ export class CrossModuleBridge {
       : pSealType === 'K21'
       ? `Kastaş K21 PU Hidrolik U-Cup Piston Keçesi (PU U-Cup Ø${boreD}x${sealGrooveW})`
       : `Kastaş K16 Kompakt Takım Piston Keçesi (PU/NBR Compact Seal Ø${boreD}x${sealGrooveW})`;
+    const sealHousingNote = `Groove: ${pistonHousingSource}; root Ø${sealRootDia} × ${sealGrooveW} mm.`;
 
     const sealProfileColor = pSealType === 'K40' ? '#d97706' : pSealType === 'K21' ? '#06b6d4' : '#f59e0b';
     const sealProfileStd = pSealType === 'K40' ? 'Kastaş K40 / ISO 7425-1' : pSealType === 'K21' ? 'Kastaş K21 / ISO 7425-1' : 'Kastaş K16 / ISO 7425-1';
@@ -2026,7 +2047,7 @@ export class CrossModuleBridge {
         innerDiameter: sealRootDia,
         depth: sealGrooveW,
       },
-      manufacturingNotes: sealProfileNotes,
+      manufacturingNotes: [...sealProfileNotes, sealHousingNote],
       designStandard: sealProfileStd,
     });
 
@@ -2052,11 +2073,16 @@ export class CrossModuleBridge {
       designStandard: 'Kastaş K73 / ISO 10766',
     });
 
-    // 13. Front Gland DU Bronze/PTFE Rod Guide Bushing
+    // 13. Rod guide ring: Slydring rod table (ISO 10766); fallback to the previous bushing.
+    const rGuide = slydringFor(SLYDRING_ROD, rodD);
+    const rodGuideOD = rGuide ? Number((rodD + rGuide.offset).toFixed(2)) : rodD + 8;
+    const rodGuideW = rGuide ? rGuide.width : 18;
     parts.push({
       id: `cyl-gland-bushing-${stamp}`,
       kind: 'washer',
-      name: `Boğaz Kılavuz Yataklama Burcu (Bronze/PTFE Rod Guide Bushing Ø${rodD + 8}/Ø${rodD} L=18)`,
+      name: rGuide
+        ? `Mil Yataklama Bandı (Rod Guide Ring ${rGuide.series} Ø${rodGuideOD}/Ø${rodD} × ${rodGuideW} - ISO 10766)`
+        : `Boğaz Kılavuz Yataklama Burcu (Bronze/PTFE Rod Guide Bushing Ø${rodD + 8}/Ø${rodD} L=18)`,
       color: '#b45309', // Bronze
       visible: true,
       locked: false,
@@ -2066,20 +2092,25 @@ export class CrossModuleBridge {
       rotation: { x: 0, y: 0, z: 0 },
       scale: { x: 1, y: 1, z: 1 },
       params: {
-        diameter: rodD + 8,
+        diameter: rodGuideOD,
         innerDiameter: rodD,
-        depth: 18,
+        depth: rodGuideW,
       },
-      manufacturingNotes: ['DU dry bearing bushing (steel backed with sintered porous bronze and PTFE overlay per ISO 7425-2).'],
-      designStandard: 'ISO 7425-2 / DIN 1494',
+      manufacturingNotes: rGuide
+        ? [`Groove D2 = Ø${rodGuideOD} H8 × ${rodGuideW} mm from the Slydring rod table (Trelleborg, ISO 10766).`]
+        : ['DU dry bearing bushing; no housing table for this rod diameter.'],
+      designStandard: rGuide ? 'ISO 10766' : 'DIN 1494',
     });
 
     // 14. Dynamic Rod Seal in Front Gland (K33 / K35)
     const rSealType = params.rodSealType || 'K33';
+    // Rod seal groove 1:1 from the Stepseal 2K table (ISO 7425-2), as in the 2D section; fallback is schematic.
+    const rRow = stepsealFor(rodD);
+    const rodSealOD = rRow ? Number((rodD + rRow.offset).toFixed(2)) : rodD + 12;
+    const rodSealDepth = rRow ? rRow.width : rSealType === 'K35' ? 11 : 9.5;
     const rodSealName = rSealType === 'K35'
-      ? `Kastaş K35 Çift Dudaklı Boğaz Keçesi (Tandem Rod Seal Ø${rodD + 12}/Ø${rodD} x 11)`
-      : `Kastaş K33 Asimetrik PU Boğaz Keçesi (Rod U-Cup Seal Ø${rodD + 12}/Ø${rodD} x 9.5)`;
-    const rodSealDepth = rSealType === 'K35' ? 11 : 9.5;
+      ? `Kastaş K35 Çift Dudaklı Boğaz Keçesi (Tandem Rod Seal Ø${rodSealOD}/Ø${rodD} x ${rodSealDepth})`
+      : `Kastaş K33 Asimetrik PU Boğaz Keçesi (Rod U-Cup Seal Ø${rodSealOD}/Ø${rodD} x ${rodSealDepth})`;
     const rodSealNotes = rSealType === 'K35'
       ? ['Twin-lip heavy-duty PU tandem rod seal with POM anti-extrusion ring at the heel.']
       : ['Asymmetric single-lip PU rod seal energized by hydraulic system pressure.'];
@@ -2097,25 +2128,28 @@ export class CrossModuleBridge {
       rotation: { x: 0, y: 0, z: 0 },
       scale: { x: 1, y: 1, z: 1 },
       params: {
-        diameter: rodD + 12,
+        diameter: rodSealOD,
         innerDiameter: rodD,
         depth: rodSealDepth,
       },
-      manufacturingNotes: rodSealNotes,
+      manufacturingNotes: [
+        ...rodSealNotes,
+        rRow ? `Groove D1 = Ø${rodSealOD} H9 × ${rodSealDepth} mm, Stepseal 2K Table XII (ISO 7425-2).` : 'Groove schematic: no housing table for this rod diameter.',
+      ],
       designStandard: rSealType === 'K35' ? 'Kastaş K35 / ISO 5597' : 'Kastaş K33 / ISO 5597',
     });
 
     // 15. Wiper Scraper Seal (K01 PU Snap-in or K03 Metal Caged)
     const wType = params.wiperType || 'K01';
     const wiperName = wType === 'K03'
-      ? `Kastaş K03 Sac Gövdeli Sıyırıcı Toz Keçesi (Metal-Caged Scraper Wiper Ø${rodD + 14}/Ø${rodD} x 7)`
-      : `Kastaş K01 Geçmeli PU Toz Keçesi (Snap-In Wiper Ø${rodD + 10}/Ø${rodD} x 5)`;
+      ? `Kastaş K07 Sac Gövdeli Sıyırıcı Toz Keçesi (Metal-Caged Scraper Wiper Ø${rodD + 14}/Ø${rodD} x 7)`
+      : `Kastaş K05 Geçmeli PU Toz Keçesi (Snap-In Wiper Ø${rodD + 10}/Ø${rodD} x 5)`;
     const wiperOD = wType === 'K03' ? rodD + 14 : rodD + 10;
     const wiperDepth = wType === 'K03' ? 7 : 5;
     const wiperColor = wType === 'K03' ? '#64748b' : '#38bdf8';
     const wiperNotes = wType === 'K03'
-      ? ['Precision L-shaped steel casing press-fit into ISO 6195 Type B housing with NBR/PU acute scraper lip.']
-      : ['Snap-in flexible polyurethane wiper seated in internal housing groove per ISO 6195 Type A.'];
+      ? ['Precision L-shaped steel casing press-fit into ISO 6195 Type B housing with NBR/PU acute scraper lip.', 'Housing size not verified: no readable ISO 6195 / maker table.']
+      : ['Snap-in flexible polyurethane wiper seated in internal housing groove per ISO 6195 Type A.', 'Housing size not verified: no readable ISO 6195 / maker table.'];
 
     parts.push({
       id: `cyl-seal-wiper-${stamp}`,
