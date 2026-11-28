@@ -147817,5 +147817,57 @@
     "ja": "質量と端速度は上のシリンダ入力から取得します。スピア = ロッド径、デッド長 3 mm、1.5 × 定格圧力は初期値でありカタログ値ではありません。",
     "ko": "질량과 끝단 속도는 위의 실린더 입력에서 가져옵니다. 스피어 = 로드 Ø, 데드 길이 3 mm, 1.5 × 정격 압력은 시작값이며 카탈로그 데이터가 아닙니다.",
     "ar": "الكتلة وسرعة الطرف مأخوذتان من مدخلات الأسطوانة أعلاه. المسمار = قطر العمود، والطول الميت 3 مم و1.5 × الضغط الاسمي قيم ابتدائية وليست بيانات كتالوج."
+  },
+  "Pneumatic: piston and rod seals follow the cylinder maker. No housing table is available here, so seal grooves are not drawn to scale. Air cushioning and valve sizing are on the Cushioning tab.": {
+    "tr": "Pnömatik: piston ve mil keçeleri silindir üreticisine göre seçilir. Burada yuva tablosu yok, bu yüzden keçe kanalları ölçekli çizilmez. Hava yastıklama ve valf boyutlandırma Yastıklama sekmesinde.",
+    "de": "Pneumatik: Kolben- und Stangendichtungen richten sich nach dem Zylinderhersteller. Hier liegt keine Einbauraumtabelle vor, daher werden die Nuten nicht maßstäblich gezeichnet. Luftdämpfung und Ventilauslegung stehen im Reiter Dämpfung.",
+    "es": "Neumática: las juntas de pistón y vástago dependen del fabricante del cilindro. No hay tabla de alojamientos, por lo que las ranuras no se dibujan a escala. La amortiguación neumática y el dimensionado de válvulas están en la pestaña Amortiguación.",
+    "fr": "Pneumatique : les joints de piston et de tige suivent le fabricant du vérin. Aucune table de logement n’est disponible ici, les gorges ne sont donc pas dessinées à l’échelle. L’amortissement pneumatique et le dimensionnement des vannes sont dans l’onglet Amortissement.",
+    "it": "Pneumatica: le guarnizioni di pistone e stelo seguono il costruttore del cilindro. Qui non c’è una tabella delle sedi, quindi le cave non sono disegnate in scala. Ammortizzo pneumatico e dimensionamento valvole sono nella scheda Ammortizzo.",
+    "pt": "Pneumática: as vedações de pistão e haste seguem o fabricante do cilindro. Não há tabela de alojamentos aqui, portanto os canais não são desenhados em escala. Amortecimento pneumático e dimensionamento de válvulas estão na aba Amortecimento.",
+    "ru": "Пневматика: уплотнения поршня и штока выбираются по производителю цилиндра. Таблицы посадочных мест здесь нет, поэтому канавки не рисуются в масштабе. Пневмодемпфирование и подбор клапана — на вкладке Демпфирование.",
+    "zh": "气动：活塞和活塞杆密封按气缸制造商选型。此处没有沟槽尺寸表，因此密封沟槽不按比例绘制。气缓冲和阀选型在“缓冲”选项卡中。",
+    "ja": "空圧：ピストンおよびロッドシールはシリンダメーカーに従います。ここには溝寸法表がないため、シール溝は縮尺どおりに描かれません。エアクッションとバルブ選定はクッションタブにあります。",
+    "ko": "공압: 피스톤 및 로드 씰은 실린더 제조사를 따릅니다. 여기에는 하우징 표가 없어 씰 홈은 축척대로 그려지지 않습니다. 공기 쿠션과 밸브 선정은 쿠션 탭에 있습니다.",
+    "ar": "هوائي: تتبع موانع تسرب المكبس والعمود صانع الأسطوانة. لا يتوفر هنا جدول للمجاري، لذا لا تُرسم مجاري الحشوات بمقياس رسم. التوسيد الهوائي وتحديد الصمام في تبويب التوسيد."
+  },
+  "Pneumatic mode: air cushion (adiabatic compression) and valve / hose sizing for the ISO 15552 size of this bore. Speed comes from the flow input; the hydraulic cushioning model does not apply to air.": {
+    "tr": "Pnömatik mod: bu çapın ISO 15552 ölçüsü için hava yastığı (adyabatik sıkıştırma) ile valf / hortum boyutlandırma. Hız debi girdisinden gelir; hidrolik yastıklama modeli hava için geçerli değildir.",
+    "de": "Pneumatikmodus: Luftdämpfung (adiabatische Verdichtung) und Ventil-/Schlauchauslegung für die ISO-15552-Größe dieser Bohrung. Die Geschwindigkeit stammt aus der Volumenstrom-Eingabe; das hydraulische Dämpfungsmodell gilt nicht für Luft.",
+    "es": "Modo neumático: amortiguación de aire (compresión adiabática) y dimensionado de válvula / manguera para el tamaño ISO 15552 de este diámetro. La velocidad procede del caudal; el modelo hidráulico no se aplica al aire.",
+    "fr": "Mode pneumatique : amortissement par air (compression adiabatique) et dimensionnement vanne / tuyau pour la taille ISO 15552 de cet alésage. La vitesse vient du débit saisi ; le modèle hydraulique ne s’applique pas à l’air.",
+    "it": "Modalità pneumatica: ammortizzo ad aria (compressione adiabatica) e dimensionamento valvola / tubo per la taglia ISO 15552 di questo alesaggio. La velocità deriva dalla portata; il modello idraulico non vale per l’aria.",
+    "pt": "Modo pneumático: amortecimento a ar (compressão adiabática) e dimensionamento de válvula / mangueira para o tamanho ISO 15552 deste diâmetro. A velocidade vem da vazão; o modelo hidráulico não se aplica ao ar.",
+    "ru": "Пневморежим: воздушное демпфирование (адиабатическое сжатие) и подбор клапана / шланга для типоразмера ISO 15552 этого диаметра. Скорость берётся из расхода; гидравлическая модель демпфирования к воздуху не применима.",
+    "zh": "气动模式：按此缸径的 ISO 15552 规格计算气缓冲（绝热压缩）及阀 / 软管选型。速度来自流量输入；液压缓冲模型不适用于空气。",
+    "ja": "空圧モード：この内径の ISO 15552 サイズに対するエアクッション（断熱圧縮）とバルブ / ホース選定。速度は流量入力から求めます。油圧クッションモデルは空気には適用されません。",
+    "ko": "공압 모드: 이 내경의 ISO 15552 사이즈에 대한 공기 쿠션(단열 압축) 및 밸브/호스 선정. 속도는 유량 입력에서 구하며, 유압 쿠션 모델은 공기에 적용되지 않습니다.",
+    "ar": "الوضع الهوائي: توسيد هوائي (انضغاط أديباتي) وتحديد الصمام / الخرطوم لمقاس ISO 15552 لهذا القطر. السرعة من مدخل التدفق؛ نموذج التوسيد الهيدروليكي لا ينطبق على الهواء."
+  },
+  "This bore is not an ISO 15552 size: air cushioning is not calculated.": {
+    "tr": "Bu çap bir ISO 15552 ölçüsü değil: hava yastıklama hesaplanmadı.",
+    "de": "Diese Bohrung ist keine ISO-15552-Größe: Luftdämpfung wird nicht berechnet.",
+    "es": "Este diámetro no es un tamaño ISO 15552: no se calcula la amortiguación.",
+    "fr": "Cet alésage n’est pas une taille ISO 15552 : l’amortissement n’est pas calculé.",
+    "it": "Questo alesaggio non è una taglia ISO 15552: l’ammortizzo non è calcolato.",
+    "pt": "Este diâmetro não é um tamanho ISO 15552: o amortecimento não é calculado.",
+    "ru": "Этот диаметр не входит в ряд ISO 15552: демпфирование не рассчитывается.",
+    "zh": "该缸径不属于 ISO 15552 规格：不计算气缓冲。",
+    "ja": "この内径は ISO 15552 サイズではありません：エアクッションは計算されません。",
+    "ko": "이 내경은 ISO 15552 사이즈가 아닙니다: 공기 쿠션을 계산하지 않습니다.",
+    "ar": "هذا القطر ليس مقاس ISO 15552: لم يُحسب التوسيد الهوائي."
+  },
+  "Pneumatic mode: the Kastaş seals and PV envelope below are hydraulic data. Pneumatic piston and rod seals come from the cylinder maker.": {
+    "tr": "Pnömatik mod: aşağıdaki Kastaş keçeleri ve PV zarfı hidrolik veridir. Pnömatik piston ve mil keçeleri silindir üreticisinden gelir.",
+    "de": "Pneumatikmodus: Die Kastaş-Dichtungen und die PV-Hüllkurve unten sind Hydraulikdaten. Pneumatische Kolben- und Stangendichtungen kommen vom Zylinderhersteller.",
+    "es": "Modo neumático: las juntas Kastaş y la envolvente PV de abajo son datos hidráulicos. Las juntas neumáticas provienen del fabricante del cilindro.",
+    "fr": "Mode pneumatique : les joints Kastaş et l’enveloppe PV ci-dessous sont des données hydrauliques. Les joints pneumatiques viennent du fabricant du vérin.",
+    "it": "Modalità pneumatica: le guarnizioni Kastaş e l’inviluppo PV sotto sono dati idraulici. Le guarnizioni pneumatiche provengono dal costruttore del cilindro.",
+    "pt": "Modo pneumático: as vedações Kastaş e o envelope PV abaixo são dados hidráulicos. As vedações pneumáticas vêm do fabricante do cilindro.",
+    "ru": "Пневморежим: уплотнения Kastaş и PV-диаграмма ниже — гидравлические данные. Пневматические уплотнения поставляет производитель цилиндра.",
+    "zh": "气动模式：下方的 Kastaş 密封和 PV 包络为液压数据。气动活塞和活塞杆密封由气缸制造商提供。",
+    "ja": "空圧モード：下の Kastaş シールと PV 範囲は油圧データです。空圧用ピストン・ロッドシールはシリンダメーカーのものを使用します。",
+    "ko": "공압 모드: 아래 Kastaş 씰과 PV 범위는 유압 데이터입니다. 공압 피스톤 및 로드 씰은 실린더 제조사에서 제공합니다.",
+    "ar": "الوضع الهوائي: حشوات Kastaş ونطاق PV أدناه بيانات هيدروليكية. حشوات المكبس والعمود الهوائية تأتي من صانع الأسطوانة."
   }
 }

@@ -39,6 +39,9 @@ import { SealEnvelopeSVG } from './SealEnvelopeSVG';
 import { ManufacturingPassportCard } from './ManufacturingPassportCard';
 import { CylinderReportModal } from './CylinderReportModal';
 import { CrossModuleBridge } from '@/system/crossModuleBridge';
+import { PneumaticCircuitPanels } from '@/components/modules/mechanical/paketC/PneumaticCircuitPanels';
+import { findPneumaticSize } from '@/data/mechanical/pneumaticCylinderSeries';
+import { calculatePneumaticValve } from '@/lib/calculations/fluidPowerSizing';
 import { 
     Box, 
     ShieldCheck, 
@@ -317,6 +320,21 @@ export default function CylinderDesignModule() {
         () => (result ? partSheetInputFromResult(result, { medium: fluidMedium, bore: boreDiameterD, rod: rodDiameterD, stroke: strokeS, pressure: operatingPressureBar, pistonSeal: pistonSealType }) : null),
         [result, fluidMedium, boreDiameterD, rodDiameterD, strokeS, operatingPressureBar, pistonSealType],
     );
+    // Pneumatic mode: air-cushion and valve/hose sizing for the ISO 15552 size of the chosen bore.
+    const pneuSize = isPneumatic ? findPneumaticSize('iso15552', boreDiameterD) : undefined;
+    const pneuCircuit = useMemo(() => {
+        if (!pneuSize || !result) return null;
+        const v = result.pushSpeedMPerSec * 1000; // mm/s
+        const A = (Math.PI * boreDiameterD * boreDiameterD) / 4;
+        const flow = (A * v * ((operatingPressureBar + 1.013) / 1.013) * 60) / 1e6; // NL/min
+        let C = 1;
+        try {
+            if (flow > 0 && operatingPressureBar > 1) {
+                C = calculatePneumaticValve({ flow_nl_min: flow, upstream_bar: operatingPressureBar, downstream_bar: operatingPressureBar - 1, criticalRatio_b: 0.3 }).result.sonicConductance;
+            }
+        } catch { /* keep the default */ }
+        return { v, flow, C, time: v > 0 ? strokeS / v : 1 };
+    }, [pneuSize, result, boreDiameterD, operatingPressureBar, strokeS]);
     const currentBoreOption = boreOptions.find(b => b.boreD === boreDiameterD) ?? boreOptions[Math.min(5, boreOptions.length - 1)];
     const selectedPart = result?.billOfMaterials.find(p => p.partNumber === selectedPartNumber) ?? null;
 
@@ -1236,6 +1254,11 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
 
                             {openSections.sealing && (
                                 <div className="p-2.5 space-y-2">
+                                    {isPneumatic ? (
+                                        <p className="text-[10px] leading-relaxed text-[var(--alu-dim)] font-mono">
+                                            {t12(language, 'Pneumatic: piston and rod seals follow the cylinder maker. No housing table is available here, so seal grooves are not drawn to scale. Air cushioning and valve sizing are on the Cushioning tab.', 'Pnömatik: piston ve mil keçeleri silindir üreticisine göre seçilir. Burada yuva tablosu yok, bu yüzden keçe kanalları ölçekli çizilmez. Hava yastıklama ve valf boyutlandırma Yastıklama sekmesinde.')}
+                                        </p>
+                                    ) : (
                                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                                         <div>
                                             <label className="text-[9px] text-[var(--alu-dim)] block mb-0.5 font-mono">
@@ -1278,6 +1301,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             </select>
                                         </div>
                                     </div>
+                                    )}
 
                                     {/* Cushioning Toggles */}
                                     <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[var(--line)]/50">
@@ -2554,7 +2578,33 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                             </div>
                         )}
 
-                        {activeTab === 'cushioning' && result && (
+                        {activeTab === 'cushioning' && result && isPneumatic && (
+                            <div className="w-full space-y-4">
+                                <p className="rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-1)] p-3 text-[11px] leading-relaxed text-[var(--alu-dim)]">
+                                    {pneuSize
+                                        ? t12(language, 'Pneumatic mode: air cushion (adiabatic compression) and valve / hose sizing for the ISO 15552 size of this bore. Speed comes from the flow input; the hydraulic cushioning model does not apply to air.', 'Pnömatik mod: bu çapın ISO 15552 ölçüsü için hava yastığı (adyabatik sıkıştırma) ile valf / hortum boyutlandırma. Hız debi girdisinden gelir; hidrolik yastıklama modeli hava için geçerli değildir.')
+                                        : t12(language, 'This bore is not an ISO 15552 size: air cushioning is not calculated.', 'Bu çap bir ISO 15552 ölçüsü değil: hava yastıklama hesaplanmadı.')}
+                                </p>
+                                {pneuSize && pneuCircuit && (
+                                    <PneumaticCircuitPanels
+                                        key={`${boreDiameterD}-${rodDiameterD}`}
+                                        size={pneuSize}
+                                        supply_bar={operatingPressureBar}
+                                        stroke_mm={strokeS}
+                                        load_n={0}
+                                        direction="extend"
+                                        efficiency={mechanicalEfficiency}
+                                        criticalRatio_b={0.3}
+                                        movingMass_kg={movingMassKg}
+                                        endSpeed_mm_s={pneuCircuit.v}
+                                        requiredFlow_nl_min={pneuCircuit.flow}
+                                        requiredC={pneuCircuit.C}
+                                        requestedStrokeTime_s={pneuCircuit.time}
+                                    />
+                                )}
+                            </div>
+                        )}
+                        {activeTab === 'cushioning' && result && !isPneumatic && (
                             <div className="w-full space-y-3 font-mono">
                                 {/* Interactive End-of-Stroke Cushioning Deceleration Profile & Pressure Spike Graph */}
                                 <CushioningProfileSVG
@@ -2699,6 +2749,11 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
 
                         {activeTab === 'seals' && result && (
                             <div className="w-full space-y-3 font-mono">
+                                {isPneumatic && (
+                                    <p className="rounded-[var(--radius-s)] border border-[var(--warn)] bg-[var(--bg-1)] p-3 text-[11px] leading-relaxed text-[var(--warn)]">
+                                        {t12(language, 'Pneumatic mode: the Kastaş seals and PV envelope below are hydraulic data. Pneumatic piston and rod seals come from the cylinder maker.', 'Pnömatik mod: aşağıdaki Kastaş keçeleri ve PV zarfı hidrolik veridir. Pnömatik piston ve mil keçeleri silindir üreticisinden gelir.')}
+                                    </p>
+                                )}
                                 {/* Interactive Sealing Architecture & PV Operating Envelope Visualizer */}
                                 <SealEnvelopeSVG
                                     pistonSealType={pistonSealType}
