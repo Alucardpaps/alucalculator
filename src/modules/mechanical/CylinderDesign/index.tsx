@@ -39,6 +39,7 @@ import { SealEnvelopeSVG } from './SealEnvelopeSVG';
 import { ManufacturingPassportCard } from './ManufacturingPassportCard';
 import { CylinderReportModal } from './CylinderReportModal';
 import { CrossModuleBridge } from '@/system/crossModuleBridge';
+import { ROD_TO_SHAFT_KEY, rodInputFromCylinder, rodShaftSegments } from '@/system/cylinderSolids';
 import { PneumaticCircuitPanels } from '@/components/modules/mechanical/paketC/PneumaticCircuitPanels';
 import { findPneumaticSize } from '@/data/mechanical/pneumaticCylinderSeries';
 import { calculatePneumaticValve } from '@/lib/calculations/fluidPowerSizing';
@@ -418,6 +419,21 @@ export default function CylinderDesignModule() {
     }, [isPlaying, stepAnimation]);
 
     // Handle 3D CAD export
+    // Open the piston rod in Shaft Design (/shafts) with the same segments the 3D export builds.
+    const handleOpenRodInShafts = () => {
+        if (!result) return;
+        const rodInput = rodInputFromCylinder({
+            rodD: rodDiameterD, strokeS, pistonLen: result.pistonLengthMm, glandLen: result.glandLengthMm,
+            cushionLen: result.cushionLengthMm || Math.max(20, Math.round(boreDiameterD * 0.35)), rearCushion: hasCushioningRear,
+            rodEnd: rodEndType, rodEndThread: result.rodEndThread,
+        });
+        const segments = rodShaftSegments(rodInput);
+        try {
+            sessionStorage.setItem(ROD_TO_SHAFT_KEY, JSON.stringify({ segments, name: `Piston rod Ø${rodDiameterD} f7`, t: Date.now() }));
+        } catch { /* private mode: the page opens with its defaults */ }
+        window.location.href = '/shafts/';
+    };
+
     const handleExportTo3D = () => {
         if (!result) return;
         // Real data, no bore-band guesses: tie-rod Ø and square head E from the ISO 6020-2 table
@@ -673,6 +689,15 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                         >
                             <Sparkles size={13} />
                             <span className="hidden md:inline">{exportSuccess ? t12(language, 'Exported!', '3D CAD Açıldı!') : t12(language, '3D CAD Studio', '3D CAD Studio')}</span>
+                        </button>
+
+                        {/* Piston rod → Shaft Design */}
+                        <button
+                            onClick={handleOpenRodInShafts}
+                            className="px-2 py-1 rounded bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-xs font-mono text-[var(--cyan)] hover:text-[var(--ink)] flex items-center gap-1.5 transition-colors"
+                            title={t12(language, 'Open the piston rod in Shaft Design', 'Piston milini Mil Tasarımı modülünde aç')}
+                        >
+                            <span className="font-bold">{t12(language, 'Rod → Shaft', 'Mil → Mil Tasarımı')}</span>
                         </button>
 
                         {/* Technical Report & Datasheet Modal Button */}

@@ -13,7 +13,8 @@ import { taperAngleLabels } from '@/lib/fastener/taperAngle';
 
 import { useAssemblyStore } from '@/lib/store/assemblyStore';
 import { useOSStore } from '@/store/osStore';
-import { useDesignStore, type DesignPart, type SubAssembly } from '@/design-studio/designStore';
+import { useDesignStore, customCADGeometries, type DesignPart, type SubAssembly } from '@/design-studio/designStore';
+import { buildClevisForkSolid, buildPistonSolid, buildRodSolid, rodInputFromCylinder, rodJournalDia } from './cylinderSolids';
 import { useCadStore } from '@/cad/store/cadStore';
 import { CadEntity, Point, createLineEntity, createCircleEntity, createGearEntity, createPolylineEntity } from '@/cad/kernel/types';
 import { ISO_METRIC_HOLES } from '@/design-studio/holeStandards';
@@ -1285,7 +1286,6 @@ export class CrossModuleBridge {
         length: tubeLen,
         radius: tubeOD / 2,
         height: tubeLen,
-        cutaway: 'quarter',
       },
       manufacturingFormulas: [
         { label: 'İç Çap (Bore)', formula: 'D', result: `Ø${boreD} mm (H8)`, standard: 'ISO 3320 / ISO 286' },
@@ -1294,32 +1294,8 @@ export class CrossModuleBridge {
       ],
       manufacturingNotes: [
         `Seamless cold drawn steel tube E355/St52-BK+S honed to Ra <= 0.20 um per ISO 3320.`,
-        `Exported as a 270° shell plus a 90° closure shell: hide the closure shell to see the piston seal grooves and guide rings.`
+        `One hollow solid (ID Ø${boreD} H8, wall ${tubeWallT.toFixed(1)} mm). To see the piston and seals use the studio section tool, not a split body.`
       ],
-      designStandard: 'ISO 6020-2 / DIN 2413',
-    });
-
-    // 1b. Complementary 90° Tube Closure Shell (Toggleable via eye icon in tree)
-    parts.push({
-      id: `cyl-tube-cover-${stamp}`,
-      kind: 'tube',
-      name: `Silindir Borusu Kesit Kapağı (Tube Cutaway Closure Shell 90° - Aç/Kapat)`,
-      color: '#2a3c54',
-      visible: true, // Closed tube by default; hide this shell in the tree to inspect the piston and seals
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyBarrel,
-      position: { x: 0, y: 0, z: tubeLen / 2 },
-      rotation: { x: 0, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: {
-        diameter: tubeOD,
-        wall: tubeWallT,
-        length: tubeLen,
-        radius: tubeOD / 2,
-        height: tubeLen,
-        cutaway: 'cover',
-      },
       designStandard: 'ISO 6020-2 / DIN 2413',
     });
 
@@ -1587,147 +1563,52 @@ export class CrossModuleBridge {
     const zFrontGuide = zPistonStart + rearLandW + guideW + midLandW * 2 + sealGrooveW + guideW / 2;
     const zFrontLand = zPistonStart + pistonLen - frontLandW / 2;
 
-    // 4. Physical Stepped Piston Body with CNC Grooves (Coaxial Z)
-    // 4a. Rear Land Collar
-    parts.push({
-      id: `cyl-piston-land-rear-${stamp}`,
-      kind: 'cylinder',
-      name: `Piston Arka Faturası (Piston Rear Land Ø${landDia.toFixed(1)} L=${rearLandW})`,
-      color: '#0284c7',
-      visible: true,
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyPistonRod,
-      position: { x: 0, y: 0, z: zRearLand },
-      rotation: { x: 90, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: { diameter: landDia, length: rearLandW, radius: landDia / 2, height: rearLandW },
-      designStandard: 'ISO 6020-2 / ISO 7425-1',
-    });
-
-    // 4b. Rear Guide Ring Channel Core
-    parts.push({
-      id: `cyl-piston-core-guide-r-${stamp}`,
-      kind: 'cylinder',
-      name: `Piston Arka Yataklama Kanalı Yuvası (Rear Guide Channel Core Ø${guideRootDia} L=${guideW})`,
-      color: '#0369a1',
-      visible: true,
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyPistonRod,
-      position: { x: 0, y: 0, z: zRearGuide },
-      rotation: { x: 90, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: { diameter: guideRootDia, length: guideW, radius: guideRootDia / 2, height: guideW },
-      designStandard: 'Kastaş K73 / ISO 7425',
-    });
-
-    // 4c. Center Land Collar 1
-    if (midLandW > 0) parts.push({
-      id: `cyl-piston-land-mid1-${stamp}`,
-      kind: 'cylinder',
-      name: `Piston Orta Faturası 1 (Center Land 1 Ø${landDia.toFixed(1)} L=${midLandW})`,
-      color: '#0284c7',
-      visible: true,
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyPistonRod,
-      position: { x: 0, y: 0, z: zMidLand1 },
-      rotation: { x: 90, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: { diameter: landDia, length: midLandW, radius: landDia / 2, height: midLandW },
-      designStandard: 'ISO 6020-2 / ISO 7425-1',
-    });
-
-    // 4d. Main Dynamic Seal Groove Channel Core
-    parts.push({
-      id: `cyl-piston-core-seal-${stamp}`,
-      kind: 'cylinder',
-      name: `Piston Ana Keçe Kanal Yuvası (Seal Groove Core Ø${sealRootDia} L=${sealGrooveW})`,
-      color: '#0369a1',
-      visible: true,
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyPistonRod,
-      position: { x: 0, y: 0, z: zSealGroove },
-      rotation: { x: 90, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: { diameter: sealRootDia, length: sealGrooveW, radius: sealRootDia / 2, height: sealGrooveW },
-      manufacturingFormulas: [
-        { label: 'Kanal Dibi Çapı', formula: 'd_groove', result: `Ø${sealRootDia} mm (h9)`, standard: 'ISO 7425-1' },
-        { label: 'Kanal Genişliği', formula: 'L_groove', result: `${sealGrooveW} mm (+0.2)`, standard: 'ISO 7425-1' },
-      ],
-      designStandard: 'ISO 7425-1',
-    });
-
-    // 4e. Center Land Collar 2
-    if (midLandW > 0) parts.push({
-      id: `cyl-piston-land-mid2-${stamp}`,
-      kind: 'cylinder',
-      name: `Piston Orta Faturası 2 (Center Land 2 Ø${landDia.toFixed(1)} L=${midLandW})`,
-      color: '#0284c7',
-      visible: true,
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyPistonRod,
-      position: { x: 0, y: 0, z: zMidLand2 },
-      rotation: { x: 90, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: { diameter: landDia, length: midLandW, radius: landDia / 2, height: midLandW },
-      designStandard: 'ISO 6020-2 / ISO 7425-1',
-    });
-
-    // 4f. Front Guide Ring Channel Core
-    parts.push({
-      id: `cyl-piston-core-guide-f-${stamp}`,
-      kind: 'cylinder',
-      name: `Piston Ön Yataklama Kanalı Yuvası (Front Guide Channel Core Ø${guideRootDia} L=${guideW})`,
-      color: '#0369a1',
-      visible: true,
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyPistonRod,
-      position: { x: 0, y: 0, z: zFrontGuide },
-      rotation: { x: 90, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: { diameter: guideRootDia, length: guideW, radius: guideRootDia / 2, height: guideW },
-      designStandard: 'Kastaş K73 / ISO 7425',
-    });
-
-    // 4g. Front Land Collar
-    parts.push({
-      id: `cyl-piston-land-front-${stamp}`,
-      kind: 'cylinder',
-      name: `Piston Ön Faturası (Piston Front Land Ø${landDia.toFixed(1)} L=${frontLandW})`,
-      color: '#0284c7',
-      visible: true,
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyPistonRod,
-      position: { x: 0, y: 0, z: zFrontLand },
-      rotation: { x: 90, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: { diameter: landDia, length: frontLandW, radius: landDia / 2, height: frontLandW },
-      designStandard: 'ISO 6020-2 / ISO 7425-1',
-    });
-
-    // 5a. Rear Cushioning Spear Boss (when rear cushioning active)
-    if (params.hasCushioningRear !== false) {
+    // 4. Piston: ONE revolved solid (bore = rod journal Ø) with its seal / guide grooves and, when rear
+    //    cushioning is on, the rear cushion spear (it doubles as the piston nut on the journal thread).
+    const journalDia = rodJournalDia(rodD);
+    const rearSpear = params.hasCushioningRear !== false ? { dia: cushionDia, len: cushionLen } : null;
+    {
+      const bands: { x0: number; x1: number; r: number }[] = [];
+      let x = 0;
+      for (const [w, d] of [
+        [rearLandW, landDia], [guideW, guideRootDia], [midLandW, landDia], [sealGrooveW, sealRootDia],
+        [midLandW, landDia], [guideW, guideRootDia], [frontLandW, landDia],
+      ] as const) {
+        bands.push({ x0: x, x1: x + w, r: d / 2 });
+        x += w;
+      }
+      const pistonBodyLen = x;
+      const geom = buildPistonSolid({ boreOnRod: journalDia, pistonLen: pistonBodyLen, bands, spear: rearSpear });
+      const id = `cyl-piston-${stamp}`;
+      customCADGeometries.set(id, geom);
       parts.push({
-        id: `cyl-cushion-spear-rear-${stamp}`,
-        kind: 'cylinder',
-        name: `Arka Yastıklama Mızrağı Faturası (Rear Cushioning Spear Boss Ø${cushionDia} L=${cushionLen})`,
-        color: '#334155',
+        id,
+        kind: 'imported-model',
+        name: `Piston (Ø${landDia.toFixed(1)} / bore Ø${journalDia} H7, L=${pistonBodyLen}${rearSpear ? ` + spear Ø${cushionDia}×${cushionLen}` : ''})`,
+        color: '#0284c7',
         visible: true,
         locked: false,
         parentId: null,
         subAssemblyId: subAssyPistonRod,
-        position: { x: 0, y: 0, z: zPistonStart - cushionLen / 2 },
-        rotation: { x: 90, y: 0, z: 0 },
+        position: { x: 0, y: 0, z: zPistonStart },
+        rotation: { x: 0, y: -90, z: 0 },
         scale: { x: 1, y: 1, z: 1 },
-        params: { diameter: cushionDia, length: cushionLen, radius: cushionDia / 2, height: cushionLen },
-        manufacturingNotes: ['15° lead-in cone on rear piston face that enters the rear cap throttle chamber for kinetic energy absorption.'],
-        designStandard: 'ISO 6020-2 / ISO/TR 10461',
+        params: {
+          diameter: landDia, length: pistonBodyLen, boreDiameter: journalDia,
+          landDiameter: landDia, sealGrooveRootDia: sealRootDia, sealGrooveWidth: sealGrooveW,
+          guideGrooveRootDia: guideRootDia, guideGrooveWidth: guideW, centreLandWidth: midLandW,
+          width: landDia, height: landDia, depth: pistonBodyLen,
+        },
+        customGeometry: geom.toJSON(),
+        manufacturingFormulas: [
+          { label: 'Keçe kanalı dibi', formula: 'd_groove', result: `Ø${sealRootDia} × ${sealGrooveW} mm (h9)`, standard: 'ISO 7425-1 / ISO 6547' },
+          { label: 'Yataklama kanalı dibi', formula: 'd_guide', result: `Ø${guideRootDia} × ${guideW} mm (h8)`, standard: 'ISO 10766' },
+        ],
+        manufacturingNotes: [
+          `Grooves: ${pistonHousingSource}.`,
+          `Single revolved solid; the seal and guide rings are separate parts seated in these grooves.`,
+        ],
+        designStandard: 'ISO 6020-2 / ISO 7425-1 / ISO 10766',
       });
     }
 
@@ -1751,59 +1632,52 @@ export class CrossModuleBridge {
       });
     }
 
-    // 6. Chrome Plated Piston Rod (Coaxial Z)
-    const rodZ = 15 + pistonLen + rodLen / 2;
-    parts.push({
-      id: `cyl-rod-${stamp}`,
-      kind: 'cylinder',
-      name: `Krom Kaplı Piston Mili (Chrome Rod Ø${rodD} f7 L=${rodLen})`,
-      color: '#e2e8f0',
-      visible: true,
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyPistonRod,
-      position: { x: 0, y: 0, z: rodZ },
-      rotation: { x: 90, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: {
-        diameter: rodD,
-        length: rodLen,
-        radius: rodD / 2,
-        height: rodLen,
-      },
-      manufacturingFormulas: [
-        { label: 'Mil Çapı (d)', formula: 'd', result: `Ø${rodD} mm (f7)`, standard: 'ISO 3320 / ISO 286' },
-        { label: 'Mil Boyu (L_rod)', formula: 'L_rod', result: `${rodLen} mm`, standard: 'ISO 6020-2' },
-        { label: 'İtme Kuvveti (F_push)', formula: 'F_push = p · A1', result: `${(params.pushForceKN || 0).toFixed(2)} kN`, standard: 'ISO 3320' },
-      ],
-      manufacturingNotes: [`Induction hardened 20MnV6/42CrMo4 steel with 25 um hard chrome plating, Ra <= 0.15 um, corrosion tested 200h NSS.`],
-      designStandard: 'ISO 6020-2 / ISO 3320',
-    });
-
-    // 7. Wrench Flats Collar on Rod (Anahtar Ağzı SW)
+    // 6. Piston rod: ONE revolved shaft from the ShaftDesign pipeline (buildMonolithicShaftSolid):
+    //    journal Ø (h7) with the piston thread through the piston, shoulder, rod Ø f7, optional male KK
+    //    thread, lead-in chamfers, wrench flats cut in the same body.
     const wrenchW = Math.round(rodD * 0.84);
     const wrenchLen = 16;
-    const wrenchZ = 15 + pistonLen + rodLen - 30;
-    parts.push({
-      id: `cyl-rod-wrench-flats-${stamp}`,
-      kind: 'box',
-      name: `Mil Anahtar Ağzı (Wrench Flats SW=${wrenchW} L=${wrenchLen})`,
-      color: '#cbd5e1',
-      visible: true,
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyPistonRod,
-      position: { x: 0, y: 0, z: wrenchZ },
-      rotation: { x: 0, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: {
-        width: wrenchW,
-        height: rodD,
-        depth: wrenchLen,
-      },
-      designStandard: 'DIN 24338 / ISO 6020-2',
-    });
-
+    const rodTipZ = 15 + pistonLen + rodLen;
+    {
+      const journalStartZ = zPistonStart - (rearSpear ? rearSpear.len : 0);
+      const rodInput = rodInputFromCylinder({ rodD, strokeS, pistonLen, glandLen, cushionLen, rearCushion: !!rearSpear, rodEnd, rodEndThread: params.rodEndThread });
+      const journalLen = rodInput.journalLen;
+      const male = rodInput.maleThread;
+      const built = buildRodSolid(rodInput);
+      const id = `cyl-rod-${stamp}`;
+      customCADGeometries.set(id, built.geometry);
+      parts.push({
+        id,
+        kind: 'imported-model',
+        name: `Krom Kaplı Piston Mili (Chrome Rod Ø${rodD} f7 L=${built.totalLen}${male ? ` + ${male.designation}` : ''})`,
+        color: '#e2e8f0',
+        visible: true,
+        locked: false,
+        parentId: null,
+        subAssemblyId: subAssyPistonRod,
+        position: { x: 0, y: 0, z: journalStartZ + built.totalLen / 2 },
+        rotation: { x: 0, y: -90, z: 0 },
+        scale: { x: 1, y: 1, z: 1 },
+        params: {
+          diameter: rodD, length: built.totalLen, journalDiameter: journalDia, journalLength: journalLen,
+          rodLength: rodLen, wrenchFlats: wrenchW, width: rodD, height: rodD, depth: built.totalLen,
+        },
+        customGeometry: built.geometry.toJSON(),
+        shaftSegments: built.segments,
+        manufacturingFormulas: [
+          { label: 'Mil Çapı (d)', formula: 'd', result: `Ø${rodD} mm (f7)`, standard: 'ISO 3320 / ISO 286' },
+          { label: 'Piston yatağı', formula: 'd_j', result: `Ø${journalDia} h7 × ${journalLen} mm`, standard: 'Heuristic' },
+          { label: 'Mil Boyu (L_rod)', formula: 'L_rod', result: `${built.totalLen} mm`, standard: 'ISO 6020-2' },
+          { label: 'İtme Kuvveti (F_push)', formula: 'F_push = p · A1', result: `${(params.pushForceKN || 0).toFixed(2)} kN`, standard: 'ISO 3320' },
+        ],
+        manufacturingNotes: [
+          'One solid built by the Shaft Design pipeline (/shafts): journal, shoulder, rod, KK thread, chamfers and wrench flats.',
+          `Wrench flats SW${wrenchW} × ${wrenchLen} mm near the rod end (DIN 24338).`,
+          'Induction hardened CK45 / 42CrMo4 with hard chrome plating, Ra ≤ 0.2 µm (ISO 6020-2 / ISO 3320).',
+        ],
+        designStandard: 'ISO 6020-2 / ISO 3320 / DIN 743',
+      } as DesignPart);
+    }
     // 8. Optional Stop Tube Spacer
     if (params.needsStopTube && (params.stopTubeLengthMm ?? 0) > 0) {
       const stopLen = Math.round(params.stopTubeLengthMm!);
@@ -1834,32 +1708,9 @@ export class CrossModuleBridge {
       });
     }
 
-    // 9. Rod End Attachment
-    const rodTipZ = 15 + pistonLen + rodLen;
+    // 9. Rod End Attachment (male KK thread is machined on the rod itself)
     if (rodEnd === 'male_thread') {
-      const thdDia = Math.round(rodD * 0.9);
-      const thdLen = 38;
-      parts.push({
-        id: `cyl-rod-male-thread-${stamp}`,
-        kind: 'cylinder',
-        name: `Erkek Dişli Mil Ucu (Male Thread Stud M${params.rodEndThread || `${thdDia}x2`} L=${thdLen})`,
-        color: '#94a3b8',
-        visible: true,
-        locked: false,
-        parentId: null,
-        subAssemblyId: subAssyPistonRod,
-        position: { x: 0, y: 0, z: rodTipZ + thdLen / 2 },
-        rotation: { x: 90, y: 0, z: 0 },
-        scale: { x: 1, y: 1, z: 1 },
-        params: {
-          diameter: thdDia,
-          length: thdLen,
-          radius: thdDia / 2,
-          height: thdLen,
-        },
-        manufacturingNotes: ['Metric fine thread ISO 965 6g with 45° lead-in chamfer.'],
-        designStandard: 'ISO 6020-2 / ISO 965',
-      });
+      // KK thread is part of the rod solid (ShaftDesign segment), no separate stud part
     } else if (rodEnd === 'spherical_rod_eye_ap4' || rodEnd === 'spherical_eye') {
       const eyeOD = Math.round(rodD * 1.85);
       const eyeBore = Math.max(16, Math.round(rodD * 0.65));
@@ -2682,56 +2533,28 @@ export class CrossModuleBridge {
         const earL = clevisL - baseL;
         const pinL = clevisW + 16;
 
-        // Clevis Mounting Base Plate
-        parts.push({
-          id: `cyl-rear-clevis-base-${stamp}`,
-          kind: 'box',
-          name: `Arka Çatal Gövde Tabanı (Rear Clevis Base ${clevisW}x${clevisH}x${baseL})`,
-          color: '#1b2430',
-          visible: true,
-          locked: false,
-          parentId: null,
-          subAssemblyId: subAssyHardware,
-          position: { x: 0, y: 0, z: -rearCapLen - baseL / 2 },
-          rotation: { x: 0, y: 0, z: 0 },
-          scale: { x: 1, y: 1, z: 1 },
-          params: { width: clevisW, height: clevisH, depth: baseL },
-          designStandard: 'ISO 6020-2 / MP1',
-        });
-
-        // Left Fork Ear (Sol Çatal Kulağı)
-        parts.push({
-          id: `cyl-rear-clevis-ear-l-${stamp}`,
-          kind: 'box',
-          name: `Arka Çatal Sol Kulağı (Left Fork Ear ${earThk}x${clevisH}x${earL})`,
-          color: '#1e293b',
-          visible: true,
-          locked: false,
-          parentId: null,
-          subAssemblyId: subAssyHardware,
-          position: { x: -(gapW / 2 + earThk / 2), y: 0, z: -rearCapLen - baseL - earL / 2 },
-          rotation: { x: 0, y: 0, z: 0 },
-          scale: { x: 1, y: 1, z: 1 },
-          params: { width: earThk, height: clevisH, depth: earL },
-          designStandard: 'ISO 6020-2 / MP1',
-        });
-
-        // Right Fork Ear (Sağ Çatal Kulağı)
-        parts.push({
-          id: `cyl-rear-clevis-ear-r-${stamp}`,
-          kind: 'box',
-          name: `Arka Çatal Sağ Kulağı (Right Fork Ear ${earThk}x${clevisH}x${earL})`,
-          color: '#1e293b',
-          visible: true,
-          locked: false,
-          parentId: null,
-          subAssemblyId: subAssyHardware,
-          position: { x: +(gapW / 2 + earThk / 2), y: 0, z: -rearCapLen - baseL - earL / 2 },
-          rotation: { x: 0, y: 0, z: 0 },
-          scale: { x: 1, y: 1, z: 1 },
-          params: { width: earThk, height: clevisH, depth: earL },
-          designStandard: 'ISO 6020-2 / MP1',
-        });
+        // Clevis fork: ONE solid (base + two ears, pin bore through both ears)
+        {
+          const id = `cyl-rear-clevis-${stamp}`;
+          const geom = buildClevisForkSolid({ width: clevisW, height: clevisH, baseL, earL, earThk, pinD, pinZ: -baseL - earL * 0.55 });
+          customCADGeometries.set(id, geom);
+          parts.push({
+            id,
+            kind: 'imported-model',
+            name: `Arka Çatal (Rear Clevis Fork ISO MP1 ${clevisW}x${clevisH}x${baseL + earL}, pin bore Ø${pinD})`,
+            color: '#1b2430',
+            visible: true,
+            locked: false,
+            parentId: null,
+            subAssemblyId: subAssyHardware,
+            position: { x: 0, y: 0, z: -rearCapLen },
+            rotation: { x: 0, y: 0, z: 0 },
+            scale: { x: 1, y: 1, z: 1 },
+            params: { width: clevisW, height: clevisH, depth: baseL + earL, earThickness: earThk, pinBore: pinD },
+            customGeometry: geom.toJSON(),
+            designStandard: 'ISO 6020-2 / MP1',
+          });
+        }
 
         // Cross Pivot Pin passing through both ears across the open central gap
         parts.push({

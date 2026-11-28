@@ -20,7 +20,7 @@ describe('3D export seal housings', () => {
         const p = exportParts(63, 36, 'K40');
         expect(p('cyl-seal-piston-k40').params).toMatchObject({ diameter: 63, innerDiameter: 52, depth: 4.2 });
         expect(p('cyl-seal-guide-rear').params).toMatchObject({ innerDiameter: 58, depth: 9.7 });
-        expect(p('cyl-piston-land-rear').params.diameter).toBe(62.5);
+        expect(p('cyl-piston-').params.landDiameter).toBe(62.5);
         expect(p('cyl-seal-rod').params).toMatchObject({ diameter: 46.7, depth: 4.2 });
         expect(p('cyl-gland-bushing').params).toMatchObject({ diameter: 41, depth: 5.6 });
     });
@@ -28,7 +28,7 @@ describe('3D export seal housings', () => {
         const p = exportParts(50, 28, 'K16');
         expect(p('cyl-seal-piston-k16').params).toMatchObject({ innerDiameter: 38, depth: 20.5 - 2 * 4.2 });
         expect(p('cyl-seal-guide-front').params).toMatchObject({ innerDiameter: 46, depth: 4.2 });
-        expect(p('cyl-piston-land-front').params.diameter).toBe(49.4);
+        expect(p('cyl-piston-').params.landDiameter).toBe(49.4);
     });
     it('the wiper housing is marked as not verified', () => {
         const p = exportParts(63, 36, 'K40');
@@ -55,7 +55,7 @@ describe('3D export axes', () => {
             g.computeBoundingBox();
             return g.boundingBox!.getSize(new THREE.Vector3()).multiplyScalar(10); // mm
         };
-        for (const id of ['cyl-tube-', 'cyl-rod-', 'cyl-seal-piston-k40', 'cyl-seal-rod', 'cyl-seal-guide-rear', 'cyl-piston-land-rear']) {
+        for (const id of ['cyl-tube-', 'cyl-rod-', 'cyl-seal-piston-k40', 'cyl-seal-rod', 'cyl-seal-guide-rear']) {
             const sz = worldSize(id);
             const part = last(id) as unknown as { params: Record<string, number> };
             const axial = part.params.length ?? part.params.depth;
@@ -63,7 +63,13 @@ describe('3D export axes', () => {
             expect(sz.x, id).toBeGreaterThan(sz.z > sz.x ? 0 : -1);
         }
         expect(worldSize('cyl-tube-').z).toBeGreaterThan(worldSize('cyl-tube-').y);
-        expect(last('cyl-tube-cover').visible).toBe(true);
+        // the piston (one revolved body incl. the rear spear) also lies along Z
+        const ps = worldSize('cyl-piston-');
+        expect(ps.z).toBeGreaterThanOrEqual(Number(last('cyl-piston-').params.length) - 1e-6);
+        expect(ps.z).toBeLessThan(ps.x + Number(last('cyl-piston-').params.length));
+        // one closed tube: no cutaway shell, no closure part
+        expect(parts.some((q) => q.id.startsWith('cyl-tube-cover'))).toBe(false);
+        expect(last('cyl-tube-').params.cutaway).toBeUndefined();
     });
 });
 

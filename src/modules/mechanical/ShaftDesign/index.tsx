@@ -7,7 +7,8 @@
 
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { ROD_TO_SHAFT_KEY } from '@/system/cylinderSolids';
 import { 
     useShaftDesignStore 
 } from './store';
@@ -122,6 +123,28 @@ export default function ShaftDesignModule() {
 
     const [copied, setCopied] = useState(false);
     const [inspectorOpen, setInspectorOpen] = useState(true);
+
+    // A cylinder's piston rod handed over from /cylinders ("Rod → Shaft"): load its segments once.
+    useEffect(() => {
+        let raw: string | null = null;
+        try { raw = sessionStorage.getItem(ROD_TO_SHAFT_KEY); sessionStorage.removeItem(ROD_TO_SHAFT_KEY); } catch { raw = null; }
+        if (!raw) return;
+        try {
+            const data = JSON.parse(raw) as { segments?: import('./engine').ShaftSegment[]; t?: number };
+            if (!Array.isArray(data.segments) || data.segments.length === 0 || Date.now() - (data.t ?? 0) > 600000) return;
+            const totalLength = data.segments.reduce((a, s) => a + s.length, 0);
+            const st = useShaftDesignStore.getState();
+            useShaftDesignStore.setState({
+                segments: data.segments,
+                totalLength,
+                selectedSegmentId: data.segments[0].id,
+                supportAPos: Math.round(data.segments[0].length / 2),
+                supportBPos: Math.round(totalLength - (data.segments[data.segments.length - 1].length || 20)),
+                radialLoads: st.radialLoads.map((l) => ({ ...l, position: Math.min(l.position, totalLength - 1) })),
+            });
+            useShaftDesignStore.getState().recalculate();
+        } catch { /* ignore a malformed hand-off */ }
+    }, []);
     const [selectedPreset, setSelectedPreset] = useState<string>('default');
     const [showUnderplot, setShowUnderplot] = useState(true);
     const [detailModalOpen, setDetailModalOpen] = useState(false);

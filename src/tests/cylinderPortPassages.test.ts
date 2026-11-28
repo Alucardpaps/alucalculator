@@ -38,7 +38,7 @@ describe('oil passages in the 3D export', () => {
                 barrelConnectionStyle: style, hasTieRods: style === 'tie_rod_studs', switchWindow: false,
             } as Parameters<typeof CrossModuleBridge.exportCylinderTo3D>[0]);
             const parts = useDesignStore.getState().parts;
-            const stamp = parts.find((q) => /^cyl-tube-cover-/.test(q.id))!.id.replace('cyl-tube-cover-', '');
+            const stamp = parts.filter((q) => /^cyl-tube-/.test(q.id)).slice(-1)[0].id.replace('cyl-tube-', '');
             const byRe = (re: RegExp) => parts.find((q) => re.test(q.id) && q.id.endsWith(stamp))!;
             const tube = byRe(/^cyl-tube-(?!cover)/);
             const tubeLen = Number(tube.params.length);
