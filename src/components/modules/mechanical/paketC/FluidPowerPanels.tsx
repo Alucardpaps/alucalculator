@@ -12,6 +12,7 @@ import { t12 } from '@/locales/t12';
 import { calculateHydraulicUnit, calculatePneumaticCylinder, liquidKv, type BucklingMounting, type PneumaticCheck } from '@/lib/calculations/fluidPowerSizing';
 import { PNEUMATIC_SERIES, type PneumaticSeries } from '@/data/mechanical/pneumaticCylinderSeries';
 import { MaxStrokeChart, PneumaticCylinderSketch } from './PneumaticCylinderViz';
+import { PneumaticCircuitPanels } from './PneumaticCircuitPanels';
 import { InputsCard, NumberInput, ResultsCard, SelectInput, fmtNum, safeSolve } from '@/components/calculator-kit/InstrumentFields';
 
 export function HydraulicUnitPanel() {
@@ -312,6 +313,23 @@ export function PneumaticPanel() {
                         />
                     </section>
                 </div>
+            )}
+            {solved.ok && (
+                <PneumaticCircuitPanels
+                    key={`${series}-${bore}`}
+                    size={solved.value.result.size}
+                    supply_bar={p}
+                    stroke_mm={stroke}
+                    load_n={load}
+                    direction={direction}
+                    efficiency={eta}
+                    criticalRatio_b={b}
+                    movingMass_kg={mass}
+                    endSpeed_mm_s={vEnd}
+                    requiredFlow_nl_min={solved.value.result.peakFlow_nl_min}
+                    requiredC={solved.value.result.requiredSonicConductance}
+                    requestedStrokeTime_s={tStroke}
+                />
             )}
             <details className="rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] p-3">
                 <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wider text-[var(--alu-dim)]">{tr('Liquid valve Kv / Cv (separate tool)', 'Sıvı valfi Kv / Cv (ayrı araç)')}</summary>
