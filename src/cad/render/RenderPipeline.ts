@@ -18,6 +18,7 @@
 
 import type { Point, Viewport, CadEntity, Layer, SnapResult as SnapIndicator, CadUnit } from '../kernel/types';
 import { isEntityShown, layerOf, screenDash } from '../kernel/layers';
+import { textLod } from './textLod';
 import { SpatialIndex } from '../geometry/SpatialIndex';
 import { worldToScreen, calculateGridSpacing } from '../kernel/CoordinateSystem';
 import * as parametric from './parametricDraw';
@@ -433,13 +434,26 @@ class GeometryLayer extends RenderLayer {
                 case 'TEXT': {
                     const gText = g as any;
                     const pos = worldToScreen(gText.position);
-                    const fontSize = Math.max(10, (gText.fontSize || 14) * zoom);
+                    const textStr = gText.content || 'Text';
+                    const lod = textLod(gText.fontSize, zoom, textStr);
+                    if (lod.mode === 'greek') {
+                        // too small to read at this zoom: a faint bar where the text sits
+                        ctx.save();
+                        ctx.translate(pos.x, pos.y);
+                        if (gText.rotation) ctx.rotate(-gText.rotation);
+                        const gx = gText.justification === 'center' ? -lod.widthPx / 2 : gText.justification === 'right' ? -lod.widthPx : 0;
+                        ctx.globalAlpha = 0.35;
+                        ctx.fillStyle = color;
+                        ctx.fillRect(gx, lod.px * 0.3, lod.widthPx, Math.max(1, lod.px * 0.4));
+                        ctx.restore();
+                        break;
+                    }
+                    const fontSize = lod.px;
                     const fontWeight = gText.bold ? 'bold' : 'normal';
                     const fontStyle = gText.italic ? 'italic' : 'normal';
                     ctx.save();
                     ctx.font = `${fontStyle} ${fontWeight} ${fontSize}px ${gText.fontFamily || '"JetBrains Mono", Arial, monospace'}`;
-                    
-                    const textStr = gText.content || 'Text';
+
                     const metrics = ctx.measureText(textStr);
                     const textW = metrics.width;
                     const textH = fontSize;
