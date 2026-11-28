@@ -74,7 +74,7 @@ function runInline<T>(req: FeaRequest, onProgress?: (p: SolveProgress) => void):
       if (req.op === 'meshAssembly') return m.meshAssembly(req.parts, req.names, { ...req.options, onProgress }) as T;
       if (req.op === 'thermoMechanical') {
         const thermal = m.solveThermal(req.thermal, onProgress);
-        const structural = m.solveStatic({ ...req.structural, thermal: { temperature: thermal.temperature, reference: req.reference, alpha: req.alpha } }, onProgress);
+        const structural = m.solveStatic({ ...req.structural, thermal: { temperature: thermal.temperature, reference: req.reference, alpha: req.alpha, alphaByBody: req.alphaByBody } }, onProgress);
         return { thermal, structural } as T;
       }
       return m.solveStatic(req.problem, onProgress) as T;

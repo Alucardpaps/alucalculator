@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import {
   Activity, Anchor, ArrowDownToLine, CircleDot, Crosshair, Grid3x3, Layers, Loader2, MousePointerClick,
   Play, Plus, Square, Trash2, Upload, Weight, X, AlertTriangle, CheckCircle2, Move3d,
-  Thermometer, Flame, Wind, Sun, Pause,
+  Thermometer, Flame, Wind, Sun, Pause, LogIn, LogOut, Link2,
 } from 'lucide-react';
 import { thermalPropsFor } from '@/materials/thermalCatalog';
 import { useI18nStore } from '@/store/i18nStore';
@@ -24,23 +24,32 @@ import { runFeaJob, FeaCancelled, FeaJobError, type FeaJob } from './feaClient';
 import { applyDeformation, applyField, applyGroupColors, buildMeshDisplay, buildSurfaceDisplay, disposeDisplay, type DisplayMesh } from './displayMesh';
 import { legendGradient, makeColormapTexture } from './colormap';
 import { importFileAsSource, type AnalysisSource } from './importSource';
+import type { FlowBc, FlowResult } from '@/engines/fea/solid/flow';
 import type { Glyph, Marker } from './AnalysisViewport';
 
 const AnalysisViewport = dynamic(() => import('./AnalysisViewport'), { ssr: false });
 
-type ResultField = 'vm' | 'disp' | 'ux' | 'uy' | 'uz' | 's1' | 's3' | 'sf' | 'temp' | 'hflux';
+type ResultField = 'vm' | 'disp' | 'ux' | 'uy' | 'uz' | 's1' | 's3' | 'sf' | 'temp' | 'hflux' | 'speed' | 'pressure';
+type FlowSolved = FlowResult & { metadata: EngineMetadata };
+type FlowUiBc = { kind: 'inlet'; id: string; groups: number[]; velocity: number } | { kind: 'outlet'; id: string; groups: number[]; pressure: number };
+const FLUIDS: { id: string; name: string; density: number }[] = [
+  { id: 'water', name: 'Water 20 °C', density: 998 },
+  { id: 'air', name: 'Air 20 °C, 1 atm', density: 1.204 },
+  { id: 'oil', name: 'Hydraulic oil ISO VG 46', density: 870 },
+];
 type Solved = StaticResult & { metadata: EngineMetadata };
 type ThermalSolved = ThermalResult & { metadata: EngineMetadata };
-type AnyLoad = LoadSpec | ThermalLoadSpec;
+type AnyLoad = LoadSpec | ThermalLoadSpec | FlowUiBc;
 type LoadKind = AnyLoad['kind'];
-export type AnalysisType = 'structural' | 'thermal-steady' | 'thermal-transient' | 'thermo-mechanical';
+export type AnalysisType = 'structural' | 'thermal-steady' | 'thermal-transient' | 'thermo-mechanical' | 'flow';
 
 const THERMAL_KINDS: ReadonlySet<LoadKind> = new Set<LoadKind>(['temperature', 'heatFlow', 'heatFlux', 'convection', 'generation']);
 const isThermalLoad = (l: AnyLoad): l is ThermalLoadSpec => THERMAL_KINDS.has(l.kind);
 const hasGroups = (l: AnyLoad): l is Extract<AnyLoad, { groups: number[] }> => l.kind !== 'gravity' && l.kind !== 'generation';
-const usesThermal = (t: AnalysisType) => t !== 'structural';
+const isFlowLoad = (l: AnyLoad): l is FlowUiBc => l.kind === 'inlet' || l.kind === 'outlet';
+const usesThermal = (t: AnalysisType) => t === 'thermal-steady' || t === 'thermal-transient' || t === 'thermo-mechanical';
 const usesStructural = (t: AnalysisType) => t === 'structural' || t === 'thermo-mechanical';
-const relevant = (t: AnalysisType, l: AnyLoad) => (isThermalLoad(l) ? usesThermal(t) : usesStructural(t));
+const relevant = (t: AnalysisType, l: AnyLoad) => (isFlowLoad(l) ? t === 'flow' : isThermalLoad(l) ? usesThermal(t) : usesStructural(t));
 
 interface Tokens { ink: string; alu: string; aluDim: string; cyan: string; ok: string; warn: string; bad: string; std: string; line: string; bg2: string }
 
@@ -95,6 +104,8 @@ function defaultLoad(kind: LoadKind): AnyLoad {
     case 'heatFlux': return { kind, id, groups: [], flux: 10000 };
     case 'convection': return { kind, id, groups: [], h: 10, ambient: 20 };
     case 'generation': return { kind, id, power: 1e5 };
+    case 'inlet': return { kind, id, groups: [], velocity: 1 };
+    case 'outlet': return { kind, id, groups: [], pressure: 0 };
     case 'fixed': return { kind, id, groups: [] };
     case 'support': return { kind, id, groups: [], fix: [false, false, true] };
     case 'force': return { kind, id, groups: [], force: [0, -1000, 0] };
@@ -136,6 +147,14 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
   const [transient, setTransient] = useState({ duration: 600, steps: 60, theta: 1, initial: 20 });
   const [refTemp, setRefTemp] = useState(20);
   const [thermalResult, setThermalResult] = useState<ThermalSolved | null>(null);
+  const [flowResult, setFlowResult] = useState<FlowSolved | null>(null);
+  const [fluidId, setFluidId] = useState('water');
+  // assembly: prepared parts, their names and a material per part
+  const [assemblyParts, setAssemblyParts] = useState<PreparedSurface[] | null>(null);
+  const [partNames, setPartNames] = useState<string[]>([]);
+  const [partMaterials, setPartMaterials] = useState<string[]>([]);
+  const [bonded, setBonded] = useState(true);
+  const [contactTol, setContactTol] = useState(0);
   const [timeIndex, setTimeIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [picking, setPickingState] = useState<string | null>(null);
@@ -187,7 +206,8 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
   useEffect(() => {
     let alive = true;
     jobRef.current?.cancel();
-    setPrepared(null); setMesh(null); setResult(null); setThermalResult(null); setLoads([]); setProbes([]); setError(null); setPrepError(null); setView('setup');
+    setPrepared(null); setMesh(null); setResult(null); setThermalResult(null); setFlowResult(null); setLoads([]); setProbes([]); setError(null); setPrepError(null); setView('setup');
+    setAssemblyParts(null); setPartNames([]); setPartMaterials([]);
     const source = sourcesRef.current.find((s) => s.id === sourceId);
     if (!source) return;
     const m = source.materialId ? resolveMaterial(source.materialId) : undefined;
@@ -195,11 +215,25 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
     (async () => {
       try {
         setJob({ label: T('Reading geometry…', 'Geometri okunuyor…'), p: null });
-        const surface = await source.getSurface();
-        const j = runFeaJob<PreparedSurface>({ op: 'prepare', surface, featureAngleDeg: 30 });
-        jobRef.current = j as FeaJob<unknown>;
-        const prep = await j.promise;
-        if (!alive) return;
+        let prep: PreparedSurface;
+        if (source.getAssembly) {
+          const list = await source.getAssembly();
+          if (list.length === 0) throw new Error('The assembly has no solid parts.');
+          const names = list.map((p) => p.name);
+          const j = runFeaJob<{ parts: PreparedSurface[]; combined: PreparedSurface }>({ op: 'prepareAssembly', surfaces: list.map((p) => p.surface), names, featureAngleDeg: 30 });
+          jobRef.current = j as FeaJob<unknown>;
+          const res = await j.promise;
+          if (!alive) return;
+          prep = res.combined;
+          setAssemblyParts(res.parts); setPartNames(names);
+          setPartMaterials(list.map((p) => resolveMaterial(p.materialId ?? '')?.id ?? 'steel-s355'));
+        } else {
+          const surface = await source.getSurface();
+          const j = runFeaJob<PreparedSurface>({ op: 'prepare', surface, featureAngleDeg: 30 });
+          jobRef.current = j as FeaJob<unknown>;
+          prep = await j.promise;
+          if (!alive) return;
+        }
         setPrepared(prep);
         const { suggestElementSize } = await import('@/engines/fea/solid/tetMesher');
         setElementSize(suggestElementSize(prep));
@@ -229,7 +263,7 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
     const role = new Map<number, 'fixed' | 'load' | 'hot' | 'cool'>();
     for (const l of activeLoads) {
       if (!hasGroups(l)) continue;
-      const r = l.kind === 'fixed' || l.kind === 'support' ? 'fixed' : l.kind === 'temperature' ? 'hot' : l.kind === 'convection' ? 'cool' : 'load';
+      const r = l.kind === 'fixed' || l.kind === 'support' || l.kind === 'outlet' ? 'fixed' : l.kind === 'temperature' ? 'hot' : l.kind === 'convection' || l.kind === 'inlet' ? 'cool' : 'load';
       for (const g of l.groups) role.set(g, r);
     }
     return role;
@@ -241,7 +275,10 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
 
   useEffect(() => {
     if (!display || view === 'results') return;
-    const base = new THREE.Color(tokens.alu).lerp(new THREE.Color(tokens.bg2), 0.25);
+    // a mid-grey model in every theme: on light surfaces --alu is a dark ink, so mix it further
+    const bg = new THREE.Color(tokens.bg2);
+    const light = bg.r * 0.2126 + bg.g * 0.7152 + bg.b * 0.0722 > 0.5;
+    const base = new THREE.Color(tokens.alu).lerp(bg, light ? 0.6 : 0.25);
     const ok = new THREE.Color(tokens.ok), warn = new THREE.Color(tokens.warn), cyan = new THREE.Color(tokens.cyan);
     const bad = new THREE.Color(tokens.bad), std = new THREE.Color(tokens.std);
     applyGroupColors(display, (g) => {
@@ -264,10 +301,15 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
   const fieldData = useMemo(() => {
     if (!mesh) return null;
     const thermalField = field === 'temp' || field === 'hflux';
-    if (thermalField ? !thermalResult : !result) return null;
+    const flowField = field === 'speed' || field === 'pressure';
+    if (flowField ? !flowResult : thermalField ? !thermalResult : !result) return null;
     const n = mesh.nodes.length / 3;
     const out = new Float64Array(n);
     let unit = 'MPa', name = T('von Mises stress', 'von Mises gerilmesi'), invert = false;
+    if (flowField && flowResult) {
+      if (field === 'speed') { out.set(flowResult.speed); unit = 'm/s'; name = T('Flow speed (ideal flow)', 'Akış hızı (ideal akış)'); }
+      else { out.set(flowResult.pressure); unit = 'Pa'; name = T('Pressure (Bernoulli)', 'Basınç (Bernoulli)'); }
+    }
     if (thermalField && thermalResult) {
       const hist = thermalResult.history;
       if (field === 'temp') {
@@ -280,7 +322,8 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
       }
     }
     const u = result?.displacement ?? new Float64Array(n * 3);
-    if (!thermalField && result) for (let i = 0; i < n; i++) {
+    const yieldOf = (i: number) => (mesh.nodeBody && partMaterials.length ? toSolidMaterial(partMaterials[mesh.nodeBody[i]] ?? materialId).yieldStrength : material.yieldStrength);
+    if (!thermalField && !flowField && result) for (let i = 0; i < n; i++) {
       switch (field) {
         case 'vm': out[i] = result.vonMises[i]; break;
         case 'disp': out[i] = Math.hypot(u[i * 3], u[i * 3 + 1], u[i * 3 + 2]); break;
@@ -289,7 +332,7 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
         case 'uz': out[i] = u[i * 3 + 2]; break;
         case 's1': out[i] = result.principal[i * 3]; break;
         case 's3': out[i] = result.principal[i * 3 + 2]; break;
-        case 'sf': out[i] = Math.min(15, material.yieldStrength / Math.max(result.vonMises[i], 1e-12)); break;
+        case 'sf': out[i] = Math.min(15, yieldOf(i) / Math.max(result.vonMises[i], 1e-12)); break;
       }
     }
     if (field === 'disp') { unit = 'mm'; name = T('Total displacement', 'Toplam yer değiştirme'); }
@@ -316,7 +359,8 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
       min = lo; max = hi;
     }
     return { values: out, min, max, minN, maxN, frameMin, frameMax, unit, name, invert };
-  }, [result, thermalResult, mesh, field, timeIndex, material.yieldStrength, T]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result, thermalResult, flowResult, mesh, field, timeIndex, material.yieldStrength, partMaterials, T]);
 
   const autoScale = result && result.maxDisplacement > 0 ? (0.06 * diag) / result.maxDisplacement : 0;
   const scale = !result ? 0 : trueScale ? 1 : autoScale * deform * 2;
@@ -339,47 +383,64 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
   const runMesh = useCallback(async (): Promise<TetMesh | null> => {
     if (!prepared) return null;
     setError(null);
-    const j = runFeaJob<TetMesh>({ op: 'mesh', surface: prepared, options: { elementSize, elementType } }, (p) => setJob({ label: T('Meshing…', 'Ağ örülüyor…'), p }));
+    const onMeshProg = (p: SolveProgress) => setJob({ label: T('Meshing…', 'Ağ örülüyor…'), p });
+    const j = assemblyParts
+      ? runFeaJob<TetMesh>({ op: 'meshAssembly', parts: assemblyParts, names: partNames, options: { elementSize, elementType, bonded, contactTolerance: contactTol > 0 ? contactTol : undefined } }, onMeshProg)
+      : runFeaJob<TetMesh>({ op: 'mesh', surface: prepared, options: { elementSize, elementType } }, onMeshProg);
     jobRef.current = j as FeaJob<unknown>;
     setJob({ label: T('Meshing…', 'Ağ örülüyor…'), p: null });
     try {
       const m = await j.promise;
-      setMesh(m); setResult(null); setThermalResult(null); setProbes([]); setView('setup');
+      setMesh(m); setResult(null); setThermalResult(null); setFlowResult(null); setProbes([]); setView('setup');
       return m;
     } catch (e) {
       if (!(e instanceof FeaCancelled)) setError((e as Error).message);
       return null;
     } finally { setJob(null); jobRef.current = null; }
-  }, [prepared, elementSize, elementType, T]);
+  }, [prepared, assemblyParts, partNames, bonded, contactTol, elementSize, elementType, T]);
 
   const meshMatches = mesh && mesh.elementSize === elementSize && mesh.type === elementType;
+  // contact settings changed after meshing → the ties must be rebuilt
+  useEffect(() => { if (assemblyParts) setMesh(null); }, [bonded, contactTol]); // eslint-disable-line react-hooks/exhaustive-deps
   const hasSupport = activeLoads.some((l) => (l.kind === 'fixed' || l.kind === 'support') && l.groups.length > 0);
   const hasThermalBc = activeLoads.some((l) => (l.kind === 'temperature' || l.kind === 'convection') && l.groups.length > 0);
   const emptyFaces = activeLoads.filter((l) => hasGroups(l) && l.groups.length === 0);
-  const canSolve = (!usesStructural(analysisType) || hasSupport) && (analysisType === 'thermal-steady' || analysisType === 'thermo-mechanical' ? hasThermalBc : true);
+  const hasFlowBc = activeLoads.some((l) => l.kind === 'inlet' && l.groups.length > 0) && activeLoads.some((l) => l.kind === 'outlet' && l.groups.length > 0);
+  const canSolve = analysisType === 'flow' ? hasFlowBc : (!usesStructural(analysisType) || hasSupport) && (analysisType === 'thermal-steady' || analysisType === 'thermo-mechanical' ? hasThermalBc : true);
 
   const runSolve = useCallback(async () => {
     setError(null);
     setPicking(null);
     const m = meshMatches ? mesh : await runMesh();
     if (!m) return;
-    const structuralLoads = activeLoads.filter((l): l is LoadSpec => !isThermalLoad(l));
+    const structuralLoads = activeLoads.filter((l): l is LoadSpec => !isThermalLoad(l) && !isFlowLoad(l));
     const thermalLoads = activeLoads.filter(isThermalLoad);
     const onProg = (p: SolveProgress) => setJob({ label: T('Solving…', 'Çözülüyor…'), p });
+    // assembly: one material per body
+    const bodyIds = m.bodies ? m.bodies.map((_, i) => partMaterials[i] ?? materialId) : null;
+    const bodySolid = bodyIds?.map(toSolidMaterial);
+    const bodyThermal = bodyIds?.map((id) => { const s = toSolidMaterial(id), t = thermalPropsFor(id); return { id, name: s.name, k: t.k, density: s.density, c: t.c }; });
     const thermalProblem = {
-      mesh: m, material: thermalMaterial, loads: thermalLoads,
+      mesh: m, material: thermalMaterial, loads: thermalLoads, bodyMaterials: bodyThermal,
       transient: analysisType === 'thermal-transient' ? { ...transient } : undefined,
     };
+    const structuralProblem = { mesh: m, material, loads: structuralLoads, bodyMaterials: bodySolid };
+    const areaOf = (gs: number[]) => groups.filter((g) => gs.includes(g.id)).reduce((s, g) => s + g.area, 0);
+    const fluid = FLUIDS.find((f) => f.id === fluidId) ?? FLUIDS[0];
     const j = analysisType === 'structural'
-      ? runFeaJob<Solved>({ op: 'solve', problem: { mesh: m, material, loads: structuralLoads } }, onProg)
-      : analysisType === 'thermo-mechanical'
-        ? runFeaJob<{ thermal: ThermalSolved; structural: Solved }>({ op: 'thermoMechanical', thermal: thermalProblem, structural: { mesh: m, material, loads: structuralLoads }, reference: refTemp, alpha: thermalProps.alpha }, onProg)
-        : runFeaJob<ThermalSolved>({ op: 'thermal', problem: thermalProblem }, onProg);
+      ? runFeaJob<Solved>({ op: 'solve', problem: structuralProblem }, onProg)
+      : analysisType === 'flow'
+        ? runFeaJob<FlowSolved>({ op: 'flow', problem: { mesh: m, fluid, bcs: activeLoads.filter(isFlowLoad).map((b): FlowBc => ({ ...b, area: areaOf(b.groups) })) } }, onProg)
+        : analysisType === 'thermo-mechanical'
+          ? runFeaJob<{ thermal: ThermalSolved; structural: Solved }>({ op: 'thermoMechanical', thermal: thermalProblem, structural: { ...structuralProblem, thermal: undefined }, reference: refTemp, alpha: thermalProps.alpha, alphaByBody: bodyIds?.map((id) => thermalPropsFor(id).alpha) }, onProg)
+          : runFeaJob<ThermalSolved>({ op: 'thermal', problem: thermalProblem }, onProg);
     jobRef.current = j as FeaJob<unknown>;
     setJob({ label: T('Solving…', 'Çözülüyor…'), p: null });
     try {
       const r = await j.promise;
+      setFlowResult(null);
       if (analysisType === 'structural') { setResult(r as Solved); setThermalResult(null); setField('vm'); }
+      else if (analysisType === 'flow') { setResult(null); setThermalResult(null); setFlowResult(r as FlowSolved); setField('speed'); }
       else if (analysisType === 'thermo-mechanical') {
         const tm = r as { thermal: ThermalSolved; structural: Solved };
         setResult(tm.structural); setThermalResult(tm.thermal); setField('vm');
@@ -392,9 +453,9 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
     } catch (e) {
       if (!(e instanceof FeaCancelled)) setError((e as FeaJobError).message);
     } finally { setJob(null); jobRef.current = null; }
-  }, [meshMatches, mesh, runMesh, material, thermalMaterial, thermalProps.alpha, activeLoads, analysisType, transient, refTemp, T]);
+  }, [meshMatches, mesh, runMesh, material, materialId, thermalMaterial, thermalProps.alpha, activeLoads, analysisType, transient, refTemp, partMaterials, groups, fluidId, T]);
 
-  useEffect(() => { if (result || thermalResult) setResultStale(true); /* inputs changed after a solve */ }, [loads, materialId, analysisType, transient, refTemp]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (result || thermalResult || flowResult) setResultStale(true); /* inputs changed after a solve */ }, [loads, materialId, analysisType, transient, refTemp, partMaterials, fluidId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => jobRef.current?.cancel(), []);
 
   // ── picking ─────────────────────────────────────────────────────────────
@@ -459,6 +520,14 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
     };
     for (const l of activeLoads) {
       if (l.kind === 'fixed' || l.kind === 'support' || l.kind === 'temperature' || l.kind === 'convection' || l.kind === 'generation') continue;
+      if (l.kind === 'outlet') continue;
+      if (l.kind === 'inlet') {
+        for (const id of l.groups) {
+          const g = byId.get(id);
+          if (g) out.push({ key: `${l.id}-${id}`, origin: g.centroid, dir: [-g.normal[0], -g.normal[1], -g.normal[2]], length: len * 0.7, color: tokens.std, pointing: true });
+        }
+        continue;
+      }
       if (l.kind === 'heatFlux' || l.kind === 'heatFlow') {
         // heat into the face: arrow along the inward normal
         const into = (l.kind === 'heatFlux' ? l.flux : l.power) >= 0 ? 1 : -1;
@@ -558,21 +627,26 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
     heatFlux: T('Heat flux', 'Isı akısı'),
     convection: T('Convection', 'Taşınım'),
     generation: T('Heat generation', 'Isı üretimi'),
+    inlet: T('Inlet (velocity)', 'Giriş (hız)'),
+    outlet: T('Outlet (pressure)', 'Çıkış (basınç)'),
   };
   const typeLabel: Record<AnalysisType, string> = {
     structural: T('Structural', 'Yapısal'),
     'thermal-steady': T('Thermal steady', 'Isıl kararlı'),
     'thermal-transient': T('Thermal transient', 'Isıl geçici'),
     'thermo-mechanical': T('Thermo-mechanical', 'Termo-mekanik'),
+    flow: T('Flow (ideal)', 'Akış (ideal)'),
   };
   const addKinds: LoadKind[] = [
     ...(usesStructural(analysisType) ? (['fixed', 'support', 'force', 'pressure', 'bearing', 'remote', 'gravity'] as LoadKind[]) : []),
     ...(usesThermal(analysisType) ? (['temperature', 'convection', 'heatFlux', 'heatFlow', 'generation'] as LoadKind[]) : []),
+    ...(analysisType === 'flow' ? (['inlet', 'outlet'] as LoadKind[]) : []),
   ];
   const kindTone = (k: LoadKind) =>
-    k === 'fixed' || k === 'support' ? 'text-[var(--ok)]' : k === 'gravity' || k === 'convection' ? 'text-[var(--std)]' : k === 'temperature' || k === 'heatFlux' || k === 'heatFlow' || k === 'generation' ? 'text-[var(--bad)]' : 'text-[var(--warn)]';
-  const hasResults = !!result || !!thermalResult;
+    k === 'fixed' || k === 'support' || k === 'outlet' ? 'text-[var(--ok)]' : k === 'inlet' ? 'text-[var(--std)]' : k === 'gravity' || k === 'convection' ? 'text-[var(--std)]' : k === 'temperature' || k === 'heatFlux' || k === 'heatFlow' || k === 'generation' ? 'text-[var(--bad)]' : 'text-[var(--warn)]';
+  const hasResults = !!result || !!thermalResult || !!flowResult;
   const fieldOptions: [ResultField, string][] = [
+    ...(flowResult ? ([['speed', T('Flow speed', 'Akış hızı')], ['pressure', T('Pressure (Bernoulli)', 'Basınç (Bernoulli)')]] as [ResultField, string][]) : []),
     ...(thermalResult ? ([['temp', T('Temperature', 'Sıcaklık')], ['hflux', T('Heat flux', 'Isı akısı')]] as [ResultField, string][]) : []),
     ...(result ? ([
       ['vm', T('von Mises stress', 'von Mises gerilmesi')], ['s1', T('Max principal σ1', 'En büyük asal σ1')], ['s3', T('Min principal σ3', 'En küçük asal σ3')],
@@ -584,6 +658,7 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
     fixed: <Anchor size={13} />, support: <Move3d size={13} />, force: <ArrowDownToLine size={13} />, pressure: <Layers size={13} />,
     remote: <Crosshair size={13} />, gravity: <Weight size={13} />, bearing: <CircleDot size={13} />,
     temperature: <Thermometer size={13} />, heatFlow: <Flame size={13} />, heatFlux: <Sun size={13} />, convection: <Wind size={13} />, generation: <Flame size={13} />,
+    inlet: <LogIn size={13} />, outlet: <LogOut size={13} />,
   };
   const groupName = (id: number) => {
     const g = groups.find((x) => x.id === id);
@@ -620,7 +695,7 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
           <div className="border-b border-[var(--line)] px-3 py-3">
             <div className="mb-1.5 text-[10.5px] text-[var(--alu-dim)]">{T('Analysis type', 'Analiz türü')}</div>
             <div role="radiogroup" aria-label={T('Analysis type', 'Analiz türü')} className="grid grid-cols-2 gap-1">
-              {(['structural', 'thermal-steady', 'thermal-transient', 'thermo-mechanical'] as AnalysisType[]).map((t) => (
+              {(['structural', 'thermal-steady', 'thermal-transient', 'thermo-mechanical', 'flow'] as AnalysisType[]).map((t) => (
                 <button key={t} type="button" role="radio" aria-checked={analysisType === t} disabled={busy}
                   onClick={() => { setAnalysisType(t); setPicking(null); }}
                   className={`rounded-[var(--radius-s)] border px-2 py-1.5 text-left text-[11px] focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)] ${analysisType === t ? 'border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--cyan)]' : 'border-[var(--line)] bg-[var(--bg-2)] text-[var(--alu)] hover:border-[var(--line-strong)]'}`}>
@@ -659,14 +734,52 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
               </div>
             )}
             {prepared?.diagnostics.warnings.map((w) => <Alert key={w} tone="warn">{w}</Alert>)}
-            <Label>{T('Material', 'Malzeme')}</Label>
-            <select value={materialId} onChange={(e) => setMaterialId(e.target.value)} className={inputCls}>
-              {CANONICAL_MATERIALS.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
-            <div className="mt-1 font-mono text-[10px] tabular-nums text-[var(--muted)]">
-              E {fmt(material.E / 1000)} GPa · ν {material.nu} · Re {material.yieldStrength} MPa · ρ {material.density} g/cm³
-            </div>
-            {usesThermal(analysisType) && (
+            {analysisType === 'flow' ? (
+              <>
+                <Label>{T('Fluid (the part is the fluid region)', 'Akışkan (parça akışkan bölgesidir)')}</Label>
+                <select value={fluidId} onChange={(e) => setFluidId(e.target.value)} className={inputCls}>
+                  {FLUIDS.map((f) => <option key={f.id} value={f.id}>{f.name} · ρ {f.density} kg/m³</option>)}
+                </select>
+                <Alert tone="warn">{T('Ideal flow: inviscid and irrotational — it shows how the flow spreads and speeds up, not friction losses, separation or turbulence.', 'İdeal akış: viskozitesiz ve çevrisiz — akışın nasıl dağıldığını ve hızlandığını gösterir; sürtünme kaybını, ayrılmayı ve türbülansı göstermez.')}</Alert>
+              </>
+            ) : assemblyParts ? (
+              <>
+                <Label>{T('Parts & materials', 'Parçalar ve malzemeler')}</Label>
+                <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
+                  {partNames.map((nm, i) => (
+                    <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-center gap-1.5">
+                      <span className="truncate text-[10.5px] text-[var(--alu)]" title={nm}>{nm}</span>
+                      <select value={partMaterials[i] ?? materialId} onChange={(e) => setPartMaterials((ms) => ms.map((x, k) => (k === i ? e.target.value : x)))} className={inputCls + ' py-1 text-[10.5px]'}>
+                        {CANONICAL_MATERIALS.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                      </select>
+                    </div>
+                  ))}
+                </div>
+                <Label>{T('Contact between parts', 'Parçalar arası temas')}</Label>
+                <label className="flex cursor-pointer items-center gap-2 text-[11px] text-[var(--alu)]">
+                  <input type="checkbox" checked={bonded} onChange={(e) => setBonded(e.target.checked)} className="accent-[var(--cyan)]" />
+                  {T('Bonded where faces touch', 'Yüzlerin değdiği yerde bağlı')}
+                </label>
+                {bonded && (
+                  <div className="mt-1">
+                    <NumField label={T('Contact search distance (mm, 0 = auto)', 'Temas arama mesafesi (mm, 0 = otomatik)')} value={contactTol} onChange={(v) => setContactTol(Math.max(0, v))} />
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <Label>{T('Material', 'Malzeme')}</Label>
+                <select value={materialId} onChange={(e) => setMaterialId(e.target.value)} className={inputCls}>
+                  {CANONICAL_MATERIALS.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </select>
+              </>
+            )}
+            {analysisType !== 'flow' && !assemblyParts && (
+              <div className="mt-1 font-mono text-[10px] tabular-nums text-[var(--muted)]">
+                E {fmt(material.E / 1000)} GPa · ν {material.nu} · Re {material.yieldStrength} MPa · ρ {material.density} g/cm³
+              </div>
+            )}
+            {usesThermal(analysisType) && !assemblyParts && (
               <div className="mt-0.5 font-mono text-[10px] tabular-nums text-[var(--muted)]" title={thermalProps.source}>
                 k {fmt(thermalProps.k)} W/(m·K) · c {fmt(thermalProps.c)} J/(kg·K) · α {fmt(thermalProps.alpha * 1e6)}·10⁻⁶/K
               </div>
@@ -718,6 +831,28 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
                   <span>{prepared ? `${(((q.volume / prepared.diagnostics.volume) - 1) * 100).toFixed(2)} %` : '—'}</span>
                 </div>
                 <Histogram bins={q.sjHistogram} label={T('Scaled Jacobian distribution', 'Ölçekli Jacobian dağılımı')} />
+                {mesh?.bodies && mesh.bodies.length > 1 && (
+                  <div className="rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] p-2">
+                    <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-[var(--ink)]">
+                      <Link2 size={12} className="text-[var(--cyan)]" />
+                      {T('Bonded contacts', 'Bağlı temaslar')}: {mesh.ties?.contacts.length ?? 0}
+                      <span className="font-mono text-[10px] font-normal text-[var(--muted)]">· {mesh.ties?.count ?? 0} {T('tie points', 'bağ noktası')} · ≤ {fmt(mesh.ties?.tolerance ?? 0, 2)} mm</span>
+                    </div>
+                    <div className="max-h-32 space-y-0.5 overflow-y-auto font-mono text-[10px] text-[var(--alu)]">
+                      {(mesh.ties?.contacts ?? []).map((c) => (
+                        <div key={`${c.a}-${c.b}`} className="truncate">{mesh.bodies![c.a].name} ↔ {mesh.bodies![c.b].name} <span className="text-[var(--muted)]">({c.ties})</span></div>
+                      ))}
+                    </div>
+                    {(() => {
+                      const linked = new Set<number>();
+                      for (const c of mesh.ties?.contacts ?? []) { linked.add(c.a); linked.add(c.b); }
+                      const free = mesh.bodies!.filter((_, i) => !linked.has(i));
+                      return free.length > 0
+                        ? <Alert tone="warn">{T(`Not connected to any other part: ${free.map((b) => b.name).join(', ')}. Support them, enlarge the contact distance or hide them.`, `Hiçbir parçaya bağlı değil: ${free.map((b) => b.name).join(', ')}. Bunları mesnetleyin, temas mesafesini büyütün veya gizleyin.`)}</Alert>
+                        : null;
+                    })()}
+                  </div>
+                )}
                 {q.invertedElements > 0
                   ? <Alert tone="bad">{T(`${q.invertedElements} inverted elements — change the element size.`, `${q.invertedElements} ters eleman — eleman boyutunu değiştirin.`)}</Alert>
                   : q.poorElements > 0
@@ -780,6 +915,7 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
           {/* 4 solve */}
           <Section n={4} title={T('Solve', 'Çöz')}>
             {usesStructural(analysisType) && !hasSupport && prepared && <Alert tone="warn">{T('A fixed support with faces is required.', 'Yüzü seçilmiş bir ankastre mesnet gerekli.')}</Alert>}
+            {analysisType === 'flow' && !hasFlowBc && prepared && <Alert tone="warn">{T('Ideal flow needs an inlet and an outlet with faces.', 'İdeal akış için yüzü seçilmiş bir giriş ve bir çıkış gerekir.')}</Alert>}
             {(analysisType === 'thermal-steady' || analysisType === 'thermo-mechanical') && !hasThermalBc && prepared && <Alert tone="warn">{T('A steady temperature field needs a temperature or convection boundary with faces.', 'Kararlı sıcaklık alanı için yüzü seçilmiş bir sıcaklık veya taşınım sınırı gerekir.')}</Alert>}
             {analysisType === 'thermal-transient' && (
               <div className="mb-2 grid grid-cols-2 gap-2">
@@ -810,6 +946,26 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
               <Play size={13} /> {T('Run analysis', 'Analizi çalıştır')}
             </button>
             {error && <Alert tone="bad">{error}</Alert>}
+            {flowResult && (
+              <div className="mt-2 space-y-1">
+                {resultStale && <Alert tone="warn">{T('Inputs changed — results are out of date.', 'Girdiler değişti — sonuçlar güncel değil.')}</Alert>}
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[10.5px] tabular-nums text-[var(--alu)]">
+                  <span className="text-[var(--alu-dim)]">{T('Volume flow in / out', 'Giren / çıkan debi')}</span><span className="text-[var(--ink)]">{fmt(flowResult.flowIn * 60000)} / {fmt(flowResult.flowOut * 60000)} L/min</span>
+                  <span className="text-[var(--alu-dim)]">{T('Continuity error', 'Süreklilik hatası')}</span><span>{(flowResult.continuityError * 100).toExponential(1)} %</span>
+                  <span className="text-[var(--alu-dim)]">{T('Max speed', 'Maks hız')}</span><span className="text-[var(--ink)]">{fmt(flowResult.maxSpeed)} m/s</span>
+                  <span className="text-[var(--alu-dim)]">{T('Mean outlet velocity', 'Ort. çıkış hızı')}</span><span>{fmt(flowResult.outletVelocity)} m/s</span>
+                  <span className="text-[var(--alu-dim)]">{T('Pressure min / max', 'Basınç min / maks')}</span><span>{fmt(flowResult.minPressure)} / {fmt(flowResult.maxPressure)} Pa</span>
+                  <span className="text-[var(--alu-dim)]">{T('Solver', 'Çözücü')}</span><span>{flowResult.iterations} it · {(flowResult.solveMs / 1000).toFixed(1)} s</span>
+                </div>
+                {flowResult.warnings.map((w) => <Alert key={w} tone="warn">{w}</Alert>)}
+                <details className="mt-1 text-[10.5px] text-[var(--muted)]">
+                  <summary className="cursor-pointer text-[var(--alu-dim)]">{T('Flow method & verification', 'Akış yöntemi ve doğrulama')}</summary>
+                  <p className="mt-1 leading-snug">{flowResult.metadata.methodologyCitation}</p>
+                  <p className="mt-1 leading-snug">{T('Verified in the test suite against continuity and Bernoulli for a duct and a 2:1 contraction (within 3 %).', 'Test paketinde bir kanal ve 2:1 daralma için süreklilik ve Bernoulli’ye karşı doğrulandı (%3 içinde).')}</p>
+                  <p className="mt-1 font-mono">hash {flowResult.metadata.calculationHash}</p>
+                </details>
+              </div>
+            )}
             {thermalResult && (
               <div className="mt-2 space-y-1">
                 {resultStale && !result && <Alert tone="warn">{T('Inputs changed — results are out of date.', 'Girdiler değişti — sonuçlar güncel değil.')}</Alert>}
@@ -1126,6 +1282,10 @@ function LoadFields({ load, onChange, T, groups }: { load: AnyLoad; onChange: (p
       return <div className="mt-1.5"><NumField label={T('Total heat into the faces (W)', 'Yüzeylere giren toplam ısı (W)')} value={load.power} onChange={(v) => onChange({ power: v } as Partial<AnyLoad>)} /></div>;
     case 'generation':
       return <div className="mt-1.5"><NumField label={T('Heat generated in the whole part (W/m³)', 'Parçanın tamamında üretilen ısı (W/m³)')} value={load.power} onChange={(v) => onChange({ power: v } as Partial<AnyLoad>)} /></div>;
+    case 'inlet':
+      return <div className="mt-1.5"><NumField label={T('Velocity into the fluid (m/s)', 'Akışkana giriş hızı (m/s)')} value={load.velocity} onChange={(v) => onChange({ velocity: v } as Partial<AnyLoad>)} /></div>;
+    case 'outlet':
+      return <div className="mt-1.5"><NumField label={T('Outlet pressure, gauge (Pa)', 'Çıkış basıncı, gösterge (Pa)')} value={load.pressure} onChange={(v) => onChange({ pressure: v } as Partial<AnyLoad>)} /></div>;
   }
 }
 

@@ -9,8 +9,16 @@ export interface AnalysisSource {
   name: string;
   /** canonical material id when known */
   materialId?: string;
-  origin: 'studio' | 'import' | 'sample';
+  origin: 'studio' | 'import' | 'sample' | 'assembly';
   getSurface: () => SurfaceMesh | Promise<SurfaceMesh>;
+  /** a whole assembly: one surface per part (each meshed separately, joined by bonded contact) */
+  getAssembly?: () => Promise<AssemblyPartSource[]> | AssemblyPartSource[];
+}
+
+export interface AssemblyPartSource {
+  name: string;
+  materialId?: string;
+  surface: SurfaceMesh;
 }
 
 export async function sampleSources(): Promise<AnalysisSource[]> {

@@ -15,7 +15,7 @@ export type FeaRequest =
   /** assembly: mesh every part and detect bonded contacts */
   | { op: 'meshAssembly'; parts: PreparedSurface[]; names: string[]; options: Omit<AssemblyMeshOptions, 'onProgress'> }
   /** thermo-mechanical: steady thermal solve, then the static solve with α·ΔT strains */
-  | { op: 'thermoMechanical'; thermal: ThermalProblem; structural: StaticProblem; reference: number; alpha: number };
+  | { op: 'thermoMechanical'; thermal: ThermalProblem; structural: StaticProblem; reference: number; alpha: number; alphaByBody?: number[] };
 
 export type FeaResponse =
   | { type: 'progress'; progress: SolveProgress }
