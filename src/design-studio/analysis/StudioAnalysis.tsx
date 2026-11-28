@@ -41,7 +41,27 @@ export default function StudioAnalysis({ onClose, withSamples, allowImport, titl
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partKey]);
-  const sources = useMemo(() => [...studioSources, ...samples], [studioSources, samples]);
+  // the whole assembly: every visible part, meshed on its own and joined by bonded contact
+  const assemblySource = useMemo<AnalysisSource | null>(() => {
+    const visible = useDesignStore.getState().parts.filter((p) => p.visible);
+    if (visible.length < 2) return null;
+    return {
+      id: 'assembly:all',
+      name: `⧉ ${visible.length} parts — whole assembly`,
+      origin: 'assembly' as const,
+      getSurface: () => { throw new Error('assembly'); },
+      getAssembly: () => {
+        const out = [];
+        for (const p of useDesignStore.getState().parts.filter((x) => x.visible)) {
+          try { out.push({ name: p.name || p.kind, materialId: p.materialId, surface: partToSurface(p) }); }
+          catch { /* parts without solid geometry (sketches, references) are skipped */ }
+        }
+        return out;
+      },
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partKey]);
+  const sources = useMemo(() => [...(assemblySource ? [assemblySource] : []), ...studioSources, ...samples], [assemblySource, studioSources, samples]);
   const initial = selectedId && studioSources.some((s) => s.id === `studio:${selectedId}`) ? `studio:${selectedId}` : sources[0]?.id;
   if (withSamples && sources.length === 0) return null;
   return <AnalysisWorkspace key={withSamples ? 'fea' : 'studio'} sources={sources} initialSourceId={initial} onClose={onClose} allowImport={allowImport} title={title} />;

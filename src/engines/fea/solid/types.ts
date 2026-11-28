@@ -96,6 +96,42 @@ export interface TetMesh {
   /** element size used (mm) */
   elementSize: number;
   quality: MeshQuality;
+  // ── assemblies (optional; a single part leaves these undefined) ──
+  /** body (part) index per element and per node — nodes are never shared between bodies */
+  elementBody?: Uint16Array;
+  nodeBody?: Uint16Array;
+  bodies?: AssemblyBody[];
+  /** bonded contact between bodies */
+  ties?: TieSet;
+}
+
+export interface AssemblyBody {
+  name: string;
+  nodeStart: number;
+  nodeCount: number;
+  elementStart: number;
+  elementCount: number;
+  /** face groups of this body are groupStart … groupStart + groupCount − 1 */
+  groupStart: number;
+  groupCount: number;
+  volume: number;
+}
+
+/**
+ * Bonded-contact ties (node-to-surface): node `slave[i]` follows the point of a master
+ * boundary face with nodes `master[i·npf …]` and shape-function weights `weights[i·npf …]`.
+ * Enforced by a penalty (structural: spring, thermal: conductance).
+ */
+export interface TieSet {
+  count: number;
+  nodesPerFace: 3 | 6;
+  slave: Uint32Array;
+  master: Uint32Array;
+  weights: Float64Array;
+  /** search distance used, mm */
+  tolerance: number;
+  /** tied body pairs with their number of tie points */
+  contacts: { a: number; b: number; ties: number }[];
 }
 
 export interface MeshQuality {
@@ -174,8 +210,13 @@ export interface StaticProblem {
   material: SolidMaterial;
   loads: LoadSpec[];
   options?: SolverOptions;
-  /** thermo-mechanical coupling: nodal temperature field (°C) → initial strain α·(T − Tref) */
-  thermal?: { temperature: Float64Array; reference: number; alpha: number };
+  /** thermo-mechanical coupling: nodal temperature field (°C) → initial strain α·(T − Tref);
+   *  alphaByBody overrides alpha per assembly body */
+  thermal?: { temperature: Float64Array; reference: number; alpha: number; alphaByBody?: number[] };
+  /** assembly: material of every body (mesh.bodies order); `material` is the fallback */
+  bodyMaterials?: SolidMaterial[];
+  /** bonded-contact penalty factor β (k = β·E·h), default 25 */
+  tiePenalty?: number;
 }
 
 // ── heat transfer (phase 2) ─────────────────────────────────────────────────
@@ -221,6 +262,10 @@ export interface TransientOptions {
 export interface ThermalProblem {
   mesh: TetMesh;
   material: ThermalMaterial;
+  /** assembly: material of every body (mesh.bodies order) */
+  bodyMaterials?: ThermalMaterial[];
+  /** bonded-contact penalty factor β (conductance β·k·h), default 25 */
+  tiePenalty?: number;
   loads: ThermalLoadSpec[];
   transient?: TransientOptions;
   options?: SolverOptions;

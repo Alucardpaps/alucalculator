@@ -26,8 +26,8 @@ export const SEO_REGISTRY: SeoRegistryMap = {
       canonicalSlug: '/design-studio/',
     },
     fea: {
-      title: 'FEA Linear Static v1 — Validated Structural Templates',
-      description: 'Validated 3-template linear-elastic FEA stress analysis in WebGL. Real-time analytical benchmarks (< 8% error) for cantilever beams, plates with holes, and L-brackets.',
+      title: 'Solid FEA in the browser — structural, thermal, flow, assemblies',
+      description: 'Tet10 finite elements for studio, STL and STEP parts and whole assemblies: linear static stress, steady and transient heat transfer, thermal stress and ideal flow. Verified against NAFEMS LE10 and T3.',
       canonicalSlug: '/fea/',
     },
     pricing: {

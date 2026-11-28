@@ -25,6 +25,7 @@ import { buildEngineMetadata } from '@/lib/calculations/engineTrace';
 import { TET10_NODE_BARY, elementBodyForce, elementCapacity, elementConductivity, elementGradient, makeWorkspace } from './elements';
 import { forEachFacePoint, groupArea } from './loads';
 import { buildPattern, nodeAdjacency, rcmOrder } from './sparse';
+import { adjacencyWithTies } from './assembly';
 import { sApplyDirichlet, sDirichlet, sIndex, sMakeIc0, sMakeJacobi, sPcg, sSpmv, type ScalarCsr } from './scalarSparse';
 import type { ProgressFn, ThermalLoadSpec, ThermalProblem, ThermalResult, TimeTable } from './types';
 
@@ -56,13 +57,16 @@ export function solveThermal(problem: ThermalProblem, onProgress?: ProgressFn): 
   const nE = mesh.elements.length / npe;
   const warnings: string[] = [];
   if (!(material.k > 0)) throw new ThermalError('The material needs a thermal conductivity k > 0.');
-  const kmm = material.k * 1e-3;
-  const rhoC = material.density * 1e-6 * material.c;
-  if (transient && !(rhoC > 0)) throw new ThermalError('A transient analysis needs density and specific heat.');
+  const bodyMats = mesh.bodies && problem.bodyMaterials?.length ? mesh.bodies.map((_, i) => problem.bodyMaterials![i] ?? material) : [material];
+  for (const bm of bodyMats) if (!(bm.k > 0)) throw new ThermalError(`Material "${bm.name}" needs a thermal conductivity k > 0.`);
+  const bodyOf = (e: number) => (mesh.elementBody && bodyMats.length > 1 ? mesh.elementBody[e] : 0);
+  const kOf = bodyMats.map((bm) => bm.k * 1e-3);
+  const rhoCOf = bodyMats.map((bm) => bm.density * 1e-6 * bm.c);
+  if (transient && rhoCOf.some((v) => !(v > 0))) throw new ThermalError('A transient analysis needs density and specific heat.');
 
   // ── pattern (RCM-permuted, scalar) ──────────────────────────────────────
   progress({ phase: 'assemble', fraction: 0, message: 'ordering' });
-  const { ptr, adj } = nodeAdjacency(mesh.elements, npe, nN);
+  const { ptr, adj } = adjacencyWithTies(nodeAdjacency(mesh.elements, npe, nN), nN, mesh.ties);
   const order = rcmOrder(nN, ptr, adj);
   const perm = new Int32Array(nN);
   for (let i = 0; i < nN; i++) perm[order[i]] = i;
@@ -99,15 +103,30 @@ export function solveThermal(problem: ThermalProblem, onProgress?: ProgressFn): 
       ids[k] = n;
       xe[k * 3] = mesh.nodes[n * 3]; xe[k * 3 + 1] = mesh.nodes[n * 3 + 1]; xe[k * 3 + 2] = mesh.nodes[n * 3 + 2];
     }
-    totalVolume += elementConductivity(xe, npe, kmm, Ke, ws);
+    totalVolume += elementConductivity(xe, npe, kOf[bodyOf(e)], Ke, ws);
     addMat(Kv, ids, Ke, npe);
-    if (Cv) { elementCapacity(xe, npe, rhoC, Ce); addMat(Cv, ids, Ce, npe); }
+    if (Cv) { elementCapacity(xe, npe, rhoCOf[bodyOf(e)], Ce); addMat(Cv, ids, Ce, npe); }
     if (generation.length) {
       fe.fill(0);
       elementBodyForce(xe, npe, [1, 0, 0], fe, ws); // ∫ N_a dV
       for (let k = 0; k < npe; k++) genVec[ids[k]] += fe[k * 3];
     }
     if (e % step === 0) progress({ phase: 'assemble', fraction: e / nE });
+  }
+
+  // ── bonded-contact ties: conductance penalty ½ k_t (T_s − Σ N_i T_i)², k_t = β·k_min·h ──
+  if (mesh.ties && mesh.ties.count) {
+    const tk = (problem.tiePenalty ?? 25) * Math.min(...kOf) * mesh.elementSize;
+    const npfT = mesh.ties.nodesPerFace;
+    const tIds = new Array<number>(npfT + 1);
+    const tM = new Float64Array((npfT + 1) * (npfT + 1));
+    for (let t = 0; t < mesh.ties.count; t++) {
+      tIds[0] = mesh.ties.slave[t];
+      const w = [1];
+      for (let k = 0; k < npfT; k++) { tIds[k + 1] = mesh.ties.master[t * npfT + k]; w.push(-mesh.ties.weights[t * npfT + k]); }
+      for (let a = 0; a <= npfT; a++) for (let c = 0; c <= npfT; c++) tM[a * (npfT + 1) + c] = tk * w[a] * w[c];
+      addMat(Kv, tIds, tM, npfT + 1);
+    }
   }
 
   // ── boundary terms: one load vector per time-dependent load ─────────────
@@ -278,6 +297,7 @@ export function solveThermal(problem: ThermalProblem, onProgress?: ProgressFn): 
       elementGradient(xe, npe, te, pts[k], gr, ws);
       const n = mesh.elements[e * npe + k];
       // W/mm² → W/m²
+      const kmm = kOf[bodyOf(e)];
       flux[n * 3] -= w * kmm * gr[0] * 1e6; flux[n * 3 + 1] -= w * kmm * gr[1] * 1e6; flux[n * 3 + 2] -= w * kmm * gr[2] * 1e6;
       wsum[n] += w;
     }
