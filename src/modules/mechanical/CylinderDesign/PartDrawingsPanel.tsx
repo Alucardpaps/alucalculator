@@ -50,6 +50,7 @@ export function partSheetInputFromResult(r: CylinderDesignResult, opts: { medium
         oringCord_mm: part(10)?.lengthMm ?? (opts.bore <= 63 ? 3 : 4),
         // K16 compact set → D-A-S housing; K40 PTFE slipper → Glyd Ring + Slydring; K21 U-cup → no table
         pistonSealing: opts.pistonSeal === 'K16' ? 'compact' : opts.pistonSeal === 'K21' ? 'ucup' : 'ptfe_guides',
+        portBore_mm: r.portInnerDiaMm,
     };
 }
 

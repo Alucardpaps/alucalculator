@@ -44,6 +44,7 @@ import {
 import { t12 } from '@/locales/t12';
 import { calculateORingGland } from '@/lib/calculations/oringGland';
 import { SLYDRING_PISTON, SLYDRING_ROD, dasCompactFor, glydRingFor, slydringFor, stepsealFor } from '@/data/mechanical/sealHousings';
+import { portBAxialPos, portPassageDia } from '@/data/mechanical/cylinderPorts';
 
 interface CylinderSectionSVGProps {
     boreD: number;
@@ -325,10 +326,11 @@ export function CylinderSectionSVG({
     const pxTubeWallEnd = isThreadedGland ? pxTubeEnd : pxGlandStart;
 
     // Oil Ports & Internal Gland Anchor Coordinates (Single-Source-of-Truth)
-    const pxPortA = pxRearCapEnd + toDeltaPx(rearCapLen * 0.55);
-    const pxPortB = hasTieRods 
-        ? (pxGlandStart + toDeltaPx(glandLen * 0.45))
-        : (pxGlandStart + toDeltaPx(Math.max(10, Math.round(glandLen * 0.18))));
+    // Port A on the rear cap centre; port B near the inner face of the front head, ahead of the rod seal.
+    // Same rules as the part sheets and the 3D export (@/data/mechanical/cylinderPorts).
+    const portPassageMm = portPassageDia(boreD, rodD, result?.portInnerDiaMm);
+    const pxPortA = pxRearCapEnd + toDeltaPx(rearCapLen * 0.5);
+    const pxPortB = pxGlandStart + toDeltaPx(portBAxialPos(glandLen, portPassageMm));
     const pxOring = pxGlandStart + toDeltaPx(glandLen * 0.38);
     const pxRodSeal = pxGlandStart + toDeltaPx(glandLen * 0.55);
     const pxGuide = pxGlandStart + toDeltaPx(glandLen * 0.72);
@@ -1340,147 +1342,6 @@ export function CylinderSectionSVG({
                             );
                         })()}
 
-                        {/* ─────────────────────────────────────────────────────────────
-                            5. OIL PORTS: REAR CAP (PORT A) & FRONT GLAND (PORT B)
-                            Standard Hydraulic Engineering (ISO 6020-2 / DIN 24554):
-                            Port A is machined/welded on the Rear Cap block feeding Chamber A behind piston.
-                            Port B is machined/welded on the Front Gland block feeding Chamber B in front of piston.
-                            Guarantees 100% zero overlap with piston hub & seals at stroke limits (0% to 100%).
-                            Eliminates hydraulic lock, flow starvation, and seal clipping.
-                            ───────────────────────────────────────────────────────────── */}
-                        {/* Port A (Rear Inlet Port - Deep Machined into Rear Cap Block) */}
-                        {(() => {
-                            const pxPortA = pxRearCapEnd + toDeltaPx(rearCapLen * 0.55);
-                            const holeDia = toDeltaPx(Math.max(10, (result?.portInnerDiaMm ?? 14)));
-                            const spotfaceDia = holeDia + toDeltaPx(8);
-                            const spotfaceDepth = toDeltaPx(3.5);
-                            const bossW = toDeltaPx(24);
-                            const bossH = toDeltaPx(11); // Low-profile industrial welded boss
-                            const yTopSurface = hasTieRods ? yTopSquare : yTopOD;
-                            const wallDepth = yTopBore - yTopSurface;
-                            const extraDrillDepthA = toDeltaPx(15); // Deep penetration into rear cap solid block
-                            const drillDepthA = wallDepth + extraDrillDepthA;
-                            const threadDepthA = toDeltaPx(18); // Deep ISO 6410 thread engagement
-                            const coneH = toDeltaPx(3.5); // 118° drill point tip
-                            const galleryH = toDeltaPx(Math.max(10, (result?.portInnerDiaMm ?? 14)));
-
-                            return (
-                                <g transform={`translate(${pxPortA}, ${yTopSurface})`}>
-                                    {hasTieRods ? (
-                                        <>
-                                            {/* Counterbore Spotface for ISO 6149 / BSPP Bonded Seal */}
-                                            <rect x={-spotfaceDia / 2} y={0} width={spotfaceDia} height={spotfaceDepth} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.9" />
-                                            {/* Deep Vertical Drilled Hole */}
-                                            <rect x={-holeDia / 2} y={spotfaceDepth} width={holeDia} height={drillDepthA - spotfaceDepth} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.9" />
-                                        </>
-                                    ) : (
-                                        <>
-                                            {/* Welded Boss Block on Rear Cap */}
-                                            <rect x={-bossW / 2} y={-bossH} width={bossW} height={bossH} fill="#1a2736" stroke="#3ad0e6" strokeWidth="1.2" rx="1.5" />
-                                            {/* Welded Boss Fillet Beads (a=4mm) */}
-                                            <polygon points={`${-bossW / 2},0 ${-bossW / 2 - toDeltaPx(3.5)},0 ${-bossW / 2},${-toDeltaPx(3.5)}`} fill="#e6b84a" stroke="#ffe17d" strokeWidth="0.6" />
-                                            <polygon points={`${bossW / 2},0 ${bossW / 2 + toDeltaPx(3.5)},0 ${bossW / 2},${-toDeltaPx(3.5)}`} fill="#e6b84a" stroke="#ffe17d" strokeWidth="0.6" />
-                                            {/* Deep Vertical Port Hole through Rear Cap Block */}
-                                            <rect x={-holeDia / 2} y={-bossH} width={holeDia} height={bossH + drillDepthA} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.8" />
-                                        </>
-                                    )}
-
-                                    {/* 118° Drill Point Cone Tip at Bottom of Hole */}
-                                    <polygon points={`${-holeDia / 2},${drillDepthA} 0,${drillDepthA + coneH} ${holeDia / 2},${drillDepthA}`} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.8" />
-
-                                    {/* Deep Horizontal Internal Fluid Gallery into Chamber A (enters at pxTubeStart) */}
-                                    <rect x={-holeDia / 2} y={wallDepth} width={pxTubeStart - pxPortA + holeDia / 2} height={galleryH} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.9" />
-
-                                    {/* Deep Female Port Thread Lines (ISO 6410) */}
-                                    <line x1={-holeDia / 2 - 1.5} y1={hasTieRods ? spotfaceDepth : -bossH + 2} x2={-holeDia / 2 - 1.5} y2={threadDepthA} stroke="#7aa2ff" strokeWidth="0.8" strokeDasharray="2,1" />
-                                    <line x1={holeDia / 2 + 1.5} y1={hasTieRods ? spotfaceDepth : -bossH + 2} x2={holeDia / 2 + 1.5} y2={threadDepthA} stroke="#7aa2ff" strokeWidth="0.8" strokeDasharray="2,1" />
-
-                                    {/* Dynamic Fluid Flow Inflow Arrow */}
-                                    <path d={`M 0 ${hasTieRods ? -12 : -bossH - 8} L 0 ${hasTieRods ? 6 : 5} M -3 ${hasTieRods ? 1 : 0} L 0 ${hasTieRods ? 6 : 5} L 3 ${hasTieRods ? 1 : 0}`} stroke="#3ad0e6" strokeWidth="1.5" fill="none" />
-                                    {/* Gallery flow turn arrow into Chamber A */}
-                                    <path d={`M 0 ${wallDepth + galleryH / 2} L ${pxTubeStart - pxPortA - 4} ${wallDepth + galleryH / 2} M ${pxTubeStart - pxPortA - 8} ${wallDepth + galleryH / 2 - 3} L ${pxTubeStart - pxPortA - 4} ${wallDepth + galleryH / 2} L ${pxTubeStart - pxPortA - 8} ${wallDepth + galleryH / 2 + 3}`} stroke="#3ad0e6" strokeWidth="1.2" fill="none" opacity="0.85" />
-
-                                    {/* Chamber A fluid streamline spread */}
-                                    <path d={`M ${pxTubeStart - pxPortA} ${wallDepth + galleryH / 2} C ${pxTubeStart - pxPortA + toDeltaPx(8)} ${wallDepth + galleryH / 2 + toDeltaPx(4)}, ${pxTubeStart - pxPortA + toDeltaPx(14)} ${wallDepth + galleryH / 2 + toDeltaPx(10)}, ${pxTubeStart - pxPortA + toDeltaPx(20)} ${wallDepth + galleryH / 2 + toDeltaPx(12)}`} stroke="#3ad0e6" strokeWidth="1.1" fill="none" opacity="0.8" strokeDasharray="3,1.5" />
-
-                                    {showLabels && (
-                                        <text x={0} y={hasTieRods ? -12 : -bossH - 8} textAnchor="middle" fontSize="8" fill="#3ad0e6" fontWeight="bold">
-                                            PORT A ({result?.recommendedPortSize ?? 'G 1/2"'})
-                                        </text>
-                                    )}
-                                    {showJointDetails && (
-                                        <text x={hasTieRods ? spotfaceDia / 2 + 6 : bossW / 2 + 5} y={hasTieRods ? 6 : -bossH + 7} fontSize="6.5" fill={hasTieRods ? "#7aa2ff" : "#ffe17d"} fontWeight="bold">
-                                            {hasTieRods ? 'ISO 6149' : 'a=4'}
-                                        </text>
-                                    )}
-                                </g>
-                            );
-                        })()}
-
-                        {/* Port B (Front Return Port - ISO 6020-2 / DIN 24554) */}
-                        {(() => {
-                            const holeDia = toDeltaPx(Math.max(10, (result?.portInnerDiaMm ?? 14)));
-                            const spotfaceDia = holeDia + toDeltaPx(8);
-                            const spotfaceDepth = toDeltaPx(3.5);
-                            const bossW = toDeltaPx(24);
-                            const bossH = toDeltaPx(11); // Low-profile industrial welded boss
-                            const yTopSurface = hasTieRods ? yTopSquare : yTopOD;
-                            const wallDepth = yTopBore - yTopSurface;
-                            const extraDrillDepthB = hasTieRods ? toDeltaPx(15) : 0;
-                            const drillDepthB = wallDepth + extraDrillDepthB;
-                            const threadDepthB = toDeltaPx(18); // Deep ISO 6410 thread engagement
-                            const coneH = toDeltaPx(3.5); // 118° drill point tip
-                            const galleryH = toDeltaPx(Math.max(10, (result?.portInnerDiaMm ?? 14)));
-
-                            return (
-                                <g transform={`translate(${pxPortB}, ${yTopSurface})`}>
-                                    {hasTieRods ? (
-                                        <>
-                                            {/* Counterbore Spotface for ISO 6149 / BSPP Bonded Seal */}
-                                            <rect x={-spotfaceDia / 2} y={0} width={spotfaceDia} height={spotfaceDepth} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.9" />
-                                            {/* Deep Vertical Drilled Hole in Square Head */}
-                                            <rect x={-holeDia / 2} y={spotfaceDepth} width={holeDia} height={drillDepthB - spotfaceDepth} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.9" />
-                                            {/* 118° Drill Point Cone Tip at Bottom of Hole */}
-                                            <polygon points={`${-holeDia / 2},${drillDepthB} 0,${drillDepthB + coneH} ${holeDia / 2},${drillDepthB}`} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.8" />
-                                            {/* Horizontal Internal Fluid Gallery into Chamber B */}
-                                            <rect x={-(pxPortB - pxGlandStart)} y={wallDepth} width={pxPortB - pxGlandStart + holeDia / 2} height={galleryH} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.9" />
-                                            {/* Gallery flow turn arrow */}
-                                            <path d={`M ${-(pxPortB - pxGlandStart) + 4} ${wallDepth + galleryH / 2} L 0 ${wallDepth + galleryH / 2} M -4 ${wallDepth + galleryH / 2 - 3} L 0 ${wallDepth + galleryH / 2} L -4 ${wallDepth + galleryH / 2 + 3}`} stroke="#e6b84a" strokeWidth="1.2" fill="none" opacity="0.85" />
-                                        </>
-                                    ) : (
-                                        <>
-                                            {/* Welded Boss Block on Tube Wall */}
-                                            <rect x={-bossW / 2} y={-bossH} width={bossW} height={bossH} fill="#1a2736" stroke="#3ad0e6" strokeWidth="1.2" rx="1.5" />
-                                            {/* Welded Boss Fillet Beads (a=4mm) */}
-                                            <polygon points={`${-bossW / 2},0 ${-bossW / 2 - toDeltaPx(3.5)},0 ${-bossW / 2},${-toDeltaPx(3.5)}`} fill="#e6b84a" stroke="#ffe17d" strokeWidth="0.6" />
-                                            <polygon points={`${bossW / 2},0 ${bossW / 2 + toDeltaPx(3.5)},0 ${bossW / 2},${-toDeltaPx(3.5)}`} fill="#e6b84a" stroke="#ffe17d" strokeWidth="0.6" />
-                                            {/* Vertical Port Hole drilling directly through Tube Wall into Chamber B */}
-                                            <rect x={-holeDia / 2} y={-bossH} width={holeDia} height={bossH + drillDepthB} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.8" />
-                                            {/* Chamber B fluid flow turn arrow */}
-                                            <path d={`M 0 ${wallDepth + toDeltaPx(2)} L 0 ${wallDepth + toDeltaPx(10)} M -3 ${wallDepth + toDeltaPx(6)} L 0 ${wallDepth + toDeltaPx(10)} L 3 ${wallDepth + toDeltaPx(6)}`} stroke="#e6b84a" strokeWidth="1.2" fill="none" opacity="0.85" />
-                                        </>
-                                    )}
-
-                                    {/* Deep Female Port Thread Lines (ISO 6410) */}
-                                    <line x1={-holeDia / 2 - 1.5} y1={hasTieRods ? spotfaceDepth : -bossH + 2} x2={-holeDia / 2 - 1.5} y2={threadDepthB} stroke="#7aa2ff" strokeWidth="0.8" strokeDasharray="2,1" />
-                                    <line x1={holeDia / 2 + 1.5} y1={hasTieRods ? spotfaceDepth : -bossH + 2} x2={holeDia / 2 + 1.5} y2={threadDepthB} stroke="#7aa2ff" strokeWidth="0.8" strokeDasharray="2,1" />
-
-                                    {/* Dynamic Fluid Flow Outflow Arrow */}
-                                    <path d={`M 0 ${hasTieRods ? 6 : 5} L 0 ${hasTieRods ? -12 : -bossH - 8} M -3 ${hasTieRods ? -7 : -bossH - 3} L 0 ${hasTieRods ? -12 : -bossH - 8} L 3 ${hasTieRods ? -7 : -bossH - 3}`} stroke="#e6b84a" strokeWidth="1.5" fill="none" />
-
-                                    {showLabels && (
-                                        <text x={0} y={hasTieRods ? -12 : -bossH - 8} textAnchor="middle" fontSize="8" fill="#3ad0e6" fontWeight="bold">
-                                            PORT B ({result?.recommendedPortSize ?? 'G 1/2"'})
-                                        </text>
-                                    )}
-                                    {showJointDetails && (
-                                        <text x={hasTieRods ? -spotfaceDia / 2 - 6 : bossW / 2 + 5} y={hasTieRods ? 6 : -bossH + 7} textAnchor={hasTieRods ? "end" : "start"} fontSize="6.5" fill={hasTieRods ? "#7aa2ff" : "#ffe17d"} fontWeight="bold">
-                                            {hasTieRods ? 'ISO 6149' : 'a=4'}
-                                        </text>
-                                    )}
-                                </g>
-                            );
-                        })()}
 
                         {/* ─────────────────────────────────────────────────────────────
                             6. CHROME PISTON ROD (MOVING WITH STROKE)
@@ -2798,6 +2659,157 @@ export function CylinderSectionSVG({
                                                 4x M{tieDiaMm}-10.9 · M_A={torqueVal}Nm (ISO 6020-2)
                                             </text>
                                         </g>
+                                    )}
+                                </g>
+                            );
+                        })()}
+
+                        {/* ─────────────────────────────────────────────────────────────
+                            5. OIL PORTS (drawn after the heads so the drilled passages show on top of the cap / gland bodies): REAR CAP (PORT A) & FRONT GLAND (PORT B)
+                            Standard Hydraulic Engineering (ISO 6020-2 / DIN 24554):
+                            Port A is machined/welded on the Rear Cap block feeding Chamber A behind piston.
+                            Port B is machined/welded on the Front Gland block feeding Chamber B in front of piston.
+                            Guarantees 100% zero overlap with piston hub & seals at stroke limits (0% to 100%).
+                            Eliminates hydraulic lock, flow starvation, and seal clipping.
+                            ───────────────────────────────────────────────────────────── */}
+                        {/* Port A (Rear Inlet Port - Deep Machined into Rear Cap Block) */}
+                        {(() => {
+                            // pxPortA from the shared layout above
+                            const holeDia = toDeltaPx(Math.max(10, (result?.portInnerDiaMm ?? 14)));
+                            const spotfaceDia = holeDia + toDeltaPx(8);
+                            const spotfaceDepth = toDeltaPx(3.5);
+                            const bossW = toDeltaPx(24);
+                            const bossH = toDeltaPx(11); // Low-profile industrial welded boss
+                            const yTopSurface = hasTieRods ? yTopSquare : yTopOD;
+                            const wallDepth = yTopBore - yTopSurface;
+                            const extraDrillDepthA = toDeltaPx(15); // Deep penetration into rear cap solid block
+                            const drillDepthA = wallDepth + extraDrillDepthA;
+                            const threadDepthA = toDeltaPx(18); // Deep ISO 6410 thread engagement
+                            const coneH = toDeltaPx(3.5); // 118° drill point tip
+                            const galleryH = toDeltaPx(Math.max(10, (result?.portInnerDiaMm ?? 14)));
+
+                            return (
+                                <g transform={`translate(${pxPortA}, ${yTopSurface})`}>
+                                    {hasTieRods ? (
+                                        <>
+                                            {/* Counterbore Spotface for ISO 6149 / BSPP Bonded Seal */}
+                                            <rect x={-spotfaceDia / 2} y={0} width={spotfaceDia} height={spotfaceDepth} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.9" />
+                                            {/* Deep Vertical Drilled Hole */}
+                                            <rect x={-holeDia / 2} y={spotfaceDepth} width={holeDia} height={drillDepthA - spotfaceDepth} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.9" />
+                                        </>
+                                    ) : (
+                                        <>
+                                            {/* Welded Boss Block on Rear Cap */}
+                                            <rect x={-bossW / 2} y={-bossH} width={bossW} height={bossH} fill="#1a2736" stroke="#3ad0e6" strokeWidth="1.2" rx="1.5" />
+                                            {/* Welded Boss Fillet Beads (a=4mm) */}
+                                            <polygon points={`${-bossW / 2},0 ${-bossW / 2 - toDeltaPx(3.5)},0 ${-bossW / 2},${-toDeltaPx(3.5)}`} fill="#e6b84a" stroke="#ffe17d" strokeWidth="0.6" />
+                                            <polygon points={`${bossW / 2},0 ${bossW / 2 + toDeltaPx(3.5)},0 ${bossW / 2},${-toDeltaPx(3.5)}`} fill="#e6b84a" stroke="#ffe17d" strokeWidth="0.6" />
+                                            {/* Deep Vertical Port Hole through Rear Cap Block */}
+                                            <rect x={-holeDia / 2} y={-bossH} width={holeDia} height={bossH + drillDepthA} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.8" />
+                                        </>
+                                    )}
+
+                                    {/* 118° Drill Point Cone Tip at Bottom of Hole */}
+                                    <polygon points={`${-holeDia / 2},${drillDepthA} 0,${drillDepthA + coneH} ${holeDia / 2},${drillDepthA}`} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.8" />
+
+                                    {/* Deep Horizontal Internal Fluid Gallery into Chamber A (enters at pxTubeStart) */}
+                                    <rect data-passage="port-a" x={-holeDia / 2} y={wallDepth} width={pxTubeStart - pxPortA + holeDia / 2} height={galleryH} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.9" />
+
+                                    {/* Deep Female Port Thread Lines (ISO 6410) */}
+                                    <line x1={-holeDia / 2 - 1.5} y1={hasTieRods ? spotfaceDepth : -bossH + 2} x2={-holeDia / 2 - 1.5} y2={threadDepthA} stroke="#7aa2ff" strokeWidth="0.8" strokeDasharray="2,1" />
+                                    <line x1={holeDia / 2 + 1.5} y1={hasTieRods ? spotfaceDepth : -bossH + 2} x2={holeDia / 2 + 1.5} y2={threadDepthA} stroke="#7aa2ff" strokeWidth="0.8" strokeDasharray="2,1" />
+
+                                    {/* Dynamic Fluid Flow Inflow Arrow */}
+                                    <path d={`M 0 ${hasTieRods ? -12 : -bossH - 8} L 0 ${hasTieRods ? 6 : 5} M -3 ${hasTieRods ? 1 : 0} L 0 ${hasTieRods ? 6 : 5} L 3 ${hasTieRods ? 1 : 0}`} stroke="#3ad0e6" strokeWidth="1.5" fill="none" />
+                                    {/* Gallery flow turn arrow into Chamber A */}
+                                    <path d={`M 0 ${wallDepth + galleryH / 2} L ${pxTubeStart - pxPortA - 4} ${wallDepth + galleryH / 2} M ${pxTubeStart - pxPortA - 8} ${wallDepth + galleryH / 2 - 3} L ${pxTubeStart - pxPortA - 4} ${wallDepth + galleryH / 2} L ${pxTubeStart - pxPortA - 8} ${wallDepth + galleryH / 2 + 3}`} stroke="#3ad0e6" strokeWidth="1.2" fill="none" opacity="0.85" />
+
+                                    {/* Chamber A fluid streamline spread */}
+                                    <path d={`M ${pxTubeStart - pxPortA} ${wallDepth + galleryH / 2} C ${pxTubeStart - pxPortA + toDeltaPx(8)} ${wallDepth + galleryH / 2 + toDeltaPx(4)}, ${pxTubeStart - pxPortA + toDeltaPx(14)} ${wallDepth + galleryH / 2 + toDeltaPx(10)}, ${pxTubeStart - pxPortA + toDeltaPx(20)} ${wallDepth + galleryH / 2 + toDeltaPx(12)}`} stroke="#3ad0e6" strokeWidth="1.1" fill="none" opacity="0.8" strokeDasharray="3,1.5" />
+
+                                    {showLabels && (
+                                        <text x={0} y={hasTieRods ? -12 : -bossH - 8} textAnchor="middle" fontSize="8" fill="#3ad0e6" fontWeight="bold">
+                                            PORT A ({result?.recommendedPortSize ?? 'G 1/2"'})
+                                        </text>
+                                    )}
+                                    {showJointDetails && (
+                                        <text x={hasTieRods ? spotfaceDia / 2 + 6 : bossW / 2 + 5} y={hasTieRods ? 6 : -bossH + 7} fontSize="6.5" fill={hasTieRods ? "#7aa2ff" : "#ffe17d"} fontWeight="bold">
+                                            {hasTieRods ? 'ISO 6149' : 'a=4'}
+                                        </text>
+                                    )}
+                                </g>
+                            );
+                        })()}
+
+                        {/* Port B (Front Return Port - ISO 6020-2 / DIN 24554) */}
+                        {(() => {
+                            const holeDia = toDeltaPx(Math.max(10, (result?.portInnerDiaMm ?? 14)));
+                            const spotfaceDia = holeDia + toDeltaPx(8);
+                            const spotfaceDepth = toDeltaPx(3.5);
+                            const bossW = toDeltaPx(24);
+                            const bossH = toDeltaPx(11); // Low-profile industrial welded boss
+                            const yTopSurface = hasTieRods ? yTopSquare : yTopOD;
+                            const wallDepth = yTopBore - yTopSurface;
+                            // Port B sits over the front head / gland, so a radial drill alone ends in solid metal.
+                            // Passage: radial drill from the port bottom to below the bore line, then an axial gallery
+                            // back to the inner face of the head, opening into chamber B (the annulus between bore and
+                            // rod) inboard of the static O-ring, rod seal and guide grooves. Passage Ø = port bore from
+                            // the engine (ISO 6149-1 / ISO 1179-1 port size), kept clear of the rod by at least 2 mm.
+                            const galleryH = toDeltaPx(portPassageMm);
+                            const extraDrillDepthB = galleryH; // drill ends at the axial gallery, clear of the rod seal
+                            const drillDepthB = wallDepth + extraDrillDepthB;
+                            const threadDepthB = toDeltaPx(18); // Deep ISO 6410 thread engagement
+                            const coneH = toDeltaPx(3.5); // 118° drill point tip
+
+                            return (
+                                <g transform={`translate(${pxPortB}, ${yTopSurface})`}>
+                                    {hasTieRods ? (
+                                        <>
+                                            {/* Counterbore Spotface for ISO 6149 / BSPP Bonded Seal */}
+                                            <rect x={-spotfaceDia / 2} y={0} width={spotfaceDia} height={spotfaceDepth} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.9" />
+                                            {/* Deep Vertical Drilled Hole in Square Head */}
+                                            <rect x={-holeDia / 2} y={spotfaceDepth} width={holeDia} height={drillDepthB - spotfaceDepth} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.9" />
+                                            {/* 118° Drill Point Cone Tip at Bottom of Hole */}
+                                            <polygon points={`${-holeDia / 2},${drillDepthB} 0,${drillDepthB + coneH} ${holeDia / 2},${drillDepthB}`} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.8" />
+                                            {/* Horizontal Internal Fluid Gallery into Chamber B */}
+                                            <rect data-passage="port-b" x={-(pxPortB - pxGlandStart)} y={wallDepth} width={pxPortB - pxGlandStart + holeDia / 2} height={galleryH} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.9" />
+                                            {/* Gallery flow turn arrow */}
+                                            <path d={`M ${-(pxPortB - pxGlandStart) + 4} ${wallDepth + galleryH / 2} L 0 ${wallDepth + galleryH / 2} M -4 ${wallDepth + galleryH / 2 - 3} L 0 ${wallDepth + galleryH / 2} L -4 ${wallDepth + galleryH / 2 + 3}`} stroke="#e6b84a" strokeWidth="1.2" fill="none" opacity="0.85" />
+                                        </>
+                                    ) : (
+                                        <>
+                                            {/* Welded Boss Block on Tube Wall */}
+                                            <rect x={-bossW / 2} y={-bossH} width={bossW} height={bossH} fill="#1a2736" stroke="#3ad0e6" strokeWidth="1.2" rx="1.5" />
+                                            {/* Welded Boss Fillet Beads (a=4mm) */}
+                                            <polygon points={`${-bossW / 2},0 ${-bossW / 2 - toDeltaPx(3.5)},0 ${-bossW / 2},${-toDeltaPx(3.5)}`} fill="#e6b84a" stroke="#ffe17d" strokeWidth="0.6" />
+                                            <polygon points={`${bossW / 2},0 ${bossW / 2 + toDeltaPx(3.5)},0 ${bossW / 2},${-toDeltaPx(3.5)}`} fill="#e6b84a" stroke="#ffe17d" strokeWidth="0.6" />
+                                            {/* Radial drill through the boss and the head down past the bore line */}
+                                            <rect x={-holeDia / 2} y={-bossH} width={holeDia} height={bossH + drillDepthB} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.8" />
+                                            {/* 118° drill point */}
+                                            <polygon points={`${-holeDia / 2},${drillDepthB} 0,${drillDepthB + coneH} ${holeDia / 2},${drillDepthB}`} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.8" />
+                                            {/* Axial gallery from the drill to the inner face of the head: opens into chamber B */}
+                                            <rect data-passage="port-b" x={-(pxPortB - pxGlandStart)} y={wallDepth} width={pxPortB - pxGlandStart + holeDia / 2} height={galleryH} fill="#06090e" stroke="#3ad0e6" strokeWidth="0.9" />
+                                            {/* Gallery flow arrow (rod-side chamber → port on retract) */}
+                                            <path d={`M ${-(pxPortB - pxGlandStart) + 4} ${wallDepth + galleryH / 2} L 0 ${wallDepth + galleryH / 2} M -4 ${wallDepth + galleryH / 2 - 3} L 0 ${wallDepth + galleryH / 2} L -4 ${wallDepth + galleryH / 2 + 3}`} stroke="#e6b84a" strokeWidth="1.2" fill="none" opacity="0.85" />
+                                        </>
+                                    )}
+
+                                    {/* Deep Female Port Thread Lines (ISO 6410) */}
+                                    <line x1={-holeDia / 2 - 1.5} y1={hasTieRods ? spotfaceDepth : -bossH + 2} x2={-holeDia / 2 - 1.5} y2={threadDepthB} stroke="#7aa2ff" strokeWidth="0.8" strokeDasharray="2,1" />
+                                    <line x1={holeDia / 2 + 1.5} y1={hasTieRods ? spotfaceDepth : -bossH + 2} x2={holeDia / 2 + 1.5} y2={threadDepthB} stroke="#7aa2ff" strokeWidth="0.8" strokeDasharray="2,1" />
+
+                                    {/* Dynamic Fluid Flow Outflow Arrow */}
+                                    <path d={`M 0 ${hasTieRods ? 6 : 5} L 0 ${hasTieRods ? -12 : -bossH - 8} M -3 ${hasTieRods ? -7 : -bossH - 3} L 0 ${hasTieRods ? -12 : -bossH - 8} L 3 ${hasTieRods ? -7 : -bossH - 3}`} stroke="#e6b84a" strokeWidth="1.5" fill="none" />
+
+                                    {showLabels && (
+                                        <text x={0} y={hasTieRods ? -12 : -bossH - 8} textAnchor="middle" fontSize="8" fill="#3ad0e6" fontWeight="bold">
+                                            PORT B ({result?.recommendedPortSize ?? 'G 1/2"'})
+                                        </text>
+                                    )}
+                                    {showJointDetails && (
+                                        <text x={hasTieRods ? -spotfaceDia / 2 - 6 : bossW / 2 + 5} y={hasTieRods ? 6 : -bossH + 7} textAnchor={hasTieRods ? "end" : "start"} fontSize="6.5" fill={hasTieRods ? "#7aa2ff" : "#ffe17d"} fontWeight="bold">
+                                            {hasTieRods ? 'ISO 6149' : 'a=4'}
+                                        </text>
                                     )}
                                 </g>
                             );

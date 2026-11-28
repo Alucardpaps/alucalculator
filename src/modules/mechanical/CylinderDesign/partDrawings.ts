@@ -24,6 +24,7 @@ import { buildEngineMetadata } from '@/lib/calculations/engineTrace';
 import type { EngineMetadata } from '@/engine/project/ProjectSchema';
 import { findIso6020Bore, findIso6020Rod, ISO_6020_2_FINISH } from '@/data/mechanical/hydraulicCylinderSeries';
 import { findPneumaticSize } from '@/data/mechanical/pneumaticCylinderSeries';
+import { portBAxialPos, portPassageDia } from '@/data/mechanical/cylinderPorts';
 import { SEAL_SURFACE_RA, SLYDRING_PISTON, SLYDRING_ROD, dasCompactFor, glydRingFor, leadInFor, slydringClearance, slydringFor, stepsealFor } from '@/data/mechanical/sealHousings';
 
 export const PART_DRAWINGS_VERSION = '1.0.0';
@@ -82,6 +83,24 @@ export interface PartSheetInput {
     readonly oringCord_mm: number;
     /** Piston sealing arrangement: PTFE seal + 2 guide rings (ISO 7425-1 / ISO 10766) or a compact seal set (ISO 6547). */
     readonly pistonSealing?: 'ptfe_guides' | 'compact' | 'ucup';
+    /** Port bore (drilled passage Ø) from the sizing engine, mm (ISO 6149-1 / ISO 1179-1 port size). */
+    readonly portBore_mm?: number;
+}
+
+/**
+ * Oil passage from a radial port into the chamber: a radial drill at axial position xp from the
+ * outside down to radius rBot, and an axial drill from the inner face (x = 0) to the radial drill,
+ * between rBot and the tube bore radius — so it opens into the chamber, never into solid metal.
+ * Clearance check against the groove segments (inner contour radius > base bore) that the drills cross.
+ * Layout is Heuristic; the drill Ø is the engine port bore (ISO 6149-1 / ISO 1179-1).
+ */
+export function portPassage(opts: { boreD: number; rodD: number; outerR: number; portBore?: number; xp?: number; grooves?: readonly { x0: number; x1: number; r: number }[] }) {
+    const dp = portPassageDia(opts.boreD, opts.rodD, opts.portBore);
+    const rTop = opts.boreD / 2;
+    const rBot = Number((rTop - dp).toFixed(2));
+    const xp = Number((opts.xp ?? dp / 2 + 2).toFixed(1));
+    const conflicts = (opts.grooves ?? []).filter((g) => g.x0 < xp + dp / 2 && g.x1 > 0 && g.r + 1 > rBot);
+    return { dp, rTop, rBot, xp, conflicts, opensIntoChamber: rBot > opts.rodD / 2 && rTop <= opts.boreD / 2 + 1e-9 && opts.outerR > rTop };
 }
 
 // ─── tolerance helpers ──────────────────────────────────────────────────────
@@ -430,6 +449,21 @@ export function buildCylinderPartSheets(input: PartSheetInput): { sheets: PartSh
         feats.push(fL);
         s.hDim(0, L, -outer / 2, -outer / 2 - 3 * th, `${fL.nominal_mm} ${toleranceText(fL)}`, th);
         feats.push(open('wiper', `Wiper housing (space ${wiperSpace} mm reserved)`, NaN, 'ISO 6195 / maker wiper table not available — housing not dimensioned'));
+        {
+            const pp = portPassage({ boreD: D, rodD: d, outerR: outer / 2, portBore: input.portBore_mm, xp: portBAxialPos(input.glandLength_mm, portPassageDia(D, d, input.portBore_mm)), grooves: segs.filter((g) => g.r > bore / 2 + 1e-6) });
+            s.rect(pp.xp - pp.dp / 2, pp.rBot, pp.dp, outer / 2 - pp.rBot, 'hidden');
+            s.rect(0, pp.rBot, pp.xp + pp.dp / 2, pp.dp, 'hidden');
+            s.text(pp.xp, outer / 2 + 9 * th, th * 0.7, `port B → Ø${pp.dp}`);
+            const src = 'Passage Ø = port bore from the sizing engine (ISO 6149-1 / ISO 1179-1 port size), kept 2 mm clear of the rod; layout Heuristic';
+            feats.push(
+                pp.conflicts.length === 0 && pp.opensIntoChamber
+                    ? { ...general('portPassage', 'Port B passage Ø (radial + axial drill into chamber B)', pp.dp), source: src, tier: 'Heuristic' as const }
+                    : open('portPassage', 'Port B passage Ø', pp.dp, `Passage crosses a seal / guide groove — move the port or reduce Ø (${src})`),
+                { ...general('portPassageX', 'Port B passage axis from inner face', pp.xp), tier: 'Heuristic' as const, source: src },
+                { ...general('portPassageR', 'Axial drill inner edge Ø', Number((2 * pp.rBot).toFixed(1))), tier: 'Heuristic' as const, source: src },
+            );
+            s.hDim(0, pp.xp, outer / 2, outer / 2 + 12 * th, `${pp.xp}`, th);
+        }
         feats.push({ ...open('rodRa', 'Rod (mating surface) roughness', NaN, ''), spec: `Ra ${SEAL_SURFACE_RA.matingTurcon[0]}–${SEAL_SURFACE_RA.matingTurcon[1]} µm (PTFE seal)`, source: 'Busak+Shamban "Piston seals" 2004, Table V', tier: 'Scientific', verified: true });
         sheets.push({ id: 'gland', name: 'Gland / front head', nameTr: 'Ön kapak / boğaz', material: 'C45 / GGG-50', quantity: 1, prims: s.prims, bounds: s.bounds(), features: feats });
     }
@@ -451,6 +485,17 @@ export function buildCylinderPartSheets(input: PartSheetInput): { sheets: PartSh
             s.circle(cx, 0, iso6020.cd_mm / 2);
             s.rect(L, -iso6020.ew_mm / 2, iso6020.cd_mm * 1.6, iso6020.ew_mm);
             s.text(cx, -iso6020.ew_mm / 2 - th, th, dimLabel(fCD));
+        }
+        {
+            const pp = portPassage({ boreD: input.bore_mm, rodD: 0, outerR: outer / 2, portBore: input.portBore_mm, xp: Number((L / 2).toFixed(1)) });
+            s.rect(pp.xp - pp.dp / 2, pp.rBot, pp.dp, outer / 2 - pp.rBot, 'hidden');
+            s.rect(0, pp.rBot, pp.xp + pp.dp / 2, pp.dp, 'hidden');
+            s.text(pp.xp, outer / 2 + 2 * th, th * 0.7, `port A → Ø${pp.dp}`);
+            const src = 'Passage Ø = port bore from the sizing engine (ISO 6149-1 / ISO 1179-1 port size); layout Heuristic';
+            feats.push(
+                { ...general('portPassage', 'Port A passage Ø (radial + axial drill into chamber A)', pp.dp), source: src, tier: 'Heuristic' as const },
+                { ...general('portPassageX', 'Port A passage axis from inner face', pp.xp), tier: 'Heuristic' as const, source: src },
+            );
         }
         sheets.push({ id: 'rearCap', name: 'Rear cap', nameTr: 'Arka kapak', material: 'C45 / GGG-50', quantity: 1, prims: s.prims, bounds: s.bounds(), features: feats });
     }

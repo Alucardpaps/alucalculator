@@ -33,6 +33,7 @@ import { DynamicBlockRegistry } from '@/cad/blocks/dynamic/registry';
 import { DynamicBlockEngine } from '@/cad/blocks/dynamic/DynamicBlockEngine';
 import { useFlowStore } from '@/store/flowStore';
 import { BLOCK_ENGINEERING_MESH } from './blockEngineeringMesh';
+import { portBAxialPos, portPassageDia } from '@/data/mechanical/cylinderPorts';
 import { SLYDRING_PISTON, SLYDRING_ROD, dasCompactFor, glydRingFor, slydringClearance, slydringFor, stepsealFor } from '@/data/mechanical/sealHousings';
 import type { Part2D, Polygon as NestingPolygon } from '@/types/nesting2d.types';
 import { buildPartHierarchy } from '@/cam/core/hierarchy';
@@ -1240,6 +1241,10 @@ export class CrossModuleBridge {
     const portHoleDia = Number(params.portInnerDiaMm || Math.max(10, Math.round(boreD * 0.16)));
     const portBossDia = portHoleDia + 16;
     const portBossH = 14;
+    // Drilled oil passages (shared layout with the 2D section and the part sheets): port A on the rear cap
+    // centre, port B near the inner face of the front head, ahead of the rod seal.
+    const passDia = portPassageDia(boreD, rodD, params.portInnerDiaMm);
+    const portBZ = tubeLen + portBAxialPos(glandLen, passDia);
     const portLabel = params.portSize || 'G 1/2"';
 
     // Sub-Assembly tree hierarchy
@@ -2218,7 +2223,7 @@ export class CrossModuleBridge {
         locked: false,
         parentId: null,
         subAssemblyId: subAssyHardware,
-        position: { x: 0, y: portY, z: tubeLen + glandLen / 2 },
+        position: { x: 0, y: portY, z: portBZ },
         rotation: { x: 90, y: 0, z: 0 },
         scale: { x: 1, y: 1, z: 1 },
         params: {
@@ -2262,7 +2267,7 @@ export class CrossModuleBridge {
         locked: false,
         parentId: null,
         subAssemblyId: subAssyHardware,
-        position: { x: 0, y: frontHeadR + portBossH / 2, z: tubeLen + glandLen / 2 },
+        position: { x: 0, y: frontHeadR + portBossH / 2, z: portBZ },
         rotation: { x: 90, y: 0, z: 0 },
         scale: { x: 1, y: 1, z: 1 },
         params: { diameter: portBossDia, wall: (portBossDia - portHoleDia) / 2, length: portBossH },
@@ -2825,6 +2830,41 @@ export class CrossModuleBridge {
         params: { width: flgW, height: flgH, depth: flgT },
         designStandard: 'ISO 6020-2 / MF4',
       });
+    }
+
+    // Drill the oil passages into the end caps (CSG holes in each part's local frame):
+    // a radial drill under the port down to rBot and an axial drill from the inner face into the chamber.
+    {
+      const rTop = boreD / 2;
+      const rBot = rTop - passDia;
+      const rc = rTop - passDia / 2;
+      const hole = (id: string, face: 'top' | 'bottom' | 'front' | 'back', x: number, y: number, depth: number) =>
+        ({ id: `${id}-${stamp}`, size: `Ø${passDia}`, type: 'clearance' as const, face, x, y, depth: Number(depth.toFixed(2)), isThroughAll: false, diameter: passDia });
+      const head = parts.find((q) => /^cyl-(head-block|threaded-gland|bolted-gland)-/.test(q.id));
+      const rear = parts.find((q) => /^cyl-(rear-block|rear-flange-cap|rear-welded)-/.test(q.id));
+      const xpB = portBZ - tubeLen;
+      if (head) {
+        const zOff = xpB - glandLen / 2; // from the head centre, toward the rod end
+        if (head.kind === 'box') {
+          // box: local axes = world; port on +Y ('top'), inner face at −Z ('back', x mirrored)
+          head.holes = [hole('pass-b-radial', 'top', 0, zOff, squareE / 2 - rBot), hole('pass-b-axial', 'back', 0, rc, xpB + passDia / 2)];
+        } else {
+          // tube along local Y (world Z after X+90°): +Y world = local −Z ('back'), inner face = local −Y ('bottom')
+          const outerR = Number(head.params.diameter) / 2;
+          head.holes = [hole('pass-b-radial', 'back', 0, zOff, outerR - rBot), hole('pass-b-axial', 'bottom', 0, -rc, xpB + passDia / 2)];
+        }
+        head.manufacturingNotes = [...(head.manufacturingNotes ?? []), `Port B passage Ø${passDia}: radial drill ${xpB} mm from the inner face to Ø${(2 * rBot).toFixed(1)}, axial drill from the inner face into chamber B (annulus Ø${rodD}–Ø${boreD}).`];
+      }
+      if (rear) {
+        if (rear.kind === 'box') {
+          rear.holes = [hole('pass-a-radial', 'top', 0, 0, squareE / 2 - rBot), hole('pass-a-axial', 'front', 0, rc, rearCapLen / 2 + passDia / 2)];
+        } else {
+          // solid cylinder along local Y: +Y world = local −Z ('back'), inner face toward the tube = local +Y ('top')
+          const outerR = Number(rear.params.diameter) / 2;
+          rear.holes = [hole('pass-a-radial', 'back', 0, 0, outerR - rBot), hole('pass-a-axial', 'top', 0, -rc, rearCapLen / 2 + passDia / 2)];
+        }
+        rear.manufacturingNotes = [...(rear.manufacturingNotes ?? []), `Port A passage Ø${passDia}: radial drill at the cap centre to Ø${(2 * rBot).toFixed(1)}, axial drill from the inner face into chamber A.`];
+      }
     }
 
     // Tube and washer solids are built along +Y by the geometry factory (finishAxialSolid), like

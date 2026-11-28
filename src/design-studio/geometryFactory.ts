@@ -356,7 +356,8 @@ function evaluateHolesAndCuts(
       // DIN 974-1 (SOCKET_CAP_DATA) and countersink Ø from DIN 7991 when the size is in those tables;
       // the older holeStandards values (screw head Ø, not the seat Ø) remain only as a fallback.
       const seat = holeSeatDims(h.size);
-      const dia = (h.type === 'tap' ? std.tapDrillDiameter : std.clearanceMedium) / 10;
+      // an explicit diameter (HoleItem.diameter, e.g. a drilled oil passage) wins over the size table
+      const dia = (h.diameter && h.diameter > 0 ? h.diameter : h.type === 'tap' ? std.tapDrillDiameter : std.clearanceMedium) / 10;
       const r = dia / 2;
       const cbDia = (seat.cboreDiameter ?? std.counterboreDiameter ?? 10) / 10;
       const cbR = cbDia / 2;
