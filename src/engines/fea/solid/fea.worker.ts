@@ -14,6 +14,7 @@ import { meshSolid } from './tetMesher';
 import { solveStatic } from './staticSolver';
 import { solveThermal } from './thermal';
 import { combinePrepared, meshAssembly } from './assembly';
+import { solveFlow } from './flow';
 import type { FeaRequest } from './protocol';
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
@@ -26,6 +27,7 @@ ctx.onmessage = (ev: MessageEvent<FeaRequest>) => {
     if (req.op === 'prepare') result = prepareSurface(req.surface, { featureAngleDeg: req.featureAngleDeg });
     else if (req.op === 'mesh') result = meshSolid(req.surface, { ...req.options, onProgress });
     else if (req.op === 'thermal') result = solveThermal(req.problem, onProgress);
+    else if (req.op === 'flow') result = solveFlow(req.problem, onProgress);
     else if (req.op === 'prepareAssembly') {
       const parts = req.surfaces.map((s, i) => {
         try { return prepareSurface(s, { featureAngleDeg: req.featureAngleDeg }); }

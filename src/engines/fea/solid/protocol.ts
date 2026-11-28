@@ -1,6 +1,7 @@
 /** Message types shared by the FE worker and its client. */
 import type { MeshOptions } from './tetMesher';
 import type { AssemblyMeshOptions } from './assembly';
+import type { FlowProblem } from './flow';
 import type { PreparedSurface, SolveProgress, StaticProblem, SurfaceMesh, ThermalProblem } from './types';
 
 export type FeaRequest =
@@ -8,6 +9,7 @@ export type FeaRequest =
   | { op: 'mesh'; surface: PreparedSurface; options: Omit<MeshOptions, 'onProgress'> }
   | { op: 'solve'; problem: StaticProblem }
   | { op: 'thermal'; problem: ThermalProblem }
+  | { op: 'flow'; problem: FlowProblem }
   /** assembly: prepare every part surface (result: { parts, combined }) */
   | { op: 'prepareAssembly'; surfaces: SurfaceMesh[]; names: string[]; featureAngleDeg?: number }
   /** assembly: mesh every part and detect bonded contacts */
