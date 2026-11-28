@@ -24,6 +24,7 @@ import { buildEngineMetadata } from '@/lib/calculations/engineTrace';
 import type { EngineMetadata } from '@/engine/project/ProjectSchema';
 import { findIso6020Bore, findIso6020Rod, ISO_6020_2_FINISH } from '@/data/mechanical/hydraulicCylinderSeries';
 import { findPneumaticSize } from '@/data/mechanical/pneumaticCylinderSeries';
+import { SEAL_SURFACE_RA, SLYDRING_PISTON, SLYDRING_ROD, dasCompactFor, glydRingFor, leadInFor, slydringClearance, slydringFor, stepsealFor } from '@/data/mechanical/sealHousings';
 
 export const PART_DRAWINGS_VERSION = '1.0.0';
 
@@ -79,6 +80,8 @@ export interface PartSheetInput {
     readonly rodMaterial: string;
     /** Static O-ring cord between tube and heads, mm. */
     readonly oringCord_mm: number;
+    /** Piston sealing arrangement: PTFE seal + 2 guide rings (ISO 7425-1 / ISO 10766) or a compact seal set (ISO 6547). */
+    readonly pistonSealing?: 'ptfe_guides' | 'compact';
 }
 
 // ─── tolerance helpers ──────────────────────────────────────────────────────
@@ -211,7 +214,12 @@ export function buildCylinderPartSheets(input: PartSheetInput): { sheets: PartSh
         sheets.push({
             id: 'tube', name: 'Cylinder tube', nameTr: 'Silindir borusu', material: input.tubeMaterial, quantity: 1,
             prims: s.prims, bounds: s.bounds(),
-            features: [boreFeature, fOD, fL, open('leadin', 'Seal lead-in chamfer at tube ends', NaN, 'Lead-in angle / length per seal maker (ISO 5597 housing table not available)')],
+            features: [boreFeature, fOD, fL, (() => {
+                const g = glydRingFor(D);
+                if (pneumatic || !g) return open('leadin', 'Seal lead-in chamfer at tube ends', NaN, 'No seal table row for this bore');
+                const dd = leadInFor(g.width, D);
+                return { ...open('leadin', 'Seal lead-in chamfer at tube end (diameter increase ΔD, min.)', dd, ''), spec: `ΔD ≥ ${dd} mm, blend radius polished`, source: 'Busak+Shamban "Piston seals" 2004, Table II (and ≥ 1.5 % of DN); chamfer angle not given in the text — per seal maker drawing', tier: 'Scientific' as const, verified: true };
+            })()],
         });
     }
 
@@ -247,42 +255,163 @@ export function buildCylinderPartSheets(input: PartSheetInput): { sheets: PartSh
         sheets.push({ id: 'rod', name: 'Piston rod', nameTr: 'Piston mili', material: input.rodMaterial, quantity: 1, prims: s.prims, bounds: s.bounds(), features: feats });
     }
 
-    // 3. Piston
+    // 3. Piston — 1:1 half section with the seal and guide grooves of the chosen arrangement
     {
         const s = new Sheet();
-        const L = input.pistonLength_mm, R = D / 2;
+        const R = D / 2;
         const kk = rodRow?.kk ?? pn?.rodThread ?? '';
         const kkNom = KK_NOMINAL(kk);
-        s.rect(0, -R, L, D);
-        if (Number.isFinite(kkNom)) { s.line(0, -kkNom / 2, L, -kkNom / 2, 'hidden'); s.line(0, kkNom / 2, L, kkNom / 2, 'hidden'); }
+        const feats: DimFeature[] = [];
+        const land = Math.max(3, Math.round(0.04 * D)); // design value between grooves (ISO 2768-m)
+        let segments: { x0: number; x1: number; r: number }[] = [];
+        let L = input.pistonLength_mm;
+        const compact = !pneumatic && input.pistonSealing === 'compact' ? dasCompactFor(D) : undefined;
+        const glyd = !pneumatic ? glydRingFor(D) : undefined;
+        const guide = !pneumatic ? slydringFor(SLYDRING_PISTON, D) : undefined;
+        if (compact) {
+            // D-A-S type A: lands d3 h11, one stepped groove: guide seats d2 × L2 at both ends, seal bottom d1
+            L = Math.max(L, compact.L1 + 2 * land);
+            const g0 = (L - compact.L1) / 2, g1 = g0 + compact.L1;
+            segments = [
+                { x0: 0, x1: g0, r: compact.d3 / 2 },
+                { x0: g0, x1: g0 + compact.L2, r: compact.d2 / 2 },
+                { x0: g0 + compact.L2, x1: g1 - compact.L2, r: compact.d1 / 2 },
+                { x0: g1 - compact.L2, x1: g1, r: compact.d2 / 2 },
+                { x0: g1, x1: L, r: compact.d3 / 2 },
+            ];
+            const src = 'Busak+Shamban "Piston seals" 2004, Table XLIII (D-A-S compact seal type A; bores in bold to ISO 6547)';
+            feats.push(
+                { ...iso286('d3', 'Piston land d3', compact.d3, 'h11', compact.d3Misprint ? src + ' — printed value is larger than the bore (misprint); DN - 0.6 pattern of the other rows used' : src, 'Scientific'), verified: !compact.d3Misprint },
+                iso286('d1', 'Seal groove bottom d1', compact.d1, 'h9', src, 'Scientific', SEAL_SURFACE_RA.groove),
+                iso286('d2', 'Guide-ring seat d2', compact.d2, 'h9', src, 'Scientific', SEAL_SURFACE_RA.groove),
+                { ...plusMinus('L1', 'Groove width L1', compact.L1, 0.1, src, 'Scientific'), spec: '+0.2 / 0', upper_mm: 0.2, lower_mm: 0 },
+                { ...plusMinus('L2', 'Guide-ring seat width L2', compact.L2, 0.05, src, 'Scientific'), spec: '+0.1 / 0', upper_mm: 0.1, lower_mm: 0 },
+                { ...open('r', 'Groove corner radius', compact.r, ''), spec: `r ≤ ${compact.r}`, source: src, tier: 'Scientific', verified: true },
+            );
+            s.hDim(g0, g1, R, R + 3 * th, `L1 ${compact.L1} +0.2`, th);
+            s.vDim(0, compact.d1 / 2, (g0 + g1) / 2, (g0 + g1) / 2, `Ø${compact.d1} h9`, th * 0.8);
+        } else if (glyd && guide) {
+            // Glyd Ring (ISO 7425-1) between two Slydring guide rings (ISO 10766)
+            L = Math.max(L, 2 * land + 2 * guide.width + 2 * land + glyd.width);
+            const extra = (L - (2 * land + 2 * guide.width + 2 * land + glyd.width)) / 2;
+            const a = land + extra;
+            const xg1 = a, xs = a + guide.width + land, xg2 = xs + glyd.width + land;
+            const clr = slydringClearance(D);
+            const pMPa = input.pressure_bar / 10;
+            const smax = pMPa <= 10 ? glyd.gap[0] : pMPa <= 20 ? glyd.gap[1] : glyd.gap[2];
+            // radial gap between piston land and bore: inside the Slydring band and not above the seal's Smax
+            const gap = Math.max(clr.min, Math.min(clr.max, smax));
+            const landOD = Number((D - 2 * gap).toFixed(2));
+            const dSeal = Number((D - glyd.offset).toFixed(2)), dGuide = Number((D - guide.offset).toFixed(2));
+            segments = [
+                { x0: 0, x1: xg1, r: landOD / 2 },
+                { x0: xg1, x1: xg1 + guide.width, r: dGuide / 2 },
+                { x0: xg1 + guide.width, x1: xs, r: landOD / 2 },
+                { x0: xs, x1: xs + glyd.width, r: dSeal / 2 },
+                { x0: xs + glyd.width, x1: xg2, r: landOD / 2 },
+                { x0: xg2, x1: xg2 + guide.width, r: dGuide / 2 },
+                { x0: xg2 + guide.width, x1: L, r: landOD / 2 },
+            ];
+            const gSrc = 'Trelleborg Turcon Glyd Ring, Table 100 (standard series PG44, grooves to ISO 7425-1)';
+            const sSrc = `Trelleborg Slydring, Table VIII (${guide.series}, grooves to ISO 10766)`;
+            feats.push(
+                iso286('land', `Piston land OD (radial gap ${gap.toFixed(2)} mm)`, landOD, 'h9', `gap within Slydring S1 ${clr.min}–${clr.max} mm (Table IX) and ≤ Glyd Ring Smax ${smax} mm at ${pMPa.toFixed(0)} MPa (Table 100)`, 'Scientific'),
+                iso286('sealD', 'Seal groove diameter d1 = DN − ' + glyd.offset, dSeal, 'h9', gSrc, 'Scientific', SEAL_SURFACE_RA.groove),
+                { ...plusMinus('sealW', 'Seal groove width L1', glyd.width, 0.1, gSrc, 'Scientific'), spec: '+0.2 / 0', upper_mm: 0.2, lower_mm: 0 },
+                { ...open('sealR', 'Seal groove radius r1', glyd.radius, ''), spec: `r1 ≤ ${glyd.radius}`, source: gSrc, tier: 'Scientific', verified: true },
+                iso286('guideD', 'Guide groove diameter d2 = DN − ' + guide.offset, dGuide, 'h8', sSrc, 'Scientific', SEAL_SURFACE_RA.slydringGroove),
+                { ...plusMinus('guideW', `Guide groove width L2 (ring ${guide.thickness} mm)`, guide.width, 0.1, sSrc, 'Scientific'), spec: '+0.2 / 0', upper_mm: 0.2, lower_mm: 0 },
+                { ...open('guideR', 'Guide groove radius', 0.2, ''), spec: 'r ≤ 0.2', source: sSrc, tier: 'Scientific', verified: true },
+            );
+            if (clr.min > smax) feats.push(open('gapConflict', 'Gap conflict', gap, `Slydring needs ≥ ${clr.min} mm but the seal allows ≤ ${smax} mm at this pressure — add back-up rings or choose another profile`));
+            s.hDim(xs, xs + glyd.width, R, R + 3 * th, `L1 ${glyd.width} +0.2`, th);
+            s.hDim(xg1, xg1 + guide.width, R, R + 6 * th, `L2 ${guide.width} +0.2`, th);
+            s.vDim(0, dSeal / 2, xs + glyd.width / 2, xs + glyd.width / 2, `Ø${dSeal} h9`, th * 0.8);
+        } else {
+            segments = [{ x0: 0, x1: L, r: R }];
+            feats.push({ ...iso286('od', 'Piston body OD', D, 'h8', pneumatic ? 'pneumatic piston seals are maker-specific (no ISO housing table)' : 'bore outside the seal tables', 'Heuristic'), verified: false });
+            feats.push(open('sealGroove', 'Piston seal grooves', NaN, pneumatic ? 'Pneumatic piston seal housings are maker-specific — not drawn' : 'No table row for this bore — not drawn'));
+        }
+        // upper half: section (grooves visible); lower half: outside view
+        let prevR = 0;
+        for (const g of segments) {
+            s.line(g.x0, g.r, g.x1, g.r);
+            s.line(g.x0, prevR, g.x0, g.r);
+            s.line(g.x0, -g.r, g.x1, -g.r);
+            s.line(g.x0, -prevR, g.x0, -g.r);
+            prevR = g.r;
+        }
+        s.line(L, 0, L, prevR); s.line(L, 0, L, -prevR); s.line(0, 0, 0, segments[0].r); s.line(0, 0, 0, -segments[0].r);
+        if (Number.isFinite(kkNom)) { s.line(0, kkNom / 2, L, kkNom / 2); s.line(0, -kkNom / 2, L, -kkNom / 2, 'hidden'); }
         s.line(-th, 0, L + th, 0, 'center');
-        const fOD = iso286('od', 'Piston body OD (guide rings carry the load)', D, 'h8', 'clearance to the bore; guide-ring grooves per seal maker (ISO 10766 table not available)', 'Heuristic');
-        const fL = general('length', 'Piston length', L);
-        s.hDim(0, L, -R, -R - 3 * th, `${L} ${toleranceText(fL)}`, th);
-        s.vDim(-R, R, L, L + 3 * th, dimLabel(fOD), th);
-        if (Number.isFinite(kkNom)) s.text(L / 2, 0 - th * 0.6, th * 0.8, `${kk}-6H`);
+        const fL = general('length', 'Piston length', Number(L.toFixed(1)));
+        feats.push(fL);
+        if (kk) feats.push(thread('kkInt', 'Piston thread on rod', kkNom, '6H', rodRow ? `${atos} — rod thread at least KK` : 'matches the rod thread', 'Scientific'));
+        feats.push({ ...open('mating', 'Bore (mating surface) roughness', NaN, ''), spec: `Ra ${SEAL_SURFACE_RA.matingTurcon[0]}–${SEAL_SURFACE_RA.matingTurcon[1]} µm (PTFE), ${SEAL_SURFACE_RA.matingRubber[0]}–${SEAL_SURFACE_RA.matingRubber[1]} µm (rubber), Rmr ${SEAL_SURFACE_RA.rmr[0]}–${SEAL_SURFACE_RA.rmr[1]} %`, source: 'Busak+Shamban "Piston seals" 2004, Table V', tier: 'Scientific', verified: true });
+        s.hDim(0, L, -R, -R - 3 * th, `${fL.nominal_mm} ${toleranceText(fL)}`, th);
+        s.vDim(-segments[0].r, segments[0].r, 0, -3 * th, `Ø${(segments[0].r * 2).toFixed(2)}`, th, 'left');
         sheets.push({
-            id: 'piston', name: 'Piston', nameTr: 'Piston', material: 'C45 / 42CrMo4', quantity: 1, prims: s.prims, bounds: s.bounds(),
-            features: [
-                { ...fOD, verified: false },
-                fL,
-                ...(kk ? [thread('kkInt', 'Piston thread on rod', kkNom, '6H', rodRow ? `${atos} — rod thread at least KK` : 'matches the rod thread', 'Scientific')] : []),
-                open('sealGroove', 'Piston seal and guide-ring grooves', NaN, 'Housing per seal maker / ISO 7425-1 and ISO 10766 — tables not available, not drawn'),
-            ],
+            id: 'piston', name: compact ? 'Piston (compact seal D-A-S)' : 'Piston (Glyd Ring + 2 Slydring)', nameTr: compact ? 'Piston (kompakt takım keçe)' : 'Piston (keçe + 2 kılavuz halka)',
+            material: 'C45 / 42CrMo4', quantity: 1, prims: s.prims, bounds: s.bounds(), features: feats,
         });
     }
 
-    // 4. Gland / front head
+    // 4. Gland / front head — rod seal and rod guide grooves drawn 1:1 in the upper half section
     {
         const s = new Sheet();
-        const L = input.glandLength_mm;
         const outer = iso6020 ? iso6020.e_mm : input.tubeOD_mm;
         const pilot = rodRow ? rodRow.b_mm : NaN;
-        s.rect(0, -outer / 2, L, outer);
-        s.line(0, -d / 2, L, -d / 2, 'hidden'); s.line(0, d / 2, L, d / 2, 'hidden');
+        const step = !pneumatic ? stepsealFor(d) : undefined;
+        const guide = !pneumatic ? slydringFor(SLYDRING_ROD, d) : undefined;
+        const land = Math.max(3, Math.round(0.08 * d));
+        const wiperSpace = Math.max(8, Math.round(0.25 * d)); // reserved, not dimensioned (ISO 6195 table not available)
+        let L = input.glandLength_mm;
+        const feats: DimFeature[] = [];
+        const clr = slydringClearance(d);
+        const gap = clr.min;
+        const bore = Number((d + 2 * gap).toFixed(2));
+        let segs: { x0: number; x1: number; r: number }[] = [];
+        if (step && guide) {
+            L = Math.max(L, land + guide.width + land + step.width + land + wiperSpace);
+            const xg = land, xs = xg + guide.width + land;
+            const D1 = Number((d + step.offset).toFixed(2)), D2 = Number((d + guide.offset).toFixed(2));
+            segs = [
+                { x0: 0, x1: xg, r: bore / 2 },
+                { x0: xg, x1: xg + guide.width, r: D2 / 2 },
+                { x0: xg + guide.width, x1: xs, r: bore / 2 },
+                { x0: xs, x1: xs + step.width, r: D1 / 2 },
+                { x0: xs + step.width, x1: L, r: bore / 2 },
+            ];
+            const stSrc = 'Trelleborg Turcon Stepseal 2K, Table XII (standard series RSK, grooves to ISO 7425-2)';
+            const grSrc = `Trelleborg Slydring, Table XII (${guide.series}, grooves to ISO 10766)`;
+            feats.push(
+                iso286('bore', `Rod guide bore (radial gap ${gap} mm)`, bore, 'H9', `Slydring rod clearance S1 ${clr.min}–${clr.max} mm (Table XIII)`, 'Scientific'),
+                iso286('sealD', `Rod seal groove D1 = dN + ${step.offset}`, D1, 'H9', stSrc, 'Scientific', SEAL_SURFACE_RA.groove),
+                { ...plusMinus('sealW', 'Rod seal groove width L1', step.width, 0.1, stSrc, 'Scientific'), spec: '+0.2 / 0', upper_mm: 0.2, lower_mm: 0 },
+                { ...open('sealR', 'Rod seal groove radius r1', step.radius, ''), spec: `r1 ≤ ${step.radius}`, source: stSrc, tier: 'Scientific', verified: true },
+                iso286('guideD', `Rod guide groove D2 = dN + ${guide.offset}`, D2, 'H8', grSrc, 'Scientific', SEAL_SURFACE_RA.slydringGroove),
+                { ...plusMinus('guideW', `Rod guide groove width L2 (ring ${guide.thickness} mm)`, guide.width, 0.1, grSrc, 'Scientific'), spec: '+0.2 / 0', upper_mm: 0.2, lower_mm: 0 },
+            );
+            const pMPa = input.pressure_bar / 10;
+            const smax = pMPa <= 10 ? step.gap[0] : pMPa <= 20 ? step.gap[1] : step.gap[2];
+            if (gap > smax) feats.push(open('gapConflict', 'Rod gap above seal Smax', gap, `Guide gap ${gap} mm > Stepseal Smax ${smax} mm at ${pMPa.toFixed(0)} MPa — use the H8/f8 fit behind the seal`));
+            s.hDim(xs, xs + step.width, outer / 2, outer / 2 + 3 * th, `L1 ${step.width} +0.2`, th);
+            s.hDim(xg, xg + guide.width, outer / 2, outer / 2 + 6 * th, `L2 ${guide.width} +0.2`, th);
+            s.vDim(0, D1 / 2, xs + step.width / 2, xs + step.width / 2, `Ø${D1} H9`, th * 0.8);
+        } else {
+            segs = [{ x0: 0, x1: L, r: d / 2 }];
+            feats.push(open('rodSeal', 'Rod seal and guide grooves', NaN, pneumatic ? 'Pneumatic rod seal housings are maker-specific — not drawn' : 'No table row for this rod — not drawn'));
+        }
+        // upper half section: inner contour with grooves; outer square / pilot
+        s.line(0, outer / 2, L, outer / 2); s.line(0, -outer / 2, L, -outer / 2);
+        let prev = outer / 2;
+        s.line(0, segs[0].r, 0, outer / 2); s.line(L, segs[segs.length - 1].r, L, outer / 2);
+        prev = segs[0].r;
+        for (const g of segs) { s.line(g.x0, g.r, g.x1, g.r); s.line(g.x0, prev, g.x0, g.r); prev = g.r; }
+        s.line(0, -outer / 2, 0, -bore / 2); s.line(L, -outer / 2, L, -bore / 2); s.line(0, -bore / 2, L, -bore / 2, 'hidden');
         if (Number.isFinite(pilot)) s.rect(-rodRow!.f_mm, -pilot / 2, rodRow!.f_mm, pilot);
         s.line(-th - (rodRow?.f_mm ?? 0), 0, L + th, 0, 'center');
-        const feats: DimFeature[] = [];
+        if (step) { s.text(L - wiperSpace / 2, bore / 2 + th, th * 0.7, 'wiper'); }
         if (iso6020) {
             const tol = iso6020.bore_mm <= 80 ? 1.5 : 2;
             feats.push(plusMinus('e', 'Square head E', iso6020.e_mm, tol, atos, 'Normative'));
@@ -297,12 +426,11 @@ export function buildCylinderPartSheets(input: PartSheetInput): { sheets: PartSh
             feats.push(fB, general('f', 'Pilot length F (max)', rodRow.f_mm));
             s.vDim(-pilot / 2, pilot / 2, -rodRow.f_mm, -rodRow.f_mm - 3 * th, dimLabel(fB), th, 'left');
         }
-        const fGuide = iso286('guide', 'Rod guide bore', d, 'H8', 'running fit to the f7 rod; guide-bush bore per seal maker', 'Heuristic');
-        feats.push({ ...fGuide, verified: false });
-        const fL = general('length', 'Head length', L);
+        const fL = general('length', 'Head length', Number(L.toFixed(1)));
         feats.push(fL);
-        s.hDim(0, L, -outer / 2, -outer / 2 - 3 * th, `${L} ${toleranceText(fL)}`, th);
-        feats.push(open('rodSeal', 'Rod seal + wiper housings', NaN, 'ISO 5597 / ISO 6195 housing tables not available — not drawn'));
+        s.hDim(0, L, -outer / 2, -outer / 2 - 3 * th, `${fL.nominal_mm} ${toleranceText(fL)}`, th);
+        feats.push(open('wiper', `Wiper housing (space ${wiperSpace} mm reserved)`, NaN, 'ISO 6195 / maker wiper table not available — housing not dimensioned'));
+        feats.push({ ...open('rodRa', 'Rod (mating surface) roughness', NaN, ''), spec: `Ra ${SEAL_SURFACE_RA.matingTurcon[0]}–${SEAL_SURFACE_RA.matingTurcon[1]} µm (PTFE seal)`, source: 'Busak+Shamban "Piston seals" 2004, Table V', tier: 'Scientific', verified: true });
         sheets.push({ id: 'gland', name: 'Gland / front head', nameTr: 'Ön kapak / boğaz', material: 'C45 / GGG-50', quantity: 1, prims: s.prims, bounds: s.bounds(), features: feats });
     }
 
