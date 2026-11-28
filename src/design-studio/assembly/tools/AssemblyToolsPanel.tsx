@@ -85,12 +85,12 @@ export default function AssemblyToolsPanel() {
         type="button"
         onClick={() => st.set({ open: !st.open })}
         title={T('Assembly tools', 'Montaj araçları')}
-        className="absolute bottom-3 left-3 z-[60] flex items-center gap-1 rounded border border-[var(--line)] bg-[var(--bg-2)] px-2 py-1 text-[11px] font-semibold text-[var(--ink)] hover:border-[var(--alu)]"
+        className="absolute top-3 left-3 z-[60] flex items-center gap-1 rounded border border-[var(--line)] bg-[var(--bg-2)] px-2 py-1 text-[11px] font-semibold text-[var(--ink)] hover:border-[var(--alu)]"
       >
         <Wrench size={13} /> {T('Assembly tools', 'Montaj araçları')}
       </button>
       {st.open && (
-        <div className="absolute bottom-12 left-3 z-[60] w-[340px] max-w-[calc(100%-1.5rem)] max-h-[calc(100%-4rem)] overflow-y-auto rounded border border-[var(--line)] bg-[var(--bg-1)] text-[var(--ink)] shadow-lg">
+        <div className="absolute top-12 left-3 z-[60] w-[340px] max-w-[calc(100%-1.5rem)] max-h-[calc(100%-4rem)] overflow-y-auto rounded border border-[var(--line)] bg-[var(--bg-1)] text-[var(--ink)] shadow-lg">
           <div className="sticky top-0 z-10 bg-[var(--bg-1)] border-b border-[var(--line)] p-1.5">
             <div className="flex items-center justify-between px-1 pb-1">
               <span className="text-[11px] font-bold text-[var(--alu)]">{T('Assembly tools', 'Montaj araçları')}</span>
