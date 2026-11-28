@@ -468,6 +468,7 @@ export default function CylinderDesignModule() {
             flangeThicknessMm: result.flangeThicknessMm,
             footOffsetMm: result.footOffsetMm,
             pistonSealType,
+            pneumatic: fluidMedium === 'pneumatic_air',
             rodSealType,
             wiperType,
             hasCushioningFront,

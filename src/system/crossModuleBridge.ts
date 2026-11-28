@@ -1199,6 +1199,8 @@ export class CrossModuleBridge {
     flangeThicknessMm?: number;
     footOffsetMm?: number;
     pistonSealType?: 'K16' | 'K21' | 'K40';
+    /** Pneumatic cylinder: hydraulic housing tables do not apply, seals are drawn schematic and named so. */
+    pneumatic?: boolean;
     rodSealType?: 'K33' | 'K35';
     wiperType?: 'K01' | 'K03';
     hasCushioningFront?: boolean;
@@ -1538,9 +1540,12 @@ export class CrossModuleBridge {
     let guideOD = boreD - 0.2;
     let landDia = boreD - 0.6;
     let midLandW = 7.0;
-    let pistonHousingSource = 'schematic (no housing table for this seal type)';
-    const das = pSealType === 'K16' ? dasCompactFor(boreD) : undefined;
-    const glyd = pSealType === 'K40' ? glydRingFor(boreD) : undefined;
+    const isPneu = params.pneumatic === true;
+    let pistonHousingSource = isPneu
+      ? 'schematic: pneumatic seals follow the cylinder maker, no housing table here'
+      : 'schematic (no housing table for this seal type)';
+    const das = !isPneu && pSealType === 'K16' ? dasCompactFor(boreD) : undefined;
+    const glyd = !isPneu && pSealType === 'K40' ? glydRingFor(boreD) : undefined;
     const pGuide = slydringFor(SLYDRING_PISTON, boreD);
     if (das) {
       sealGrooveW = Number((das.L1 - 2 * das.L2).toFixed(2));
@@ -2074,7 +2079,7 @@ export class CrossModuleBridge {
     });
 
     // 13. Rod guide ring: Slydring rod table (ISO 10766); fallback to the previous bushing.
-    const rGuide = slydringFor(SLYDRING_ROD, rodD);
+    const rGuide = isPneu ? undefined : slydringFor(SLYDRING_ROD, rodD);
     const rodGuideOD = rGuide ? Number((rodD + rGuide.offset).toFixed(2)) : rodD + 8;
     const rodGuideW = rGuide ? rGuide.width : 18;
     parts.push({
@@ -2105,7 +2110,7 @@ export class CrossModuleBridge {
     // 14. Dynamic Rod Seal in Front Gland (K33 / K35)
     const rSealType = params.rodSealType || 'K33';
     // Rod seal groove 1:1 from the Stepseal 2K table (ISO 7425-2), as in the 2D section; fallback is schematic.
-    const rRow = stepsealFor(rodD);
+    const rRow = isPneu ? undefined : stepsealFor(rodD);
     const rodSealOD = rRow ? Number((rodD + rRow.offset).toFixed(2)) : rodD + 12;
     const rodSealDepth = rRow ? rRow.width : rSealType === 'K35' ? 11 : 9.5;
     const rodSealName = rSealType === 'K35'

@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { CrossModuleBridge } from '@/system/crossModuleBridge';
 import { useDesignStore } from '@/design-studio/designStore';
 
-const exportParts = (boreD: number, rodD: number, pistonSealType: 'K16' | 'K21' | 'K40') => {
-    CrossModuleBridge.exportCylinderTo3D({ boreD, rodD, strokeS: 300, pistonSealType, switchWindow: false } as Parameters<typeof CrossModuleBridge.exportCylinderTo3D>[0]);
+const exportParts = (boreD: number, rodD: number, pistonSealType: 'K16' | 'K21' | 'K40', pneumatic = false) => {
+    CrossModuleBridge.exportCylinderTo3D({ boreD, rodD, strokeS: 300, pistonSealType, pneumatic, switchWindow: false } as Parameters<typeof CrossModuleBridge.exportCylinderTo3D>[0]);
     const parts = useDesignStore.getState().parts;
     const byId = (prefix: string) => parts.filter((p) => p.id.startsWith(prefix)).slice(-1)[0] as unknown as { params: Record<string, number>; manufacturingNotes?: string[] };
     return byId;
@@ -31,5 +31,11 @@ describe('3D export seal housings', () => {
     it('the wiper housing is marked as not verified', () => {
         const p = exportParts(63, 36, 'K40');
         expect(p('cyl-seal-wiper').manufacturingNotes!.some((n) => n.includes('not verified'))).toBe(true);
+    });
+    it('pneumatic: hydraulic tables are not applied, the groove is named schematic', () => {
+        const p = exportParts(63, 20, 'K40', true);
+        expect(p('cyl-seal-piston-k40').params.innerDiameter).not.toBe(52);
+        expect(p('cyl-seal-piston-k40').manufacturingNotes!.some((n) => n.includes('pneumatic'))).toBe(true);
+        expect(p('cyl-seal-rod').manufacturingNotes!.some((n) => n.includes('schematic'))).toBe(true);
     });
 });
