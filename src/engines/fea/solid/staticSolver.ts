@@ -18,7 +18,8 @@ import { assembleLoads } from './loads';
 import {
   applyHomogeneousDirichlet, blockIndex, buildPattern, makeBlockJacobi, makeIc0, nodeAdjacency, pcg, rcmOrder,
 } from './sparse';
-import type { ProgressFn, StaticProblem, StaticResult, Vec3 } from './types';
+import { adjacencyWithTies } from './assembly';
+import type { ProgressFn, SolidMaterial, StaticProblem, StaticResult, Vec3 } from './types';
 
 export const SOLID_FEA_ENGINE_VERSION = '1.0.0';
 
@@ -35,17 +36,20 @@ export function solveStatic(problem: StaticProblem, onProgress?: ProgressFn): St
   const nN = mesh.nodes.length / 3;
   const nE = mesh.elements.length / npe;
   const warnings: string[] = [];
-  if (!(material.E > 0) || !(material.nu > -1 && material.nu < 0.5)) throw new SolveError('Material needs E > 0 and −1 < ν < 0.5.');
+  const bodyMats: SolidMaterial[] = mesh.bodies && problem.bodyMaterials?.length ? mesh.bodies.map((_, i) => problem.bodyMaterials![i] ?? material) : [material];
+  for (const bm of bodyMats) if (!(bm.E > 0) || !(bm.nu > -1 && bm.nu < 0.5)) throw new SolveError(`Material "${bm.name}" needs E > 0 and −1 < ν < 0.5.`);
+  const bodyOf = (e: number) => (mesh.elementBody && bodyMats.length > 1 ? mesh.elementBody[e] : 0);
+  const lames = bodyMats.map((bm) => lame(bm.E, bm.nu));
+  const alphaOf = (e: number) => problem.thermal?.alphaByBody?.[mesh.elementBody?.[e] ?? 0] ?? problem.thermal?.alpha ?? 0;
 
   // ── loads & supports ───────────────────────────────────────────────────
-  const L = assembleLoads(mesh, material, loads);
+  const L = assembleLoads(mesh, material, loads, bodyMats.length > 1 ? bodyMats : undefined);
   warnings.push(...L.warnings);
   let nFixed = 0;
   for (let i = 0; i < L.fixed.length; i++) nFixed += L.fixed[i];
   if (nFixed === 0) throw new SolveError('Add at least one fixed support — without it the part can move freely and the problem has no unique solution.');
   const fmag = Math.hypot(...L.resultant);
   const th = problem.thermal;
-  const m0 = lame(material.E, material.nu);
   if (th) {
     // initial-strain load α·(T − Tref); self-equilibrated, so the resultant is unchanged
     const xe0 = new Float64Array(npe * 3), te0 = new Float64Array(npe), fe0 = new Float64Array(npe * 3);
@@ -57,7 +61,7 @@ export function solveStatic(problem: StaticProblem, onProgress?: ProgressFn): St
         te0[k] = th.temperature[n];
       }
       fe0.fill(0);
-      elementThermalLoad(xe0, npe, te0, th.reference, th.alpha, m0, fe0, ws0);
+      elementThermalLoad(xe0, npe, te0, th.reference, alphaOf(e), lames[bodyOf(e)], fe0, ws0);
       for (let k = 0; k < npe; k++) {
         const o = mesh.elements[e * npe + k] * 3;
         L.f[o] += fe0[k * 3]; L.f[o + 1] += fe0[k * 3 + 1]; L.f[o + 2] += fe0[k * 3 + 2];
@@ -67,14 +71,13 @@ export function solveStatic(problem: StaticProblem, onProgress?: ProgressFn): St
 
   // ── ordering & pattern ─────────────────────────────────────────────────
   progress({ phase: 'assemble', fraction: 0, message: 'ordering' });
-  const { ptr, adj } = nodeAdjacency(mesh.elements, npe, nN);
+  const { ptr, adj } = adjacencyWithTies(nodeAdjacency(mesh.elements, npe, nN), nN, mesh.ties);
   const order = rcmOrder(nN, ptr, adj);
   const perm = new Int32Array(nN);
   for (let i = 0; i < nN; i++) perm[order[i]] = i;
   const K = buildPattern(nN, ptr, adj, perm, order);
 
   // ── assembly ──────────────────────────────────────────────────────────
-  const m = lame(material.E, material.nu);
   const ws = makeWorkspace();
   const nd = npe * 3;
   const Ke = new Float64Array(nd * nd);
@@ -88,7 +91,7 @@ export function solveStatic(problem: StaticProblem, onProgress?: ProgressFn): St
       xe[k * 3] = mesh.nodes[n * 3]; xe[k * 3 + 1] = mesh.nodes[n * 3 + 1]; xe[k * 3 + 2] = mesh.nodes[n * 3 + 2];
       gid[k] = perm[n];
     }
-    const vol = elementStiffness(xe, npe, m, Ke, ws);
+    const vol = elementStiffness(xe, npe, lames[bodyOf(e)], Ke, ws);
     if (!(vol > 0)) negative++;
     for (let a = 0; a < npe; a++) {
       const ra = gid[a];
@@ -103,6 +106,30 @@ export function solveStatic(problem: StaticProblem, onProgress?: ProgressFn): St
     if (e % step === 0) progress({ phase: 'assemble', fraction: e / nE });
   }
   if (negative > 0) throw new SolveError(`${negative} element(s) have a non-positive Jacobian — remesh with another element size.`);
+
+  // ── bonded-contact ties: penalty ½ k (u_s − Σ N_i u_i)², k = β·E_min·h ──
+  const ties = mesh.ties;
+  const tieK = ties && ties.count ? (problem.tiePenalty ?? 25) * Math.min(...bodyMats.map((bm) => bm.E)) * mesh.elementSize : 0;
+  if (ties && ties.count) {
+    const npf = ties.nodesPerFace;
+    const ids = new Int32Array(npf + 1);
+    const wts = new Float64Array(npf + 1);
+    for (let t = 0; t < ties.count; t++) {
+      ids[0] = perm[ties.slave[t]]; wts[0] = 1;
+      for (let k = 0; k < npf; k++) { ids[k + 1] = perm[ties.master[t * npf + k]]; wts[k + 1] = -ties.weights[t * npf + k]; }
+      for (let a = 0; a <= npf; a++) for (let c = 0; c <= npf; c++) {
+        if (ids[a] > ids[c]) continue;
+        const v = tieK * wts[a] * wts[c];
+        if (v === 0) continue;
+        const o = blockIndex(K, ids[a], ids[c]) * 9;
+        // isotropic coupling: v·I on the 3×3 block (a diagonal block of a node with itself
+        // appears once, an off-diagonal pair a≠c is stored once in the upper triangle)
+        const vv = ids[a] === ids[c] && a !== c ? 2 * v : v;
+        if (ids[a] === ids[c] && a > c) continue;
+        K.val[o] += vv; K.val[o + 4] += vv; K.val[o + 8] += vv;
+      }
+    }
+  }
 
   // ── boundary conditions in permuted numbering ─────────────────────────
   const fixedP = new Uint8Array(nN * 3);
@@ -167,7 +194,7 @@ export function solveStatic(problem: StaticProblem, onProgress?: ProgressFn): St
     }
     if (touchesFixed) {
       // reaction = K_e u_e at constrained dofs
-      const vol = elementStiffness(xe, npe, m, Ke, ws);
+      const vol = elementStiffness(xe, npe, lames[bodyOf(e)], Ke, ws);
       void vol;
       for (let a = 0; a < npe; a++) {
         const n = mesh.elements[e * npe + a];
@@ -183,10 +210,11 @@ export function solveStatic(problem: StaticProblem, onProgress?: ProgressFn): St
     // element volume for weighting (corner tet)
     const w = elementVolume(xe);
     for (let k = 0; k < npe; k++) {
+      const m = lames[bodyOf(e)];
       elementStress(xe, npe, ue, m, pts[k], sp, 0, ws);
       if (th) {
         // σ = D (ε − α ΔT I): subtract (3λ+2μ) α ΔT from the normal stresses at this node
-        const s0 = (3 * m.lambda + 2 * m.mu) * th.alpha * (th.temperature[mesh.elements[e * npe + k]] - th.reference);
+        const s0 = (3 * m.lambda + 2 * m.mu) * alphaOf(e) * (th.temperature[mesh.elements[e * npe + k]] - th.reference);
         sp[0] -= s0; sp[1] -= s0; sp[2] -= s0;
       }
       const vm = vonMises(sp);
@@ -210,6 +238,23 @@ export function solveStatic(problem: StaticProblem, onProgress?: ProgressFn): St
     const d = Math.hypot(u[n * 3], u[n * 3 + 1], u[n * 3 + 2]);
     if (d > maxDisp) { maxDisp = d; maxDispNode = n; }
   }
+  // tie forces acting on constrained nodes belong to the reactions too
+  if (ties && ties.count) {
+    const npf = ties.nodesPerFace;
+    for (let t = 0; t < ties.count; t++) {
+      const s = ties.slave[t];
+      for (let i = 0; i < 3; i++) {
+        let gap = u[s * 3 + i];
+        for (let k = 0; k < npf; k++) gap -= ties.weights[t * npf + k] * u[ties.master[t * npf + k] * 3 + i];
+        const g = tieK * gap;
+        if (L.fixed[s * 3 + i]) reactionVec[s * 3 + i] += g;
+        for (let k = 0; k < npf; k++) {
+          const mm = ties.master[t * npf + k];
+          if (L.fixed[mm * 3 + i]) reactionVec[mm * 3 + i] -= ties.weights[t * npf + k] * g;
+        }
+      }
+    }
+  }
   // reactions: R = K u − f on constrained dofs
   const R: Vec3 = [0, 0, 0];
   for (let n = 0; n < nN; n++) for (let i = 0; i < 3; i++) {
@@ -218,7 +263,11 @@ export function solveStatic(problem: StaticProblem, onProgress?: ProgressFn): St
   const eqErr = fmag > 0 ? Math.hypot(L.resultant[0] + R[0], L.resultant[1] + R[1], L.resultant[2] + R[2]) / fmag : 0;
   if (fmag > 0 && eqErr > 1e-3) warnings.push(`Equilibrium check: applied loads and reactions differ by ${(eqErr * 100).toFixed(2)} %.`);
   if (mesh.quality.poorElements > 0) warnings.push(`${mesh.quality.poorElements} poorly shaped element(s); local stresses next to them are less reliable.`);
-  const minSF = maxVm > 0 ? material.yieldStrength / maxVm : Infinity;
+  let minSF = Infinity;
+  if (mesh.nodeBody && bodyMats.length > 1) {
+    for (let n = 0; n < nN; n++) if (vmArr[n] > 0) minSF = Math.min(minSF, bodyMats[mesh.nodeBody[n]].yieldStrength / vmArr[n]);
+  } else if (maxVm > 0) minSF = material.yieldStrength / maxVm;
+  if (ties && ties.count === 0 && (mesh.bodies?.length ?? 1) > 1) warnings.push('No bonded contact was found between the parts: each part must be supported on its own.');
 
   const result: StaticResult = {
     displacement: u,

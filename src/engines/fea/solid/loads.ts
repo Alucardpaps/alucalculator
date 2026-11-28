@@ -98,7 +98,7 @@ export function groupArea(mesh: TetMesh, groups: Set<number>): { area: number; c
   return { area, centroid: area > 0 ? [cx / area, cy / area, cz / area] : [0, 0, 0] };
 }
 
-export function assembleLoads(mesh: TetMesh, material: SolidMaterial, loads: LoadSpec[]): AssembledLoads {
+export function assembleLoads(mesh: TetMesh, material: SolidMaterial, loads: LoadSpec[], bodyMaterials?: SolidMaterial[]): AssembledLoads {
   const nN = mesh.nodes.length / 3;
   const f = new Float64Array(nN * 3);
   const fixed = new Uint8Array(nN * 3);
@@ -107,8 +107,8 @@ export function assembleLoads(mesh: TetMesh, material: SolidMaterial, loads: Loa
 
   for (const L of loads) {
     if (L.kind === 'gravity') {
-      const rho = material.density * 1e-9; // g/cm³ → t/mm³
-      const b: Vec3 = [rho * L.acceleration[0], rho * L.acceleration[1], rho * L.acceleration[2]];
+      const rhoOf = (e: number) => ((mesh.elementBody && bodyMaterials?.[mesh.elementBody[e]]) || material).density * 1e-9; // g/cm³ → t/mm³
+      const b: Vec3 = [0, 0, 0];
       const npe = mesh.nodesPerElement;
       const xe = new Float64Array(npe * 3);
       const fe = new Float64Array(npe * 3);
@@ -120,6 +120,8 @@ export function assembleLoads(mesh: TetMesh, material: SolidMaterial, loads: Loa
           xe[k * 3] = mesh.nodes[n * 3]; xe[k * 3 + 1] = mesh.nodes[n * 3 + 1]; xe[k * 3 + 2] = mesh.nodes[n * 3 + 2];
         }
         fe.fill(0);
+        const rho = rhoOf(e);
+        b[0] = rho * L.acceleration[0]; b[1] = rho * L.acceleration[1]; b[2] = rho * L.acceleration[2];
         elementBodyForce(xe, npe, b, fe, ws);
         for (let k = 0; k < npe; k++) {
           const o = mesh.elements[e * npe + k] * 3;
