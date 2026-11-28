@@ -582,12 +582,26 @@ export async function streamChat(req: ChatRequest): Promise<string> {
         ...(images.length > 0 ? { images } : {}),
       };
     });
-    const res = await fetch(`${base}/api/chat`, {
-      method: 'POST',
-      signal,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, messages: formatted, stream: true, options: { temperature, num_predict: maxTokens } }),
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${base}/api/chat`, {
+        method: 'POST',
+        signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, messages: formatted, stream: true, options: { temperature, num_predict: maxTokens } }),
+      });
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      const probe = await probeOllama(base);
+      throw new AIError(
+        probe.status === 'blocked'
+          ? `Ollama is running but blocks this site. Set OLLAMA_ORIGINS=${ollamaOriginHint()} and restart Ollama.`
+          : `No Ollama answers at ${base}. Start Ollama, check the address, and allow local-network access if the browser asks.`,
+        undefined,
+        provider,
+      );
+    }
+    if (res.status === 404) throw new AIError(`Model "${model}" is not installed in Ollama. Run: ollama pull ${model}`, 404, provider);
     if (!res.ok) await failFrom(res, provider);
     for await (const j of ndjson(res)) {
       emit(j?.message?.content ?? '');
@@ -611,11 +625,17 @@ export async function testConnection(req: Omit<ChatRequest, 'messages'>): Promis
   if (req.signal?.aborted) abort();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
+    // a local Ollama model is loaded into memory on its first request (a 12B model can take minutes on CPU)
+    const limitS = req.provider === 'ollama' ? 180 : 30;
     const deadline = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         controller.abort();
-        reject(new Error('Connection test timed out after 30 seconds. Check network access and provider availability.'));
-      }, 30_000);
+        reject(new Error(
+          req.provider === 'ollama'
+            ? `No answer after ${limitS} seconds. The model may still be loading into memory; try again, or pick a smaller model.`
+            : `Connection test timed out after ${limitS} seconds. Check network access and provider availability.`,
+        ));
+      }, limitS * 1000);
     });
     const text = await Promise.race([streamChat({
       ...req,
@@ -632,6 +652,41 @@ export async function testConnection(req: Omit<ChatRequest, 'messages'>): Promis
     clearTimeout(timer);
     req.signal?.removeEventListener('abort', abort);
   }
+}
+
+export type OllamaProbe =
+  | { status: 'ok'; models: ModelOption[] }
+  /** Ollama answers, but the browser blocks it (CORS: OLLAMA_ORIGINS does not include this site). */
+  | { status: 'blocked' }
+  /** Nothing answers at the address (Ollama not running, wrong URL, or the browser denied local-network access). */
+  | { status: 'offline' };
+
+/**
+ * Probe a local Ollama: list its installed models, or tell "blocked by CORS" apart from "not running".
+ * A failed CORS read and a dead port both surface as a TypeError in fetch; a follow-up `no-cors`
+ * request (opaque response) only succeeds when the server is actually up.
+ */
+export async function probeOllama(baseUrl?: string): Promise<OllamaProbe> {
+  const base = (baseUrl || 'http://localhost:11434').replace(/\/$/, '');
+  try {
+    const r = await fetch(`${base}/api/tags`);
+    if (r.status === 403) return { status: 'blocked' };
+    const j = await r.json();
+    const models: ModelOption[] = (j.models || []).map((m: any) => ({ id: m.name, label: m.name, tier: 'local' as const }));
+    return { status: 'ok', models };
+  } catch {
+    try {
+      await fetch(`${base}/api/version`, { mode: 'no-cors' });
+      return { status: 'blocked' };
+    } catch {
+      return { status: 'offline' };
+    }
+  }
+}
+
+/** The origin Ollama must allow, for the OLLAMA_ORIGINS hint (the page's own origin). */
+export function ollamaOriginHint(): string {
+  return typeof window !== 'undefined' ? window.location.origin : 'https://www.alucalculator.com';
 }
 
 /**
