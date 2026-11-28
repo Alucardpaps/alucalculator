@@ -1161,6 +1161,16 @@ function extrudeClosedContour(shape: THREE.Shape, depthMm: number, steps = 1): T
 }
 
 /** Extrude +Z then stand the solid so its axis is +Y (same as cylinders / lathe pulleys). */
+/**
+ * Partial-sweep shells (tube cutaway and its closure) must stay on the tube axis: centre only along
+ * the extrusion, since bounding-box centring would shift the asymmetric section off the axis and open a gap.
+ */
+function finishAxialSolidOnAxis(geom: THREE.BufferGeometry, depth: number): THREE.BufferGeometry {
+  geom.translate(0, 0, -depth / 2);
+  geom.rotateX(-Math.PI / 2);
+  return geom;
+}
+
 function finishAxialSolid(geom: THREE.BufferGeometry): THREE.BufferGeometry {
   geom.center();
   geom.rotateX(-Math.PI / 2);
@@ -2796,7 +2806,7 @@ function createHelicalFemaleThread(
       shape.absarc(0, 0, rInner, aStart + Math.PI * 2, aEnd, true); // Clockwise 270° sweep back along inner wall
       shape.closePath();
       const geom = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments });
-      return finishAxialSolid(geom);
+      return finishAxialSolidOnAxis(geom, h);
     }
 
     if (p.cutaway === 'cover' || p.cutawayCover === true) {
@@ -2811,7 +2821,7 @@ function createHelicalFemaleThread(
       shape.absarc(0, 0, rInner, aEnd, aStart, true);
       shape.closePath();
       const geom = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments });
-      return finishAxialSolid(geom);
+      return finishAxialSolidOnAxis(geom, h);
     }
 
     const shape = new THREE.Shape();
