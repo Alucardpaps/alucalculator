@@ -1265,7 +1265,7 @@ export class CrossModuleBridge {
     parts.push({
       id: `cyl-tube-${stamp}`,
       kind: 'tube',
-      name: `Honlanmış Boru (Honed Tube Ø${tubeOD}/Ø${boreD} L=${tubeLen} - 270° Kesit Görünümü)`,
+      name: `Honlanmış Boru (Honed Tube Ø${tubeOD}/Ø${boreD} L=${tubeLen})`,
       color: '#2a3c54',
       visible: true,
       locked: false,
@@ -1289,7 +1289,7 @@ export class CrossModuleBridge {
       ],
       manufacturingNotes: [
         `Seamless cold drawn steel tube E355/St52-BK+S honed to Ra <= 0.20 um per ISO 3320.`,
-        `Exported with 270° inspection window so internal piston seal grooves and Kastaş wear rings are visible.`
+        `Exported as a 270° shell plus a 90° closure shell: hide the closure shell to see the piston seal grooves and guide rings.`
       ],
       designStandard: 'ISO 6020-2 / DIN 2413',
     });
@@ -1300,7 +1300,7 @@ export class CrossModuleBridge {
       kind: 'tube',
       name: `Silindir Borusu Kesit Kapağı (Tube Cutaway Closure Shell 90° - Aç/Kapat)`,
       color: '#2a3c54',
-      visible: false, // Hidden by default for clear inspection, can be made visible in 1 click
+      visible: true, // Closed tube by default; hide this shell in the tree to inspect the piston and seals
       locked: false,
       parentId: null,
       subAssemblyId: subAssyBarrel,
@@ -2820,6 +2820,17 @@ export class CrossModuleBridge {
         params: { width: flgW, height: flgH, depth: flgT },
         designStandard: 'ISO 6020-2 / MF4',
       });
+    }
+
+    // Tube and washer solids are built along +Y by the geometry factory (finishAxialSolid), like
+    // cylinders; the poses above were written for the older +Z build. Map them onto the cylinder axis
+    // (Z): no rotation → X 90°, X 90° (radial, e.g. ports) → none, Y 90° (cross eye) → Z 90°.
+    for (const part of parts) {
+      if (part.kind !== 'tube' && part.kind !== 'washer') continue;
+      const r = part.rotation ?? { x: 0, y: 0, z: 0 };
+      if (r.x === 0 && r.y === 0 && r.z === 0) part.rotation = { x: 90, y: 0, z: 0 };
+      else if (r.x === 90 && r.y === 0 && r.z === 0) part.rotation = { x: 0, y: 0, z: 0 };
+      else if (r.x === 0 && r.y === 90 && r.z === 0) part.rotation = { x: 0, y: 0, z: 90 };
     }
 
     commitDesignParts(parts, null, subAssemblies);
