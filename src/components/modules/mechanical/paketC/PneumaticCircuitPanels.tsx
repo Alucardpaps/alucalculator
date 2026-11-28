@@ -8,7 +8,7 @@
 import React, { useMemo, useState } from 'react';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
-import { PU_TUBES, calculatePneumaticCushion, calculatePneumaticLine, tubeId } from '@/lib/calculations/pneumaticCircuit';
+import { PU_TUBES, calculateAirEnergy, calculatePneumaticCushion, calculatePneumaticLine, tubeId } from '@/lib/calculations/pneumaticCircuit';
 import type { PneumaticCylinderSize } from '@/data/mechanical/pneumaticCylinderSeries';
 import { InputsCard, NumberInput, ResultsCard, SelectInput, fmtNum, safeSolve } from '@/components/calculator-kit/InstrumentFields';
 
@@ -25,6 +25,8 @@ export interface PneumaticCircuitProps {
     readonly requiredFlow_nl_min: number;
     readonly requiredC: number;
     readonly requestedStrokeTime_s: number;
+    /** Mean free-air consumption of the cylinder, NL/min (omit to hide the energy card). */
+    readonly airConsumption_nl_min?: number;
 }
 
 export function PneumaticCircuitPanels(props: PneumaticCircuitProps) {
@@ -39,6 +41,10 @@ export function PneumaticCircuitPanels(props: PneumaticCircuitProps) {
     const [dead, setDead] = useState(3);
     const [ext, setExt] = useState(0);
     const [peakAllowed, setPeakAllowed] = useState(Math.round(props.size.maxPressure_bar * 1.5));
+    const [cylCount, setCylCount] = useState(1);
+    const [hours, setHours] = useState(4000);
+    const [price, setPrice] = useState(0.15);
+    const [etaIso, setEtaIso] = useState(0.55);
 
     const t = PU_TUBES.find((x) => String(x.od) === tube) ?? PU_TUBES[2];
     const line = useMemo(
@@ -48,6 +54,7 @@ export function PneumaticCircuitPanels(props: PneumaticCircuitProps) {
                     supply_bar: props.supply_bar, bore_mm: props.size.bore_mm, rod_mm: props.size.rod_mm, stroke_mm: props.stroke_mm,
                     load_n: props.load_n, direction: props.direction, efficiency: props.efficiency, valveC, valveB: props.criticalRatio_b,
                     hoseId_mm: tubeId(t), hoseLength_m: hoseL, requiredFlow_nl_min: props.requiredFlow_nl_min,
+                    targetStrokeTime_s: props.requestedStrokeTime_s,
                 }),
             ),
         [props, valveC, t, hoseL],
@@ -62,6 +69,18 @@ export function PneumaticCircuitPanels(props: PneumaticCircuitProps) {
                 }),
             ),
         [props, end, spear, cushL, dead, ext, peakAllowed],
+    );
+    const energy = useMemo(
+        () =>
+            props.airConsumption_nl_min === undefined
+                ? null
+                : safeSolve(() =>
+                      calculateAirEnergy({
+                          airConsumption_nl_min: props.airConsumption_nl_min! * cylCount, pressure_bar: props.supply_bar,
+                          isothermalEfficiency: etaIso, hoursPerYear: hours, pricePerKwh: price,
+                      }),
+                  ),
+        [props.airConsumption_nl_min, props.supply_bar, cylCount, etaIso, hours, price],
     );
 
     return (
@@ -87,6 +106,7 @@ export function PneumaticCircuitPanels(props: PneumaticCircuitProps) {
                             { label: tr('Achievable speed', 'Ulaşılabilir hız'), value: fmtNum(line.value.result.achievableSpeed_mm_s, 0), unit: 'mm/s' },
                             { label: tr('Load pressure in the chamber', 'Hazne yük basıncı'), value: fmtNum(line.value.result.loadPressure_bar, 2), unit: 'bar' },
                             { label: tr('Hose drop at required flow', 'Gereken debide hortum düşümü'), value: line.value.result.hoseAtRequiredFlow.choked ? tr('choked', 'tıkanık') : fmtNum(line.value.result.hoseAtRequiredFlow.drop_bar, 2), unit: line.value.result.hoseAtRequiredFlow.choked ? undefined : 'bar', tone: !line.value.result.hoseAtRequiredFlow.choked && line.value.result.hoseAtRequiredFlow.drop_bar <= 0.1 * props.supply_bar ? 'ok' : 'bad' },
+                            { label: tr('Smallest valve C for the target stroke time', 'Hedef strok süresi için en küçük valf C'), value: line.value.result.minValveCForTarget !== null ? `${fmtNum(line.value.result.minValveCForTarget, 2)} (t = ${fmtNum(props.requestedStrokeTime_s, 2)} s)` : tr('not reachable', 'ulaşılamaz'), unit: line.value.result.minValveCForTarget !== null ? 'dm³/(s·bar)' : undefined, tone: line.value.result.minValveCForTarget !== null && line.value.result.minValveCForTarget <= valveC ? 'ok' : 'bad' },
                             { label: tr('Smallest suitable PU tube', 'Uygun en küçük PU hortum'), value: line.value.result.recommendedTube ? `${line.value.result.recommendedTube.od} mm (ID ${line.value.result.recommendedTube.id})` : tr('none listed', 'listede yok') },
                         ]}
                     />
@@ -134,6 +154,37 @@ export function PneumaticCircuitPanels(props: PneumaticCircuitProps) {
                     <ResultsCard language={language} title={tr('Results', 'Sonuçlar')} error={cushion.error} />
                 )}
             </div>
+            {energy && (
+                <div className="flex flex-col gap-4 lg:flex-row">
+                    <InputsCard title={tr('Air energy and cost', 'Hava enerjisi ve maliyeti')}>
+                        <NumberInput label={tr('Identical cylinders', 'Aynı silindir adedi')} value={cylCount} onChange={setCylCount} />
+                        <NumberInput label={tr('Operating hours per year', 'Yıllık çalışma saati')} unit="h" value={hours} step={100} onChange={setHours} />
+                        <NumberInput label={tr('Electricity price per kWh', 'Elektrik birim fiyatı (kWh)')} value={price} step={0.01} onChange={setPrice} />
+                        <NumberInput label={tr('Compressor isothermal efficiency', 'Kompresör izotermal verimi')} value={etaIso} step={0.05} onChange={setEtaIso} />
+                        <p className="col-span-2 text-[10px] leading-relaxed text-[var(--muted)]">
+                            {tr(
+                                'Consumption comes from the cycle rate above. 0.55 is a starting value (about 6.3 kW per m³/min at 7 bar); use the specific power from your compressor data sheet.',
+                                'Tüketim yukarıdaki çevrim sayısından gelir. 0,55 başlangıç değeridir (7 barda yaklaşık 6,3 kW / (m³/dk)); kompresör veri sayfanızdaki özgül gücü kullanın.',
+                            )}
+                        </p>
+                    </InputsCard>
+                    {energy.ok ? (
+                        <ResultsCard
+                            language={language}
+                            title={tr('Results', 'Sonuçlar')}
+                            metadata={energy.value.metadata}
+                            rows={[
+                                { label: tr('Electrical power', 'Elektrik gücü'), value: fmtNum(energy.value.result.electricalPower_kw, 3), unit: 'kW' },
+                                { label: tr('Energy per year', 'Yıllık enerji'), value: fmtNum(energy.value.result.energy_kwh_year, 0), unit: 'kWh' },
+                                { label: tr('Cost per year', 'Yıllık maliyet'), value: fmtNum(energy.value.result.cost_year, 0) },
+                                { label: tr('Specific power', 'Özgül güç'), value: fmtNum(energy.value.result.specificPower_kw_per_m3min, 2), unit: 'kW/(m³/min)' },
+                            ]}
+                        />
+                    ) : (
+                        <ResultsCard language={language} title={tr('Results', 'Sonuçlar')} error={energy.error} />
+                    )}
+                </div>
+            )}
         </>
     );
 }

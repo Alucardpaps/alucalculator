@@ -329,6 +329,7 @@ export function PneumaticPanel() {
                     requiredFlow_nl_min={solved.value.result.peakFlow_nl_min}
                     requiredC={solved.value.result.requiredSonicConductance}
                     requestedStrokeTime_s={tStroke}
+                    airConsumption_nl_min={solved.value.result.airConsumption_nl_min}
                 />
             )}
             <details className="rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] p-3">
