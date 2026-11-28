@@ -3,7 +3,7 @@
  * (src/lib/calculations/pneumaticCircuit.ts). Reference values are hand checks of the same laws.
  */
 import { describe, expect, it } from 'vitest';
-import { calculatePneumaticCushion, calculatePneumaticLine, darcyFriction, hoseFlow, iso6358Outlet_abs } from '@/lib/calculations/pneumaticCircuit';
+import { calculateAirEnergy, calculatePneumaticCushion, calculatePneumaticLine, darcyFriction, hoseFlow, iso6358Outlet_abs } from '@/lib/calculations/pneumaticCircuit';
 import { iso6358Flow_dm3_s } from '@/lib/calculations/fluidPowerSizing';
 
 describe('friction and the ISO 6358 inverse', () => {
@@ -89,5 +89,33 @@ describe('air cushion (adiabatic, closed throttle)', () => {
     });
     it('rod-end bush must clear the rod', () => {
         expect(() => calculatePneumaticCushion({ ...base, end: 'rod', spear_mm: 18 })).toThrow();
+    });
+});
+
+describe('min valve C for a target stroke time', () => {
+    const base = {
+        supply_bar: 6, bore_mm: 50, rod_mm: 20, stroke_mm: 200, load_n: 400, direction: 'extend' as const, efficiency: 0.9,
+        valveC: 1.5, valveB: 0.3, hoseId_mm: 7, hoseLength_m: 2, requiredFlow_nl_min: 300,
+    };
+    it('the returned C reaches the target, 0.9 of it does not', () => {
+        const C = calculatePneumaticLine({ ...base, targetStrokeTime_s: 0.5 }).result.minValveCForTarget!;
+        expect(C).toBeGreaterThan(0);
+        expect(calculatePneumaticLine({ ...base, valveC: C * 1.001 }).result.achievableStrokeTime_s).toBeLessThanOrEqual(0.5);
+        expect(calculatePneumaticLine({ ...base, valveC: C * 0.9 }).result.achievableStrokeTime_s).toBeGreaterThan(0.5);
+    });
+    it('an impossible target through a thin hose gives null', () => {
+        expect(calculatePneumaticLine({ ...base, hoseId_mm: 2.5, hoseLength_m: 10, targetStrokeTime_s: 0.01 }).result.minValveCForTarget).toBeNull();
+    });
+});
+
+describe('compressed-air energy (isothermal)', () => {
+    it('7 bar: 3.47 kW per m³/min isothermal, 6.31 at η 0.55; cost = kWh × price', () => {
+        const r = calculateAirEnergy({ airConsumption_nl_min: 1000, pressure_bar: 7, isothermalEfficiency: 0.55, hoursPerYear: 4000, pricePerKwh: 0.2 }).result;
+        expect(r.isothermalPower_kw).toBeCloseTo((1e5 / 60) * Math.log(8.013) / 1000, 6);
+        expect(r.specificPower_kw_per_m3min).toBeCloseTo(6.31, 2);
+        expect(r.cost_year).toBeCloseTo(r.electricalPower_kw * 4000 * 0.2, 6);
+    });
+    it('rejects more than 8760 h', () => {
+        expect(() => calculateAirEnergy({ airConsumption_nl_min: 10, pressure_bar: 6, isothermalEfficiency: 0.5, hoursPerYear: 9000, pricePerKwh: 0.1 })).toThrow();
     });
 });

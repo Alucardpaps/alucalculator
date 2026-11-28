@@ -128,6 +128,8 @@ export interface PneumaticLineInput {
     readonly hoseLength_m: number;
     /** Flow the hose must carry for the requested stroke time, NL/min (peak flow of the cylinder sizing). */
     readonly requiredFlow_nl_min: number;
+    /** Optional target stroke time, s: the result then gives the smallest valve C that reaches it. */
+    readonly targetStrokeTime_s?: number;
 }
 
 export interface PneumaticLineResult {
@@ -140,6 +142,31 @@ export interface PneumaticLineResult {
     readonly hoseAtRequiredFlow: HoseFlowResult;
     /** Smallest listed PU tube that keeps the hose drop at the required flow ≤ 0.1·supply, or null. */
     readonly recommendedTube: { readonly od: number; readonly id: number } | null;
+    /** Smallest valve C (same b, hose and load) that reaches the target stroke time; null when none up to 100 does, or no target. */
+    readonly minValveCForTarget: number | null;
+}
+
+/** Steady stroke speed (mm/s) through valve C in series with the hose at the load pressure; 0 if the load cannot move. */
+function strokeSpeed(input: PneumaticLineInput, C: number, A_mm2: number, pLoad: number): { q: number; speed: number } {
+    if (!(pLoad < input.supply_bar)) return { q: 0, speed: 0 };
+    const p1 = input.supply_bar + P_ATM_BAR;
+    // Cylinder-end pressure for a given flow: valve (ISO 6358) then hose (isothermal Darcy).
+    const endPressure = (q_nl_min: number): number | null => {
+        const pv = iso6358Outlet_abs(q_nl_min / 60, C, p1, input.valveB);
+        if (pv === null) return null;
+        const h = hoseFlow(q_nl_min, pv - P_ATM_BAR, input.hoseId_mm, input.hoseLength_m);
+        return h.choked ? null : h.outlet_bar;
+    };
+    let lo = 0, hi = C * p1 * 60; // choked valve limit, NL/min
+    for (let i = 0; i < 80; i++) {
+        const mid = (lo + hi) / 2;
+        const pe = endPressure(mid);
+        if (pe !== null && pe >= pLoad) lo = mid; else hi = mid;
+    }
+    // Free air → chamber volume flow at the load pressure (isothermal): V̇ = Q_ANR · p_ANR / p_chamber.
+    const pChAbs = pLoad + P_ATM_BAR;
+    const speed = lo > 0 ? ((lo / 60000) * (ANR_P_PA / 1e5 / pChAbs)) / (A_mm2 * 1e-6) * 1000 : 0;
+    return { q: lo, speed };
 }
 
 export function calculatePneumaticLine(input: PneumaticLineInput): { result: PneumaticLineResult; metadata: EngineMetadata } {
@@ -160,28 +187,8 @@ export function calculatePneumaticLine(input: PneumaticLineInput): { result: Pne
     const pLoad = input.load_n / (A * 0.1 * input.efficiency); // gauge bar
     const p1 = input.supply_bar + P_ATM_BAR;
 
-    // Cylinder-end pressure for a given flow: valve (ISO 6358) then hose (isothermal Darcy).
-    const endPressure = (q_nl_min: number): number | null => {
-        const pv = iso6358Outlet_abs(q_nl_min / 60, input.valveC, p1, input.valveB);
-        if (pv === null) return null;
-        const h = hoseFlow(q_nl_min, pv - P_ATM_BAR, input.hoseId_mm, input.hoseLength_m);
-        return h.choked ? null : h.outlet_bar;
-    };
-    let qAch = 0;
-    if (pLoad < input.supply_bar) {
-        let lo = 0, hi = input.valveC * p1 * 60; // choked valve limit, NL/min
-        for (let i = 0; i < 80; i++) {
-            const mid = (lo + hi) / 2;
-            const pe = endPressure(mid);
-            if (pe !== null && pe >= pLoad) lo = mid; else hi = mid;
-        }
-        qAch = lo;
-    } else {
-        warnings.push('The load needs at least the supply pressure: the cylinder cannot move it.');
-    }
-    // Free air → chamber volume flow at the load pressure (isothermal): V̇ = Q_ANR · p_ANR / p_chamber.
-    const pChAbs = pLoad + P_ATM_BAR;
-    const speed = qAch > 0 ? ((qAch / 60000) * (ANR_P_PA / 1e5 / pChAbs)) / (A * 1e-6) * 1000 : 0;
+    const { q: qAch, speed } = strokeSpeed(input, input.valveC, A, pLoad);
+    if (!(pLoad < input.supply_bar)) warnings.push('The load needs at least the supply pressure: the cylinder cannot move it.');
     const time = speed > 0 ? input.stroke_mm / speed : Infinity;
 
     const pvReq = iso6358Outlet_abs(input.requiredFlow_nl_min / 60, input.valveC, p1, input.valveB);
@@ -189,6 +196,19 @@ export function calculatePneumaticLine(input: PneumaticLineInput): { result: Pne
     if (pvReq === null) warnings.push('The valve cannot pass the required flow even choked: choose a larger C.');
     if (hoseReq.choked) warnings.push('The hose chokes at the required flow: choose a larger bore or a shorter hose.');
     else if (hoseReq.drop_bar > 0.1 * input.supply_bar) warnings.push('Hose pressure drop above 10 % of the supply pressure.');
+
+    let minC: number | null = null;
+    const target = input.targetStrokeTime_s;
+    if (target !== undefined && target > 0 && pLoad < input.supply_bar) {
+        const reaches = (C: number) => { const v = strokeSpeed(input, C, A, pLoad).speed; return v > 0 && input.stroke_mm / v <= target; };
+        if (reaches(100)) {
+            let lo = 0.001, hi = 100;
+            for (let i = 0; i < 60; i++) { const m = Math.sqrt(lo * hi); if (reaches(m)) hi = m; else lo = m; }
+            minC = hi;
+        } else {
+            warnings.push('No valve up to C = 100 reaches the target stroke time with this hose: the hose or the load limits the speed.');
+        }
+    }
 
     const tube = PU_TUBES.find((t) => {
         const h = hoseFlow(input.requiredFlow_nl_min, input.supply_bar, tubeId(t), input.hoseLength_m);
@@ -202,6 +222,7 @@ export function calculatePneumaticLine(input: PneumaticLineInput): { result: Pne
         achievableStrokeTime_s: time,
         hoseAtRequiredFlow: hoseReq,
         recommendedTube: tube ? { od: tube.od, id: tubeId(tube) } : null,
+        minValveCForTarget: minC,
     };
     return {
         result,
@@ -212,7 +233,7 @@ export function calculatePneumaticLine(input: PneumaticLineInput): { result: Pne
             standardReference:
                 'ISO 6358 valve flow law (C, b); isothermal compressible pipe flow with Darcy friction (Shapiro 1953 ch. 6, Crane TP-410 eq. 1-6); Haaland 1983 friction factor; ANR per ISO 8778',
             methodologyCitation:
-                'p_load = F/(A·η); Q from valve (ISO 6358) in series with the hose p1² − p2² = G²RT(fL/D + 2 ln p1/p2) at cylinder-end pressure = p_load; v = Q·p_ANR/(p·A); t = s/v',
+                'p_load = F/(A·η); min C for a target time by bisection on the same model; Q from valve (ISO 6358) in series with the hose p1² − p2² = G²RT(fL/D + 2 ln p1/p2) at cylinder-end pressure = p_load; v = Q·p_ANR/(p·A); t = s/v',
             assumptions: [
                 'Quasi-steady constant speed: chamber pressure equals the load pressure; filling and acceleration time not included (real stroke time is longer)',
                 'Exhaust side vents freely to atmosphere (no meter-out throttle, no back pressure)',
@@ -350,6 +371,73 @@ export function calculatePneumaticCushion(input: PneumaticCushionInput): { resul
             ],
             input,
             result: { ...result, meanDeceleration_m_s2: Number.isFinite(decel) ? decel : -1 },
+            warnings,
+        }),
+    };
+}
+
+// ─── Compressed-air energy and cost ─────────────────────────────────────────
+
+export interface AirEnergyInput {
+    /** Mean free-air consumption, NL/min (ANR). */
+    readonly airConsumption_nl_min: number;
+    /** Compressor discharge gauge pressure, bar. */
+    readonly pressure_bar: number;
+    /** Isothermal efficiency of the compressor package (isothermal power / electrical input), 0–1. */
+    readonly isothermalEfficiency: number;
+    readonly hoursPerYear: number;
+    /** Electricity price per kWh (any currency). */
+    readonly pricePerKwh: number;
+}
+
+export interface AirEnergyResult {
+    readonly isothermalPower_kw: number;
+    readonly electricalPower_kw: number;
+    /** Electrical input per free-air flow, kW per m³/min — compare with the compressor data sheet. */
+    readonly specificPower_kw_per_m3min: number;
+    readonly energy_kwh_year: number;
+    readonly cost_year: number;
+}
+
+/**
+ * Isothermal compression power P_iso = p0·V̇0·ln(p/p0) (ideal gas, the minimum work of any compressor);
+ * electrical input = P_iso / η_iso.
+ */
+export function calculateAirEnergy(input: AirEnergyInput): { result: AirEnergyResult; metadata: EngineMetadata } {
+    requireNonNegative(input.airConsumption_nl_min, 'Air consumption');
+    requirePositive(input.pressure_bar, 'Pressure');
+    requireNonNegative(input.hoursPerYear, 'Hours per year');
+    requireNonNegative(input.pricePerKwh, 'Electricity price');
+    if (!(input.isothermalEfficiency > 0 && input.isothermalEfficiency <= 1)) throw new Error('Isothermal efficiency must be in (0, 1]');
+    if (input.hoursPerYear > 8760) throw new Error('A year has at most 8760 hours');
+    const ratio = (input.pressure_bar + P_ATM_BAR) / (ANR_P_PA / 1e5);
+    const perM3min = (ANR_P_PA / 60) * Math.log(ratio) / 1000; // isothermal kW per m³/min of free air
+    const Piso = perM3min * (input.airConsumption_nl_min / 1000);
+    const Pel = Piso / input.isothermalEfficiency;
+    const kwh = Pel * input.hoursPerYear;
+    const result: AirEnergyResult = {
+        isothermalPower_kw: Piso,
+        electricalPower_kw: Pel,
+        specificPower_kw_per_m3min: perM3min / input.isothermalEfficiency,
+        energy_kwh_year: kwh,
+        cost_year: kwh * input.pricePerKwh,
+    };
+    const warnings: string[] = [];
+    if (input.isothermalEfficiency > 0.75) warnings.push('Isothermal efficiency above 0.75 is optimistic for an industrial compressor package; check the data sheet specific power.');
+    return {
+        result,
+        metadata: buildEngineMetadata({
+            moduleName: 'pneumatic-air-energy',
+            engineVersion: '1.0.0',
+            tier: 'Scientific',
+            standardReference: 'Isothermal compression work of an ideal gas (any thermodynamics text, e.g. Çengel & Boles ch. 7); ANR per ISO 8778; package specific power to compare with ISO 1217 Annex C / CAGI data sheets',
+            methodologyCitation: 'P_iso = p0·V̇0·ln(p/p0); P_el = P_iso/η_iso; E = P_el·h; cost = E·price',
+            assumptions: [
+                'Mean consumption over the operating hours; leakage and pressure-drop losses not included',
+                'η_iso is a design input (Heuristic default 0.55, about 6.3 kW per m³/min at 7 bar)',
+            ],
+            input,
+            result,
             warnings,
         }),
     };
