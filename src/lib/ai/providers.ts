@@ -169,6 +169,8 @@ export interface ChatRequest {
    * "max_tokens", "MAX_TOKENS", …). "length"/"max_tokens" mean the answer was truncated.
    */
   onStop?: (reason: string) => void;
+  /** Ask for one JSON object (Ollama `format: "json"`, OpenAI `response_format`); other providers ignore it. */
+  jsonMode?: boolean;
 }
 
 export class AIError extends Error {
@@ -417,7 +419,7 @@ export async function streamChat(req: ChatRequest): Promise<string> {
       method: 'POST',
       headers,
       signal,
-      body: JSON.stringify({ model, messages: formattedMessages, temperature, max_tokens: maxTokens, stream: true }),
+      body: JSON.stringify({ model, messages: formattedMessages, temperature, max_tokens: maxTokens, stream: true, ...(req.jsonMode && provider === 'openai' ? { response_format: { type: 'json_object' } } : {}) }),
     });
     if (!res.ok) await failFrom(res, provider);
     for await (const data of sseData(res)) {
@@ -590,7 +592,7 @@ export async function streamChat(req: ChatRequest): Promise<string> {
         method: 'POST',
         signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, messages: formatted, stream: true, options: { temperature, num_predict: maxTokens, num_ctx: numCtx } }),
+        body: JSON.stringify({ model, messages: formatted, stream: true, ...(req.jsonMode ? { format: 'json' } : {}), options: { temperature, num_predict: maxTokens, num_ctx: numCtx } }),
       });
     let res: Response;
     try {

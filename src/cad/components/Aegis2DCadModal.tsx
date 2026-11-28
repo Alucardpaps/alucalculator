@@ -1,48 +1,43 @@
 'use client';
 
 /**
- * ⚡ ALUCAD OS — AEGIS MULTIMODAL 2D CAD DRAFTING STUDIO MODAL
- * 
- * Connected to the user's active AI Provider (/ai-connect) + Deterministic 2D CAD Engine.
- * Translates natural language prompts, sketches, part photos, or 2D technical drawing PDFs
- * directly into mathematically exact 2D CAD entities (Lines, Arcs, Circles, Polylines,
- * Dimensions, Centerlines) conforming to ISO 128 / DIN 2768.
+ * ⚡ ALUCAD OS — AEGIS 2D CAD DRAFTER MODAL
+ *
+ * Text → small structured brief (AI if connected, Turkish / English keyword parser
+ * otherwise) → the user reviews / edits the brief → deterministic geometry (architectural
+ * floor plan or parametric part). Sketch / photo / PDF → real line tracing (vector PDF
+ * paths are read directly). The AI never emits coordinates; small local models only fill
+ * the brief and, for images, read labels.
  */
 
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  Sparkles,
-  X,
-  Plus,
-  AlertTriangle,
-  Cpu,
-  Wand2,
-  Upload,
-  FileText,
-  Image as ImageIcon,
-  Loader2,
-  KeyRound,
-  CheckCircle2,
-  Trash2,
-  GraduationCap,
-  Layers,
-  ArrowRight,
-  Maximize2,
+  AlertTriangle, ArrowRight, CheckCircle2, FileText, GraduationCap, Image as ImageIcon, KeyRound,
+  Loader2, ScanLine, Sparkles, Trash2, Upload, Wand2, X, ListChecks, Ruler, Bot,
 } from 'lucide-react';
 import { AegisCadTrainingModal } from '@/design-studio/v2/AegisCadTrainingModal';
 import {
-  generate2DCadWithAI,
-  generate2DCadFromPrompt,
   addGenerated2DCadToStore,
+  extractDrawingBrief,
+  generate2DCadWithAI,
+  generateDrawingFromBrief,
+  pdfSegmentsToDrawing,
+  readDrawingLabels,
+  traceResultToDrawing,
+  traceRgba,
   Ai2DGenerationError,
   type Generated2DCadDrawing,
 } from '@/engines/cad/Aegis2DCadEngine';
 import {
-  PROVIDERS,
-  readAttachmentFile,
-  type AIFileAttachment,
-} from '@/lib/ai/providers';
+  BUILDING_LIMITS, summarizeBrief, titleForBuilding, parsePartFields, mergeBuilding, parseBuildingFields,
+  type BuildingProgram, type DrawingBrief, type FieldSource, type PartType,
+} from '@/engines/cad/archPlan';
+import { pdfVectorSegments, extractEmbeddedJpeg } from '@/engines/cad/trace/pdfVector';
+import type { TraceResult } from '@/engines/cad/trace/lineTracer';
+import type { TraceLabel, TraceScale } from '@/engines/cad/trace/traceToEntities';
+import { entitiesToSvg } from '@/engines/cad/preview/entitiesToSvg';
+import { PROVIDERS, readAttachmentFile, type AIFileAttachment } from '@/lib/ai/providers';
 import { useAISettings, useAIReady } from '@/lib/ai/aiSettingsStore';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12, t12f } from '@/locales/t12';
@@ -68,77 +63,100 @@ interface Cad2DPreset {
 }
 
 const CAD_2D_PRESETS: Cad2DPreset[] = [
-  {
-    labelTr: 'DN50 PN16 Boru Flanşı (ISO 7005)',
-    labelEn: 'DN50 PN16 Pipe Flange (ISO 7005)',
-    icon: '⭕',
-    prompt: 'DN50 PN16 boru flanşı: dış çap 165mm, iç çap 60.3mm, 4 adet Ø18 cıvata deliği PCD 125mm, eksen çizgileri ve ISO 128 ölçülendirme',
-    tag: 'ISO 7005',
-  },
-  {
-    labelTr: 'L-Braket 80x80x10mm 4 Delikli',
-    labelEn: 'L-Bracket 80x80x10mm 4 Holes',
-    icon: '📐',
-    prompt: 'L-braket 80x80mm, 10mm et kalınlığı, genişlik 50mm, tabanda ve dikey yüzde 2şer adet Ø9mm montaj deliği ve ölçüler',
-    tag: 'DIN 1028',
-  },
-  {
-    labelTr: 'NEMA 23 Step Motor Plakası',
-    labelEn: 'NEMA 23 Stepper Motor Plate',
-    icon: '🤖',
-    prompt: 'NEMA 23 step motor montaj plakası 60x60mm, merkez delik Ø38.1mm, 4x Ø5.2mm delik 47.14mm PCD kare merkezinde, eksen çizgileri',
-    tag: 'NEMA ICS',
-  },
-  {
-    labelTr: 'DIN 6885 Kamalı Mil Kesiti',
-    labelEn: 'DIN 6885 Keyed Shaft Section',
-    icon: '⚡',
-    prompt: 'DIN 6885 kamalı mil 2B kesiti: mil çapı Ø40mm, kama kanalı genişliği 12mm, derinliği 5mm, merkez eksenleri ve tolerans ölçüsü',
-    tag: 'DIN 6885',
-  },
-  {
-    labelTr: 'IPE 200 Kiriş Kesiti (EN 10034)',
-    labelEn: 'IPE 200 Beam Cross-Section',
-    icon: '🏗️',
-    prompt: 'IPE 200 çelik profil kesiti: yükseklik 200mm, flanş genişliği 100mm, gövde 5.6mm, flanş 8.5mm, köşe radyüsleri 12mm',
-    tag: 'EN 10034',
-  },
-  {
-    labelTr: '4 Kişilik Açık Ofis Masası Planı',
-    labelEn: '4-Person Open Office Desk Plan',
-    icon: '🏢',
-    prompt: '4 kişilik açık ofis çalışma masası yerleşim planı 2B: 2800x1400mm ortak masa, ortada 40mm kablo bölücü panel, 4 adet çalışma alanı ve sandalyeler',
-    tag: 'MİMARİ / OFİS',
-  },
+  { labelTr: '3 Katlı Konut · 4 Daire/Kat', labelEn: '3-Storey Block · 4 Flats/Floor', icon: '🏢', tag: 'KAT PLANI', prompt: '3 katlı apartman, her katta 4 daire, her daire 120 m2, 2 balkon, 2 banyo, 2 tuvalet, 1 asansör, merdiven ve 2 yangın merdiveni' },
+  { labelTr: 'DN50 PN16 Boru Flanşı (EN 1092-1)', labelEn: 'DN50 PN16 Pipe Flange (EN 1092-1)', icon: '⭕', tag: 'EN 1092-1', prompt: 'DN50 PN16 boru flanşı: dış çap 165mm, iç çap 60.3mm, 4 adet Ø18 cıvata deliği PCD 125mm, eksen çizgileri ve ISO 128 ölçülendirme' },
+  { labelTr: 'L-Braket 80x80x10mm', labelEn: 'L-Bracket 80x80x10mm', icon: '📐', tag: 'ISO 273', prompt: 'L-braket 80x80mm, 10mm et kalınlığı, Ø9mm montaj delikleri ve ölçüler' },
+  { labelTr: 'NEMA 23 Step Motor Plakası', labelEn: 'NEMA 23 Stepper Motor Plate', icon: '🤖', tag: 'NEMA ICS 16', prompt: 'NEMA 23 step motor montaj plakası 60x60mm, merkez delik Ø38.1mm, 4x Ø5.2mm delik, eksen çizgileri' },
+  { labelTr: 'DIN 6885 Kamalı Mil Kesiti', labelEn: 'DIN 6885 Keyed Shaft Section', icon: '⚡', tag: 'DIN 6885', prompt: 'DIN 6885 kamalı mil 2B kesiti: mil çapı Ø40mm, kama kanalı genişliği 12mm, derinliği 5mm' },
+  { labelTr: 'IPE 200 Kiriş Kesiti', labelEn: 'IPE 200 Beam Cross-Section', icon: '🏗️', tag: 'EN 10365', prompt: 'IPE 200 çelik profil kesiti' },
 ];
 
-export function Aegis2DCadModal({
-  isOpen,
-  onClose,
-  onNotification, initialPrompt, autoRunKey,
-}: Aegis2DCadModalProps) {
+const BUILDING_FIELDS: Array<{ key: keyof typeof BUILDING_LIMITS; en: string; tr: string; step?: number }> = [
+  { key: 'floors', en: 'Storeys', tr: 'Kat sayısı' },
+  { key: 'unitsPerFloor', en: 'Flats / floor', tr: 'Daire / kat' },
+  { key: 'unitAreaM2', en: 'Flat area m² (gross)', tr: 'Daire alanı m² (brüt)', step: 5 },
+  { key: 'bedrooms', en: 'Bedrooms', tr: 'Yatak odası' },
+  { key: 'bathrooms', en: 'Bathrooms', tr: 'Banyo' },
+  { key: 'wcs', en: 'WCs', tr: 'WC' },
+  { key: 'balconies', en: 'Balconies', tr: 'Balkon' },
+  { key: 'lifts', en: 'Lifts', tr: 'Asansör' },
+  { key: 'mainStairs', en: 'Main stairs', tr: 'Ana merdiven' },
+  { key: 'fireStairs', en: 'Fire stairs', tr: 'Yangın merdiveni' },
+  { key: 'storeyHeightM', en: 'Storey height m', tr: 'Kat yüksekliği m', step: 0.05 },
+];
+
+const PART_TYPES: PartType[] = ['flange', 'bracket', 'nema', 'keyed_shaft', 'ibeam', 'plate', 'desk', 'other'];
+
+const fieldClass = 'w-full px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] text-[var(--ink)] tabular-nums focus:outline-none focus-visible:[box-shadow:var(--focus-ring)] focus:border-[var(--cyan)]';
+const chipClass = 'px-1.5 py-0.5 rounded-[var(--radius-s)] border text-[10px]';
+const secondaryBtn = 'flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-3)] text-[var(--ink)] hover:bg-[var(--hover)] focus-visible:[box-shadow:var(--focus-ring)] disabled:opacity-50';
+const primaryBtn = 'flex items-center gap-2 px-4 py-2 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-bold text-xs uppercase tracking-wider hover:opacity-90 focus-visible:[box-shadow:var(--focus-ring)] disabled:opacity-50';
+
+// ─── browser decoding (DOM only here, the engines stay pure) ───────────────────
+
+function base64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function decodeRaster(blob: Blob, maxSide = 1800): Promise<{ rgba: Uint8ClampedArray; width: number; height: number; scaleFromSource: number }> {
+  const bmp = await createImageBitmap(blob);
+  const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const width = Math.max(1, Math.round(bmp.width * k)), height = Math.max(1, Math.round(bmp.height * k));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.fillStyle = 'white'; // transparent PNGs trace as ink on paper
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(bmp, 0, 0, width, height);
+  bmp.close?.();
+  return { rgba: ctx.getImageData(0, 0, width, height).data, width, height, scaleFromSource: k };
+}
+
+type ScaleMode = 'overallWidth' | 'twoPoints' | 'pdfFactor' | 'none';
+
+export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt, autoRunKey }: Aegis2DCadModalProps) {
   const { language } = useI18nStore();
-  const isTr = language === 'tr';
+  const lang: 'tr' | 'en' = language === 'tr' ? 'tr' : 'en';
   const aiSettings = useAISettings();
   const aiReady = useAIReady();
   const providerMeta = PROVIDERS[aiSettings.provider];
   const activeModel = aiSettings.models[aiSettings.provider] || providerMeta?.defaultModel || '';
 
-  const [promptState, setPrompt] = useState('');
-  const prompt = promptState;
+  const [prompt, setPrompt] = useState('');
   const [attachments, setAttachments] = useState<AIFileAttachment[]>([]);
-  const [isSynthesizing, setIsSynthesizing] = useState(false);
+  const [busy, setBusy] = useState<null | 'brief' | 'draw' | 'trace' | 'freeform'>(null);
   const [streamingText, setStreamingText] = useState('');
+  const [brief, setBrief] = useState<DrawingBrief | null>(null);
+  const [briefInfo, setBriefInfo] = useState<{ aiUsed: boolean; aiError?: string; providerLabel?: string } | null>(null);
   const [lastGenerated, setLastGenerated] = useState<Generated2DCadDrawing | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showTrainingModal, setShowTrainingModal] = useState(false);
+  // tracing
+  const [scaleMode, setScaleMode] = useState<ScaleMode>('overallWidth');
+  const [overallWidthM, setOverallWidthM] = useState('');
+  const [knownMm, setKnownMm] = useState('');
+  const [pdfFactor, setPdfFactor] = useState('100');
+  const [picks, setPicks] = useState<Array<{ x: number; y: number }>>([]);
+  const [useVisionLabels, setUseVisionLabels] = useState(true);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
-
+  const abortRef = useRef<AbortController | null>(null);
   const currentEntCount = useCadStore((s) => s.entities.length);
 
-  // AeGiS chat hand-over: fill the prompt and run the generator once per request.
+  const imageAtt = attachments.find((a) => a.mimeType.startsWith('image/'));
+  const pdfAtt = attachments.find((a) => a.mimeType.includes('pdf'));
+  const traceAtt = imageAtt ?? pdfAtt;
+
+  const previewSvg = useMemo(
+    () => (lastGenerated && lastGenerated.entities.length ? entitiesToSvg(lastGenerated.entities, { width: 860, height: 420 }) : ''),
+    [lastGenerated],
+  );
+
+  // AeGiS chat hand-over: fill the prompt, extract the brief and draw once per request.
   const autoRunRef = useRef<((p: string) => void) | null>(null);
   useEffect(() => {
     if (!isOpen || !initialPrompt) return;
@@ -150,99 +168,195 @@ export function Aegis2DCadModal({
 
   if (!isOpen) return null;
 
+  const T = (en: string, tr: string) => t12(language, en, tr);
+
   const handleFileUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     setErrorMessage(null);
-
-    const newAttachments: AIFileAttachment[] = [];
+    const added: AIFileAttachment[] = [];
     for (let i = 0; i < files.length; i++) {
-      const file = files[i];
       try {
-        const att = await readAttachmentFile(file);
-        newAttachments.push(att);
+        added.push(await readAttachmentFile(files[i]));
       } catch (err: any) {
-        setErrorMessage(
-          t12f(language, 'File read error: {message}', 'Dosya okuma hatası: {message}', { message: err?.message || file.name })
-        );
+        setErrorMessage(t12f(language, 'File read error: {message}', 'Dosya okuma hatası: {message}', { message: err?.message || files[i].name }));
       }
     }
-    setAttachments((prev) => [...prev, ...newAttachments]);
+    setAttachments((prev) => [...prev, ...added]);
+    setPicks([]);
   };
 
-  const handleSynthesize = async (override?: unknown, forceLocal = false) => {
-    const prompt = typeof override === 'string' ? override : promptState;
-    if (!prompt.trim() && attachments.length === 0) {
-      setErrorMessage(
-        t12(language, 'Please enter a 2D drawing description or upload a sketch/technical drawing PDF.', 'Lütfen bir 2B çizim açıklaması yazın veya bir eskiz/teknik resim PDF yükleyin.')
-      );
-      return;
-    }
+  const notify = (d: Generated2DCadDrawing) =>
+    onNotification?.(t12f(language, '✨ {n} 2D CAD entities generated!', '✨ {n} adet 2B CAD varlığı üretildi!', { n: d.entities.length }));
 
-    setIsSynthesizing(true);
+  const runWith = async <R,>(kind: NonNullable<typeof busy>, fn: (signal: AbortSignal) => Promise<R>): Promise<R | undefined> => {
+    setBusy(kind);
     setErrorMessage(null);
     setStreamingText('');
-    setLastGenerated(null);
-
-    const abortController = new AbortController();
-    abortControllerRef.current = abortController;
-
+    const ac = new AbortController();
+    abortRef.current = ac;
     try {
-      let drawing: Generated2DCadDrawing;
-      if (aiReady && !forceLocal) {
-        drawing = await generate2DCadWithAI(
-          prompt,
-          attachments,
-          abortController.signal,
-          (delta) => {
-            setStreamingText((prev) => prev + delta);
-          }
-        );
-      } else {
-        // Fallback local generator
-        drawing = generate2DCadFromPrompt(prompt);
-      }
-
-      setLastGenerated(drawing);
-      if (onNotification) {
-        onNotification(
-          t12f(language, '✨ {n} 2D CAD entities synthesized!', '✨ {n} adet 2B CAD varlığı üretildi!', { n: drawing.entities.length })
-        );
-      }
+      return await fn(ac.signal);
     } catch (err: any) {
-      if (err instanceof Ai2DGenerationError) {
-        const head = err.truncated
-          ? t12(language, 'The AI answer was cut off before the JSON was complete, even after one automatic retry. Nothing was drawn.', 'AI cevabı, bir otomatik yeniden denemeden sonra da JSON tamamlanmadan kesildi. Hiçbir şey çizilmedi.')
-          : t12(language, 'The AI drawing could not be used, even after one automatic repair round. Nothing was drawn. Problems:', 'AI çizimi, bir otomatik düzeltme turundan sonra da kullanılamadı. Hiçbir şey çizilmedi. Sorunlar:');
-        setErrorMessage([head, ...(err.truncated ? [] : err.issues.slice(0, 8).map((i) => `• ${i}`))].join('\n'));
-      } else if (err.name !== 'AbortError') {
-        setErrorMessage(
-          err?.message ||
-            (t12(language, 'Error during 2D CAD synthesis.', '2B CAD sentezleme sırasında bir hata oluştu.'))
-        );
-      }
+      if (err instanceof Ai2DGenerationError) setErrorMessage([err.message].join('\n'));
+      else if (err?.name !== 'AbortError') setErrorMessage(err?.message || T('Error during 2D CAD generation.', '2B CAD üretimi sırasında bir hata oluştu.'));
+      return undefined;
     } finally {
-      setIsSynthesizing(false);
-      abortControllerRef.current = null;
+      setBusy(null);
+      abortRef.current = null;
     }
   };
 
-  autoRunRef.current = guardedRun;
-  function guardedRun(p: string) {
-    // Puter needs a sign-in popup, which browsers only allow from a click → run locally;
-    // the user can re-run with AI from the button.
-    void handleSynthesize(p, aiSettings.provider === 'puter');
-  }
+  /** Step 1: text → brief. */
+  const analyze = async (text: string, forceLocal = false): Promise<DrawingBrief | undefined> => {
+    if (!text.trim()) {
+      setErrorMessage(T('Please describe the drawing or attach a sketch / PDF.', 'Lütfen çizimi tarif edin veya bir eskiz / PDF ekleyin.'));
+      return undefined;
+    }
+    setLastGenerated(null);
+    const res = await runWith('brief', (signal) => extractDrawingBrief(text, { useAI: aiReady && !forceLocal, signal, onDelta: (d) => setStreamingText((p) => (p + d).slice(-400)) }));
+    if (!res) return undefined;
+    setBrief(res.brief);
+    setBriefInfo({ aiUsed: res.aiUsed, aiError: res.aiError, providerLabel: res.providerLabel });
+    return res.brief;
+  };
+
+  /** Step 2: brief → geometry. */
+  const draw = (b: DrawingBrief | null = brief) => {
+    if (!b) return;
+    setBusy('draw');
+    // let the spinner paint before the (fast, synchronous) generator runs
+    window.setTimeout(() => {
+      try {
+        const d = generateDrawingFromBrief(b, { lang });
+        setLastGenerated(d);
+        notify(d);
+      } catch (err: any) {
+        setErrorMessage(err?.message || String(err));
+      } finally {
+        setBusy(null);
+      }
+    }, 0);
+  };
+
+  const freeformAI = async () => {
+    const d = await runWith('freeform', (signal) => generate2DCadWithAI(prompt, attachments, signal, (delta) => setStreamingText((p) => (p + delta).slice(-400))));
+    if (d) {
+      setLastGenerated(d);
+      notify(d);
+    }
+  };
+
+  /** Image / PDF → traced CAD. */
+  const trace = async () => {
+    const att = traceAtt;
+    if (!att) return;
+    setLastGenerated(null);
+    const d = await runWith('trace', async (signal) => {
+      const name = `${T('Traced', 'İzlenen')}: ${att.name}`;
+      let blob: Blob;
+      if (att.mimeType.includes('pdf')) {
+        const bytes = base64ToBytes(att.base64);
+        const vec = await pdfVectorSegments(bytes).catch(() => null);
+        if (vec && vec.segments.length >= 20) {
+          const scale = scaleMode === 'overallWidth' && Number(overallWidthM) > 0
+            ? { mode: 'overallWidth' as const, mm: Number(overallWidthM) * 1000 }
+            : { mode: 'factor' as const, factor: Number(pdfFactor) || 1 };
+          return pdfSegmentsToDrawing(vec, scale, name);
+        }
+        const jpeg = extractEmbeddedJpeg(bytes);
+        if (!jpeg) throw new Error(T('This PDF has neither vector paths nor an embedded scan to trace. Export the page as PNG and attach it.', 'Bu PDF’te izlenecek ne vektör yol ne de gömülü tarama var. Sayfayı PNG olarak dışa aktarıp ekleyin.'));
+        blob = new Blob([jpeg as BlobPart], { type: 'image/jpeg' });
+      } else {
+        blob = new Blob([base64ToBytes(att.base64) as BlobPart], { type: att.mimeType });
+      }
+      const img = await decodeRaster(blob);
+      await new Promise((r) => setTimeout(r, 0));
+      const tr: TraceResult = traceRgba(img.rgba, img.width, img.height);
+      let labels: TraceLabel[] = [];
+      let aiWidthMm: number | undefined;
+      if (aiReady && useVisionLabels && att.mimeType.startsWith('image/')) {
+        const v = await readDrawingLabels(att, signal);
+        labels = v.labels;
+        aiWidthMm = v.overallWidthMm;
+      }
+      let scale: TraceScale = { mode: 'none' };
+      if (scaleMode === 'overallWidth' && Number(overallWidthM) > 0) scale = { mode: 'overallWidth', mm: Number(overallWidthM) * 1000 };
+      else if (scaleMode === 'twoPoints' && picks.length === 2 && Number(knownMm) > 0) {
+        const k = img.scaleFromSource;
+        scale = { mode: 'twoPoints', p1: { x: picks[0].x * k, y: picks[0].y * k }, p2: { x: picks[1].x * k, y: picks[1].y * k }, mm: Number(knownMm) };
+      } else if (aiWidthMm) scale = { mode: 'overallWidth', mm: aiWidthMm };
+      const drawing = traceResultToDrawing(tr, { scale, labels, name });
+      if (scale.mode === 'overallWidth' && aiWidthMm && !(Number(overallWidthM) > 0)) {
+        drawing.assumptions = [...(drawing.assumptions ?? []), { tr: `Ölçek, AI’nin okuduğu toplam genişlikten (${(aiWidthMm / 1000).toFixed(2)} m) alındı.`, en: `Scale from the overall width read by the AI (${(aiWidthMm / 1000).toFixed(2)} m).` }];
+      }
+      return drawing;
+    });
+    if (d) {
+      setLastGenerated(d);
+      notify(d);
+    }
+  };
+
+  const handleMain = async () => {
+    if (traceAtt && !prompt.trim()) return trace();
+    const b = await analyze(prompt);
+    if (b && !traceAtt) {
+      // brief shown for review; drawing waits for the user's "Draw"
+    }
+  };
+
+  autoRunRef.current = (p: string) => {
+    // Puter needs a sign-in popup, which browsers only allow from a click → parse locally.
+    void analyze(p, aiSettings.provider === 'puter').then((b) => b && draw(b));
+  };
 
   const handleInsertToCanvas = () => {
     if (!lastGenerated) return;
     addGenerated2DCadToStore(lastGenerated);
-    if (onNotification) {
-      onNotification(
-        t12f(language, '✓ {n} entities inserted into canvas and zoomed to fit.', '✓ {n} varlık çizim alanına aktarıldı ve ekrana sığdırıldı.', { n: lastGenerated.entities.length })
-      );
-    }
+    onNotification?.(t12f(language, '✓ {n} entities inserted into canvas and zoomed to fit.', '✓ {n} varlık çizim alanına aktarıldı ve ekrana sığdırıldı.', { n: lastGenerated.entities.length }));
     onClose();
   };
+
+  // ── brief editing ──────────────────────────────────────────────────────────
+  const setBuildingField = (key: keyof BuildingProgram, raw: string) => {
+    if (!brief?.building) return;
+    const [lo, hi] = (BUILDING_LIMITS as Record<string, [number, number]>)[key] ?? [0, 1e9];
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return;
+    const v = Math.min(hi, Math.max(lo, key === 'unitAreaM2' || key === 'storeyHeightM' ? n : Math.round(n)));
+    const building = { ...brief.building, [key]: v };
+    setBrief({ ...brief, building, title: titleForBuilding(building, lang), sources: { ...brief.sources, [key]: 'text' } });
+  };
+  const switchKind = (kind: 'building' | 'part') => {
+    if (!brief || brief.kind === kind) return;
+    if (kind === 'building') {
+      const { program, sources } = mergeBuilding(parseBuildingFields(prompt));
+      setBrief({ kind, title: titleForBuilding(program, lang), building: program, sources });
+    } else {
+      const part = parsePartFields(prompt);
+      setBrief({ kind, title: part.designation || part.type, part, sources: {} });
+    }
+  };
+  const sourceChip = (s: FieldSource | undefined) => {
+    if (s === 'text') return <span className={`${chipClass} border-[var(--line)] text-[var(--muted)]`}>{T('text', 'metin')}</span>;
+    if (s === 'ai') return <span className={`${chipClass} border-[var(--accent-line)] text-[var(--cyan)]`}>AI</span>;
+    return <span className={`${chipClass} border-[var(--warn)] text-[var(--warn)]`}>{T('assumed', 'varsayım')}</span>;
+  };
+
+  const pickOnImage = (e: React.MouseEvent<HTMLImageElement>) => {
+    if (scaleMode !== 'twoPoints') return;
+    const img = e.currentTarget;
+    const r = img.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * img.naturalWidth;
+    const y = ((e.clientY - r.top) / r.height) * img.naturalHeight;
+    setPicks((p) => (p.length >= 2 ? [{ x, y }] : [...p, { x, y }]));
+  };
+
+  const busyLabel =
+    busy === 'brief' ? T('Reading the request…', 'İstek okunuyor…')
+      : busy === 'draw' ? T('Generating geometry…', 'Geometri üretiliyor…')
+        : busy === 'trace' ? T('Tracing the image…', 'Görüntü izleniyor…')
+          : T('AI free-form drawing…', 'AI serbest çizim…');
 
   return (
     <>
@@ -251,272 +365,303 @@ export function Aegis2DCadModal({
           {/* Header */}
           <div className={modalHeaderClass}>
             <div className="flex items-center gap-2.5">
-              <div className={modalIconTileClass}>
-                <Wand2 size={16} />
-              </div>
+              <div className={modalIconTileClass}><Wand2 size={16} /></div>
               <div>
                 <h2 className={modalTitleClass}>
                   <span>AluCAD · AeGiS AI 2D Drafter</span>
-                  <span className={modalBadgeClass}>
-                    ISO 128 / DIN 2768
-                  </span>
+                  <span className={modalBadgeClass}>ISO 128 / ISO 7519</span>
                 </h2>
                 <p className={modalSubtitleClass}>
-                  {t12(language, 'Synthesizes dimensioned 2D CAD technical drawings from text prompts, sketches, or 2D PDFs', 'Doğal dil, eskiz fotoğrafı veya 2B PDF teknik resimden tam ölçülü 2D CAD teknik çizimi üretir')}
+                  {T('Floor plans, part drawings and traced sketches as editable 2D CAD', 'Kat planı, parça resmi ve izlenen eskizler — düzenlenebilir 2B CAD olarak')}
                 </p>
               </div>
             </div>
-
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setShowTrainingModal(true)}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-s)] text-[11px] font-bold border border-purple-500/40 bg-purple-500/15 text-purple-300 hover:bg-purple-500/25 transition-colors"
-                title={t12(language, 'AI CAD Training Knowledge & Prompt', 'AI CAD Eğitim Veri Seti & Kılavuzu')}
-              >
+              <button type="button" onClick={() => setShowTrainingModal(true)} className={secondaryBtn} title={T('AI CAD Training Knowledge & Prompt', 'AI CAD Eğitim Veri Seti & Kılavuzu')}>
                 <GraduationCap size={13} />
-                <span className="hidden sm:inline">{t12(language, 'Training', 'Eğitim & Veri')}</span>
+                <span className="hidden sm:inline">{T('Training', 'Eğitim & Veri')}</span>
               </button>
-
-              <button
-                type="button"
-                onClick={onClose}
-                className={iconButtonClass}
-              >
-                <X size={16} />
-              </button>
+              <button type="button" onClick={onClose} className={iconButtonClass} aria-label={T('Close', 'Kapat')}><X size={16} /></button>
             </div>
           </div>
 
-          {/* AI Connection Status Banner */}
-          <div className="px-4 py-2 border-b border-[var(--line)] bg-[var(--bg-0)]/60 flex items-center justify-between text-[11px] shrink-0">
+          {/* AI status */}
+          <div className="px-4 py-2 border-b border-[var(--line)] bg-[var(--bg-1)] flex items-center justify-between text-[11px] shrink-0">
             <div className="flex items-center gap-2">
-              <span className="text-[var(--muted)]">{t12(language, 'Active Engine:', 'Aktif Motor:')}</span>
+              <span className="text-[var(--muted)]">{T('Active Engine:', 'Aktif Motor:')}</span>
               {aiReady ? (
-                <div className="flex items-center gap-1.5 text-emerald-400 font-bold">
+                <div className="flex items-center gap-1.5 text-[var(--ok)] font-bold">
                   <CheckCircle2 size={13} />
-                  <span>{providerMeta?.name || 'Connected AI'}</span>
-                  <span className="text-emerald-500/70 font-normal">({activeModel})</span>
+                  <span>{providerMeta?.name || 'AI'}</span>
+                  <span className="font-normal text-[var(--alu-dim)]">({activeModel}) · {T('reads the brief only', 'yalnızca brief okur')}</span>
                 </div>
               ) : (
-                <div className="flex items-center gap-1.5 text-amber-400">
+                <div className="flex items-center gap-1.5 text-[var(--warn)]">
                   <AlertTriangle size={13} />
-                  <span>{t12(language, 'Local Heuristic Engine (No API)', 'Yerel Kural Tabanlı Çizim Motoru (API Bağlı Değil)')}</span>
+                  <span>{T('Local rule-based parser (no AI connected)', 'Yerel kural tabanlı ayrıştırıcı (AI bağlı değil)')}</span>
                 </div>
               )}
             </div>
-            <Link
-              href="/ai-connect"
-              target="_blank"
-              className="flex items-center gap-1 text-[var(--cyan)] hover:underline text-[10px]"
-            >
+            <Link href="/ai-connect" target="_blank" className="flex items-center gap-1 text-[var(--cyan)] hover:underline text-[10px]">
               <KeyRound size={11} />
-              <span>{t12(language, 'Configure AI API', 'API Ayarları / Model Seç')}</span>
+              <span>{T('Configure AI API', 'API Ayarları / Model Seç')}</span>
             </Link>
           </div>
 
-          {/* Modal Body */}
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            {/* Quick Presets */}
+            {/* Presets */}
             <div>
               <div className="text-[10px] uppercase font-bold text-[var(--muted)] mb-1.5 flex items-center gap-1">
-                <Sparkles size={11} className="text-amber-400" />
-                <span>{t12(language, 'Quick 2D Drafting Presets', 'Hızlı 2B Çizim Şablonları')}</span>
+                <Sparkles size={11} className="text-[var(--warn)]" />
+                <span>{T('Quick 2D Drafting Presets', 'Hızlı 2B Çizim Şablonları')}</span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {CAD_2D_PRESETS.map((preset, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => {
-                      setPrompt(preset.prompt);
-                    }}
-                    className="p-2 text-left rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] hover:border-cyan-500/50 hover:bg-cyan-500/10 transition-all group"
-                  >
+                  <button key={idx} type="button" onClick={() => { setPrompt(preset.prompt); setBrief(null); setLastGenerated(null); }}
+                    className="p-2 text-left rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] hover:border-[var(--accent-line)] hover:bg-[var(--accent-soft)] focus-visible:[box-shadow:var(--focus-ring)] transition-colors group">
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-sm">{preset.icon}</span>
-                      <span className="text-[9px] px-1 py-0.2 rounded bg-white/5 text-[var(--muted)] font-mono">
-                        {preset.tag}
-                      </span>
+                      <span className="text-[9px] px-1 rounded-[var(--radius-s)] bg-[var(--bg-3)] text-[var(--muted)]">{preset.tag}</span>
                     </div>
-                    <div className="text-[11px] font-bold text-white group-hover:text-cyan-300 line-clamp-1">
-                      {t12(language, preset.labelEn, preset.labelTr)}
-                    </div>
+                    <div className="text-[11px] font-bold text-[var(--ink)] group-hover:text-[var(--cyan)] line-clamp-1">{t12(language, preset.labelEn, preset.labelTr)}</div>
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Prompt Textarea */}
+            {/* Prompt */}
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-[10px] uppercase font-bold text-[var(--muted)]">
-                  {t12(language, 'Drawing Prompt / Part Specification', 'Çizim İstemi / Parça Tanımı')}
-                </label>
-                <span className="text-[10px] text-[var(--muted)]">
-                  {prompt.length} {t12(language, 'chars', 'karakter')}
-                </span>
+                <label htmlFor="aegis2d-prompt" className="text-[10px] uppercase font-bold text-[var(--muted)]">{T('Drawing Prompt / Part Specification', 'Çizim İstemi / Parça Tanımı')}</label>
+                <span className="text-[10px] text-[var(--muted)] tabular-nums">{prompt.length} {T('chars', 'karakter')}</span>
               </div>
-              <textarea
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                rows={3}
-                placeholder={
-                  t12(language, 'e.g. Draw a DN50 PN16 pipe flange with 4x M16 bolt holes PCD 125, centerlines, and ISO dimensions...', 'Örn: DN50 PN16 flanş 4 delikli Ø18 PCD 125, eksenler ve ölçüler ile çiz...')
-                }
-                className="w-full p-2.5 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] text-white focus:outline-none focus:border-cyan-400 placeholder:text-slate-600 transition-colors"
-              />
+              <textarea id="aegis2d-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3}
+                placeholder={T('e.g. 3-storey block, 4 flats per floor, 120 m² each, 2 baths, 1 lift, 2 fire stairs — or: DN80 PN16 flange', 'Örn: 3 katlı, her katta 4 daire, 120 m², 2 banyo, 1 asansör, 2 yangın merdiveni — veya: DN80 PN16 flanş')}
+                className="w-full p-2.5 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] text-[var(--ink)] focus:outline-none focus:border-[var(--cyan)] placeholder:text-[var(--muted)]" />
             </div>
 
-            {/* File Attachments (Sketches, photos, 2D PDFs) */}
+            {/* Attachments */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="text-[10px] uppercase font-bold text-[var(--muted)] flex items-center gap-1.5">
-                  <Upload size={12} className="text-cyan-400" />
-                  <span>{t12(language, 'Attach Sketch Image or 2D Drawing PDF', 'Eskiz Görseli veya 2B Teknik Resim PDF Ekleyin')}</span>
-                </label>
-                <span className="text-[10px] text-[var(--muted)]">
-                  {attachments.length} {t12(language, 'files attached', 'dosya yüklendi')}
+                <span className="text-[10px] uppercase font-bold text-[var(--muted)] flex items-center gap-1.5">
+                  <Upload size={12} className="text-[var(--cyan)]" />
+                  <span>{T('Attach Sketch Image or 2D Drawing PDF', 'Eskiz Görseli veya 2B Teknik Resim PDF Ekleyin')}</span>
                 </span>
+                <span className="text-[10px] text-[var(--muted)]">{attachments.length} {T('files attached', 'dosya yüklendi')}</span>
               </div>
-
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-[var(--line)] hover:border-cyan-500/50 rounded-[var(--radius-s)] p-3 text-center cursor-pointer bg-[var(--bg-0)]/50 transition-colors"
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  accept="image/png,image/jpeg,image/webp,application/pdf"
-                  onChange={(e) => handleFileUpload(e.target.files)}
-                  className="hidden"
-                />
+              <button type="button" onClick={() => fileInputRef.current?.click()}
+                className="w-full border-2 border-dashed border-[var(--line)] hover:border-[var(--accent-line)] rounded-[var(--radius-s)] p-3 text-center bg-[var(--bg-0)] focus-visible:[box-shadow:var(--focus-ring)] transition-colors">
+                <input ref={fileInputRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf" onChange={(e) => handleFileUpload(e.target.files)} className="hidden" />
                 <div className="flex flex-col items-center gap-1 text-[var(--muted)]">
-                  <div className="flex items-center gap-2 text-cyan-400">
-                    <ImageIcon size={16} />
-                    <FileText size={16} />
-                  </div>
-                  <span className="text-[11px] text-slate-300">
-                    {t12(language, 'Drop sketch photo (PNG, JPG) or 2D Technical Drawing PDF, or click to browse', 'Eskiz fotoğrafı (PNG, JPG) veya 2B Teknik Resim PDF sürükleyin ya da tıklayın')}
-                  </span>
-                  <span className="text-[9px] text-slate-500">
-                    {t12(language, 'AI will recognize contours, holes, centerlines, and dimensions directly into 2D CAD entities', 'AI görseldeki tüm konturları, delikleri ve ölçüleri tanıyıp doğrudan 2B CAD varlıklarına dönüştürür')}
-                  </span>
+                  <div className="flex items-center gap-2 text-[var(--cyan)]"><ImageIcon size={16} /><FileText size={16} /></div>
+                  <span className="text-[11px] text-[var(--alu)]">{T('Drop a sketch photo (PNG, JPG) or a 2D drawing PDF, or click to browse', 'Eskiz fotoğrafı (PNG, JPG) veya 2B teknik resim PDF sürükleyin ya da tıklayın')}</span>
+                  <span className="text-[9px]">{T('Lines, walls, arcs and holes are traced from the pixels; vector PDFs are read directly; AI only reads labels', 'Çizgiler, duvarlar, yaylar ve delikler piksellerden izlenir; vektör PDF doğrudan okunur; AI yalnızca etiketleri okur')}</span>
                 </div>
-              </div>
-
-              {/* Uploaded attachments list */}
+              </button>
               {attachments.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {attachments.map((att, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center gap-1.5 px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] text-[11px]"
-                    >
-                      {att.mimeType.includes('pdf') ? (
-                        <FileText size={12} className="text-rose-400" />
-                      ) : (
-                        <ImageIcon size={12} className="text-cyan-400" />
-                      )}
-                      <span className="text-slate-300 max-w-[150px] truncate">{att.name}</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setAttachments((prev) => prev.filter((_, i) => i !== idx))
-                        }
-                        className="text-slate-500 hover:text-rose-400 ml-1"
-                      >
-                        <Trash2 size={11} />
-                      </button>
+                    <div key={idx} className="flex items-center gap-1.5 px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] text-[11px]">
+                      {att.mimeType.includes('pdf') ? <FileText size={12} className="text-[var(--bad)]" /> : <ImageIcon size={12} className="text-[var(--cyan)]" />}
+                      <span className="text-[var(--alu)] max-w-[150px] truncate">{att.name}</span>
+                      <button type="button" onClick={() => { setAttachments((prev) => prev.filter((_, i) => i !== idx)); setPicks([]); }} className="text-[var(--muted)] hover:text-[var(--bad)] ml-1" aria-label={T('Remove', 'Kaldır')}><Trash2 size={11} /></button>
                     </div>
                   ))}
                 </div>
               )}
             </div>
 
-            {/* Error Banner */}
+            {/* Trace panel */}
+            {traceAtt && (
+              <div className="p-3 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] space-y-2">
+                <div className="flex items-center gap-2 text-[11px] font-bold text-[var(--ink)]"><ScanLine size={13} className="text-[var(--cyan)]" />{T('Trace to CAD', 'CAD’e izle')}</div>
+                <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--alu)]">
+                  <span className="flex items-center gap-1"><Ruler size={12} />{T('Scale:', 'Ölçek:')}</span>
+                  {(['overallWidth', 'twoPoints', ...(pdfAtt && !imageAtt ? ['pdfFactor'] : []), 'none'] as ScaleMode[]).map((m) => (
+                    <label key={m} className="flex items-center gap-1 cursor-pointer">
+                      <input type="radio" name="aegis-scale" checked={scaleMode === m} onChange={() => setScaleMode(m)} />
+                      {m === 'overallWidth' ? T('overall width', 'toplam genişlik') : m === 'twoPoints' ? T('two picked points', 'iki nokta seç') : m === 'pdfFactor' ? T('sheet scale 1:N', 'pafta ölçeği 1:N') : T('none (1 px = 1 mm)', 'yok (1 px = 1 mm)')}
+                    </label>
+                  ))}
+                </div>
+                {scaleMode === 'overallWidth' && (
+                  <label className="flex items-center gap-2 text-[11px] text-[var(--alu)]">
+                    {T('Overall width of the drawing (m)', 'Çizimin toplam genişliği (m)')}
+                    <input className={`${fieldClass} w-24`} inputMode="decimal" value={overallWidthM} onChange={(e) => setOverallWidthM(e.target.value)} placeholder="27.8" />
+                  </label>
+                )}
+                {scaleMode === 'pdfFactor' && (
+                  <label className="flex items-center gap-2 text-[11px] text-[var(--alu)]">1:
+                    <input className={`${fieldClass} w-24`} inputMode="decimal" value={pdfFactor} onChange={(e) => setPdfFactor(e.target.value)} />
+                  </label>
+                )}
+                {scaleMode === 'twoPoints' && (
+                  <div className="space-y-1">
+                    <p className="text-[10px] text-[var(--muted)]">{T('Click two points of a known dimension on the image, then enter its real length.', 'Görselde ölçüsü bilinen iki noktaya tıklayın, sonra gerçek uzunluğu girin.')} ({picks.length}/2)</p>
+                    <label className="flex items-center gap-2 text-[11px] text-[var(--alu)]">
+                      {T('Real length (mm)', 'Gerçek uzunluk (mm)')}
+                      <input className={`${fieldClass} w-28`} inputMode="decimal" value={knownMm} onChange={(e) => setKnownMm(e.target.value)} placeholder="5000" />
+                    </label>
+                  </div>
+                )}
+                {imageAtt && (
+                  <div className="relative inline-block max-w-full">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={imageAtt.dataUrl} alt={imageAtt.name} onClick={pickOnImage}
+                      className={`max-h-56 max-w-full rounded-[var(--radius-s)] border border-[var(--line)] ${scaleMode === 'twoPoints' ? 'cursor-crosshair' : ''}`} />
+                    {picks.length > 0 && (
+                      <PickOverlay picks={picks} />
+                    )}
+                  </div>
+                )}
+                {aiReady && imageAtt && (
+                  <label className="flex items-center gap-2 text-[11px] text-[var(--alu)] cursor-pointer">
+                    <input type="checkbox" checked={useVisionLabels} onChange={(e) => setUseVisionLabels(e.target.checked)} />
+                    <Bot size={12} />{T('Let the vision model read room labels and the overall dimension', 'Görsel model oda etiketlerini ve toplam ölçüyü okusun')}
+                  </label>
+                )}
+                <button type="button" onClick={trace} disabled={busy !== null} className={secondaryBtn}>
+                  <ScanLine size={13} />{T('Trace image / PDF', 'Görseli / PDF’i izle')}
+                </button>
+              </div>
+            )}
+
+            {/* Error */}
             {errorMessage && (
-              <div className="p-2.5 rounded-[var(--radius-s)] bg-rose-500/15 border border-rose-500/40 text-rose-300 flex items-start gap-2">
+              <div className="p-2.5 rounded-[var(--radius-s)] bg-[var(--bad-soft)] border border-[var(--bad)] text-[var(--bad)] flex items-start gap-2">
                 <AlertTriangle size={14} className="shrink-0 mt-0.5" />
                 <span className="text-[11px] whitespace-pre-line break-words">{errorMessage}</span>
               </div>
             )}
 
-            {/* Streaming Output / Synthesis Progress */}
-            {isSynthesizing && (
-              <div className="p-3 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-cyan-500/30 space-y-2">
-                <div className="flex items-center justify-between text-cyan-400">
-                  <div className="flex items-center gap-2">
-                    <Loader2 size={13} className="animate-spin" />
-                    <span className="font-bold text-[11px]">
-                      {t12(language, 'Synthesizing 2D CAD Entities...', '2B CAD Varlıkları Matematiksel Olarak Üretiliyor...')}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => abortControllerRef.current?.abort()}
-                    className="text-[10px] text-rose-400 hover:underline"
-                  >
-                    {t12(language, 'Cancel', 'İptal Et')}
-                  </button>
+            {/* Progress */}
+            {busy && (
+              <div className="p-3 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--accent-line)] space-y-2">
+                <div className="flex items-center justify-between text-[var(--cyan)]">
+                  <div className="flex items-center gap-2"><Loader2 size={13} className="animate-spin" /><span className="font-bold text-[11px]">{busyLabel}</span></div>
+                  {busy !== 'draw' && <button type="button" onClick={() => abortRef.current?.abort()} className="text-[10px] text-[var(--bad)] hover:underline">{T('Cancel', 'İptal Et')}</button>}
                 </div>
-                {streamingText && (
-                  <pre className="text-[10px] text-slate-400 max-h-24 overflow-y-auto whitespace-pre-wrap font-mono p-2 rounded bg-black/40">
-                    {streamingText.slice(-300)}
-                  </pre>
-                )}
+                {streamingText && <pre className="text-[10px] text-[var(--muted)] max-h-20 overflow-y-auto whitespace-pre-wrap p-2 rounded-[var(--radius-s)] bg-[var(--bg-3)]">{streamingText.slice(-300)}</pre>}
               </div>
             )}
 
-            {/* Generated Result Card */}
-            {lastGenerated && (
-              <div className="p-3.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-emerald-500/40 space-y-3">
-                <div className="flex items-start justify-between">
+            {/* Brief review / edit */}
+            {brief && (
+              <div className="p-3 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--accent-line)] space-y-3" data-testid="aegis-brief">
+                <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 size={15} className="text-emerald-400" />
-                      <h3 className="text-sm font-bold text-white">{lastGenerated.name}</h3>
-                    </div>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      {t12(language, lastGenerated.explanation.en, lastGenerated.explanation.tr)}
+                    <div className="flex items-center gap-2 text-[var(--ink)] font-bold text-[12px]"><ListChecks size={14} className="text-[var(--cyan)]" />{T('Drawing brief — check and edit, then draw', 'Çizim özeti — kontrol edin, düzenleyin, sonra çizin')}</div>
+                    <p className="mt-1 text-[11px] text-[var(--alu)] tabular-nums" data-testid="aegis-brief-summary">{summarizeBrief(brief, lang)}</p>
+                    <p className="mt-0.5 text-[10px] text-[var(--muted)]">
+                      {briefInfo?.aiUsed
+                        ? t12f(language, 'Read by {p}; numbers written in the text always win.', '{p} okudu; metinde yazan sayılar her zaman önceliklidir.', { p: briefInfo.providerLabel ?? 'AI' })
+                        : briefInfo?.aiError
+                          ? t12f(language, 'AI answer not usable ({e}) — local parser used.', 'AI cevabı kullanılamadı ({e}) — yerel ayrıştırıcı kullanıldı.', { e: briefInfo.aiError.slice(0, 120) })
+                          : T('Read by the local Turkish / English parser (no AI).', 'Yerel Türkçe / İngilizce ayrıştırıcı okudu (AI yok).')}
                     </p>
-                    {!lastGenerated.aiSynthesized && (
-                      <p className="text-[10.5px] font-bold text-[var(--warn)] mt-1">
-                        {t12(language, 'Local keyword preview (not AI-generated)', 'Yerel anahtar kelime önizlemesi (AI üretimi değil)')}
-                      </p>
+                  </div>
+                  <select aria-label={T('Drawing type', 'Çizim türü')} value={brief.kind} onChange={(e) => switchKind(e.target.value as 'building' | 'part')} className={`${fieldClass} w-auto`}>
+                    <option value="building">{T('Floor plan', 'Kat planı')}</option>
+                    <option value="part">{T('Part drawing', 'Parça resmi')}</option>
+                  </select>
+                </div>
+
+                {brief.kind === 'building' && brief.building && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {BUILDING_FIELDS.map((f) => (
+                      <label key={f.key} className="space-y-1">
+                        <span className="flex items-center justify-between gap-1 text-[10px] text-[var(--alu-dim)]">{t12(language, f.en, f.tr)}{sourceChip(brief.sources[f.key])}</span>
+                        <input type="number" step={f.step ?? 1} min={BUILDING_LIMITS[f.key][0]} max={BUILDING_LIMITS[f.key][1]} className={fieldClass}
+                          value={brief.building![f.key] as number} onChange={(e) => setBuildingField(f.key, e.target.value)} />
+                      </label>
+                    ))}
+                    <label className="space-y-1">
+                      <span className="flex items-center justify-between gap-1 text-[10px] text-[var(--alu-dim)]">{T('Kitchen', 'Mutfak')}{sourceChip(brief.sources.kitchen)}</span>
+                      <select className={fieldClass} value={brief.building.kitchen} onChange={(e) => setBrief({ ...brief, building: { ...brief.building!, kitchen: e.target.value as 'open' | 'closed' }, sources: { ...brief.sources, kitchen: 'text' } })}>
+                        <option value="closed">{T('closed', 'kapalı')}</option>
+                        <option value="open">{T('open-plan', 'açık (Amerikan)')}</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1 col-span-2 sm:col-span-1">
+                      <span className="text-[10px] text-[var(--alu-dim)]">{T('Sheets', 'Paftalar')}</span>
+                      <select className={fieldClass} value={brief.building.sheets} onChange={(e) => setBrief({ ...brief, building: { ...brief.building!, sheets: e.target.value as 'typical' | 'perFloor' } })}>
+                        <option value="typical">{T('typical floor + floor list', 'tipik kat + kat listesi')}</option>
+                        <option value="perFloor">{T('one sheet per floor', 'her kat ayrı pafta')}</option>
+                      </select>
+                    </label>
+                  </div>
+                )}
+
+                {brief.kind === 'part' && brief.part && (
+                  <div className="space-y-2">
+                    <label className="flex items-center gap-2 text-[11px] text-[var(--alu)]">
+                      {T('Part type', 'Parça türü')}
+                      <select className={`${fieldClass} w-auto`} value={brief.part.type} onChange={(e) => setBrief({ ...brief, part: { ...brief.part!, type: e.target.value as PartType } })}>
+                        {PART_TYPES.map((p) => <option key={p} value={p}>{p}</option>)}
+                      </select>
+                      {brief.part.designation && <span className={`${chipClass} border-[var(--line)] text-[var(--std)]`}>{brief.part.designation}</span>}
+                    </label>
+                    {Object.keys(brief.part.dims).length > 0 ? (
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                        {Object.entries(brief.part.dims).map(([k, v]) => (
+                          <label key={k} className="space-y-1">
+                            <span className="text-[10px] text-[var(--alu-dim)]">{k}</span>
+                            <input type="number" className={fieldClass} value={v} onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) setBrief({ ...brief, part: { ...brief.part!, dims: { ...brief.part!.dims, [k]: n } } }); }} />
+                          </label>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[10px] text-[var(--warn)]">{T('No dimensions found — standard table values / defaults will be used.', 'Ölçü bulunamadı — standart tablo değerleri / varsayılanlar kullanılacak.')}</p>
+                    )}
+                    {brief.part.type === 'other' && aiReady && (
+                      <button type="button" onClick={freeformAI} disabled={busy !== null} className={secondaryBtn}><Bot size={13} />{T('Let the AI draw it free-form (large models)', 'AI serbest çizsin (büyük modeller)')}</button>
                     )}
                   </div>
-                  <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px] border border-emerald-500/30 shrink-0">
-                    {lastGenerated.entities.length} {t12(language, 'Entities', 'Varlık')}
-                  </span>
-                </div>
+                )}
 
-                {/* Features & Standards */}
+                <div className="flex justify-end">
+                  <button type="button" onClick={() => draw()} disabled={busy !== null} className={primaryBtn} data-testid="aegis-draw">
+                    <Wand2 size={13} />{T('Draw', 'Çiz')}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Result */}
+            {lastGenerated && (
+              <div className="p-3.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--ok)] space-y-3" data-testid="aegis-result">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 size={15} className="text-[var(--ok)]" />
+                      <h3 className="text-sm font-bold text-[var(--ink)]">{lastGenerated.name}</h3>
+                    </div>
+                    <p className="text-[11px] text-[var(--alu)] mt-0.5">{t12(language, lastGenerated.explanation.en, lastGenerated.explanation.tr)}</p>
+                  </div>
+                  <span className={`${chipClass} border-[var(--ok)] text-[var(--ok)] font-bold shrink-0 tabular-nums`}>{lastGenerated.entities.length} {T('Entities', 'Varlık')}</span>
+                </div>
+                {previewSvg && (
+                  <div className="rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-0)] text-[var(--alu)] overflow-hidden [&>svg]:w-full [&>svg]:h-auto [&>svg]:max-h-[420px]"
+                    data-testid="aegis-preview" dangerouslySetInnerHTML={{ __html: previewSvg }} />
+                )}
+                {(lastGenerated.assumptions?.length || lastGenerated.warnings?.length) ? (
+                  <div className="space-y-1">
+                    <div className="text-[10px] uppercase font-bold text-[var(--muted)]">{T('Assumptions', 'Varsayımlar')}</div>
+                    <ul className="list-disc pl-4 space-y-0.5 text-[10.5px] text-[var(--alu)]">
+                      {lastGenerated.assumptions?.map((a, i) => <li key={`a${i}`}>{lang === 'tr' ? a.tr : a.en}</li>)}
+                      {lastGenerated.warnings?.map((a, i) => <li key={`w${i}`} className="text-[var(--warn)]">{lang === 'tr' ? a.tr : a.en}</li>)}
+                    </ul>
+                  </div>
+                ) : null}
                 <div className="flex flex-wrap gap-1.5 text-[10px]">
-                  {lastGenerated.standards.map((std, i) => (
-                    <span key={i} className="px-1.5 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300">
-                      {std}
-                    </span>
-                  ))}
-                  {lastGenerated.features.map((feat, i) => (
-                    <span key={i} className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-slate-300">
-                      {feat}
-                    </span>
-                  ))}
+                  {lastGenerated.standards.map((std, i) => <span key={i} className={`${chipClass} border-[var(--accent-line)] text-[var(--std)]`}>{std}</span>)}
+                  {lastGenerated.features.map((feat, i) => <span key={i} className={`${chipClass} border-[var(--line)] text-[var(--alu)]`}>{feat}</span>)}
+                  {lastGenerated.metadata && <span className={`${chipClass} border-[var(--line)] text-[var(--muted)]`}>{T('Tier', 'Seviye')}: {lastGenerated.metadata.methodologyType}</span>}
                 </div>
-
-                {/* Action button: Insert into AluCAD Store */}
                 <div className="pt-2 border-t border-[var(--line)] flex items-center justify-between">
-                  <span className="text-[10px] text-[var(--muted)]">
-                    {t12f(language, 'Current Canvas: {currentEntCount} entities', 'Mevcut Çizim Alanı: {currentEntCount} varlık', { currentEntCount })}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleInsertToCanvas}
-                    className="flex items-center gap-1.5 px-4 py-2 rounded-[var(--radius-s)] bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-black font-extrabold text-xs uppercase tracking-wider transition-all shadow-lg active:scale-95"
-                  >
-                    <span>{t12(language, 'Insert to Canvas & Zoom Extents', 'Çizimi AluCAD’e Aktar & Odakla')}</span>
+                  <span className="text-[10px] text-[var(--muted)]">{t12f(language, 'Current Canvas: {currentEntCount} entities', 'Mevcut Çizim Alanı: {currentEntCount} varlık', { currentEntCount })}</span>
+                  <button type="button" onClick={handleInsertToCanvas} className={primaryBtn} data-testid="aegis-insert">
+                    <span>{T('Insert to Canvas & Zoom Extents', 'Çizimi AluCAD’e Aktar & Odakla')}</span>
                     <ArrowRight size={13} />
                   </button>
                 </div>
@@ -524,43 +669,44 @@ export function Aegis2DCadModal({
             )}
           </div>
 
-          {/* Footer Actions */}
+          {/* Footer */}
           <div className="px-4 py-3 border-t border-[var(--line)] bg-[var(--bg-2)] flex items-center justify-between shrink-0">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3 py-1.5 rounded-[var(--radius-s)] text-[var(--muted)] hover:text-white transition-colors"
-            >
-              {t12(language, 'Close', 'Kapat')}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSynthesize}
-              disabled={isSynthesizing}
-              className="flex items-center gap-2 px-5 py-2 rounded-[var(--radius-s)] bg-cyan-500 hover:bg-cyan-400 text-[var(--accent-ink)] font-extrabold text-xs uppercase tracking-wider transition-all disabled:opacity-50"
-            >
-              {isSynthesizing ? (
-                <>
-                  <Loader2 size={13} className="animate-spin" />
-                  <span>{t12(language, 'Synthesizing...', 'Üretiliyor...')}</span>
-                </>
-              ) : (
-                <>
-                  <Wand2 size={13} />
-                  <span>{t12(language, 'Synthesize 2D CAD', '2B CAD Çizimini Üret')}</span>
-                </>
+            <button type="button" onClick={onClose} className="px-3 py-1.5 rounded-[var(--radius-s)] text-[var(--muted)] hover:text-[var(--ink)] transition-colors">{T('Close', 'Kapat')}</button>
+            <div className="flex items-center gap-2">
+              {aiReady && (
+                <button type="button" onClick={() => analyze(prompt, true)} disabled={busy !== null} className={secondaryBtn} title={T('Parse without AI', 'AI olmadan ayrıştır')}>
+                  {T('Local parse', 'Yerel ayrıştır')}
+                </button>
               )}
-            </button>
+              <button type="button" onClick={handleMain} disabled={busy !== null} className={primaryBtn} data-testid="aegis-analyze">
+                {busy ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />}
+                <span>{traceAtt && !prompt.trim() ? T('Trace to CAD', 'CAD’e izle') : T('Analyze request', 'İsteği çözümle')}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Embedded In-Context Training Modal */}
-      <AegisCadTrainingModal
-        isOpen={showTrainingModal}
-        onClose={() => setShowTrainingModal(false)}
-      />
+      <AegisCadTrainingModal isOpen={showTrainingModal} onClose={() => setShowTrainingModal(false)} />
     </>
+  );
+}
+
+function PickOverlay({ picks }: { picks: Array<{ x: number; y: number }> }) {
+  // markers positioned in percent of the natural image size (the img keeps its aspect ratio)
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const img = ref.current?.parentElement?.querySelector('img');
+    if (img) setSize({ w: img.naturalWidth || 1, h: img.naturalHeight || 1 });
+  }, [picks]);
+  if (!size) return <div ref={ref} />;
+  return (
+    <div ref={ref} className="pointer-events-none absolute inset-0">
+      <svg viewBox={`0 0 ${size.w} ${size.h}`} className="w-full h-full text-[var(--warn)]" preserveAspectRatio="none">
+        {picks.length === 2 && <line x1={picks[0].x} y1={picks[0].y} x2={picks[1].x} y2={picks[1].y} stroke="currentColor" strokeWidth={Math.max(2, size.w / 300)} />}
+        {picks.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={Math.max(4, size.w / 120)} fill="none" stroke="currentColor" strokeWidth={Math.max(2, size.w / 400)} />)}
+      </svg>
+    </div>
   );
 }
