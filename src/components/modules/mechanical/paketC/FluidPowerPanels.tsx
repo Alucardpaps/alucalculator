@@ -185,8 +185,6 @@ export function PneumaticPanel() {
                         ]}
                         onChange={setDirection}
                     />
-                    <NumberInput label={tr('Efficiency η (friction)', 'Verim η (sürtünme)')} value={eta} step={0.05} onChange={setEta} />
-                    <NumberInput label={tr('Max load ratio', 'En büyük yük oranı')} value={lr} step={0.05} onChange={setLr} />
                     <SelectInput
                         label={tr('Mounting (Euler case)', 'Bağlantı (Euler durumu)')}
                         value={mounting}
@@ -198,13 +196,20 @@ export function PneumaticPanel() {
                         ]}
                         onChange={setMounting}
                     />
-                    <NumberInput label={tr('Buckling safety S', 'Burkulma emniyeti S')} value={safety} step={0.5} onChange={setSafety} />
                     <NumberInput label={tr('Moving mass', 'Hareketli kütle')} unit="kg" value={mass} onChange={setMass} />
                     <NumberInput label={tr('Speed at end position', 'Uç konumdaki hız')} unit="mm/s" value={vEnd} onChange={setVEnd} />
                     <NumberInput label={tr('Cycles per minute', 'Dakikadaki çevrim')} value={cycles} onChange={setCycles} />
-                    <NumberInput label={tr('Extend stroke time', 'Açılma strok süresi')} unit="s" value={tStroke} step={0.1} onChange={setTStroke} />
-                    <NumberInput label={tr('Valve pressure drop', 'Valf basınç düşümü')} unit="bar" value={dp} step={0.1} onChange={setDp} />
-                    <NumberInput label={tr('Critical pressure ratio b', 'Kritik basınç oranı b')} value={b} step={0.05} onChange={setB} />
+                    <details className="col-span-2 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-0)] px-2.5 py-1.5">
+                        <summary className="cursor-pointer text-[11px] font-semibold text-[var(--alu-dim)]">{tr('Advanced: friction, safety, valve', 'Gelişmiş: sürtünme, emniyet, valf')}</summary>
+                        <div className="mt-2 grid grid-cols-2 gap-2">
+                            <NumberInput label={tr('Efficiency η (friction)', 'Verim η (sürtünme)')} value={eta} step={0.05} onChange={setEta} />
+                            <NumberInput label={tr('Max load ratio', 'En büyük yük oranı')} value={lr} step={0.05} onChange={setLr} />
+                            <NumberInput label={tr('Buckling safety S', 'Burkulma emniyeti S')} value={safety} step={0.5} onChange={setSafety} />
+                            <NumberInput label={tr('Extend stroke time', 'Açılma strok süresi')} unit="s" value={tStroke} step={0.1} onChange={setTStroke} />
+                            <NumberInput label={tr('Valve pressure drop', 'Valf basınç düşümü')} unit="bar" value={dp} step={0.1} onChange={setDp} />
+                            <NumberInput label={tr('Critical pressure ratio b', 'Kritik basınç oranı b')} value={b} step={0.05} onChange={setB} />
+                        </div>
+                    </details>
                 </InputsCard>
                 {solved.ok ? (
                     <ResultsCard
@@ -212,15 +217,10 @@ export function PneumaticPanel() {
                         title={tr('Results', 'Sonuçlar')}
                         metadata={solved.value.metadata}
                         rows={[
-                            { label: tr('Extend force (theoretical / effective)', 'Açılma kuvveti (teorik / efektif)'), value: `${fmtNum(solved.value.result.extendTheoretical_n, 0)} / ${fmtNum(solved.value.result.extendEffective_n, 0)}`, unit: 'N' },
-                            { label: tr('Retract force (theoretical / effective)', 'Kapanma kuvveti (teorik / efektif)'), value: `${fmtNum(solved.value.result.retractTheoretical_n, 0)} / ${fmtNum(solved.value.result.retractEffective_n, 0)}`, unit: 'N' },
+                            { label: tr('Effective force extend / retract', 'Efektif kuvvet itme / çekme'), value: `${fmtNum(solved.value.result.extendEffective_n, 0)} / ${fmtNum(solved.value.result.retractEffective_n, 0)}`, unit: 'N' },
                             { label: tr('Smallest suitable bore', 'Uygun en küçük çap'), value: solved.value.result.recommendedBore_mm ? `Ø${solved.value.result.recommendedBore_mm}` : tr('none in series', 'seride yok'), tone: solved.value.result.recommendedBore_mm !== null && solved.value.result.recommendedBore_mm <= Number(bore) ? 'ok' : 'bad' },
-                            { label: tr('Euler load / permissible', 'Euler yükü / izin verilen'), value: `${fmtNum(solved.value.result.eulerLoad_n, 0)} / ${fmtNum(solved.value.result.permissibleAxialLoad_n, 0)}`, unit: 'N' },
                             { label: tr('Max stroke for buckling', 'Burkulmaya göre en büyük strok'), value: fmtNum(solved.value.result.maxStrokeForBuckling_mm, 0), unit: 'mm', tone: stroke <= solved.value.result.maxStrokeForBuckling_mm ? 'ok' : 'bad' },
-                            { label: tr('Impact energy ½mv²', 'Çarpma enerjisi ½mv²'), value: fmtNum(solved.value.result.impactEnergy_j, 3), unit: 'J' },
-                            { label: tr('Free air per cycle', 'Çevrim başına serbest hava'), value: fmtNum(solved.value.result.freeAirPerCycle_nl, 3), unit: 'NL' },
                             { label: tr('Air consumption', 'Hava tüketimi'), value: fmtNum(solved.value.result.airConsumption_nl_min, 1), unit: 'NL/min' },
-                            { label: tr('Peak flow (extend stroke)', 'Tepe debi (açılma stroku)'), value: fmtNum(solved.value.result.peakFlow_nl_min, 0), unit: 'NL/min' },
                             { label: tr('Required sonic conductance C', 'Gerekli sonik iletkenlik C'), value: fmtNum(solved.value.result.requiredSonicConductance, 3), unit: 'dm³/(s·bar)' },
                         ]}
                     >
@@ -235,6 +235,24 @@ export function PneumaticPanel() {
                                 </li>
                             ))}
                         </ul>
+                        <details className="mt-3 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-0)] px-2.5 py-1.5 text-[11px]">
+                            <summary className="cursor-pointer font-semibold text-[var(--alu-dim)]">{tr('More results', 'Diğer sonuçlar')}</summary>
+                            <dl className="mt-2 space-y-1 font-mono tabular-nums">
+                                {[
+                                    { label: tr('Extend force (theoretical / effective)', 'Açılma kuvveti (teorik / efektif)'), value: `${fmtNum(solved.value.result.extendTheoretical_n, 0)} / ${fmtNum(solved.value.result.extendEffective_n, 0)}`, unit: 'N' },
+                                    { label: tr('Retract force (theoretical / effective)', 'Kapanma kuvveti (teorik / efektif)'), value: `${fmtNum(solved.value.result.retractTheoretical_n, 0)} / ${fmtNum(solved.value.result.retractEffective_n, 0)}`, unit: 'N' },
+                                    { label: tr('Euler load / permissible', 'Euler yükü / izin verilen'), value: `${fmtNum(solved.value.result.eulerLoad_n, 0)} / ${fmtNum(solved.value.result.permissibleAxialLoad_n, 0)}`, unit: 'N' },
+                                    { label: tr('Impact energy ½mv²', 'Çarpma enerjisi ½mv²'), value: fmtNum(solved.value.result.impactEnergy_j, 3), unit: 'J' },
+                                    { label: tr('Free air per cycle', 'Çevrim başına serbest hava'), value: fmtNum(solved.value.result.freeAirPerCycle_nl, 3), unit: 'NL' },
+                                    { label: tr('Peak flow (extend stroke)', 'Tepe debi (açılma stroku)'), value: fmtNum(solved.value.result.peakFlow_nl_min, 0), unit: 'NL/min' },
+                                ].map((row) => (
+                                    <div key={row.label} className="flex justify-between gap-3 border-b border-[var(--line)] py-0.5">
+                                        <dt className="text-[var(--alu-dim)]">{row.label}</dt>
+                                        <dd className="text-[var(--ink)]">{row.value}{row.unit ? ` ${row.unit}` : ''}</dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        </details>
                     </ResultsCard>
                 ) : (
                     <ResultsCard language={language} title={tr('Results', 'Sonuçlar')} error={solved.error} />
@@ -295,7 +313,9 @@ export function PneumaticPanel() {
                     </section>
                 </div>
             )}
-            <div className="flex flex-col gap-4 lg:flex-row">
+            <details className="rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] p-3">
+                <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wider text-[var(--alu-dim)]">{tr('Liquid valve Kv / Cv (separate tool)', 'Sıvı valfi Kv / Cv (ayrı araç)')}</summary>
+            <div className="mt-3 flex flex-col gap-4 lg:flex-row">
                 <InputsCard title={tr('Liquid valve Kv / Cv', 'Sıvı valfi Kv / Cv')}>
                     <NumberInput label={tr('Flow', 'Debi')} unit="m³/h" value={qLiq} onChange={setQLiq} />
                     <NumberInput label={tr('Pressure drop', 'Basınç düşümü')} unit="bar" value={dpLiq} onChange={setDpLiq} />
@@ -315,6 +335,7 @@ export function PneumaticPanel() {
                     <ResultsCard language={language} title={tr('Results', 'Sonuçlar')} error={liq.error} />
                 )}
             </div>
+            </details>
         </div>
     );
 }

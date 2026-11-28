@@ -147388,5 +147388,57 @@
     "ja": "タイロッド",
     "ko": "타이 로드",
     "ar": "قضيب الشد"
+  },
+  "Advanced: friction, safety, valve": {
+    "tr": "Gelişmiş: sürtünme, emniyet, valf",
+    "de": "Erweitert: Reibung, Sicherheit, Ventil",
+    "es": "Avanzado: fricción, seguridad, válvula",
+    "fr": "Avancé : frottement, sécurité, vanne",
+    "it": "Avanzate: attrito, sicurezza, valvola",
+    "pt": "Avançado: atrito, segurança, válvula",
+    "ru": "Дополнительно: трение, запас, клапан",
+    "zh": "高级：摩擦、安全系数、阀",
+    "ja": "詳細：摩擦・安全率・バルブ",
+    "ko": "고급: 마찰, 안전율, 밸브",
+    "ar": "متقدم: الاحتكاك، الأمان، الصمام"
+  },
+  "Effective force extend / retract": {
+    "tr": "Efektif kuvvet itme / çekme",
+    "de": "Effektive Kraft Ausfahren / Einfahren",
+    "es": "Fuerza efectiva avance / retroceso",
+    "fr": "Force effective sortie / rentrée",
+    "it": "Forza effettiva estensione / rientro",
+    "pt": "Força efetiva avanço / recuo",
+    "ru": "Эффективное усилие выдвижение / втягивание",
+    "zh": "有效力 伸出 / 缩回",
+    "ja": "有効推力 伸長 / 収縮",
+    "ko": "유효 힘 전진 / 후진",
+    "ar": "القوة الفعالة دفع / سحب"
+  },
+  "More results": {
+    "tr": "Diğer sonuçlar",
+    "de": "Weitere Ergebnisse",
+    "es": "Más resultados",
+    "fr": "Autres résultats",
+    "it": "Altri risultati",
+    "pt": "Mais resultados",
+    "ru": "Другие результаты",
+    "zh": "更多结果",
+    "ja": "その他の結果",
+    "ko": "추가 결과",
+    "ar": "نتائج أخرى"
+  },
+  "Liquid valve Kv / Cv (separate tool)": {
+    "tr": "Sıvı valfi Kv / Cv (ayrı araç)",
+    "de": "Flüssigkeitsventil Kv / Cv (separates Werkzeug)",
+    "es": "Válvula de líquido Kv / Cv (herramienta aparte)",
+    "fr": "Vanne liquide Kv / Cv (outil séparé)",
+    "it": "Valvola per liquidi Kv / Cv (strumento separato)",
+    "pt": "Válvula de líquido Kv / Cv (ferramenta separada)",
+    "ru": "Клапан для жидкости Kv / Cv (отдельный инструмент)",
+    "zh": "液体阀 Kv / Cv（独立工具）",
+    "ja": "液体バルブ Kv / Cv（別ツール）",
+    "ko": "액체 밸브 Kv / Cv (별도 도구)",
+    "ar": "صمام السوائل Kv / Cv (أداة منفصلة)"
   }
 }
