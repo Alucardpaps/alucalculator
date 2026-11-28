@@ -42,6 +42,8 @@ import {
     ShieldCheck
 } from 'lucide-react';
 import { t12 } from '@/locales/t12';
+import { calculateORingGland } from '@/lib/calculations/oringGland';
+import { SLYDRING_PISTON, SLYDRING_ROD, dasCompactFor, glydRingFor, slydringFor, stepsealFor } from '@/data/mechanical/sealHousings';
 
 interface CylinderSectionSVGProps {
     boreD: number;
@@ -2037,259 +2039,58 @@ export function CylinderSectionSVG({
                                 <line x1={pxPistonLeft - toDeltaPx(8)} y1={toPxY(-(rodNeckDia / 2 + 5))} x2={pxPistonLeft - toDeltaPx(8)} y2={toPxY(rodNeckDia / 2 + 5)} stroke="#ffaa55" strokeWidth="1.2" />
                             </g>
 
-                            {/* ── KASTAŞ K16 COMPACT PISTON SEAL PROFILE & GUIDE BANDS (Part 6) ── */}
+                            {/* ── PISTON SEAL AND GUIDE GROOVES, 1:1 FROM THE HOUSING TABLES (Part 6) ──
+                                 K16 → compact seal set (D-A-S type A, ISO 6547 bores, B+S Table XLIII)
+                                 K40 → PTFE seal (Glyd Ring, ISO 7425-1, Table 100) between two Slydring guides (ISO 10766)
+                                 K21 → U-cup: no housing table available, drawn schematic and labelled */}
                             {(() => {
-                                const pxSealCenter = pxPistonLeft + toDeltaPx(pistonLen * 0.5);
-                                const sealW = toDeltaPx(14);
-                                const sealDepth = toDeltaPx(6);
-                                const energizerW = toDeltaPx(8.5);
-                                const energizerH = toDeltaPx(2.8);
-                                const guideW = toDeltaPx(9.5);
-                                const guideH = toDeltaPx(3.0);
-                                const xLeftGuide = pxPistonLeft + toDeltaPx(pistonLen * 0.16);
-                                const xRightGuide = pxPistonLeft + toDeltaPx(pistonLen * 0.84) - guideW;
-
+                                const compact = pistonSealType === 'K16' ? dasCompactFor(boreD) : undefined;
+                                const glyd = pistonSealType === 'K40' ? glydRingFor(boreD) : undefined;
+                                const guide = slydringFor(SLYDRING_PISTON, boreD);
+                                const sel = selectedPartNumber === 6;
+                                const sealFill = sel ? '#38bdf8' : '#0284c7';
+                                const guideFill = '#e2e8f0';
+                                const mid = pxPistonLeft + toDeltaPx(pistonLen / 2);
+                                // grooves as [x-from (mm from piston centre), width mm, depth mm, kind]
+                                type G = { x: number; w: number; dep: number; kind: 'seal' | 'guide' | 'step' };
+                                const grooves: G[] = [];
+                                if (compact) {
+                                    const h = (boreD - compact.d1) / 2, hg = (boreD - compact.d2) / 2;
+                                    grooves.push({ x: -compact.L1 / 2, w: compact.L2, dep: hg, kind: 'step' });
+                                    grooves.push({ x: -compact.L1 / 2 + compact.L2, w: compact.L1 - 2 * compact.L2, dep: h, kind: 'seal' });
+                                    grooves.push({ x: compact.L1 / 2 - compact.L2, w: compact.L2, dep: hg, kind: 'step' });
+                                } else if (glyd && guide) {
+                                    const land = Math.max(3, Math.round(0.04 * boreD));
+                                    grooves.push({ x: -glyd.width / 2, w: glyd.width, dep: glyd.offset / 2, kind: 'seal' });
+                                    grooves.push({ x: -glyd.width / 2 - land - guide.width, w: guide.width, dep: guide.offset / 2, kind: 'guide' });
+                                    grooves.push({ x: glyd.width / 2 + land, w: guide.width, dep: guide.offset / 2, kind: 'guide' });
+                                } else {
+                                    grooves.push({ x: -6, w: 12, dep: Math.min(6, boreD * 0.08), kind: 'seal' });
+                                }
+                                const tableNote = compact ? 'D-A-S · ISO 6547' : glyd ? 'Glyd Ring ISO 7425-1 + Slydring ISO 10766' : 'U-cup: housing table n/a (schematic)';
+                                const draw = (top: boolean) => grooves.map((g, i) => {
+                                    const x = mid + toDeltaPx(g.x), w = toDeltaPx(g.w), dep = toDeltaPx(g.dep);
+                                    const y = top ? yTopBore : yBotBore - dep;
+                                    const inset = Math.min(w, dep) * 0.08;
+                                    return (
+                                        <g key={`${top ? 't' : 'b'}${i}`}>
+                                            <rect x={x} y={y} width={w} height={dep} fill="#070a0f" stroke="#556d8a" strokeWidth="0.8" />
+                                            {g.kind === 'seal' ? (
+                                                <>
+                                                    <rect x={x + inset} y={top ? y : y + dep * 0.55} width={w - 2 * inset} height={dep * 0.45} fill={sealFill} stroke={sel ? '#fff' : '#38bdf8'} strokeWidth="0.7" />
+                                                    {(glyd || compact) && <ellipse cx={x + w / 2} cy={top ? y + dep * 0.72 : y + dep * 0.28} rx={Math.min(w / 2 - inset, dep * 0.3)} ry={dep * 0.25} fill="#18181b" stroke="#e6b84a" strokeWidth="0.7" />}
+                                                </>
+                                            ) : (
+                                                <rect x={x + inset} y={y} width={w - 2 * inset} height={dep} fill={guideFill} stroke="#94a3b8" strokeWidth="0.6" />
+                                            )}
+                                        </g>
+                                    );
+                                });
                                 return (
                                     <g onClick={(e) => { e.stopPropagation(); onSelectPart?.(6); }}>
-                                        {/* 1. TOP PISTON SEALS */}
-                                        {/* Machined ISO 7425 Groove Cavity in Piston OD */}
-                                        <rect x={pxSealCenter - sealW / 2} y={yTopBore} width={sealW} height={sealDepth} fill="#070a0f" stroke="#556d8a" strokeWidth="0.8" />
-                                        
-                                        {pistonSealType === 'K21' ? (
-                                            /* Kastaş K21 Polyurethane U-Cup Piston Seal */
-                                            <g>
-                                                <path
-                                                    d={`M ${pxSealCenter - toDeltaPx(6)} ${yTopBore}
-                                                       L ${pxSealCenter - toDeltaPx(6)} ${yTopBore + sealDepth - toDeltaPx(1)}
-                                                       L ${pxSealCenter + toDeltaPx(6)} ${yTopBore + sealDepth - toDeltaPx(1)}
-                                                       L ${pxSealCenter + toDeltaPx(6)} ${yTopBore}
-                                                       L ${pxSealCenter + toDeltaPx(4)} ${yTopBore + toDeltaPx(1.2)}
-                                                       L ${pxSealCenter + toDeltaPx(2)} ${yTopBore + sealDepth - toDeltaPx(2.2)}
-                                                       L ${pxSealCenter - toDeltaPx(2)} ${yTopBore + sealDepth - toDeltaPx(2.2)}
-                                                       L ${pxSealCenter - toDeltaPx(4)} ${yTopBore + toDeltaPx(1.2)}
-                                                       Z`}
-                                                    fill={selectedPartNumber === 6 ? '#38bdf8' : '#0284c7'}
-                                                    stroke={selectedPartNumber === 6 ? '#fff' : '#38bdf8'}
-                                                    strokeWidth="0.8"
-                                                />
-                                            </g>
-                                        ) : pistonSealType === 'K40' ? (
-                                            /* Kastaş K40 PTFE + 40% Bronze Slipper Seal with Elastomer O-Ring Energizer */
-                                            <g>
-                                                {/* Elastomer O-Ring Energizer at Groove Root */}
-                                                <ellipse
-                                                    cx={pxSealCenter}
-                                                    cy={yTopBore + sealDepth - toDeltaPx(1.6)}
-                                                    rx={toDeltaPx(3.6)}
-                                                    ry={toDeltaPx(1.5)}
-                                                    fill="#18181b"
-                                                    stroke="#e6b84a"
-                                                    strokeWidth="0.8"
-                                                />
-                                                {/* Low-Friction Bronze PTFE Stepped Slider Ring */}
-                                                <rect
-                                                    x={pxSealCenter - toDeltaPx(5.5)}
-                                                    y={yTopBore}
-                                                    width={toDeltaPx(11)}
-                                                    height={toDeltaPx(3.2)}
-                                                    fill={selectedPartNumber === 6 ? '#f59e0b' : '#d97706'}
-                                                    stroke={selectedPartNumber === 6 ? '#fff' : '#fbbf24'}
-                                                    strokeWidth="0.8"
-                                                    rx="0.4"
-                                                />
-                                                {/* Stepped Hydrodynamic Oil Notches on Outer Ring Face */}
-                                                <line x1={pxSealCenter - toDeltaPx(2)} y1={yTopBore} x2={pxSealCenter - toDeltaPx(2)} y2={yTopBore + toDeltaPx(1.2)} stroke="#92400e" strokeWidth="0.8" />
-                                                <line x1={pxSealCenter + toDeltaPx(2)} y1={yTopBore} x2={pxSealCenter + toDeltaPx(2)} y2={yTopBore + toDeltaPx(1.2)} stroke="#92400e" strokeWidth="0.8" />
-                                            </g>
-                                        ) : (
-                                            /* Kastaş K16 Compact Polyurethane Seal with NBR Core and POM Rings */
-                                            <g>
-                                                {/* NBR Rubber Energizer Preload Core at Groove Root */}
-                                                <rect x={pxSealCenter - energizerW / 2} y={yTopBore + sealDepth - energizerH} width={energizerW} height={energizerH} fill="#1e293b" stroke="#38bdf8" strokeWidth="0.7" rx="0.5" />
-                                                
-                                                {/* Dynamic Profiled Sealing Ring (Kastaş K16 Polyurethane) */}
-                                                <polygon 
-                                                    points={`${pxSealCenter - toDeltaPx(4)},${yTopBore + toDeltaPx(1.8)} 
-                                                            ${pxSealCenter - toDeltaPx(2.5)},${yTopBore + toDeltaPx(0.8)} 
-                                                            ${pxSealCenter},${yTopBore} 
-                                                            ${pxSealCenter + toDeltaPx(2.5)},${yTopBore + toDeltaPx(0.8)} 
-                                                            ${pxSealCenter + toDeltaPx(4)},${yTopBore + toDeltaPx(1.8)} 
-                                                            ${pxSealCenter + toDeltaPx(3)},${yTopBore + toDeltaPx(3.2)} 
-                                                            ${pxSealCenter - toDeltaPx(3)},${yTopBore + toDeltaPx(3.2)}`} 
-                                                    fill={selectedPartNumber === 6 ? '#ffaa00' : '#f59e0b'} 
-                                                    stroke={selectedPartNumber === 6 ? '#fff' : '#fbbf24'} 
-                                                    strokeWidth="0.8" 
-                                                />
-
-                                                {/* Dual Stepped POM Anti-Extrusion Back-Up Rings (L-Shaped Destek Ringleri) */}
-                                                <path
-                                                    d={`M ${pxSealCenter - toDeltaPx(7)} ${yTopBore} 
-                                                       L ${pxSealCenter - toDeltaPx(4)} ${yTopBore} 
-                                                       L ${pxSealCenter - toDeltaPx(4)} ${yTopBore + toDeltaPx(1.8)} 
-                                                       L ${pxSealCenter - toDeltaPx(3)} ${yTopBore + toDeltaPx(1.8)} 
-                                                       L ${pxSealCenter - toDeltaPx(3)} ${yTopBore + toDeltaPx(3.2)} 
-                                                       L ${pxSealCenter - toDeltaPx(7)} ${yTopBore + toDeltaPx(3.2)} 
-                                                       Z`}
-                                                    fill="#f8fafc"
-                                                    stroke="#475569"
-                                                    strokeWidth="0.6"
-                                                />
-                                                <path
-                                                    d={`M ${pxSealCenter + toDeltaPx(7)} ${yTopBore} 
-                                                       L ${pxSealCenter + toDeltaPx(4)} ${yTopBore} 
-                                                       L ${pxSealCenter + toDeltaPx(4)} ${yTopBore + toDeltaPx(1.8)} 
-                                                       L ${pxSealCenter + toDeltaPx(3)} ${yTopBore + toDeltaPx(1.8)} 
-                                                       L ${pxSealCenter + toDeltaPx(3)} ${yTopBore + toDeltaPx(3.2)} 
-                                                       L ${pxSealCenter + toDeltaPx(7)} ${yTopBore + toDeltaPx(3.2)} 
-                                                       Z`}
-                                                    fill="#f8fafc"
-                                                    stroke="#475569"
-                                                    strokeWidth="0.6"
-                                                />
-                                            </g>
-                                        )}
-
-                                        {/* 2. BOTTOM PISTON SEALS (Symmetrically Mirrored across Centerline) */}
-                                        {/* Machined ISO 7425 Groove Cavity */}
-                                        <rect x={pxSealCenter - sealW / 2} y={yBotBore - sealDepth} width={sealW} height={sealDepth} fill="#070a0f" stroke="#556d8a" strokeWidth="0.8" />
-                                        
-                                        {pistonSealType === 'K21' ? (
-                                            /* Kastaş K21 Bottom U-Cup */
-                                            <g>
-                                                <path
-                                                    d={`M ${pxSealCenter - toDeltaPx(6)} ${yBotBore}
-                                                       L ${pxSealCenter - toDeltaPx(6)} ${yBotBore - sealDepth + toDeltaPx(1)}
-                                                       L ${pxSealCenter + toDeltaPx(6)} ${yBotBore - sealDepth + toDeltaPx(1)}
-                                                       L ${pxSealCenter + toDeltaPx(6)} ${yBotBore}
-                                                       L ${pxSealCenter + toDeltaPx(4)} ${yBotBore - toDeltaPx(1.2)}
-                                                       L ${pxSealCenter + toDeltaPx(2)} ${yBotBore - sealDepth + toDeltaPx(2.2)}
-                                                       L ${pxSealCenter - toDeltaPx(2)} ${yBotBore - sealDepth + toDeltaPx(2.2)}
-                                                       L ${pxSealCenter - toDeltaPx(4)} ${yBotBore - toDeltaPx(1.2)}
-                                                       Z`}
-                                                    fill={selectedPartNumber === 6 ? '#38bdf8' : '#0284c7'}
-                                                    stroke={selectedPartNumber === 6 ? '#fff' : '#38bdf8'}
-                                                    strokeWidth="0.8"
-                                                />
-                                            </g>
-                                        ) : pistonSealType === 'K40' ? (
-                                            /* Kastaş K40 Bottom Slipper */
-                                            <g>
-                                                <ellipse
-                                                    cx={pxSealCenter}
-                                                    cy={yBotBore - sealDepth + toDeltaPx(1.6)}
-                                                    rx={toDeltaPx(3.6)}
-                                                    ry={toDeltaPx(1.5)}
-                                                    fill="#18181b"
-                                                    stroke="#e6b84a"
-                                                    strokeWidth="0.8"
-                                                />
-                                                <rect
-                                                    x={pxSealCenter - toDeltaPx(5.5)}
-                                                    y={yBotBore - toDeltaPx(3.2)}
-                                                    width={toDeltaPx(11)}
-                                                    height={toDeltaPx(3.2)}
-                                                    fill={selectedPartNumber === 6 ? '#f59e0b' : '#d97706'}
-                                                    stroke={selectedPartNumber === 6 ? '#fff' : '#fbbf24'}
-                                                    strokeWidth="0.8"
-                                                    rx="0.4"
-                                                />
-                                                <line x1={pxSealCenter - toDeltaPx(2)} y1={yBotBore} x2={pxSealCenter - toDeltaPx(2)} y2={yBotBore - toDeltaPx(1.2)} stroke="#92400e" strokeWidth="0.8" />
-                                                <line x1={pxSealCenter + toDeltaPx(2)} y1={yBotBore} x2={pxSealCenter + toDeltaPx(2)} y2={yBotBore - toDeltaPx(1.2)} stroke="#92400e" strokeWidth="0.8" />
-                                            </g>
-                                        ) : (
-                                            /* Kastaş K16 Bottom Compact Seal */
-                                            <g>
-                                                {/* NBR Energizer at Root */}
-                                                <rect x={pxSealCenter - energizerW / 2} y={yBotBore - sealDepth} width={energizerW} height={energizerH} fill="#1e293b" stroke="#38bdf8" strokeWidth="0.7" rx="0.5" />
-                                                
-                                                {/* Dynamic Profiled Sealing Ring */}
-                                                <polygon 
-                                                    points={`${pxSealCenter - toDeltaPx(4)},${yBotBore - toDeltaPx(1.8)} 
-                                                            ${pxSealCenter - toDeltaPx(2.5)},${yBotBore - toDeltaPx(0.8)} 
-                                                            ${pxSealCenter},${yBotBore} 
-                                                            ${pxSealCenter + toDeltaPx(2.5)},${yBotBore - toDeltaPx(0.8)} 
-                                                            ${pxSealCenter + toDeltaPx(4)},${yBotBore - toDeltaPx(1.8)} 
-                                                            ${pxSealCenter + toDeltaPx(3)},${yBotBore - toDeltaPx(3.2)} 
-                                                            ${pxSealCenter - toDeltaPx(3)},${yBotBore - toDeltaPx(3.2)}`} 
-                                                    fill={selectedPartNumber === 6 ? '#ffaa00' : '#f59e0b'} 
-                                                    stroke={selectedPartNumber === 6 ? '#fff' : '#fbbf24'} 
-                                                    strokeWidth="0.8" 
-                                                />
-
-                                                {/* Dual Stepped POM Anti-Extrusion Back-Up Rings */}
-                                                <path
-                                                    d={`M ${pxSealCenter - toDeltaPx(7)} ${yBotBore} 
-                                                       L ${pxSealCenter - toDeltaPx(4)} ${yBotBore} 
-                                                       L ${pxSealCenter - toDeltaPx(4)} ${yBotBore - toDeltaPx(1.8)} 
-                                                       L ${pxSealCenter - toDeltaPx(3)} ${yBotBore - toDeltaPx(1.8)} 
-                                                       L ${pxSealCenter - toDeltaPx(3)} ${yBotBore - toDeltaPx(3.2)} 
-                                                       L ${pxSealCenter - toDeltaPx(7)} ${yBotBore - toDeltaPx(3.2)} 
-                                                       Z`}
-                                                    fill="#f8fafc"
-                                                    stroke="#475569"
-                                                    strokeWidth="0.6"
-                                                />
-                                                <path
-                                                    d={`M ${pxSealCenter + toDeltaPx(7)} ${yBotBore} 
-                                                       L ${pxSealCenter + toDeltaPx(4)} ${yBotBore} 
-                                                       L ${pxSealCenter + toDeltaPx(4)} ${yBotBore - toDeltaPx(1.8)} 
-                                                       L ${pxSealCenter + toDeltaPx(3)} ${yBotBore - toDeltaPx(1.8)} 
-                                                       L ${pxSealCenter + toDeltaPx(3)} ${yBotBore - toDeltaPx(3.2)} 
-                                                       L ${pxSealCenter + toDeltaPx(7)} ${yBotBore - toDeltaPx(3.2)} 
-                                                       Z`}
-                                                    fill="#f8fafc"
-                                                    stroke="#475569"
-                                                    strokeWidth="0.6"
-                                                />
-                                            </g>
-                                        )}
-
-                                        {/* 3. DUAL KASTAŞ K73 POM/PTFE GUIDE RINGS (Kılavuz Yataklama Bantları) */}
-                                        {/* Left Guide Ring - Top */}
-                                        <rect x={xLeftGuide} y={yTopBore} width={guideW} height={guideH} fill="#070a0f" stroke="#556d8a" strokeWidth="0.6" />
-                                        <polygon
-                                            points={`${xLeftGuide + toDeltaPx(1)},${yTopBore} 
-                                                    ${xLeftGuide},${yTopBore + guideH} 
-                                                    ${xLeftGuide + guideW},${yTopBore + guideH} 
-                                                    ${xLeftGuide + guideW - toDeltaPx(1)},${yTopBore}`}
-                                            fill="#10b981"
-                                            stroke="#34d399"
-                                            strokeWidth="0.6"
-                                        />
-                                        {/* Left Guide Ring - Bottom */}
-                                        <rect x={xLeftGuide} y={yBotBore - guideH} width={guideW} height={guideH} fill="#070a0f" stroke="#556d8a" strokeWidth="0.6" />
-                                        <polygon
-                                            points={`${xLeftGuide + toDeltaPx(1)},${yBotBore} 
-                                                    ${xLeftGuide},${yBotBore - guideH} 
-                                                    ${xLeftGuide + guideW},${yBotBore - guideH} 
-                                                    ${xLeftGuide + guideW - toDeltaPx(1)},${yBotBore}`}
-                                            fill="#10b981"
-                                            stroke="#34d399"
-                                            strokeWidth="0.6"
-                                        />
-
-                                        {/* Right Guide Ring - Top */}
-                                        <rect x={xRightGuide} y={yTopBore} width={guideW} height={guideH} fill="#070a0f" stroke="#556d8a" strokeWidth="0.6" />
-                                        <polygon
-                                            points={`${xRightGuide + toDeltaPx(1)},${yTopBore} 
-                                                    ${xRightGuide},${yTopBore + guideH} 
-                                                    ${xRightGuide + guideW},${yTopBore + guideH} 
-                                                    ${xRightGuide + guideW - toDeltaPx(1)},${yTopBore}`}
-                                            fill="#10b981"
-                                            stroke="#34d399"
-                                            strokeWidth="0.6"
-                                        />
-                                        {/* Right Guide Ring - Bottom */}
-                                        <rect x={xRightGuide} y={yBotBore - guideH} width={guideW} height={guideH} fill="#070a0f" stroke="#556d8a" strokeWidth="0.6" />
-                                        <polygon
-                                            points={`${xRightGuide + toDeltaPx(1)},${yBotBore} 
-                                                    ${xRightGuide},${yBotBore - guideH} 
-                                                    ${xRightGuide + guideW},${yBotBore - guideH} 
-                                                    ${xRightGuide + guideW - toDeltaPx(1)},${yBotBore}`}
-                                            fill="#10b981"
-                                            stroke="#34d399"
-                                            strokeWidth="0.6"
-                                        />
+                                        {draw(true)}
+                                        {draw(false)}
+                                        <text x={mid} y={yBotBore + toDeltaPx(4) + 9} textAnchor="middle" fontSize="7" fill="#8b96a4">{tableNote}</text>
                                     </g>
                                 );
                             })()}
@@ -2569,20 +2370,23 @@ export function CylinderSectionSVG({
                             {/* ── KASTAŞ INDUSTRIAL SEALS IN FRONT GLAND ── */}
                             {(() => {
                                 // 1. STATIC TUBE-TO-GLAND O-RING WITH PARBAK BACK-UP RING (Part 10 / ISO 3601-1)
-                                const oringGrooveW = toDeltaPx(6.8);
-                                const oringGrooveDepth = toDeltaPx(3.6);
-                                const oringRad = toDeltaPx(1.9);
+                                // ISO 3601-2 static radial gland, same calculation as the part drawings (oringGland.ts)
+                                const oringCord = result?.billOfMaterials.find((p) => p.partNumber === 10)?.lengthMm ?? (boreD <= 63 ? 3 : 4);
+                                const oringGland = calculateORingGland({ cordDiameter: oringCord, innerDiameter: Math.max(1, boreD - 2 * oringCord * 0.8), applicationType: 'static_radial_piston', materialId: 'nbr-70', operatingPressureBar: operatingPressureBar ?? 160, grooveDiameter: boreD - 2 * oringCord * 0.8 });
+                                const oringGrooveW = toDeltaPx(oringGland.glandWidth);
+                                const oringGrooveDepth = toDeltaPx(oringGland.glandDepth);
+                                const oringRad = toDeltaPx(oringCord / 2) * 0.9;
                                 const backupW = toDeltaPx(1.8);
 
-                                // 2. PRIMARY ROD U-CUP SEAL (Part 7 / Kastaş K33 / ISO 5597)
-                                const rodSealGrooveW = toDeltaPx(9.5);
-                                const rodSealGrooveDepth = toDeltaPx(5.8);
-                                const xLeftRS = pxRodSeal - rodSealGrooveW / 2 + 0.4;
-                                const xRightRS = pxRodSeal + rodSealGrooveW / 2 - 0.4;
+                                // 2. ROD SEAL GROOVE (Part 7): Stepseal 2K Table XII, ISO 7425-2 (schematic 9.5 × 5.8 when no table row)
+                                const rodSealRow = stepsealFor(rodD);
+                                const rodSealGrooveW = toDeltaPx(rodSealRow ? rodSealRow.width : 9.5);
+                                const rodSealGrooveDepth = toDeltaPx(rodSealRow ? rodSealRow.offset / 2 : 5.8);
 
-                                // 3. ROD GUIDE BUSHING / WEAR BAND (Kastaş K73 / K75)
-                                const guideW = toDeltaPx(13.0);
-                                const guideDepth = toDeltaPx(3.2);
+                                // 3. ROD GUIDE RING (Slydring, ISO 10766, Table XII)
+                                const rodGuideRow = slydringFor(SLYDRING_ROD, rodD);
+                                const guideW = toDeltaPx(rodGuideRow ? rodGuideRow.width : 13.0);
+                                const guideDepth = toDeltaPx(rodGuideRow ? rodGuideRow.offset / 2 : 3.2);
 
                                 // 4. METAL-CAGED WIPER / SCRAPER SEAL (Part 8 / Kastaş K27 / ISO 6195 Type B)
                                 const collarLenPx = (activeBarrel === 'welded_cap_threaded_gland') ? toDeltaPx(8) : 0;
@@ -2611,107 +2415,21 @@ export function CylinderSectionSVG({
                                             <ellipse cx={pxOring - oringGrooveW / 2 + oringRad + 0.4} cy={yBotBore - oringGrooveDepth / 2} rx={oringRad} ry={oringRad * 0.88} fill={selectedPartNumber === 10 ? '#3ad0e6' : '#18181b'} stroke={selectedPartNumber === 10 ? '#fff' : '#e6b84a'} strokeWidth="0.8" />
                                         </g>
 
-                                        {/* ── 2. PRIMARY ROD SEAL (Part 7 / Kastaş K33 or K35) ── */}
+                                        {/* ── 2. PRIMARY ROD SEAL (Part 7) — groove 1:1 from Stepseal 2K Table XII (ISO 7425-2) ── */}
                                         <g onClick={(e) => { e.stopPropagation(); onSelectPart?.(7); }}>
-                                            {/* Top ISO 5597 Groove Cavity */}
-                                            <rect x={pxRodSeal - rodSealGrooveW / 2} y={yTopRod - rodSealGrooveDepth} width={rodSealGrooveW} height={rodSealGrooveDepth} fill="#070a0f" stroke="#556d8a" strokeWidth="0.8" />
-                                            
-                                            {rodSealType === 'K35' ? (
-                                                /* Kastaş K35 Heavy Duty Tandem Twin-Lip Rod Seal with POM Back-Up Ring */
-                                                <g>
-                                                    {/* Stepped POM Anti-Extrusion Back-Up Ring (Atmospheric / Right side) */}
-                                                    <rect
-                                                        x={xRightRS - toDeltaPx(2.5)}
-                                                        y={yTopRod - rodSealGrooveDepth}
-                                                        width={toDeltaPx(2.5)}
-                                                        height={rodSealGrooveDepth}
-                                                        fill="#f8fafc"
-                                                        stroke="#94a3b8"
-                                                        strokeWidth="0.6"
-                                                        rx="0.3"
-                                                    />
-                                                    {/* Twin-Lip PU Body (Primary Lip + Secondary Hydrodynamic Stabilizing Lip) */}
-                                                    <path
-                                                        d={`M ${xLeftRS} ${yTopRod - rodSealGrooveDepth + toDeltaPx(0.8)} 
-                                                           L ${xLeftRS + toDeltaPx(3.5)} ${yTopRod - rodSealGrooveDepth * 0.45} 
-                                                           L ${xLeftRS} ${yTopRod - toDeltaPx(0.6)} 
-                                                           L ${xLeftRS + toDeltaPx(1.5)} ${yTopRod} 
-                                                           L ${xLeftRS + toDeltaPx(4.5)} ${yTopRod - toDeltaPx(1.5)} 
-                                                           L ${xLeftRS + toDeltaPx(6.2)} ${yTopRod} 
-                                                           L ${xRightRS - toDeltaPx(2.5)} ${yTopRod} 
-                                                           L ${xRightRS - toDeltaPx(2.5)} ${yTopRod - rodSealGrooveDepth} 
-                                                           L ${xLeftRS + toDeltaPx(1.5)} ${yTopRod - rodSealGrooveDepth} 
-                                                           Z`}
-                                                        fill={selectedPartNumber === 7 ? '#ffaa00' : '#f59e0b'}
-                                                        stroke={selectedPartNumber === 7 ? '#fff' : '#fbbf24'}
-                                                        strokeWidth="0.9"
-                                                    />
-                                                </g>
-                                            ) : (
-                                                /* Kastaş K33 Single Lip Asymmetric U-Cup */
-                                                <path
-                                                    d={`M ${xLeftRS} ${yTopRod - rodSealGrooveDepth + toDeltaPx(0.8)} 
-                                                       L ${xLeftRS + toDeltaPx(4.8)} ${yTopRod - rodSealGrooveDepth * 0.52} 
-                                                       L ${xLeftRS} ${yTopRod - toDeltaPx(0.6)} 
-                                                       L ${xLeftRS + toDeltaPx(1.8)} ${yTopRod} 
-                                                       L ${xRightRS} ${yTopRod} 
-                                                       L ${xRightRS} ${yTopRod - rodSealGrooveDepth} 
-                                                       L ${xLeftRS + toDeltaPx(1.8)} ${yTopRod - rodSealGrooveDepth} 
-                                                       Z`}
-                                                    fill={selectedPartNumber === 7 ? '#ffaa00' : '#f59e0b'}
-                                                    stroke={selectedPartNumber === 7 ? '#fff' : '#fbbf24'}
-                                                    strokeWidth="0.9"
-                                                />
-                                            )}
-
-                                            {/* Bottom ISO 5597 Groove Cavity */}
-                                            <rect x={pxRodSeal - rodSealGrooveW / 2} y={yBotRod} width={rodSealGrooveW} height={rodSealGrooveDepth} fill="#070a0f" stroke="#556d8a" strokeWidth="0.8" />
-                                            
-                                            {rodSealType === 'K35' ? (
-                                                /* Bottom K35 Twin-Lip Seal */
-                                                <g>
-                                                    <rect
-                                                        x={xRightRS - toDeltaPx(2.5)}
-                                                        y={yBotRod}
-                                                        width={toDeltaPx(2.5)}
-                                                        height={rodSealGrooveDepth}
-                                                        fill="#f8fafc"
-                                                        stroke="#94a3b8"
-                                                        strokeWidth="0.6"
-                                                        rx="0.3"
-                                                    />
-                                                    <path
-                                                        d={`M ${xLeftRS} ${yBotRod + rodSealGrooveDepth - toDeltaPx(0.8)} 
-                                                           L ${xLeftRS + toDeltaPx(3.5)} ${yBotRod + rodSealGrooveDepth * 0.45} 
-                                                           L ${xLeftRS} ${yBotRod + toDeltaPx(0.6)} 
-                                                           L ${xLeftRS + toDeltaPx(1.5)} ${yBotRod} 
-                                                           L ${xLeftRS + toDeltaPx(4.5)} ${yBotRod + toDeltaPx(1.5)} 
-                                                           L ${xLeftRS + toDeltaPx(6.2)} ${yBotRod} 
-                                                           L ${xRightRS - toDeltaPx(2.5)} ${yBotRod} 
-                                                           L ${xRightRS - toDeltaPx(2.5)} ${yBotRod + rodSealGrooveDepth} 
-                                                           L ${xLeftRS + toDeltaPx(1.5)} ${yBotRod + rodSealGrooveDepth} 
-                                                           Z`}
-                                                        fill={selectedPartNumber === 7 ? '#ffaa00' : '#f59e0b'}
-                                                        stroke={selectedPartNumber === 7 ? '#fff' : '#fbbf24'}
-                                                        strokeWidth="0.9"
-                                                    />
-                                                </g>
-                                            ) : (
-                                                /* Bottom K33 Single Lip */
-                                                <path
-                                                    d={`M ${xLeftRS} ${yBotRod + rodSealGrooveDepth - toDeltaPx(0.8)} 
-                                                       L ${xLeftRS + toDeltaPx(4.8)} ${yBotRod + rodSealGrooveDepth * 0.52} 
-                                                       L ${xLeftRS} ${yBotRod + toDeltaPx(0.6)} 
-                                                       L ${xLeftRS + toDeltaPx(1.8)} ${yBotRod} 
-                                                       L ${xRightRS} ${yBotRod} 
-                                                       L ${xRightRS} ${yBotRod + rodSealGrooveDepth} 
-                                                       L ${xLeftRS + toDeltaPx(1.8)} ${yBotRod + rodSealGrooveDepth} 
-                                                       Z`}
-                                                    fill={selectedPartNumber === 7 ? '#ffaa00' : '#f59e0b'}
-                                                    stroke={selectedPartNumber === 7 ? '#fff' : '#fbbf24'}
-                                                    strokeWidth="0.9"
-                                                />
-                                            )}
+                                            {[true, false].map((top) => {
+                                                const y = top ? yTopRod - rodSealGrooveDepth : yBotRod;
+                                                const inset = Math.min(rodSealGrooveW, rodSealGrooveDepth) * 0.08;
+                                                const sel = selectedPartNumber === 7;
+                                                return (
+                                                    <g key={top ? 'rt' : 'rb'}>
+                                                        <rect x={pxRodSeal - rodSealGrooveW / 2} y={y} width={rodSealGrooveW} height={rodSealGrooveDepth} fill="#070a0f" stroke="#556d8a" strokeWidth="0.8" />
+                                                        <rect x={pxRodSeal - rodSealGrooveW / 2 + inset} y={top ? yTopRod - rodSealGrooveDepth * 0.45 : yBotRod} width={rodSealGrooveW - 2 * inset} height={rodSealGrooveDepth * 0.45} fill={sel ? '#38bdf8' : '#0284c7'} stroke={sel ? '#fff' : '#38bdf8'} strokeWidth="0.7" />
+                                                        <ellipse cx={pxRodSeal} cy={top ? yTopRod - rodSealGrooveDepth * 0.72 : yBotRod + rodSealGrooveDepth * 0.72} rx={Math.min(rodSealGrooveW / 2 - inset, rodSealGrooveDepth * 0.3)} ry={rodSealGrooveDepth * 0.25} fill="#18181b" stroke="#e6b84a" strokeWidth="0.7" />
+                                                    </g>
+                                                );
+                                            })}
+                                            {!rodSealRow && <text x={pxRodSeal} y={yTopRod - rodSealGrooveDepth - 3} textAnchor="middle" fontSize="7" fill="#8b96a4">rod seal: housing table n/a</text>}
                                         </g>
 
                                         {/* ── 3. KASTAŞ K73 COMPOSITE ROD GUIDE BUSHING / WEAR BAND ── */}

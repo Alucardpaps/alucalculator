@@ -81,7 +81,7 @@ export interface PartSheetInput {
     /** Static O-ring cord between tube and heads, mm. */
     readonly oringCord_mm: number;
     /** Piston sealing arrangement: PTFE seal + 2 guide rings (ISO 7425-1 / ISO 10766) or a compact seal set (ISO 6547). */
-    readonly pistonSealing?: 'ptfe_guides' | 'compact';
+    readonly pistonSealing?: 'ptfe_guides' | 'compact' | 'ucup';
 }
 
 // ─── tolerance helpers ──────────────────────────────────────────────────────
@@ -266,8 +266,8 @@ export function buildCylinderPartSheets(input: PartSheetInput): { sheets: PartSh
         let segments: { x0: number; x1: number; r: number }[] = [];
         let L = input.pistonLength_mm;
         const compact = !pneumatic && input.pistonSealing === 'compact' ? dasCompactFor(D) : undefined;
-        const glyd = !pneumatic ? glydRingFor(D) : undefined;
-        const guide = !pneumatic ? slydringFor(SLYDRING_PISTON, D) : undefined;
+        const glyd = !pneumatic && input.pistonSealing !== 'ucup' ? glydRingFor(D) : undefined;
+        const guide = !pneumatic && input.pistonSealing !== 'ucup' ? slydringFor(SLYDRING_PISTON, D) : undefined;
         if (compact) {
             // D-A-S type A: lands d3 h11, one stepped groove: guide seats d2 × L2 at both ends, seal bottom d1
             L = Math.max(L, compact.L1 + 2 * land);
@@ -329,7 +329,7 @@ export function buildCylinderPartSheets(input: PartSheetInput): { sheets: PartSh
             s.vDim(0, dSeal / 2, xs + glyd.width / 2, xs + glyd.width / 2, `Ø${dSeal} h9`, th * 0.8);
         } else {
             segments = [{ x0: 0, x1: L, r: R }];
-            feats.push({ ...iso286('od', 'Piston body OD', D, 'h8', pneumatic ? 'pneumatic piston seals are maker-specific (no ISO housing table)' : 'bore outside the seal tables', 'Heuristic'), verified: false });
+            feats.push({ ...iso286('od', 'Piston body OD', D, 'h8', pneumatic ? 'pneumatic piston seals are maker-specific (no ISO housing table)' : input.pistonSealing === 'ucup' ? 'U-cup piston seal: no housing table available' : 'bore outside the seal tables', 'Heuristic'), verified: false });
             feats.push(open('sealGroove', 'Piston seal grooves', NaN, pneumatic ? 'Pneumatic piston seal housings are maker-specific — not drawn' : 'No table row for this bore — not drawn'));
         }
         // upper half: section (grooves visible); lower half: outside view

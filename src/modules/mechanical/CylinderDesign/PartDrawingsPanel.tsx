@@ -31,7 +31,7 @@ function download(name: string, data: BlobPart, type: string) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function partSheetInputFromResult(r: CylinderDesignResult, opts: { medium: PartSheetInput['medium']; bore: number; rod: number; stroke: number; pressure: number }): PartSheetInput {
+export function partSheetInputFromResult(r: CylinderDesignResult, opts: { medium: PartSheetInput['medium']; bore: number; rod: number; stroke: number; pressure: number; pistonSeal?: 'K16' | 'K21' | 'K40' }): PartSheetInput {
     const part = (n: number) => r.billOfMaterials.find((p) => p.partNumber === n);
     return {
         medium: opts.medium,
@@ -48,6 +48,8 @@ export function partSheetInputFromResult(r: CylinderDesignResult, opts: { medium
         tubeMaterial: part(1)?.material ?? '—',
         rodMaterial: part(2)?.material ?? '—',
         oringCord_mm: part(10)?.lengthMm ?? (opts.bore <= 63 ? 3 : 4),
+        // K16 compact set → D-A-S housing; K40 PTFE slipper → Glyd Ring + Slydring; K21 U-cup → no table
+        pistonSealing: opts.pistonSeal === 'K16' ? 'compact' : opts.pistonSeal === 'K21' ? 'ucup' : 'ptfe_guides',
     };
 }
 

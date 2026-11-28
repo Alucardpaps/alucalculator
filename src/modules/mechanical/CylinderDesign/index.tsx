@@ -314,8 +314,8 @@ export default function CylinderDesignModule() {
     const isPneumatic = fluidMedium === 'pneumatic_air';
     const boreOptions = boreOptionsFor(fluidMedium, cylinderConstruction);
     const partSheetInput = useMemo(
-        () => (result ? partSheetInputFromResult(result, { medium: fluidMedium, bore: boreDiameterD, rod: rodDiameterD, stroke: strokeS, pressure: operatingPressureBar }) : null),
-        [result, fluidMedium, boreDiameterD, rodDiameterD, strokeS, operatingPressureBar],
+        () => (result ? partSheetInputFromResult(result, { medium: fluidMedium, bore: boreDiameterD, rod: rodDiameterD, stroke: strokeS, pressure: operatingPressureBar, pistonSeal: pistonSealType }) : null),
+        [result, fluidMedium, boreDiameterD, rodDiameterD, strokeS, operatingPressureBar, pistonSealType],
     );
     const currentBoreOption = boreOptions.find(b => b.boreD === boreDiameterD) ?? boreOptions[Math.min(5, boreOptions.length - 1)];
     const selectedPart = result?.billOfMaterials.find(p => p.partNumber === selectedPartNumber) ?? null;
@@ -1273,8 +1273,8 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                 onChange={(e) => setWiperType(e.target.value as any)}
                                                 className="w-full px-1.5 py-1 rounded bg-[var(--bg-0)] border border-[var(--line)] text-[10px] text-[var(--ink)] font-mono"
                                             >
-                                                <option value="K01">K01 {t12(language, 'PU Snap-In', 'PU Geçmeli (Snap-In)')}</option>
-                                                <option value="K03">K03 {t12(language, 'Metal Caged', 'Sac Gövdeli (Metal Caged)')}</option>
+                                                <option value="K01">K05 {t12(language, 'PU Snap-In', 'PU Geçmeli (Snap-In)')}</option>
+                                                <option value="K03">K07 {t12(language, 'Metal Caged', 'Sac Gövdeli (Metal Caged)')}</option>
                                             </select>
                                         </div>
                                     </div>
