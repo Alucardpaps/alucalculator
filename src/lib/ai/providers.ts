@@ -568,7 +568,7 @@ export async function streamChat(req: ChatRequest): Promise<string> {
   }
 
   if (provider === 'ollama') {
-    const base = (req.baseUrl || 'http://localhost:11434').replace(/\/$/, '');
+    const base = ollamaBase(req.baseUrl);
     const formatted = messages.map((m) => {
       if (!m.attachments || m.attachments.length === 0) return { role: m.role, content: m.content };
       const images = m.attachments.filter((a) => a.mimeType.startsWith('image/')).map((a) => a.base64);
@@ -601,7 +601,14 @@ export async function streamChat(req: ChatRequest): Promise<string> {
         provider,
       );
     }
-    if (res.status === 404) throw new AIError(`Model "${model}" is not installed in Ollama. Run: ollama pull ${model}`, 404, provider);
+    if (res.status === 404) {
+      // only Ollama's own JSON "model … not found" means a missing model; anything else is a wrong address
+      const body = await res.text().catch(() => '');
+      if (/model/i.test(body) && /not found/i.test(body)) {
+        throw new AIError(`Model "${model}" is not installed in Ollama. Run: ollama pull ${model}`, 404, provider);
+      }
+      throw new AIError(`No Ollama API at ${base}. Check the address (default http://localhost:11434).`, 404, provider);
+    }
     if (!res.ok) await failFrom(res, provider);
     for await (const j of ndjson(res)) {
       emit(j?.message?.content ?? '');
@@ -654,6 +661,16 @@ export async function testConnection(req: Omit<ChatRequest, 'messages'>): Promis
   }
 }
 
+/**
+ * Normalise the user-typed Ollama address. "127.0.0.1:11434" or "localhost:11434" without a scheme
+ * would otherwise be fetched as a path on this site (…/ai-connect/127.0.0.1:11434/api/tags).
+ */
+export function ollamaBase(url?: string): string {
+  let u = (url || '').trim() || 'http://localhost:11434';
+  if (!/^https?:\/\//i.test(u)) u = 'http://' + u.replace(/^\/+/, '');
+  return u.replace(/\/+$/, '');
+}
+
 export type OllamaProbe =
   | { status: 'ok'; models: ModelOption[] }
   /** Ollama answers, but the browser blocks it (CORS: OLLAMA_ORIGINS does not include this site). */
@@ -667,13 +684,10 @@ export type OllamaProbe =
  * request (opaque response) only succeeds when the server is actually up.
  */
 export async function probeOllama(baseUrl?: string): Promise<OllamaProbe> {
-  const base = (baseUrl || 'http://localhost:11434').replace(/\/$/, '');
+  const base = ollamaBase(baseUrl);
+  let r: Response;
   try {
-    const r = await fetch(`${base}/api/tags`);
-    if (r.status === 403) return { status: 'blocked' };
-    const j = await r.json();
-    const models: ModelOption[] = (j.models || []).map((m: any) => ({ id: m.name, label: m.name, tier: 'local' as const }));
-    return { status: 'ok', models };
+    r = await fetch(`${base}/api/tags`);
   } catch {
     try {
       await fetch(`${base}/api/version`, { mode: 'no-cors' });
@@ -682,6 +696,12 @@ export async function probeOllama(baseUrl?: string): Promise<OllamaProbe> {
       return { status: 'offline' };
     }
   }
+  if (r.status === 403) return { status: 'blocked' };
+  // something answered, but not an Ollama API (wrong host/port or path)
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || !Array.isArray(j.models)) return { status: 'offline' };
+  const models: ModelOption[] = j.models.map((m: any) => ({ id: m.name, label: m.name, tier: 'local' as const }));
+  return { status: 'ok', models };
 }
 
 /** The origin Ollama must allow, for the OLLAMA_ORIGINS hint (the page's own origin). */
@@ -740,7 +760,7 @@ export async function listModels(provider: ProviderId, apiKey?: string, baseUrl?
       return items.length ? items : fallback;
     }
     if (provider === 'ollama') {
-      const base = (baseUrl || 'http://localhost:11434').replace(/\/$/, '');
+      const base = ollamaBase(baseUrl);
       const r = await fetch(`${base}/api/tags`);
       const j = await r.json();
       const items = (j.models || []).map((m: any) => ({ id: m.name, label: m.name, tier: 'local' as const }));
