@@ -24,6 +24,7 @@ import { runFeaJob, FeaCancelled, FeaJobError, type FeaJob } from './feaClient';
 import { applyDeformation, applyField, applyGroupColors, buildMeshDisplay, buildSurfaceDisplay, disposeDisplay, type DisplayMesh } from './displayMesh';
 import { legendGradient, makeColormapTexture } from './colormap';
 import { importFileAsSource, type AnalysisSource } from './importSource';
+import { BusLoadsStrip, type BusLoadRequest } from './BusLoadsStrip';
 import type { FlowBc, FlowResult } from '@/engines/fea/solid/flow';
 import type { Glyph, Marker } from './AnalysisViewport';
 
@@ -504,6 +505,12 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
     setPicking(hasGroups(l) ? l.id : null);
     setView('setup');
   };
+  const addBusLoad = (req: BusLoadRequest) => {
+    const l = { ...defaultLoad(req.kind), ...req } as AnyLoad;
+    setLoads((ls) => [...ls, l]);
+    setPicking(l.id);
+    setView('setup');
+  };
   const updateLoad = (id: string, patch: Partial<AnyLoad>) => setLoads((ls) => ls.map((l) => (l.id === id ? ({ ...l, ...patch } as AnyLoad) : l)));
   const removeLoad = (id: string) => { setLoads((ls) => ls.filter((l) => l.id !== id)); if (picking === id) setPicking(null); };
 
@@ -875,6 +882,7 @@ export default function AnalysisWorkspace({ sources: initialSources, initialSour
                 </button>
               ))}
             </div>
+            {usesStructural(analysisType) && <BusLoadsStrip language={language} disabled={!prepared} onAdd={addBusLoad} />}
             <div className="mt-2 space-y-2">
               {activeLoads.map((l) => (
                 <div key={l.id} className={`rounded-[var(--radius-m)] border p-2 ${picking === l.id ? 'border-[var(--accent-line)] bg-[var(--accent-soft)]' : 'border-[var(--line)] bg-[var(--bg-2)]'}`}>

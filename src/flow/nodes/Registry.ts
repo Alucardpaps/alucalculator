@@ -225,3 +225,8 @@ import { ENGINE_WRAPPER_NODES } from './Engines/EngineWrapperNodes';
 import { CONVERTER_AND_CHECK_NODES } from './Utility/ConverterAndCheckNodes';
 ENGINE_WRAPPER_NODES.forEach(registerNode);
 CONVERTER_AND_CHECK_NODES.forEach(registerNode);
+
+// Parameter bus read/write (typed, one node per unit)
+import { BUS_READ_NODES, BUS_WRITE_NODES } from './Utility/ParameterBusNodes';
+BUS_READ_NODES.forEach(registerNode);
+BUS_WRITE_NODES.forEach(registerNode);

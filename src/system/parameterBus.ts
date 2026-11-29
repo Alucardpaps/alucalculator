@@ -19,6 +19,7 @@
 import { createStore } from 'zustand/vanilla';
 import type { EngineeringPortType, MethodologyTier } from '@/flow/types/core';
 import { EVENT_BUS } from './eventBus';
+import { setFlowBusPort } from '@/flow/core/busPort';
 
 export type BusUnit = EngineeringPortType;
 export type BusValue = number | string | boolean;
@@ -155,3 +156,6 @@ export function busSummary(max = 24): string | null {
     .map((p) => `${p.key} = ${typeof p.value === 'number' ? +p.value.toPrecision(6) : p.value} [${p.unit}] (${p.source}${p.standard ? `, ${p.standard}` : ''}${p.verified ? '' : ', unverified'})`)
     .join('\n');
 }
+
+// Flow nodes (headless) reach the bus through this port.
+setFlowBusPort({ read: (key, unit) => read(key, unit), publish: (p) => publish({ ...p }) });

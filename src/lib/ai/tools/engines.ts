@@ -13,6 +13,7 @@ import { ShaftDesignEngine, SHAFT_MATERIALS, calculateKeywayFullDIN6885, type Sh
 import { CylinderDesignEngine, type CylinderDesignInput } from '@/modules/mechanical/CylinderDesign/engine';
 import { PowerTorqueNode } from '@/flow/nodes/Mechanical/mech-power-torque';
 import { publish } from '@/system/parameterBus';
+import { publishShaft } from '@/modules/mechanical/ShaftDesign/busAdapter';
 
 type Args = Record<string, unknown>;
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
@@ -103,7 +104,7 @@ function runShaft(args: Args): ToolResult {
   };
   const { result: r, metadata } = ShaftDesignEngine.analyze(input);
   const src = SHAFT_CAP.id;
-  const std = metadata.standardReference ?? 'DIN 743';
+  const std = (metadata.standardReference ?? 'DIN 743').split(/[(,]/)[0].trim();
   const status = (v: number, req: number): Fact['status'] => (v >= req ? 'pass' : v >= req * 0.85 ? 'warn' : 'fail');
   out.facts.push(
     { key: 'shaft.d_journal', label: { en: 'Bearing-seat Ø', tr: 'Rulman yatağı Ø' }, value: d, unit: 'mm', port: 'diameter_mm', source: src, input: true },
@@ -131,23 +132,6 @@ function runShaft(args: Args): ToolResult {
   publishShaft({ d, dBody, L, T, F, rpm, matId, minSF: r.minSafetyFactor, Ra: r.supportReactions.RaN, Rb: r.supportReactions.RbN }, 'aegis');
   out.actions.push({ kind: 'navigate', route: '/shafts/', label: { en: 'Open shaft designer', tr: 'Mil tasarımını aç' } });
   return out;
-}
-
-/** Shared by the AeGiS tool and the /shafts page adapter. */
-export function publishShaft(v: { d: number; dBody: number; L: number; T: number; F: number; rpm: number; matId: string; minSF: number; Ra: number; Rb: number }, source: string) {
-  const base = { source, route: '/shafts/', standard: 'DIN 743', tier: 'normative' as const, verified: true };
-  publish([
-    { ...base, key: 'shaft.d_journal', value: v.d, unit: 'diameter_mm', label: { en: 'Shaft bearing-seat Ø', tr: 'Mil rulman yatağı Ø' } },
-    { ...base, key: 'shaft.d_max', value: v.dBody, unit: 'diameter_mm', label: { en: 'Shaft max Ø', tr: 'Mil maks. Ø' } },
-    { ...base, key: 'shaft.length', value: v.L, unit: 'length_mm', label: { en: 'Shaft length', tr: 'Mil boyu' } },
-    { ...base, key: 'shaft.torque', value: v.T, unit: 'torque_nm', label: { en: 'Shaft torque', tr: 'Mil torku' } },
-    { ...base, key: 'shaft.radial_force', value: v.F, unit: 'force_n', label: { en: 'Shaft radial load', tr: 'Mil radyal yükü' } },
-    { ...base, key: 'shaft.rpm', value: v.rpm, unit: 'rpm', label: { en: 'Shaft speed', tr: 'Mil devri' } },
-    { ...base, key: 'shaft.material', value: v.matId, unit: 'material_id', label: { en: 'Shaft material', tr: 'Mil malzemesi' } },
-    { ...base, key: 'shaft.min_sf', value: v.minSF, unit: 'safety_factor', label: { en: 'Shaft min. safety', tr: 'Mil min. emniyet' } },
-    { ...base, key: 'shaft.reaction_a', value: v.Ra, unit: 'force_n', label: { en: 'Bearing A load', tr: 'A yatağı yükü' } },
-    { ...base, key: 'shaft.reaction_b', value: v.Rb, unit: 'force_n', label: { en: 'Bearing B load', tr: 'B yatağı yükü' } },
-  ]);
 }
 
 // ── Hydraulic / pneumatic cylinder (ISO 6020-2, DIN 2413, ISO/TR 10461) ───────

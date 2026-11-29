@@ -85,7 +85,7 @@ export function flowNodeCapabilities(nodes: EngineeringNodeSchema[]): Capability
     tier: n.tier ?? (n.isoStandard ? 'normative' : undefined),
     invoke: { tool: 'flow.node', args: { nodeId: n.id } },
     route: '/flow/',
-    computes: n.deterministic && !n.heavy && n.category !== 'export' && n.category !== 'visualizer',
+    computes: n.deterministic && !n.heavy && n.category !== 'export' && n.category !== 'visualizer' && !n.id.startsWith('bus-'),
   }));
 }
 
