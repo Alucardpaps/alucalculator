@@ -20,6 +20,54 @@ import {
   AEGIS_CAD_LABELS,
   type AegisCadTarget,
 } from '@/lib/ai/aegisIntent';
+import type { AegisFactsPayload } from '@/components/copilot/AegisFactsCard';
+import { getActiveConnection } from '@/lib/ai/aiSettingsStore';
+import { streamChat } from '@/lib/ai/providers';
+import { collectPageContext } from '@/lib/ai/copilotEngine';
+
+/**
+ * Engine path: "the LLM plans and extracts parameters; deterministic engines compute".
+ * Returns true when the request was answered by engines (the agent is loaded lazily so
+ * the capability index never weighs on first paint).
+ */
+async function tryEngineAgent(
+  userText: string,
+  language: string,
+  pathname: string,
+  push: (m: AegisMessage) => void,
+): Promise<boolean> {
+  const agent = await import('@/lib/ai/planner/agent');
+  const quick = await agent.quickRoute(userText);
+  if (!quick.computeLike) return false;
+  const conn = getActiveConnection();
+  const llm = conn.ready
+    ? (messages: Parameters<typeof streamChat>[0]['messages'], o: { maxTokens: number; temperature: number }) =>
+        streamChat({ ...conn, messages, maxTokens: o.maxTokens, temperature: o.temperature })
+    : null;
+  const out = await agent.runAgent({
+    query: userText,
+    language,
+    pathname,
+    pageContext: collectPageContext(),
+    llm,
+    // small local models get fewer, shorter capability cards
+    cardBudget: conn.provider === 'ollama' ? 1800 : 3600,
+  });
+  if (!out.facts.length && !out.actions.length) return false;
+  const nav = out.actions.find((a) => a.kind === 'navigate');
+  const isTr = language === 'tr';
+  push({
+    id: uid('ai-engine'),
+    sender: 'ai',
+    timestamp: now(),
+    text: out.brief,
+    facts: { facts: out.facts, assumptions: out.assumptions, planSource: out.planSource, tools: out.plan.map((s) => s.tool) },
+    intent: (nav && nav.kind === 'navigate' && !pathname.startsWith(nav.route.replace(/\/$/, ''))
+      ? { actionUrl: nav.route, actionLabel: nav.label[isTr ? 'tr' : 'en'], assumptionsMade: [] }
+      : { actionUrl: null, assumptionsMade: [] }) as unknown as CopilotIntent,
+  });
+  return true;
+}
 
 export interface AegisGameOption {
   label: string;
@@ -35,6 +83,8 @@ export interface AegisMessage {
   gameOptions?: AegisGameOption[];
   /** set when the message handed work to a Text-to-CAD engine */
   cadTarget?: AegisCadTarget;
+  /** engine results (deterministic) behind this answer */
+  facts?: AegisFactsPayload;
 }
 
 export interface AegisCadRequest {
@@ -109,6 +159,19 @@ export const useAegisStore = create<AegisState>((set, get) => ({
     const push = (m: AegisMessage) => set((s) => ({ messages: [...s.messages, m] }));
 
     push({ id: uid('user'), sender: 'user', text: userText, timestamp: now() });
+
+    // 0 ── Engines first: a request with loads and dimensions is computed by the
+    //      deterministic engines (the AI, if connected, only plans). Works offline.
+    set({ isThinking: true, thinkingSteps: [] });
+    try {
+      if (await tryEngineAgent(userText, language, pathname, push)) {
+        set({ isThinking: false });
+        return;
+      }
+    } catch {
+      /* fall back to the chat path */
+    }
+    set({ isThinking: false });
 
     // 1 ── Text-to-CAD routing (3D / 2D / Flow) — deterministic, works offline.
     const cad = detectAegisCadIntent(userText, pathname);

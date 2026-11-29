@@ -9,6 +9,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { ROD_TO_SHAFT_KEY } from '@/system/cylinderSolids';
+import { startShaftBusSync, shaftBusValues, linkShaftTo3D } from './busAdapter';
+import { registerPageContext } from '@/lib/ai/copilotEngine';
 import { 
     useShaftDesignStore 
 } from './store';
@@ -120,6 +122,16 @@ export default function ShaftDesignModule() {
         setActiveTab,
         loadPreset
     } = useShaftDesignStore();
+
+    // parameter bus: publish the solved shaft; give AeGiS the live values
+    useEffect(() => {
+        const stop = startShaftBusSync(useShaftDesignStore);
+        const off = registerPageContext(() => {
+            const v = shaftBusValues(useShaftDesignStore.getState());
+            return v ? `SHAFT (/shafts, DIN 743): bearing seat Ø${v.d} mm, max Ø${v.dBody} mm, L=${v.L} mm, T=${v.T} N·m, F=${v.F} N, n=${v.rpm} rpm, material ${v.matId}, min SF ${v.minSF.toFixed(2)}` : null;
+        });
+        return () => { stop(); off(); };
+    }, []);
 
     const [copied, setCopied] = useState(false);
     const [inspectorOpen, setInspectorOpen] = useState(true);
@@ -717,7 +729,7 @@ ${critList}
                         </button>
 
                         <button
-                            onClick={() => transferShaftToDesignStudio(segments, 'Kademeli Mil')}
+                            onClick={() => { linkShaftTo3D(); transferShaftToDesignStudio(segments, 'Kademeli Mil'); }}
                             className="px-2 py-1 rounded bg-[var(--cyan)]/20 hover:bg-[var(--cyan)]/30 border border-[var(--cyan)]/50 text-[11px] font-mono text-[var(--cyan)] flex items-center gap-1 font-bold transition-colors"
                             title={t12(language, 'Transfer Shaft to 3D CAD Studio', "Mili 3D CAD Stüdyo'ya Aktar")}
                         >

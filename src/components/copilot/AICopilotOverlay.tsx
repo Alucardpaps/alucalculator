@@ -15,6 +15,8 @@ import { getCopilotGameStrings, getTriviaQuestions } from '@/locales/copilotGame
 import { AegisMascot, playMascotChirp } from './AegisMascot';
 import { useAegisStore, type AegisMessage } from '@/store/aegisStore';
 import { t12 } from '@/locales/t12';
+import { AegisFactsCard } from './AegisFactsCard';
+import { ParameterBusPanel } from '@/components/os/ParameterBusPanel';
 
 interface GameOption {
   label: string;
@@ -126,6 +128,7 @@ export type AICopilotOverlayProps = {
 export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = false }) => {
   const { language } = useI18nStore();
   const strings = getCopilotStrings(language);
+  const [showBus, setShowBus] = useState(false);
   const { isOpen, setIsOpen, greetingText, setGreetingText } = useCopilotStore();
   const pathname = usePathname() || '';
   const windows = useOSStore((s) => s.windows);
@@ -538,6 +541,17 @@ export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = f
             </p>
           </div>
         </div>
+        <button
+          type="button"
+          data-testid="bus-toggle"
+          onClick={() => setShowBus((v) => !v)}
+          aria-pressed={showBus}
+          title={t12(language, 'Connections — parameter bus', 'Bağlantılar — parametre veriyolu')}
+          className={`ml-auto mr-1 flex items-center gap-1 rounded-[var(--radius-s)] px-2 py-1 text-[10px] font-mono focus-visible:[box-shadow:var(--focus-ring)] ${showBus ? 'bg-[var(--accent-soft)] text-[var(--cyan)]' : 'text-[var(--alu-dim)] hover:bg-[var(--hover)] hover:text-[var(--ink)]'}`}
+        >
+          <Layers size={13} />
+          {t12(language, 'Connections', 'Bağlantılar')}
+        </button>
         {!embedded && (
           <button
             onClick={() => setIsOpen(false)}
@@ -547,6 +561,12 @@ export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = f
           </button>
         )}
       </div>
+
+      {showBus && (
+        <div className="max-h-[45%] overflow-auto border-b border-[var(--line)] bg-[var(--bg-1)] px-4 py-2.5">
+          <ParameterBusPanel language={language} compact />
+        </div>
+      )}
 
       {/* Quick Presets Carousel with Games & Jokes */}
       <div className="px-4 py-2.5 border-b border-[var(--line)] bg-[var(--bg-1)] flex items-center gap-1.5 overflow-x-auto custom-scrollbar">
@@ -657,6 +677,7 @@ export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = f
                   index % 2 === 1 ? <strong key={index} className={msg.sender === 'user' ? 'font-black' : (msg.intent?.showSupportButton ? 'text-red-400' : 'text-[var(--cyan)]')}>{part}</strong> : part
                 )}
               </div>
+              {msg.facts && <AegisFactsCard data={msg.facts} language={language} />}
 
               {msg.intent?.actionUrl && (
                 <div className="mt-3 pt-2 border-t border-[var(--line)]">

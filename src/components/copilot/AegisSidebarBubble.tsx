@@ -10,6 +10,7 @@ import { useRouter } from 'next/navigation';
 import { useAegisStore, type AegisMessage } from '@/store/aegisStore';
 import { getCopilotStrings } from '@/locales/copilotTranslations';
 import { t12 } from '@/locales/t12';
+import { AegisFactsCard } from './AegisFactsCard';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface AegisSidebarBubbleProps {
@@ -500,6 +501,7 @@ export function AegisSidebarBubble({ collapsed = false }: AegisSidebarBubbleProp
                       }`}
                     >
                       <div className="whitespace-pre-wrap">{msg.text}</div>
+                      {msg.facts && <AegisFactsCard data={msg.facts} language={language} />}
 
                       {/* Action Link (if any detected intent has solver URL) */}
                       {msg.intent?.actionUrl && (
