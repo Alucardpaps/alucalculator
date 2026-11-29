@@ -41,6 +41,9 @@ import { createValidatedValue, type ValidatedEngineeringValue } from '@/types/en
 import { METRIC_BOLTS } from '@/data/mechanical/fasteners';
 import { useProjectStore } from '@/store/projectStore';
 import { useI18nStore } from '@/store/i18nStore';
+import { publishCalculatorValues } from '@/lib/ai/calcBus';
+import { registerPageContext } from '@/lib/ai/copilotEngine';
+import { ModuleConnectBar } from '@/components/os/ModuleConnectBar';
 import { t12 } from '@/locales/t12';
 
 // CSS `uppercase` under lang="tr" turns Latin i into dotted İ ("CHAİN"). Untranslated English labels are tagged lang="en".
@@ -741,7 +744,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
     setRightTab('comparison');
   };
 
-  const { t } = useI18nStore();
+  const { t, language } = useI18nStore();
   const translatedTitle = t.modules[schema.id]?.title || schema.metadata.title;
   const translatedCategory =
     (t.categories as any)[(schema as any).metadata?.category] ||
@@ -756,6 +759,24 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
   useEffect(() => {
     if (initialValues) setInputValues((prev) => ({ ...prev, ...initialValues }));
   }, [initialValues]);
+
+  // Parameter bus + AeGiS page context: every calculator shares its live values (debounced).
+  const busRef = useRef<{ inputs: Record<string, unknown>; outputs: Record<string, unknown> }>({ inputs: {}, outputs: {} });
+  busRef.current = { inputs: inputValues, outputs: computedOutputs.outputs };
+  useEffect(() => {
+    const t = setTimeout(() => {
+      publishCalculatorValues(schema.id, schema.metadata.title, schema.inputs as never, inputValues, schema.outputs as never, computedOutputs.outputs, typeof activeStandardCode === 'string' ? activeStandardCode : undefined);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [schema, inputValues, computedOutputs, activeStandardCode]);
+  useEffect(
+    () =>
+      registerPageContext(() => {
+        const fmtKV = (o: Record<string, unknown>) => Object.entries(o).filter(([, v]) => typeof v === 'number').map(([k, v]) => `${k}=${+(v as number).toPrecision(5)}`).join(', ');
+        return `CALCULATOR ${schema.id} (${schema.metadata.title}): inputs ${fmtKV(busRef.current.inputs)}; results ${fmtKV(busRef.current.outputs)}`;
+      }) as unknown as () => void,
+    [schema],
+  );
 
   const validateInput = useCallback((field: InputField, value: number | string): string | null => {
     if (typeof value === 'number') {
@@ -925,6 +946,9 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
               <h2 className={styles.title}>{translatedTitle}</h2>
               <p className={styles.domain}>{translatedCategory}</p>
             </div>
+          </div>
+          <div className="px-3 pb-2">
+            <ModuleConnectBar language={language} title={translatedTitle} calcId={schema.id} values={inputValues} />
           </div>
 
           <div className={styles.section}>

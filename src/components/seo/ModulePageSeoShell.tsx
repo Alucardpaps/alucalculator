@@ -17,6 +17,7 @@ import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 import { RELATED_BY_CATEGORY, getModuleMethod } from '@/data/moduleMethodology';
 import type { ModuleSeoRecord } from '@/types/seo';
+import { ModuleConnectBar } from '@/components/os/ModuleConnectBar';
 import { CANONICAL_TOOLS } from '@/data/canonicalInventory';
 
 const ENGINEERING_WORKSTATION_SLUGS = new Set([
@@ -167,6 +168,8 @@ export function ModulePageSeoShell({ slug, seo }: { slug: string; seo: ModuleSeo
 
         {/* Right: Quick Jumps & Guide Triggers */}
         <div className="flex items-center gap-1.5 shrink-0 ml-auto font-mono">
+          {/* AI + 3D/2D/Flow links derived from the registries (loaded on open) */}
+          <ModuleConnectBar language={language} title={displayTitle} route={seo.canonicalSlug && seo.canonicalSlug !== "/" ? seo.canonicalSlug : `/${slug}/`} />
           {/* Methodology & Formula Jump Button */}
           <button
             type="button"

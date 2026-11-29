@@ -1,0 +1,194 @@
+/**
+ * Generic module adapters — connect every calculator / module page to the AI and the
+ * 3D/2D/Flow infrastructure by *deriving* the links from existing registries:
+ *
+ *   - Flow:  MODULE_LINK_REGISTRY (Flow node ↔ module route), else the best-matching
+ *            Flow node from the capability index (BM25 over the module title)
+ *   - 2D/3D: the dynamic block the link registry names, or a block whose calculatorRoute
+ *            is this page (DynamicBlockDef.generate2D / generate3D)
+ *   - AI:    the computing capability (engine / calculator / Flow node) for this module
+ *   - Bus:   values a page publishes (see publishCalculatorValues)
+ *
+ * Nothing here is typed per module; counts come from the registries.
+ * No React. Loaded lazily (heavy: block definitions, Flow registry).
+ */
+
+import { MODULE_LINK_REGISTRY } from '@/flow/core/moduleLinks';
+import { serializeGraph, encodeShareHash, type AluFlowFile } from '@/flow/core/graphSerialization';
+import { getSchema } from '@/flow/nodes/Registry';
+import { DYNAMIC_BLOCKS } from '@/cad/blocks/dynamic/registry';
+import type { DynamicBlockDef } from '@/cad/blocks/dynamic/types';
+import { getRetriever } from './planner/agent';
+import type { Capability } from './capabilities/types';
+import { tokenize } from './capabilities/text';
+import { CANONICAL_TOOLS } from '@/data/canonicalInventory';
+
+export interface ModuleAdapter {
+  /** route (`/gears/`) or calculator id */
+  key: string;
+  title: string;
+  flowNodeId: string | null;
+  blockId: string | null;
+  /** computing capability AeGiS runs for this module */
+  aiCapabilityId: string | null;
+  /** live values published to the bus by the page (adapter mounted) */
+  publishesBus: boolean;
+}
+
+const norm = (r: string) => `/${r.replace(/^\/+|\/+$/g, '')}/`;
+
+/** Pages with a dedicated bus adapter (live values). */
+export const DEDICATED_BUS_ROUTES = new Set(['/shafts/', '/cylinders/']);
+
+function linkForRoute(route: string) {
+  const r = norm(route);
+  return Object.values(MODULE_LINK_REGISTRY).find((l) => norm(l.moduleRoute) === r) ?? null;
+}
+
+function blockForRoute(route: string, linkBlock?: string): DynamicBlockDef | null {
+  if (linkBlock) {
+    const b = DYNAMIC_BLOCKS.find((x) => x.id === linkBlock);
+    if (b) return b;
+  }
+  const r = norm(route);
+  return DYNAMIC_BLOCKS.find((b) => b.calculatorRoute && norm(b.calculatorRoute) === r) ?? null;
+}
+
+/** Best Flow node / computing capability for a free title, from the capability index. */
+const GENERIC = new Set(['selection', 'thermal', 'handbook', 'tool', 'calculation', 'design', 'calculator', 'analysis', 'check', 'standard', 'engineering', 'solver', 'mechanical', 'iso', 'din', 'en', 'force', 'safety', 'stress', 'number']);
+const meaningful = (s: string) => new Set(tokenize(s).filter((t) => !GENERIC.has(t) && t.length > 2));
+
+/**
+ * Best computing capability for a module title. Precision over recall: a match must
+ * share at least two meaningful tokens with the title (one when the title has one)
+ * and win clearly over the runner-up; otherwise there is no link.
+ */
+async function bestCapability(text: string, domains: Capability['domain'][]): Promise<Capability | null> {
+  const r = await getRetriever();
+  const want = meaningful(text);
+  const ranked = r.rank(text, { k: 5, domains }).filter((x) => x.cap.computes && !/^(input|math|bus)-/.test(x.cap.sourceKey));
+  const top = ranked[0];
+  if (!top) return null;
+  const have = meaningful(`${top.cap.title.en} ${top.cap.sourceKey.replace(/[-_]/g, ' ')} ${top.cap.keywords.join(' ')}`);
+  let shared = 0;
+  for (const t of want) if (have.has(t)) shared++;
+  const need = Math.min(2, want.size);
+  const margin = ranked[1] ? top.score / ranked[1].score : 2;
+  return shared >= need && (shared >= 2 || margin >= 1.15) ? top.cap : null;
+}
+
+/** Workstations (CAD, FEA, Flow, academy …) are not one solver: no solver mapping for them. */
+function isSolverRoute(route: string): boolean {
+  const t = CANONICAL_TOOLS.find((x) => norm(x.route) === route);
+  return !t || t.engineType === 'deterministic_solver';
+}
+
+export async function resolveRouteAdapter(route: string, title: string): Promise<ModuleAdapter> {
+  const r = norm(route);
+  const link = linkForRoute(r);
+  const block = blockForRoute(r, link?.dynamicBlockId);
+  const solver = isSolverRoute(r);
+  const flowCap = link || !solver ? null : await bestCapability(title, ['flow-node']);
+  const special = r === '/shafts/' ? 'engine:shaft' : r === '/cylinders/' ? 'engine:cylinder' : null;
+  const aiCap = special ?? (link ? `flow:${link.schemaId}` : solver ? (await bestCapability(title, ['engine', 'calculator', 'flow-node']))?.id ?? null : null);
+  return {
+    key: r,
+    title,
+    flowNodeId: link?.schemaId ?? flowCap?.sourceKey ?? null,
+    blockId: block?.id ?? null,
+    aiCapabilityId: aiCap,
+    publishesBus: DEDICATED_BUS_ROUTES.has(r),
+  };
+}
+
+export async function resolveCalculatorAdapter(calcId: string, title: string): Promise<ModuleAdapter> {
+  const r = await getRetriever();
+  const cap = r.byId.get(`calc:${calcId}`);
+  const flow = await bestCapability(`${title} ${calcId.replace(/-/g, ' ')}`, ['flow-node']);
+  const link = flow ? MODULE_LINK_REGISTRY[flow.sourceKey] : undefined;
+  const block = link?.dynamicBlockId ? blockForRoute('/', link.dynamicBlockId) : null;
+  return {
+    key: calcId,
+    title,
+    flowNodeId: flow?.sourceKey ?? null,
+    blockId: block?.id ?? null,
+    aiCapabilityId: cap?.computes ? cap.id : flow?.id ?? null,
+    publishesBus: true, // UniversalCalcRenderer publishes every V2 calculator
+  };
+}
+
+export { publishCalculatorValues } from './calcBus';
+
+// ── send-to actions ───────────────────────────────────────────────────────────
+/** Flow graph: the module's node (inputs prefilled where names match) + a PDF report node. */
+export function flowFileFor(nodeId: string, values: Record<string, unknown> = {}, name?: string): AluFlowFile | null {
+  const schema = getSchema(nodeId);
+  if (!schema) return null;
+  const data: Record<string, unknown> = { type: 'engineering', schemaId: nodeId, nodeVersion: schema.version };
+  for (const p of schema.inputs) {
+    const v = values[p.id];
+    data[p.id] = v !== undefined ? v : p.defaultValue;
+  }
+  const nodes = [{ id: 'aegis-n1', type: 'engineering', position: { x: 80, y: 80 }, data }];
+  const edges: Array<{ source: string; target: string; sourceHandle: string; targetHandle: string }> = [];
+  const report = getSchema('export-pdf-report');
+  if (report && schema.outputs.some((o) => o.id === 'validation_report')) {
+    const rd: Record<string, unknown> = { type: 'engineering', schemaId: report.id, nodeVersion: report.version, title: `${schema.title} — report`, standard: schema.isoStandard ?? '' };
+    nodes.push({ id: 'aegis-n2', type: 'engineering', position: { x: 520, y: 80 }, data: rd });
+    edges.push({ source: 'aegis-n1', target: 'aegis-n2', sourceHandle: 'validation_report', targetHandle: 'validation_report' });
+    if (schema.outputs.some((o) => o.id === 'report_payload')) edges.push({ source: 'aegis-n1', target: 'aegis-n2', sourceHandle: 'report_payload', targetHandle: 'report_payload' });
+  }
+  return serializeGraph(nodes, edges, name ?? schema.title);
+}
+
+export function flowHrefFor(nodeId: string, values?: Record<string, unknown>, name?: string): string | null {
+  const file = flowFileFor(nodeId, values, name);
+  if (!file) return null;
+  const enc = encodeShareHash(file);
+  if (!enc) return null;
+  return `/flow/#flow=${enc}`;
+}
+
+export function blockById(id: string): DynamicBlockDef | null {
+  return DYNAMIC_BLOCKS.find((b) => b.id === id) ?? null;
+}
+
+/** Block parameters: defaults, overridden by same-named values. */
+export function blockParams(b: DynamicBlockDef, values: Record<string, unknown> = {}): Record<string, unknown> {
+  const p: Record<string, unknown> = { ...b.defaultValues };
+  for (const k of Object.keys(p)) if (typeof values[k] === typeof p[k]) p[k] = values[k];
+  return p;
+}
+
+// ── coverage matrix (computed, never typed) ───────────────────────────────────
+export interface AdapterRow {
+  key: string;
+  kind: 'tool' | 'calculator' | 'uda';
+  bus: boolean;
+  ai: boolean;
+  d3: boolean;
+  d2: boolean;
+  flow: boolean;
+}
+
+export async function adapterMatrix(): Promise<AdapterRow[]> {
+  const r = await getRetriever();
+  const caps = [...r.byId.values()];
+  const rows: AdapterRow[] = [];
+  for (const c of caps.filter((x) => x.domain === 'tool' && x.route)) {
+    const a = await resolveRouteAdapter(c.route!, c.title.en);
+    const b = a.blockId ? blockById(a.blockId) : null;
+    rows.push({ key: c.route!, kind: 'tool', bus: a.publishesBus, ai: !!a.aiCapabilityId, d3: !!b || !!linkForRoute(c.route!)?.executeExport3D, d2: !!b, flow: !!a.flowNodeId });
+  }
+  for (const c of caps.filter((x) => x.domain === 'calculator')) {
+    const a = await resolveCalculatorAdapter(c.sourceKey, c.title.en);
+    rows.push({ key: `calc:${c.sourceKey}`, kind: 'calculator', bus: c.computes, ai: !!a.aiCapabilityId, d3: !!a.blockId, d2: !!a.blockId, flow: !!a.flowNodeId });
+  }
+  for (const c of caps.filter((x) => x.source === 'uda:manifest.json')) {
+    const route = c.route ?? '';
+    const a = await resolveRouteAdapter(route, c.title.en);
+    const b = a.blockId ? blockById(a.blockId) : null;
+    rows.push({ key: `uda:${c.sourceKey}`, kind: 'uda', bus: a.publishesBus, ai: !!a.aiCapabilityId, d3: !!b || route === '/shafts/' || route === '/cylinders/', d2: !!b || route === '/shafts/', flow: !!a.flowNodeId });
+  }
+  return rows;
+}
