@@ -6,7 +6,7 @@
  * Polylines, Dimensions, Centerlines, Hatches, and Annotations) conforming to ISO 128 / DIN 2768.
  */
 
-import { CadEntity, Point } from '@/cad/kernel/types';
+import type { CadEntity, Layer } from '@/cad/kernel/types';
 import { useCadStore } from '@/cad/store/cadStore';
 import {
   PROVIDERS,
@@ -16,6 +16,20 @@ import {
 } from '@/lib/ai/providers';
 import { getActiveConnection } from '@/lib/ai/aiSettingsStore';
 import { robustParseAiJson, type AiJsonParseError } from './AegisGenerativeEngine';
+import {
+  BRIEF_SYSTEM_PROMPT,
+  briefFromAi,
+  drawPlan,
+  archLayers,
+  generateFloorPlan,
+  parseBriefFromText,
+  validateAiBrief,
+  type DrawingBrief,
+} from './archPlan';
+import { generatePartDrawing } from './parts/partGenerators';
+import { traceImage, type TraceResult } from './trace/lineTracer';
+import { traceToEntities, TRACE_LAYERS, type TraceLabel, type TraceScale } from './trace/traceToEntities';
+import type { PdfVectorResult } from './trace/pdfVector';
 
 export interface Generated2DCadDrawing {
   name: string;
@@ -28,6 +42,13 @@ export interface Generated2DCadDrawing {
   features: string[];
   aiSynthesized?: boolean;
   providerLabel?: string;
+  /** layers the entities use (created on insert when missing) */
+  layers?: Layer[];
+  /** what the generator assumed (shown before / after drawing) */
+  assumptions?: { tr: string; en: string }[];
+  warnings?: { tr: string; en: string }[];
+  /** methodology trace (AGENTS.md §6) */
+  metadata?: { methodologyType: 'normative' | 'scientific' | 'heuristic'; standardReference: string; calculationHash?: string };
 }
 
 const ENTITY_TYPES = new Set(['LINE', 'CIRCLE', 'ARC', 'RECTANGLE', 'POLYLINE', 'DIMENSION', 'TEXT']);
@@ -149,264 +170,11 @@ FEW-SHOT EXAMPLES:
 Return ONLY valid JSON.`;
 
 /**
- * Deterministic local fallback generator for 2D CAD drawing prompts when no AI API is connected.
+ * Deterministic local generator (no AI): text → brief (Turkish / English keyword parser) →
+ * architectural floor plan or parametric part drawing.
  */
-export function generate2DCadFromPrompt(prompt: string): Generated2DCadDrawing {
-  const lower = prompt.toLowerCase();
-  const entities: CadEntity[] = [];
-  const uid = (prefix: string) => `cad-2d-${prefix}-${Math.random().toString(36).slice(2, 7)}`;
-
-  if (lower.includes('flanş') || lower.includes('flange') || lower.includes('boru')) {
-    // DN50 PN16 Pipe Flange (Ø165mm OD, Ø60.3mm ID, 4x Ø18mm holes on PCD 125)
-    // 1. Outer circle
-    entities.push({
-      id: uid('outer'),
-      layerId: '0',
-      color: '#00e5ff',
-      geometry: { type: 'CIRCLE', center: { x: 0, y: 0 }, radius: 82.5 },
-      isVisible: true,
-      isSelected: false,
-    });
-    // 2. Bore circle
-    entities.push({
-      id: uid('bore'),
-      layerId: '0',
-      color: '#00e5ff',
-      geometry: { type: 'CIRCLE', center: { x: 0, y: 0 }, radius: 30.15 },
-      isVisible: true,
-      isSelected: false,
-    });
-    // 3. PCD Center Circle
-    entities.push({
-      id: uid('pcd'),
-      layerId: 'CENTER',
-      color: '#ef4444',
-      geometry: { type: 'CIRCLE', center: { x: 0, y: 0 }, radius: 62.5 },
-      isVisible: true,
-      isSelected: false,
-    });
-    // 4. Centerline cross
-    entities.push(
-      {
-        id: uid('cl-x'),
-        layerId: 'CENTER',
-        color: '#ef4444',
-        geometry: { type: 'LINE', start: { x: -95, y: 0 }, end: { x: 95, y: 0 } },
-        isVisible: true,
-        isSelected: false,
-      },
-      {
-        id: uid('cl-y'),
-        layerId: 'CENTER',
-        color: '#ef4444',
-        geometry: { type: 'LINE', start: { x: 0, y: -95 }, end: { x: 0, y: 95 } },
-        isVisible: true,
-        isSelected: false,
-      }
-    );
-    // 5. 4x M16 Bolt holes (Ø18mm)
-    const holeOffsets = [
-      { x: 0, y: 62.5 },
-      { x: 0, y: -62.5 },
-      { x: 62.5, y: 0 },
-      { x: -62.5, y: 0 },
-    ];
-    holeOffsets.forEach((pos, i) => {
-      entities.push({
-        id: uid(`hole-${i}`),
-        layerId: '0',
-        color: '#00e5ff',
-        geometry: { type: 'CIRCLE', center: pos, radius: 9 },
-        isVisible: true,
-        isSelected: false,
-      });
-    });
-
-    // 6. Dimension
-    entities.push({
-      id: uid('dim-od'),
-      layerId: 'DIMENSIONS',
-      color: '#f59e0b',
-      geometry: {
-        type: 'DIMENSION',
-        start: { x: -82.5, y: 0 },
-        end: { x: 82.5, y: 0 },
-        textPoint: { x: 0, y: 105 },
-        value: 165,
-        text: 'Ø165 (EN 1092-1 / ISO 7005)',
-      },
-      isVisible: true,
-      isSelected: false,
-    });
-
-    return {
-      name: 'DN50 PN16 Flanş 2B İmalat Resmi (ISO 7005)',
-      entities,
-      standards: ['EN 1092-1', 'ISO 7005-1', 'ISO 128'],
-      explanation: {
-        tr: 'DN50 PN16 standart boru flanşı: Ø165mm dış çap, Ø60.3mm iç boru deliği, PCD 125mm üzerinde 4 adet Ø18mm cıvata deliği ve merkezleme eksen çizgileri çizildi.',
-        en: 'DN50 PN16 standard pipe flange: Ø165mm outer diameter, Ø60.3mm bore, 4x Ø18mm holes on 125mm PCD, and centerlines.',
-      },
-      features: ['ISO 7005 Standart Flanş', 'PCD 125mm 4x M16 Delik', 'Merkez Eksen Çizgileri', '2B Teknik Resim'],
-    };
-  }
-
-  if (lower.includes('braket') || lower.includes('bracket') || lower.includes('köşebent')) {
-    // 80x80x8mm L-Bracket section with holes
-    const w = 80;
-    const h = 80;
-    const t = 10;
-    const polyVertices: Point[] = [
-      { x: 0, y: 0 },
-      { x: w, y: 0 },
-      { x: w, y: t },
-      { x: t, y: t },
-      { x: t, y: h },
-      { x: 0, y: h },
-    ];
-
-    entities.push({
-      id: uid('l-profile'),
-      layerId: '0',
-      color: '#00e5ff',
-      geometry: { type: 'POLYLINE', vertices: polyVertices, closed: true },
-      isVisible: true,
-      isSelected: false,
-    });
-
-    // Holes
-    entities.push(
-      {
-        id: uid('h1'),
-        layerId: '0',
-        color: '#00e5ff',
-        geometry: { type: 'CIRCLE', center: { x: w * 0.6, y: t / 2 }, radius: 4.5 }, // M8
-        isVisible: true,
-        isSelected: false,
-      },
-      {
-        id: uid('h2'),
-        layerId: '0',
-        color: '#00e5ff',
-        geometry: { type: 'CIRCLE', center: { x: t / 2, y: h * 0.6 }, radius: 4.5 },
-        isVisible: true,
-        isSelected: false,
-      }
-    );
-
-    // Dimensions
-    entities.push(
-      {
-        id: uid('dim-w'),
-        layerId: 'DIMENSIONS',
-        color: '#f59e0b',
-        geometry: { type: 'DIMENSION', start: { x: 0, y: -5 }, end: { x: w, y: -5 }, textPoint: { x: w / 2, y: -20 }, value: w, text: `${w} mm` },
-        isVisible: true,
-        isSelected: false,
-      },
-      {
-        id: uid('dim-h'),
-        layerId: 'DIMENSIONS',
-        color: '#f59e0b',
-        geometry: { type: 'DIMENSION', start: { x: -5, y: 0 }, end: { x: -5, y: h }, textPoint: { x: -25, y: h / 2 }, value: h, text: `${h} mm` },
-        isVisible: true,
-        isSelected: false,
-      }
-    );
-
-    return {
-      name: `L-Braket Montaj Ayağı 2B Kesit Resmi (${w}x${h}x${t}mm)`,
-      entities,
-      standards: ['DIN 1028', 'ISO 128'],
-      explanation: {
-        tr: `${w}x${h}mm dış ölçülerinde ve ${t}mm et kalınlığında, M8 bağlantı delikli L-braket 2B profili ve ölçülendirmesi oluşturuldu.`,
-        en: `L-bracket 2D profile section with ${w}x${h}mm dimensions, ${t}mm wall thickness, and M8 mounting holes.`,
-      },
-      features: ['DIN 1028 L-Profil Kesiti', 'M8 Bağlantı Delikleri', 'Hassas 2B Ölçülendirme'],
-    };
-  }
-
-  // Default: Precision Rectangular Fixture Baseplate 120x80mm with 4x M8 holes
-  const bw = 120;
-  const bh = 80;
-  entities.push({
-    id: uid('base-rect'),
-    layerId: '0',
-    color: '#00e5ff',
-    geometry: { type: 'RECTANGLE', center: { x: 0, y: 0 }, width: bw, height: bh },
-    isVisible: true,
-    isSelected: false,
-  });
-
-  // 4 corner holes
-  const hx = bw / 2 - 15;
-  const hy = bh / 2 - 15;
-  [
-    { x: -hx, y: -hy },
-    { x: hx, y: -hy },
-    { x: hx, y: hy },
-    { x: -hx, y: hy },
-  ].forEach((pos, idx) => {
-    entities.push({
-      id: uid(`h-${idx}`),
-      layerId: '0',
-      color: '#00e5ff',
-      geometry: { type: 'CIRCLE', center: pos, radius: 4.5 }, // M8 clearance hole
-      isVisible: true,
-      isSelected: false,
-    });
-  });
-
-  // Centerlines
-  entities.push(
-    {
-      id: uid('cl-x'),
-      layerId: 'CENTER',
-      color: '#ef4444',
-      geometry: { type: 'LINE', start: { x: -bw / 2 - 10, y: 0 }, end: { x: bw / 2 + 10, y: 0 } },
-      isVisible: true,
-      isSelected: false,
-    },
-    {
-      id: uid('cl-y'),
-      layerId: 'CENTER',
-      color: '#ef4444',
-      geometry: { type: 'LINE', start: { x: 0, y: -bh / 2 - 10 }, end: { x: 0, y: bh / 2 + 10 } },
-      isVisible: true,
-      isSelected: false,
-    }
-  );
-
-  // Dimensions
-  entities.push(
-    {
-      id: uid('dim-w'),
-      layerId: 'DIMENSIONS',
-      color: '#f59e0b',
-      geometry: { type: 'DIMENSION', start: { x: -bw / 2, y: bh / 2 + 5 }, end: { x: bw / 2, y: bh / 2 + 5 }, textPoint: { x: 0, y: bh / 2 + 20 }, value: bw, text: `${bw} mm` },
-      isVisible: true,
-      isSelected: false,
-    },
-    {
-      id: uid('dim-h'),
-      layerId: 'DIMENSIONS',
-      color: '#f59e0b',
-      geometry: { type: 'DIMENSION', start: { x: bw / 2 + 5, y: -bh / 2 }, end: { x: bw / 2 + 5, y: bh / 2 }, textPoint: { x: bw / 2 + 25, y: 0 }, value: bh, text: `${bh} mm` },
-      isVisible: true,
-      isSelected: false,
-    }
-  );
-
-  return {
-    name: `CNC İmalat Plakası 2B Resmi (${bw}x${bh}mm)`,
-    entities,
-    standards: ['ISO 128', 'ISO 2768-mK'],
-    explanation: {
-      tr: `${bw}x${bh}mm dış ebatlarında, 4 köşesinde M8 cıvata delikleri ve merkezleme eksenleri bulunan 2B talaşlı imalat teknik resmi çizildi.`,
-      en: `Precision 2D technical drawing of ${bw}x${bh}mm machining plate with 4x M8 mounting holes, centerlines, and linear dimensions.`,
-    },
-    features: ['CNC Freze 2B Çizimi', '4x M8 Delik Deseni', 'Merkez Eksen Çizgileri', 'Tam Ölçülendirme'],
-  };
+export function generate2DCadFromPrompt(prompt: string, lang: 'tr' | 'en' = 'tr'): Generated2DCadDrawing {
+  return generateDrawingFromBrief(parseBriefFromText(prompt), { lang });
 }
 
 /**
@@ -519,10 +287,201 @@ export async function generate2DCadWithAI(
  */
 export function addGenerated2DCadToStore(drawing: Generated2DCadDrawing) {
   const store = useCadStore.getState();
+  if (drawing.layers?.length) {
+    const have = new Set(store.layers.map((l) => l.id));
+    const missing = drawing.layers.filter((l) => !have.has(l.id));
+    if (missing.length) useCadStore.setState({ layers: [...store.layers, ...missing] });
+  }
   if (drawing.entities && drawing.entities.length > 0) {
-    store.addEntities(drawing.entities);
+    useCadStore.getState().addEntities(drawing.entities);
     setTimeout(() => {
-      store.zoomExtents();
+      useCadStore.getState().zoomExtents();
     }, 100);
+  }
+}
+
+// ─── brief pipeline: intent → small JSON brief → deterministic geometry ─────────
+
+export interface BriefExtraction {
+  brief: DrawingBrief;
+  /** true when the AI answer was used (merged with the text parser) */
+  aiUsed: boolean;
+  /** why the AI answer was not used, when it was asked */
+  aiError?: string;
+  providerLabel?: string;
+}
+
+/**
+ * Extracts the drawing brief. With AI, the model only fills the small brief JSON (≈ 300
+ * tokens, JSON mode on Ollama / OpenAI, one repair round); explicit numbers in the text
+ * always win over the AI. Without AI, or when the AI answer is unusable, the Turkish /
+ * English keyword parser gives the same brief.
+ */
+export async function extractDrawingBrief(
+  prompt: string,
+  opts: { useAI: boolean; signal?: AbortSignal; onDelta?: (chunk: string) => void } = { useAI: false },
+): Promise<BriefExtraction> {
+  const local = parseBriefFromText(prompt);
+  if (!opts.useAI || !prompt.trim()) return { brief: local, aiUsed: false };
+  const conn = getActiveConnection();
+  const meta = PROVIDERS[conn.provider];
+  const providerLabel = `${meta.name} · ${conn.model}`;
+  if (meta.needsKey && !conn.apiKey) return { brief: local, aiUsed: false, aiError: `${meta.name}: no API key`, providerLabel };
+  let messages: ChatMessage[] = [
+    { role: 'system', content: BRIEF_SYSTEM_PROMPT },
+    { role: 'user', content: prompt.trim().slice(0, 2000) },
+  ];
+  let lastIssue = '';
+  for (let round = 0; round < 2; round++) {
+    let raw = '';
+    try {
+      raw = await streamChat({
+        provider: conn.provider, model: conn.model, apiKey: conn.apiKey, baseUrl: conn.baseUrl,
+        temperature: 0, maxTokens: 700, jsonMode: true, signal: opts.signal, onDelta: opts.onDelta, messages,
+      });
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') throw e;
+      return { brief: local, aiUsed: false, aiError: (e as Error)?.message || 'AI request failed or was cancelled', providerLabel };
+    }
+    try {
+      const parsed = robustParseAiJson(raw);
+      const issues = validateAiBrief(parsed);
+      if (issues.length === 0) return { brief: briefFromAi(prompt, parsed), aiUsed: true, providerLabel };
+      lastIssue = issues.join('; ');
+    } catch (e) {
+      lastIssue = (e as Error).message;
+    }
+    messages = [
+      ...messages,
+      { role: 'assistant', content: raw.slice(0, 4000) || '(empty)' },
+      { role: 'user', content: `That answer is not usable (${lastIssue}). Return only the corrected JSON object.` },
+    ];
+  }
+  return { brief: local, aiUsed: false, aiError: lastIssue, providerLabel };
+}
+
+/** Deterministic geometry for a brief (floor plan or part drawing). */
+export function generateDrawingFromBrief(brief: DrawingBrief, opts: { lang?: 'tr' | 'en'; idPrefix?: string } = {}): Generated2DCadDrawing {
+  const lang = opts.lang ?? 'tr';
+  const idPrefix = opts.idPrefix ?? `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  if (brief.kind === 'building' && brief.building) {
+    const model = generateFloorPlan(brief.building);
+    const entities = drawPlan(model, { lang, idPrefix });
+    const p = model.program;
+    return {
+      name: brief.title,
+      entities,
+      layers: archLayers(),
+      standards: model.standards.map((s) => s.split(' — ')[0]),
+      explanation: {
+        tr: `${p.floors} katlı yapı, kat başına ${p.unitsPerFloor} daire (${p.unitAreaM2} m² brüt, ${p.bedrooms}+1, ${p.bathrooms} banyo, ${p.wcs} WC, ${p.balconies} balkon). Çekirdek: ${p.lifts} asansör, ${p.mainStairs} ana merdiven, ${Math.min(2, p.fireStairs)} yangın merdiveni. Duvarlar, kapılar, pencereler, akslar, ölçüler ve antet düzenlenebilir CAD nesneleridir.`,
+        en: `${p.floors}-storey block, ${p.unitsPerFloor} flats per floor (${p.unitAreaM2} m² gross, ${p.bedrooms} bed, ${p.bathrooms} bath, ${p.wcs} WC, ${p.balconies} balcony). Core: ${p.lifts} lift, ${p.mainStairs} stair, ${Math.min(2, p.fireStairs)} fire stair. Walls, doors, windows, grid, dimensions and title block are editable CAD objects.`,
+      },
+      features: [
+        `${p.floors} kat`, `${p.unitsPerFloor} daire/kat`, `${p.unitAreaM2} m²`, `${p.bedrooms}+1`,
+        ...(p.lifts ? [`${p.lifts} asansör`] : []), ...(p.fireStairs ? [`${Math.min(2, p.fireStairs)} yangın merd.`] : []),
+        p.sheets === 'perFloor' ? `${p.floors} pafta` : 'Tipik kat',
+      ],
+      assumptions: model.assumptions,
+      warnings: model.warnings,
+      metadata: { methodologyType: 'heuristic', standardReference: model.metadata.standardReference, calculationHash: model.metadata.calculationHash },
+    };
+  }
+  const part = generatePartDrawing(brief.part ?? { type: 'other', dims: {} }, idPrefix);
+  return {
+    name: part.name,
+    entities: part.entities,
+    standards: part.standards,
+    explanation: part.explanation,
+    features: part.features,
+    assumptions: part.assumptions,
+    metadata: { methodologyType: 'normative', standardReference: part.standards.join('; ') },
+  };
+}
+
+// ─── image / PDF → CAD tracing ───────────────────────────────────────────────
+
+/** Vision prompt: labels and dimension texts only (the geometry is traced, not guessed). */
+export const TRACE_LABEL_PROMPT = `Read the text in this technical drawing. Return ONLY JSON:
+{"labels":[{"text":"KITCHEN 15 m²","x":0.42,"y":0.18}],"overallWidth":{"text":"27.8 m","mm":27800}|null}
+x and y are the label centre as fractions of the image width and height (0…1, y from the top).
+"overallWidth" is the overall horizontal dimension of the drawing if one is written. At most 40 labels.`;
+
+export interface TraceDrawingOptions {
+  scale: TraceScale;
+  labels?: TraceLabel[];
+  name?: string;
+}
+
+export function traceResultToDrawing(trace: TraceResult, opts: TraceDrawingOptions): Generated2DCadDrawing {
+  const idPrefix = `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const entities = traceToEntities(trace, opts.scale, opts.labels ?? [], idPrefix);
+  const assumptions: { tr: string; en: string }[] = [];
+  if (opts.scale.mode === 'none') assumptions.push({ tr: 'Ölçek verilmedi: 1 piksel = 1 mm alındı.', en: 'No scale given: 1 px = 1 mm.' });
+  if (Math.abs(trace.skewDeg) >= 0.1) assumptions.push({ tr: `Görüntü ${trace.skewDeg.toFixed(2)}° eğikti, düzeltildi.`, en: `The image was skewed by ${trace.skewDeg.toFixed(2)}° and was straightened.` });
+  const nl = trace.lines.length, na = trace.arcs.length, nc = trace.circles.length;
+  return {
+    name: opts.name ?? 'İzlenen Çizim / Traced drawing',
+    entities,
+    layers: TRACE_LAYERS,
+    standards: ['ISO 128'],
+    explanation: {
+      tr: `Görüntüden ${nl} çizgi, ${na} yay ve ${nc} daire izlendi (Otsu eşikleme, eğiklik düzeltme, ortogonal çizgi ve duvar yüzü çıkarımı, çember uydurma).${opts.labels?.length ? ` ${opts.labels.length} etiket eklendi.` : ''}`,
+      en: `Traced ${nl} lines, ${na} arcs and ${nc} circles from the image (Otsu threshold, deskew, orthogonal line and wall-face extraction, circle fitting).${opts.labels?.length ? ` ${opts.labels.length} labels added.` : ''}`,
+    },
+    features: [`${nl} çizgi`, `${na} yay`, `${nc} daire`, ...(trace.skewDeg ? [`eğiklik ${trace.skewDeg}°`] : [])],
+    assumptions,
+    metadata: { methodologyType: 'scientific', standardReference: 'Otsu (1979) threshold; projection-profile deskew; Kåsa (1976) circle fit' },
+  };
+}
+
+/**
+ * Vector PDF segments (mm on paper) → drawing. `factor` scales paper mm to real mm
+ * (100 for a 1:100 sheet); 'overallWidth' fits the segments' extent to a known width.
+ */
+export function pdfSegmentsToDrawing(res: PdfVectorResult, scale: { mode: 'factor'; factor: number } | { mode: 'overallWidth'; mm: number }, name = 'PDF vektör çizimi'): Generated2DCadDrawing {
+  let x0 = Infinity, x1 = -Infinity;
+  for (const s of res.segments) { x0 = Math.min(x0, s.x1, s.x2); x1 = Math.max(x1, s.x1, s.x2); }
+  const k = scale.mode === 'factor' ? (scale.factor > 0 ? scale.factor : 1) : x1 > x0 && scale.mm > 0 ? scale.mm / (x1 - x0) : 1;
+  const layer = TRACE_LAYERS[0];
+  const idPrefix = `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const r = (v: number) => Math.round(v * k * 100) / 100;
+  const entities: CadEntity[] = res.segments.map((s, i) => ({
+    id: `${idPrefix}-${i + 1}`, layerId: layer.id, color: layer.color, isVisible: true, isSelected: false,
+    geometry: { type: 'LINE', start: { x: r(s.x1), y: r(s.y1) }, end: { x: r(s.x2), y: r(s.y2) } },
+  }));
+  return {
+    name, entities, layers: TRACE_LAYERS, standards: ['ISO 32000-1 (PDF path operators)', 'ISO 128'],
+    explanation: { tr: `PDF sayfasındaki ${entities.length} vektör yol parçası doğrudan CAD çizgisine dönüştürüldü (ölçek ×${k.toFixed(3)}).`, en: `${entities.length} vector path segments of the PDF page converted to CAD lines (scale ×${k.toFixed(3)}).` },
+    features: [`${entities.length} çizgi`, 'Vektör PDF'],
+    assumptions: [],
+    metadata: { methodologyType: 'normative', standardReference: 'ISO 32000-1 §8.5 path construction operators' },
+  };
+}
+
+/** Traces RGBA pixels (already decoded); kept separate so tests and workers can call it. */
+export function traceRgba(rgba: Uint8Array | Uint8ClampedArray, width: number, height: number): TraceResult {
+  return traceImage(rgba, width, height);
+}
+
+/** Asks the vision model for labels / overall dimension; never throws (labels are optional). */
+export async function readDrawingLabels(att: AIFileAttachment, signal?: AbortSignal): Promise<{ labels: TraceLabel[]; overallWidthMm?: number; error?: string }> {
+  try {
+    const conn = getActiveConnection();
+    const raw = await streamChat({
+      provider: conn.provider, model: conn.model, apiKey: conn.apiKey, baseUrl: conn.baseUrl,
+      temperature: 0, maxTokens: 1500, jsonMode: true, signal,
+      messages: [{ role: 'user', content: TRACE_LABEL_PROMPT, attachments: [att] }],
+    });
+    const v = robustParseAiJson(raw);
+    const labels: TraceLabel[] = (Array.isArray(v?.labels) ? v.labels : [])
+      .map((l: any) => ({ text: String(l?.text ?? ''), fx: Number(l?.x), fy: Number(l?.y) }))
+      .filter((l: TraceLabel) => l.text && l.fx >= 0 && l.fx <= 1 && l.fy >= 0 && l.fy <= 1)
+      .slice(0, 40);
+    const mm = Number(v?.overallWidth?.mm);
+    return { labels, overallWidthMm: Number.isFinite(mm) && mm > 0 ? mm : undefined };
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e;
+    return { labels: [], error: (e as Error).message };
   }
 }
