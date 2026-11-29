@@ -27,7 +27,11 @@ export interface Fact {
 
 export type ToolAction =
   | { kind: 'navigate'; route: string; label: { en: string; tr: string } }
-  | { kind: 'cad'; target: '3d' | '2d' | 'flow'; prompt: string };
+  | { kind: 'cad'; target: '3d' | '2d' | 'flow'; prompt: string }
+  /** engine-drawn 2D entities to append to the 2D editor */
+  | { kind: 'cad2d-entities'; entities: unknown[]; title: string; summary?: string }
+  /** engine-built parts to append to the 3D design studio (offered, not auto-applied) */
+  | { kind: 'design-parts'; parts: unknown[]; label: { en: string; tr: string } };
 
 export interface ToolResult {
   ok: boolean;

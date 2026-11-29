@@ -6,9 +6,10 @@
  * below so the user can see what the engine was fed.
  */
 
-import React from 'react';
-import { CheckCircle2, AlertTriangle, XCircle, Cpu } from 'lucide-react';
-import type { Fact } from '@/lib/ai/tools/facts';
+import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { CheckCircle2, AlertTriangle, XCircle, Cpu, Box } from 'lucide-react';
+import type { Fact, ToolAction } from '@/lib/ai/tools/facts';
 import { fmt } from '@/lib/ai/tools/facts';
 import { t12 } from '@/locales/t12';
 
@@ -17,6 +18,8 @@ export interface AegisFactsPayload {
   assumptions: string[];
   planSource: 'llm' | 'llm-repaired' | 'router';
   tools: string[];
+  /** follow-up actions the user can apply (e.g. send a massing to 3D) */
+  offers?: ToolAction[];
 }
 
 const ICON = {
@@ -24,6 +27,31 @@ const ICON = {
   warn: <AlertTriangle size={11} className="text-[var(--warn)]" />,
   fail: <XCircle size={11} className="text-[var(--bad)]" />,
 };
+
+function OfferButton({ offer, language }: { offer: ToolAction; language: string }) {
+  const router = useRouter();
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
+  if (offer.kind !== 'design-parts') return null;
+  return (
+    <button
+      type="button"
+      disabled={state !== 'idle'}
+      data-testid="aegis-offer"
+      onClick={async () => {
+        setState('busy');
+        const { appendDesignParts } = await import('@/lib/ai/applyActions');
+        await appendDesignParts(offer.parts);
+        setState('done');
+        router.push('/design-studio/');
+      }}
+      className="inline-flex items-center gap-1 rounded-[var(--radius-s)] border border-[var(--accent-line)] bg-[var(--accent-soft)] px-2 py-1 text-[10.5px] text-[var(--cyan)] hover:bg-[var(--hover)] disabled:opacity-60 focus-visible:[box-shadow:var(--focus-ring)]"
+    >
+      <Box size={11} />
+      {offer.label[language === 'tr' ? 'tr' : 'en']} ({offer.parts.length})
+      {state === 'done' ? ' ✓' : ''}
+    </button>
+  );
+}
 
 export function AegisFactsCard({ data, language }: { data: AegisFactsPayload; language: string }) {
   const lang = language === 'tr' ? 'tr' : 'en';
@@ -60,6 +88,11 @@ export function AegisFactsCard({ data, language }: { data: AegisFactsPayload; la
           ))}
         </tbody>
       </table>
+      {!!data.offers?.length && (
+        <div className="flex flex-wrap gap-1 border-t border-[var(--line)] px-2 py-1.5">
+          {data.offers.map((o, i) => <OfferButton key={i} offer={o} language={language} />)}
+        </div>
+      )}
       {(inputs.length > 0 || data.assumptions.length > 0) && (
         <div className="border-t border-[var(--line)] px-2 py-1 text-[9.5px] leading-snug text-[var(--muted)]">
           {inputs.length > 0 && (

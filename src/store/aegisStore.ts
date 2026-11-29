@@ -35,10 +35,13 @@ async function tryEngineAgent(
   language: string,
   pathname: string,
   push: (m: AegisMessage) => void,
+  navigate?: (href: string) => void,
 ): Promise<boolean> {
   const agent = await import('@/lib/ai/planner/agent');
   const quick = await agent.quickRoute(userText);
-  if (!quick.computeLike) return false;
+  // computing requests, and building floor plans (the plan engine draws, the AI only reads the brief)
+  const isArch = quick.plan[0]?.tool === 'generator:arch-plan';
+  if (!quick.computeLike && !isArch) return false;
   const conn = getActiveConnection();
   const llm = conn.ready
     ? (messages: Parameters<typeof streamChat>[0]['messages'], o: { maxTokens: number; temperature: number }) =>
@@ -54,6 +57,13 @@ async function tryEngineAgent(
     cardBudget: conn.provider === 'ollama' ? 1800 : 3600,
   });
   if (!out.facts.length && !out.actions.length) return false;
+  // an engine-drawn 2D result is appended to the 2D editor (never replacing the drawing)
+  const draw2d = out.actions.find((a) => a.kind === 'cad2d-entities');
+  if (draw2d && draw2d.kind === 'cad2d-entities') {
+    const { appendCadEntities } = await import('@/lib/ai/applyActions');
+    await appendCadEntities(draw2d.entities);
+    if (!pathname.startsWith('/cad-editor')) navigate?.('/cad-editor/');
+  }
   const nav = out.actions.find((a) => a.kind === 'navigate');
   const isTr = language === 'tr';
   push({
@@ -61,7 +71,13 @@ async function tryEngineAgent(
     sender: 'ai',
     timestamp: now(),
     text: out.brief,
-    facts: { facts: out.facts, assumptions: out.assumptions, planSource: out.planSource, tools: out.plan.map((s) => s.tool) },
+    facts: {
+      facts: out.facts,
+      assumptions: out.assumptions,
+      planSource: out.planSource,
+      tools: out.plan.map((s) => s.tool),
+      offers: out.actions.filter((a) => a.kind === 'design-parts'),
+    },
     intent: (nav && nav.kind === 'navigate' && !pathname.startsWith(nav.route.replace(/\/$/, ''))
       ? { actionUrl: nav.route, actionLabel: nav.label[isTr ? 'tr' : 'en'], assumptionsMade: [] }
       : { actionUrl: null, assumptionsMade: [] }) as unknown as CopilotIntent,
@@ -164,7 +180,7 @@ export const useAegisStore = create<AegisState>((set, get) => ({
     //      deterministic engines (the AI, if connected, only plans). Works offline.
     set({ isThinking: true, thinkingSteps: [] });
     try {
-      if (await tryEngineAgent(userText, language, pathname, push)) {
+      if (await tryEngineAgent(userText, language, pathname, push, navigate)) {
         set({ isThinking: false });
         return;
       }

@@ -18,7 +18,7 @@ import type { Capability } from '../capabilities/types';
 import { executeStep, type PlanStep } from '../tools/executor';
 import { fmt, type Fact, type ToolAction, type ToolResult } from '../tools/facts';
 import { extractJson, plannerSystemPrompt, repairMessage, validatePlan } from './protocol';
-import { routeRequest } from './router';
+import { routeRequest, bindArgs } from './router';
 import { retrieveExamples } from '../grounding/examples';
 import type { ChatMessage } from '../providers';
 
@@ -174,9 +174,21 @@ export async function runAgent(reqIn: AgentRequest): Promise<AgentOutcome> {
   let planErrors: string[] = [];
   const llmPlan = await planWithLlm(req, retriever, ranked);
   if (llmPlan && llmPlan.steps.length) {
-    plan = llmPlan.steps;
+    // The LLM chose the tools; numbers written in the request with units are extracted
+    // deterministically and win over the model's copy (small models write "160" for
+    // 160 bar into an MPa argument, or drop Ø values). The model only fills the rest.
+    plan = llmPlan.steps.map((s) => {
+      const cap = retriever.byId.get(s.tool);
+      if (!cap || !cap.inputs.length) return s;
+      const grounded = bindArgs(cap, req.query, route.quantities);
+      for (const [k, v] of Object.entries(grounded)) {
+        if (k === 'prompt') continue;
+        if (s.args[k] !== undefined && s.args[k] !== v) planErrors.push(`${s.tool}.${k}: model ${String(s.args[k])} → text ${String(v)}`);
+      }
+      return { tool: s.tool, args: { ...s.args, ...Object.fromEntries(Object.entries(grounded).filter(([k]) => k !== 'prompt' || s.args.prompt === undefined)) } };
+    });
     planSource = llmPlan.source;
-    planErrors = llmPlan.errors;
+    planErrors = [...llmPlan.errors, ...planErrors];
   } else {
     plan = route.plan;
     planErrors = llmPlan?.errors ?? [];

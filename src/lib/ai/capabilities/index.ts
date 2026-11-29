@@ -22,6 +22,10 @@ import {
 } from './sources';
 import { UDA_MANIFESTS } from './manifests';
 import { ENGINE_TOOLS, GENERATOR_CAPS } from '../tools/engines';
+import { installArchPlanAdapter, ARCH_INPUTS } from '../tools/archAdapter';
+
+// the real floor-plan engine answers generator:arch-plan
+installArchPlanAdapter();
 import { listNodes } from '@/flow/nodes/Registry';
 import { CALCULATOR_REGISTRY } from '@/calculators/registry';
 import { CALCULATOR_REGISTRY_V2 } from '@/calculators/registry-v2';
@@ -40,7 +44,7 @@ export function buildCapabilityIndex(): Promise<Capability[]> {
   built = (async () => {
     const caps: Capability[] = [];
     caps.push(...Object.values(ENGINE_TOOLS).map((t) => t.capability));
-    caps.push(...GENERATOR_CAPS);
+    caps.push(...GENERATOR_CAPS.map((c) => (c.id === 'generator:arch-plan' ? { ...c, inputs: ARCH_INPUTS, standards: ['TS 9111', 'Planlı Alanlar İmar Yönetmeliği'] } : c)));
     caps.push(...flowNodeCapabilities(listNodes()));
 
     const v1 = CALCULATOR_REGISTRY as unknown as Record<string, CalcSchemaLike>;

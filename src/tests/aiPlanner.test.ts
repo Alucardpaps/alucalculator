@@ -152,15 +152,28 @@ describe('executor + parameter bus', () => {
     expect(res.facts.find((f) => f.key === 'bolt-stress.stressArea' && !f.input)?.value as number).toBeCloseTo(84.3, 0);
   });
 
-  it('architectural plans go through the adapter when registered, else to the 2D drafter', async () => {
+  it('architectural plans run the real floor-plan engine: 2D entities + 3D massing offer', async () => {
     const r = await getRetriever();
     const cap = r.byId.get('generator:arch-plan')!;
-    const before = await executeStep(cap, { tool: cap.id, args: {} }, '2+1 daire planı');
-    expect(before.actions[0]).toEqual({ kind: 'cad', target: '2d', prompt: '2+1 daire planı' });
-    registerArchPlanAdapter((p) => ({ ok: true, capabilityId: cap.id, facts: [{ key: 'arch.rooms', label: { en: 'Rooms', tr: 'Oda' }, value: 3, unit: '-', source: cap.id }], assumptions: [], warnings: [], actions: [] }));
-    const after = await executeStep(cap, { tool: cap.id, args: {} }, '2+1 daire planı');
-    expect(after.facts[0].value).toBe(3);
-    registerArchPlanAdapter(null);
+    const res = await executeStep(cap, { tool: cap.id, args: {} }, '3 katlı her katta 4 daireli 110 m² apartman kat planı çiz');
+    expect(res.facts.find((f) => f.key === 'arch.floors')?.value).toBe(3);
+    expect(res.facts.find((f) => f.key === 'arch.units_per_floor')?.value).toBe(4);
+    expect(res.facts.find((f) => f.key === 'arch.rooms')!.value as number).toBeGreaterThan(10);
+    const draw = res.actions.find((a) => a.kind === 'cad2d-entities');
+    expect(draw && draw.kind === 'cad2d-entities' && draw.entities.length).toBeGreaterThan(50);
+    const mass = res.actions.find((a) => a.kind === 'design-parts');
+    expect(mass && mass.kind === 'design-parts' && mass.parts.length).toBeGreaterThan(3);
+    // a part drawing is handed to the 2D drafter
+    const part = await executeStep(cap, { tool: cap.id, args: {} }, 'DN50 PN16 flanş çiz');
+    expect(part.actions[0]).toMatchObject({ kind: 'cad', target: '2d' });
+    // the LLM may fill programme fields; text still wins for what it states
+    const ai = await executeStep(cap, { tool: cap.id, args: { floors: 5, unitAreaM2: 90 } }, '2 katlı apartman planı');
+    expect(ai.facts.find((f) => f.key === 'arch.floors')?.value).toBe(2);
+    expect(ai.facts.find((f) => f.key === 'arch.unit_area')?.value).toBe(90);
+    registerArchPlanAdapter((p) => ({ ok: true, capabilityId: cap.id, facts: [{ key: 'x', label: { en: 'x', tr: 'x' }, value: 1, unit: '-', source: cap.id }], assumptions: [], warnings: [], actions: [] }));
+    expect((await executeStep(cap, { tool: cap.id, args: {} }, 'plan')).facts[0].key).toBe('x');
+    const { installArchPlanAdapter } = await import('@/lib/ai/tools/archAdapter');
+    installArchPlanAdapter();
   });
 });
 
