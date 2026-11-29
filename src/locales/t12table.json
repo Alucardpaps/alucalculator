@@ -149208,5 +149208,56 @@
     "de": "Vom Parameterbus",
     "es": "Del bus de parámetros",
     "fr": "Depuis le bus de paramètres"
+  },
+  "Connect": {
+    "tr": "Bağla"
+  },
+  "Send to Flow": {
+    "tr": "Flow’a gönder"
+  },
+  "Send to 2D": {
+    "tr": "2D’ye gönder"
+  },
+  "Send to 3D": {
+    "tr": "3D’ye gönder"
+  },
+  "No linked engine for this page yet": {
+    "tr": "Bu sayfa için bağlı motor henüz yok"
+  },
+  "No AI connection — open /ai-connect first.": {
+    "tr": "AI bağlantısı yok — önce /ai-connect sayfasından bağlanın."
+  },
+  "Curated (few-shot)": {
+    "tr": "Seçilmiş (few-shot)"
+  },
+  "Held-out v2 (never tuned)": {
+    "tr": "Ayrılmış v2 (hiç ayarlanmadı)"
+  },
+  "Held-out v1 (tuned once)": {
+    "tr": "Ayrılmış v1 (bir kez ayarlandı)"
+  },
+  "AeGiS grounding set": {
+    "tr": "AeGiS örnek seti"
+  },
+  "domains": {
+    "tr": "alan"
+  },
+  "Each example is a request, the correct engine plan and the expected results. The AI uses them as few-shot examples; this runner checks that the right engine and arguments are chosen.": {
+    "tr": "Her örnek bir istek, doğru motor planı ve beklenen sonuçtur. AI bunları örnek olarak kullanır; bu değerlendirme doğru motorun ve argümanların seçildiğini kontrol eder."
+  },
+  "Run offline (deterministic router)": {
+    "tr": "Çevrimdışı çalıştır (deterministik yönlendirici)"
+  },
+  "Run with my AI connection": {
+    "tr": "AI bağlantımla çalıştır"
+  },
+  "tool": {
+    "tr": "araç"
+  },
+  "args": {
+    "tr": "arg."
+  },
+  "Show examples": {
+    "tr": "Örnekleri göster"
   }
 }

@@ -45,6 +45,7 @@ import {
 import { downloadFile } from '@/design-studio/exporter';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
+import { GroundingEvalPanel } from './aiGuide/GroundingEvalPanel';
 
 interface AegisCadTrainingModalProps {
   isOpen: boolean;
@@ -373,6 +374,9 @@ export function AegisCadTrainingModal({ isOpen, onClose, initialTab = '3d' }: Ae
 
           {activeTab === 'examples' && (
             <div className="space-y-3">
+              <div className="rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-0)] p-3">
+                <GroundingEvalPanel language={language} />
+              </div>
               <Section title={tx(UI.whatFor)}>
                 <p className="text-[var(--ink)]">{tx(UI.tabExamplesPurpose)}</p>
               </Section>
