@@ -356,6 +356,14 @@ import {
   loadAllCADGeometries,
 } from './cadGeometryStorage';
 
+/** Geometry instances already written to IndexedDB (one write per mesh, not per persist). */
+const persistedMeshes = new WeakSet<THREE.BufferGeometry>();
+function persistMeshOnce(partId: string, g: THREE.BufferGeometry | undefined) {
+  if (typeof window === 'undefined' || !g || !g.isBufferGeometry || !g.attributes?.position || persistedMeshes.has(g)) return;
+  persistedMeshes.add(g);
+  saveCADGeometry(partId, g).catch(() => persistedMeshes.delete(g));
+}
+
 export type DesignKind =
   | 'box' | 'cylinder' | 'tube' | 'cone' | 'sphere' | 'torus' | 'pyramid' | 'wedge'
   | 'plate' | 'hex-prism' | 'trapezoid' | 'L-bracket' | 'U-channel' | 'I-beam' | 'T-beam'
@@ -3482,6 +3490,7 @@ export const useDesignStore = create<DesignState>()(
       if (loaded && loaded.size > 0) {
         loaded.forEach((geom, partId) => {
           customCADGeometries.set(partId, geom);
+          persistedMeshes.add(geom); // came from IndexedDB: no need to write it back
         });
         set((s) => {
           const updatedParts = s.parts.map((p) => {
@@ -4653,6 +4662,9 @@ export const useDesignStore = create<DesignState>()(
   name: 'alucalc-design-studio-parts-v1',
   partialize: (state) => ({
     parts: state.parts.map((p) => {
+      // meshes are not JSON-persisted: make sure generated ones (shaft/cylinder transfers,
+      // AeGiS parts, CSG results) are in IndexedDB so they survive a reload
+      persistMeshOnce(p.id, (customCADGeometries.get(p.id) ?? p.customGeometry) as THREE.BufferGeometry | undefined);
       if (p.customGeometry) {
         const { customGeometry, ...rest } = p;
         return rest;

@@ -166,10 +166,12 @@ export function ModulePageSeoShell({ slug, seo }: { slug: string; seo: ModuleSeo
           ))}
         </div>
 
+        {/* AI + 3D/2D/Flow links derived from the registries (loaded on open); wraps on narrow screens */}
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 font-mono">
+          <ModuleConnectBar language={language} title={displayTitle} route={seo.canonicalSlug && seo.canonicalSlug !== "/" ? seo.canonicalSlug : `/${slug}/`} />
+        </div>
         {/* Right: Quick Jumps & Guide Triggers */}
         <div className="flex items-center gap-1.5 shrink-0 ml-auto font-mono">
-          {/* AI + 3D/2D/Flow links derived from the registries (loaded on open) */}
-          <ModuleConnectBar language={language} title={displayTitle} route={seo.canonicalSlug && seo.canonicalSlug !== "/" ? seo.canonicalSlug : `/${slug}/`} />
           {/* Methodology & Formula Jump Button */}
           <button
             type="button"
