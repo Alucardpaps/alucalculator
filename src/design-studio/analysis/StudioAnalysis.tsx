@@ -9,7 +9,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useDesignStore } from '../designStore';
 import AnalysisWorkspace from './AnalysisWorkspace';
 import { sampleSources, type AnalysisSource } from './importSource';
-import { partToSurface } from './partSurface';
+import { partToSurfaceAsync } from './partSurface';
 
 export interface StudioAnalysisProps {
   onClose?: () => void;
@@ -36,7 +36,7 @@ export default function StudioAnalysis({ onClose, withSamples, allowImport, titl
       // read the part at analysis time so the latest edit is used
       getSurface: () => {
         const cur = useDesignStore.getState().parts.find((x) => x.id === p.id) ?? p;
-        return partToSurface(cur);
+        return partToSurfaceAsync(cur);
       },
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -50,10 +50,10 @@ export default function StudioAnalysis({ onClose, withSamples, allowImport, titl
       name: `⧉ ${visible.length} parts — whole assembly`,
       origin: 'assembly' as const,
       getSurface: () => { throw new Error('assembly'); },
-      getAssembly: () => {
+      getAssembly: async () => {
         const out = [];
         for (const p of useDesignStore.getState().parts.filter((x) => x.visible)) {
-          try { out.push({ name: p.name || p.kind, materialId: p.materialId, surface: partToSurface(p) }); }
+          try { out.push({ name: p.name || p.kind, materialId: p.materialId, surface: await partToSurfaceAsync(p) }); }
           catch { /* parts without solid geometry (sketches, references) are skipped */ }
         }
         return out;

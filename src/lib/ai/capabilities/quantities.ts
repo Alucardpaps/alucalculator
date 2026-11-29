@@ -19,6 +19,8 @@ export interface Quantity {
   /** folded words right after the quantity */
   after: string;
   index: number;
+  /** ISO metric thread designation ("M12", "M12x1.25"): pitch given or null = coarse */
+  metricThread?: { pitch: number | null };
 }
 
 interface UnitRule {
@@ -86,8 +88,11 @@ export function extractQuantities(text: string): Quantity[] {
     const i = m.index ?? 0;
     if (overlaps(i, i + m[0].length)) continue;
     taken.push([i, i + m[0].length]);
-    out.push({ value: num(m[1]), port: 'diameter_mm', raw: m[0], context: ctxBefore(i), after: ctxAfter(i + m[0].length), index: i });
-    if (m[2]) out.push({ value: num(m[2]), port: 'length_mm', raw: m[0], context: ctxBefore(i), after: 'length', index: i + 1 });
+    // M12x1.25 → fine pitch 1.25; M12x50 → length 50 (a pitch is never above 6 mm)
+    const second = m[2] ? num(m[2]) : null;
+    const pitch = second !== null && second <= 6 ? second : null;
+    out.push({ value: num(m[1]), port: 'diameter_mm', raw: m[0], context: ctxBefore(i), after: ctxAfter(i + m[0].length), index: i, metricThread: { pitch } });
+    if (second !== null && pitch === null) out.push({ value: second, port: 'length_mm', raw: m[0], context: ctxBefore(i), after: 'length', index: i + 1 });
   }
   for (const m of f.matchAll(QTY_RE)) {
     const i = m.index ?? 0;

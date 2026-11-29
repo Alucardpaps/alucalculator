@@ -187,3 +187,15 @@ describe('retrieval budget', () => {
     expect(cardsWithinBudget(ranked, 600).length).toBeLessThanOrEqual(900);
   });
 });
+
+describe('metric threads (ISO 261/262)', () => {
+  it('"M12" binds the coarse pitch 1.75; "M12x1.25" the stated fine pitch; "M12x50" a length', async () => {
+    const coarse = await runAgent({ query: 'M12 cıvata 25 kN çekme yükü gerilme', language: 'tr' });
+    expect(coarse.plan[0]).toMatchObject({ tool: 'calc:bolt-stress', args: { diameter: 12, pitch: 1.75, load: 25 } });
+    expect(coarse.facts.find((f) => f.key === 'bolt-stress.stressArea' && !f.input)!.value as number).toBeCloseTo(84.3, 0);
+    const fine = await runAgent({ query: 'M12x1.25 cıvata 25 kN çekme yükü gerilme', language: 'tr' });
+    expect(fine.plan[0].args.pitch).toBe(1.25);
+    const q = extractQuantities('M12x50 cıvata');
+    expect(q.map((x) => [x.port, x.value])).toEqual([['diameter_mm', 12], ['length_mm', 50]]);
+  });
+});

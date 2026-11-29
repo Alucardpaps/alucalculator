@@ -13,7 +13,7 @@
 import { tokenize } from '../capabilities/text';
 import type { PlanStep } from '../tools/executor';
 
-export const GROUNDING_VERSION = '2026.11.29-1';
+export const GROUNDING_VERSION = '2026.11.29-2';
 
 export interface GroundingExample {
   id: string;
@@ -121,4 +121,25 @@ export const GROUNDING_HOLDOUT: GroundingExample[] = [
   { id: 'ho-arch-tr', domain: 'arch', lang: 'tr', request: '120 m² iki yatak odalı ev planı çiz', plan: [{ tool: 'generator:arch-plan', args: {} }] },
   { id: 'ho-nav-en', domain: 'nav', lang: 'en', request: 'open the press fit calculator', plan: [{ tool: 'tool:press-fit', args: {} }] },
   { id: 'ho-fea-tr', domain: 'fea', lang: 'tr', request: 'parçanın termal gerilme analizini yap', plan: [{ tool: 'fea:thermo-mechanical', args: {} }] },
+];
+
+/**
+ * Held-out set v2 — written after the router fixes of 2026-11-29 (motor "momenti",
+ * Turkish phrase suffixes, analysis-vs-generation, unit coverage, subject-noun hints).
+ * GROUNDING_HOLDOUT above was tuned against in that pass, so this set is the honest
+ * generalisation number. Never tune the router against it; add a v3 instead.
+ */
+export const GROUNDING_HOLDOUT_2: GroundingExample[] = [
+  { id: 'h2-bolt-tr', domain: 'bolt', lang: 'tr', request: 'M16 civata 40 kN eksenel kuvvet altında gerilme ne olur', plan: [{ tool: 'calc:bolt-stress', args: { diameter: 16, pitch: 2, load: 40 } }], mustArgs: { diameter: 16, pitch: 2, load: 40 } },
+  { id: 'h2-brg-en', domain: 'bearing', lang: 'en', request: 'how long will a bearing last with 3.5 kN radial load at 960 rpm', plan: [{ tool: 'flow:mech-bearing-life', args: { Fr: 3500, rpm: 960 } }], mustArgs: { Fr: 3500, rpm: 960 }, alts: [{ tool: 'flow:mech-iso281-bearing', mustArgs: { Fr: 3500, rpm: 960 } }, { tool: 'calc:bearings', mustArgs: { Fr: 3500, rpm: 960 } }] },
+  { id: 'h2-shaft-tr', domain: 'shaft', lang: 'tr', request: '4 kW 720 d/dk redüktör çıkış mili, rulman yerleri Ø45, toplam boy 350 mm', plan: [{ tool: 'engine:shaft', args: { P: 4, rpm: 720, d: 45, L: 350 } }], mustArgs: { P: 4, rpm: 720, d: 45, L: 350 } },
+  { id: 'h2-cyl-en', domain: 'cylinder', lang: 'en', request: 'pneumatic cylinder 6 bar, 63 mm bore, 300 mm stroke: how much force', plan: [{ tool: 'engine:cylinder', args: { medium: 'pneumatic', p: 0.6, D: 63, stroke: 300 } }], mustArgs: { p: 0.6, D: 63, stroke: 300 } },
+  { id: 'h2-spring-en', domain: 'spring', lang: 'en', request: 'compression spring, wire 3 mm, mean diameter 24 mm, 150 N load', plan: [{ tool: 'flow:mech-spring-design', args: { d: 3, D: 24, F: 150 } }], mustArgs: { F: 150 }, alts: [{ tool: 'flow:mech-en13906-spring', mustArgs: { F2: 150 } }, { tool: 'calc:spring-design', mustArgs: { F: 150 } }] },
+  { id: 'h2-col-tr', domain: 'beam', lang: 'tr', request: '2,5 m boyunda kolon 80 kN eksenel yükte burkulur mu', plan: [{ tool: 'flow:mech-column-buckling', args: { L: 2500, P: 80000 } }], mustArgs: { L: 2500, P: 80000 }, alts: [{ tool: 'calc:column-buckling', mustArgs: { length: 2500, axialLoad: 80 } }] },
+  { id: 'h2-pt-en', domain: 'drive', lang: 'en', request: 'what torque does a 30 kW motor give at 1470 rpm', plan: [{ tool: 'flow:mech-power-torque', args: { power_kw: 30, rpm: 1470 } }], mustArgs: { power_kw: 30, rpm: 1470 }, alts: [{ tool: 'calc:torque_calculation', mustArgs: { P: 30, n: 1470 } }] },
+  { id: 'h2-arch-en', domain: 'arch', lang: 'en', request: 'draw a 5 storey residential block with 2 flats per floor, 120 m² each', plan: [{ tool: 'generator:arch-plan', args: {} }] },
+  { id: 'h2-3d-en', domain: 'cad3d', lang: 'en', request: 'model a mounting bracket with two slots', plan: [{ tool: 'generator:text-to-cad-3d', args: {} }] },
+  { id: 'h2-fea-en', domain: 'fea', lang: 'en', request: 'check the stress in my part with a static FEA', plan: [{ tool: 'fea:structural', args: {} }] },
+  { id: 'h2-nav-tr', domain: 'nav', lang: 'tr', request: 'sıkı geçme hesabını aç', plan: [{ tool: 'tool:press-fit', args: {} }] },
+  { id: 'h2-weld-en', domain: 'weld', lang: 'en', request: 'fillet weld with 4 mm throat and 120 mm length under 25 kN — is it safe?', plan: [{ tool: 'flow:mech-weld-joint', args: { F: 25000, L: 120 } }], mustArgs: { F: 25000, L: 120 }, alts: [{ tool: 'calc:welding-fillet', mustArgs: { F: 25000, L: 120, a: 4 } }] },
 ];

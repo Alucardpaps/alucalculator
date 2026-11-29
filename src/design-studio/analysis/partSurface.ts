@@ -5,7 +5,8 @@
  */
 
 import * as THREE from 'three';
-import type { DesignPart } from '../designStore';
+import { customCADGeometries, type DesignPart } from '../designStore';
+import { loadCADGeometry } from '../cadGeometryStorage';
 import { createCustomGeometry } from '../geometryFactory';
 import type { SurfaceMesh } from '@/engines/fea/solid/types';
 
@@ -19,6 +20,24 @@ export function partToSurface(part: DesignPart): SurfaceMesh {
     new THREE.Vector3(part.scale?.x ?? 1, part.scale?.y ?? 1, part.scale?.z ?? 1),
   );
   return geometryToSurface(geom, m, 10);
+}
+
+/**
+ * Like partToSurface, but first waits for an imported / transferred mesh (e.g. a /shafts
+ * solid) to be restored from IndexedDB. Without this, a part opened right after a page
+ * load is analysed as the factory's placeholder box (40 × 40 × 20 mm, 32 cm³).
+ */
+export async function partToSurfaceAsync(part: DesignPart): Promise<SurfaceMesh> {
+  const needsStoredMesh =
+    part.kind === 'imported-model' &&
+    !customCADGeometries.has(part.id) &&
+    !(part.customGeometry && ((part.customGeometry as THREE.BufferGeometry).isBufferGeometry || part.customGeometry.data || part.customGeometry.attributes));
+  if (needsStoredMesh) {
+    const g = await loadCADGeometry(part.id);
+    if (!g) throw new Error('The 3D mesh of this part is not available yet — open it in the 3D studio once, then analyse.');
+    customCADGeometries.set(part.id, g);
+  }
+  return partToSurface(part);
 }
 
 /** BufferGeometry (indexed or not) → SurfaceMesh, applying `matrix` then `scale`. */

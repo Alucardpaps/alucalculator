@@ -91,7 +91,8 @@ export function createRetriever(caps: Capability[]): CapabilityRetriever {
         if (qUnits.size && d.units.size) {
           let hit = 0;
           for (const u of qUnits) if (d.units.has(u)) hit++;
-          s *= 1 + 0.25 * hit;
+          // an engine that takes *every* quantity in the request is the better answer
+          s *= 1 + 0.25 * hit + 0.6 * (hit / qUnits.size);
           if (d.cap.computes) s *= 1.1;
         }
         s *= DOMAIN_PRIOR[d.cap.domain];

@@ -70,13 +70,13 @@ const SYNONYM_GROUPS: string[][] = [
   ['spline', 'kanalli mil', 'yiv'],
   ['spring', 'yay', 'helezon'],
   ['compression', 'basma', 'bası', 'compressive'],
-  ['open', 'ac', 'acar', 'git', 'goster', 'sayfa', 'sayfasi', 'page'],
+  ['open', 'git', 'goster', 'sayfa', 'sayfasi', 'page'],
   ['beam', 'kiris', 'putrel'],
   ['column', 'kolon', 'sutun', 'buckling', 'burkulma', 'flambaj'],
   ['deflection', 'sehim', 'cokme', 'egilme miktari'],
   ['bending', 'egilme', 'moment'],
   ['torsion', 'burulma', 'twist'],
-  ['torque', 'tork', 'dondurme momenti', 'moment'],
+  ['torque', 'tork', 'dondurme moment', 'motor moment', 'motorun moment', 'mil moment', 'burulma moment'],
   ['power', 'guc', 'kw', 'beygir', 'hp'],
   ['speed', 'devir', 'rpm', 'hiz', 'velocity'],
   ['force', 'kuvvet', 'yuk', 'yuku', 'yukler', 'load', 'itme', 'cekme'],
@@ -166,9 +166,15 @@ for (const g of SYNONYM_GROUPS) {
     if (!f.includes(' ')) SYN.set(stem(f), SYN.get(stem(f)) ?? head);
   }
 }
-/** Multi-word phrases rewritten before tokenising. */
+/**
+ * Multi-word phrases rewritten before tokenising. The last word may carry a Turkish
+ * suffix ("köşe kaynağı" → "kose kaynag|i": the stem before ğ/g softening is matched too).
+ */
+const softenTail = (w: string) => w.replace(/k$/, '[kg]').replace(/t$/, '[td]').replace(/p$/, '[pb]').replace(/c$/, '[cç]');
 const PHRASES: Array<[RegExp, string]> = SYNONYM_GROUPS.flatMap((g) =>
-  g.filter((w) => w.includes(' ')).map((w) => [new RegExp(`\\b${fold(w).replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`, 'g'), ` ${g[0]} `] as [RegExp, string]),
+  g
+    .filter((w) => w.includes(' '))
+    .map((w) => [new RegExp(`\\b${softenTail(fold(w).replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&'))}\\w*\\b`, 'g'), ` ${g[0]} `] as [RegExp, string]),
 );
 
 export function canonicalToken(t: string): string {
