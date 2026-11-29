@@ -425,6 +425,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
   onOutputsChange,
   onFormulaChange,
   formulas,
+  compact,
 }) => {
   if (!schema || !schema.inputs) {
     return (
@@ -947,9 +948,10 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
               <p className={styles.domain}>{translatedCategory}</p>
             </div>
           </div>
-          <div className="px-3 pb-2">
+          {/* not inside compact hosts (Flow calculator nodes) */}
+          {!compact && <div className="px-3 pb-2">
             <ModuleConnectBar language={language} title={translatedTitle} calcId={schema.id} values={inputValues} />
-          </div>
+          </div>}
 
           <div className={styles.section}>
             <div className={styles.sectionTitle}>
