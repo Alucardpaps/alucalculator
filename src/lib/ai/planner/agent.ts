@@ -35,6 +35,8 @@ export interface AgentRequest {
   cardBudget?: number;
   /** ask the LLM for a short commentary on the facts (default: when llm is set) */
   commentary?: boolean;
+  /** per-call LLM time limit (small local models on CPU are slow) */
+  llmTimeoutMs?: number;
 }
 
 export type PlanSource = 'llm' | 'llm-repaired' | 'router';
@@ -50,6 +52,8 @@ export interface AgentOutcome {
   assumptions: string[];
   warnings: string[];
   answer: string;
+  /** answer without the facts list (UI renders facts as a card) */
+  brief: string;
   /** numbers in the commentary that no engine produced */
   unverified: string[];
 }
@@ -137,7 +141,29 @@ export function markUnverified(text: string, unverified: string[]): string {
   return text.replace(STD_RE, (s) => `\u0000${s}\u0001`).replace(/(\u0000[^\u0001]*\u0001)|(-?\d+(?:[.,]\d+)?(?:e[+-]?\d+)?)/gi, (all, std, n) => (std ? std : set.has(n) ? `${n}⁽?⁾` : n)).replace(/[\u0000\u0001]/g, '');
 }
 
-export async function runAgent(req: AgentRequest): Promise<AgentOutcome> {
+/**
+ * One failure (sign-in refused, provider down, timeout) disables the LLM for the rest
+ * of this request, so the user never sees a second consent dialog or a stalled answer.
+ */
+function guardLlm(llm: LlmFn | null | undefined, timeoutMs: number): LlmFn | null {
+  if (!llm) return null;
+  let down = false;
+  return async (messages, o) => {
+    if (down) throw new Error('llm unavailable');
+    try {
+      return await Promise.race([
+        llm(messages, o),
+        new Promise<never>((_, rej) => setTimeout(() => rej(new Error('llm timeout')), timeoutMs)),
+      ]);
+    } catch (e) {
+      down = true;
+      throw e;
+    }
+  };
+}
+
+export async function runAgent(reqIn: AgentRequest): Promise<AgentOutcome> {
+  const req: AgentRequest = { ...reqIn, llm: guardLlm(reqIn.llm, reqIn.llmTimeoutMs ?? 90_000) };
   const retriever = await getRetriever();
   const lang = lang2(req.language);
   const route = routeRequest(req.query, retriever);
@@ -179,6 +205,7 @@ export async function runAgent(req: AgentRequest): Promise<AgentOutcome> {
   if (assumptions.length) parts.push(`${lang === 'tr' ? 'Varsayımlar' : 'Assumptions'}: ${assumptions.slice(0, 6).join('; ')}`);
   if (errors.length) parts.push(`⚠ ${errors.join('; ')}`);
   let answer = parts.join('\n\n');
+  let brief = parts.filter((p) => p !== table).join('\n\n');
   let unverified: string[] = [];
 
   if (req.llm && (req.commentary ?? true) && facts.length) {
@@ -194,12 +221,13 @@ export async function runAgent(req: AgentRequest): Promise<AgentOutcome> {
       const text = comment.trim();
       if (text) {
         unverified = findUnverifiedNumbers(text, facts, req.query);
-        answer += `\n\n${markUnverified(text, unverified)}`;
-        if (unverified.length) answer += `\n\n⁽?⁾ ${lang === 'tr' ? 'Bu sayılar bir motordan gelmiyor — doğrulanmadı.' : 'These numbers did not come from an engine — unverified.'}`;
+        const note = unverified.length ? `\n\n⁽?⁾ ${lang === 'tr' ? 'Bu sayılar bir motordan gelmiyor — doğrulanmadı.' : 'These numbers did not come from an engine — unverified.'}` : '';
+        answer += `\n\n${markUnverified(text, unverified)}${note}`;
+        brief += `\n\n${markUnverified(text, unverified)}${note}`;
       }
     } catch {
       /* commentary is optional */
     }
   }
-  return { plan, planSource, planErrors, ranked, results, facts, actions, assumptions, warnings, answer, unverified };
+  return { plan, planSource, planErrors, ranked, results, facts, actions, assumptions, warnings, answer, brief, unverified };
 }

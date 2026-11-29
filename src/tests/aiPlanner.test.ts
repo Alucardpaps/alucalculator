@@ -85,6 +85,24 @@ describe('agent pipeline', () => {
     expect(push.value as number).toBeGreaterThan(70000);
   });
 
+  it('a failing provider is asked once, then the router answers (no second sign-in prompt)', async () => {
+    let calls = 0;
+    const llm: LlmFn = async () => {
+      calls++;
+      throw new Error('sign-in cancelled');
+    };
+    const out = await runAgent({ query: 'Ø40 mil 120 Nm tork 1450 d/dk', language: 'tr', llm });
+    expect(out.planSource).toBe('router');
+    expect(out.facts.length).toBeGreaterThan(0);
+    expect(calls).toBe(1);
+  });
+
+  it('a hanging provider times out', async () => {
+    const llm: LlmFn = () => new Promise(() => {});
+    const out = await runAgent({ query: '7.5 kW 1450 rpm torque', language: 'en', llm, llmTimeoutMs: 50 });
+    expect(out.planSource).toBe('router');
+  });
+
   it('works with no AI connection at all', async () => {
     const out = await runAgent({ query: '7,5 kW motor 1450 d/dk torku', language: 'tr' });
     expect(out.planSource).toBe('router');

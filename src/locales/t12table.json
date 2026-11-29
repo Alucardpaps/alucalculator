@@ -148337,5 +148337,83 @@
     "ja": "出口ゲージ圧 (Pa)",
     "ko": "출구 게이지 압력 (Pa)",
     "ar": "ضغط المخرج النسبي (Pa)"
+  },
+  "deterministic router": {
+    "tr": "deterministik yönlendirici",
+    "de": "deterministischer Router",
+    "es": "enrutador determinista",
+    "fr": "routeur déterministe"
+  },
+  "AI plan (repaired)": {
+    "tr": "AI planı (onarıldı)",
+    "de": "KI-Plan (repariert)",
+    "es": "plan IA (reparado)",
+    "fr": "plan IA (réparé)"
+  },
+  "AI plan": {
+    "tr": "AI planı",
+    "de": "KI-Plan",
+    "es": "plan IA",
+    "fr": "plan IA"
+  },
+  "Engine-verified results": {
+    "tr": "Motor doğrulamalı sonuçlar",
+    "de": "Vom Rechenkern geprüfte Ergebnisse",
+    "es": "Resultados verificados por el motor",
+    "fr": "Résultats vérifiés par le moteur"
+  },
+  "From your request": {
+    "tr": "İsteğinizden",
+    "de": "Aus Ihrer Anfrage",
+    "es": "De su solicitud",
+    "fr": "De votre demande"
+  },
+  "Assumed": {
+    "tr": "Varsayılan",
+    "de": "Angenommen",
+    "es": "Supuesto",
+    "fr": "Supposé"
+  },
+  "Connections — parameter bus": {
+    "tr": "Bağlantılar — parametre veriyolu",
+    "de": "Verbindungen — Parameterbus",
+    "es": "Conexiones — bus de parámetros",
+    "fr": "Connexions — bus de paramètres"
+  },
+  "values": {
+    "tr": "değer",
+    "de": "Werte",
+    "es": "valores",
+    "fr": "valeurs"
+  },
+  "links": {
+    "tr": "bağ",
+    "de": "Verknüpfungen",
+    "es": "enlaces",
+    "fr": "liens"
+  },
+  "Clear the bus": {
+    "tr": "Veriyolunu temizle",
+    "de": "Bus leeren",
+    "es": "Vaciar el bus",
+    "fr": "Vider le bus"
+  },
+  "No values yet. Solve a shaft in /shafts or a cylinder in /cylinders, or ask AeGiS — results appear here and feed the 3D studio, FEA and Flow.": {
+    "tr": "Henüz değer yok. /shafts’ta bir mil veya /cylinders’ta bir silindir çözün ya da AeGiS’e sorun — sonuçlar burada görünür ve 3D stüdyo, FEA ve Flow’u besler.",
+    "de": "Noch keine Werte. Lösen Sie eine Welle in /shafts oder einen Zylinder in /cylinders oder fragen Sie AeGiS — die Ergebnisse erscheinen hier und speisen 3D-Studio, FEA und Flow.",
+    "es": "Aún no hay valores. Resuelva un eje en /shafts o un cilindro en /cylinders, o pregunte a AeGiS: los resultados aparecen aquí y alimentan el estudio 3D, FEA y Flow.",
+    "fr": "Aucune valeur pour l’instant. Résolvez un arbre dans /shafts ou un vérin dans /cylinders, ou demandez à AeGiS — les résultats apparaissent ici et alimentent le studio 3D, la FEA et Flow."
+  },
+  "Connections": {
+    "tr": "Bağlantılar",
+    "de": "Verbindungen",
+    "es": "Conexiones",
+    "fr": "Connexions"
+  },
+  "From the parameter bus": {
+    "tr": "Parametre veriyolundan",
+    "de": "Vom Parameterbus",
+    "es": "Del bus de parámetros",
+    "fr": "Depuis le bus de paramètres"
   }
 }
