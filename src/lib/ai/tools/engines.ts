@@ -14,6 +14,7 @@ import { CylinderDesignEngine, type CylinderDesignInput } from '@/modules/mechan
 import { PowerTorqueNode } from '@/flow/nodes/Mechanical/mech-power-torque';
 import { publish } from '@/system/parameterBus';
 import { publishShaft } from '@/modules/mechanical/ShaftDesign/busAdapter';
+import { publishCylinder } from '@/modules/mechanical/CylinderDesign/busAdapter';
 
 type Args = Record<string, unknown>;
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
@@ -209,15 +210,7 @@ function runCylinder(args: Args): ToolResult {
     { key: 'cylinder.push_speed', label: { en: 'Extend speed', tr: 'Çıkış hızı' }, value: r.pushSpeedMPerSec, unit: 'm/s', port: 'velocity_m_s', source: src },
     { key: 'cylinder.port', label: { en: 'Port', tr: 'Port' }, value: r.recommendedPortSize, unit: '', source: src, standard: r.portThreadStandard },
   );
-  const base = { source: 'aegis', route: '/cylinders/', standard: 'ISO 6020-2', tier: 'normative' as const, verified: true };
-  publish([
-    { ...base, key: 'cylinder.bore', value: D, unit: 'diameter_mm', label: { en: 'Cylinder bore', tr: 'Silindir piston çapı' } },
-    { ...base, key: 'cylinder.rod', value: d, unit: 'diameter_mm', label: { en: 'Cylinder rod Ø', tr: 'Silindir mil çapı' } },
-    { ...base, key: 'cylinder.stroke', value: S, unit: 'length_mm', label: { en: 'Cylinder stroke', tr: 'Silindir stroku' } },
-    { ...base, key: 'cylinder.pressure', value: pMPa, unit: 'pressure_mpa', label: { en: 'Cylinder pressure', tr: 'Silindir basıncı' } },
-    { ...base, key: 'cylinder.push_force', value: pushN, unit: 'force_n', label: { en: 'Cylinder push force', tr: 'Silindir itme kuvveti' } },
-    { ...base, key: 'cylinder.pull_force', value: pullN, unit: 'force_n', label: { en: 'Cylinder pull force', tr: 'Silindir çekme kuvveti' } },
-  ]);
+  publishCylinder({ D, d, stroke: S, pMPa, pushN, pullN, bucklingSF: r.bucklingSafetyFactor, tubeSF: r.tubeYieldSafetyFactor, wallMm: r.tubeWallThicknessT }, 'aegis');
   out.actions.push({ kind: 'navigate', route: '/cylinders/', label: { en: 'Open cylinder designer', tr: 'Silindir tasarımını aç' } });
   return out;
 }

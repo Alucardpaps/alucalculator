@@ -39,6 +39,8 @@ import { SealEnvelopeSVG } from './SealEnvelopeSVG';
 import { ManufacturingPassportCard } from './ManufacturingPassportCard';
 import { CylinderReportModal } from './CylinderReportModal';
 import { CrossModuleBridge } from '@/system/crossModuleBridge';
+import { startCylinderBusSync, cylinderBusValues, linkCylinderTo3D, linkCylinderRodToShaft } from './busAdapter';
+import { registerPageContext } from '@/lib/ai/copilotEngine';
 import { ROD_TO_SHAFT_KEY, rodInputFromCylinder, rodShaftSegments } from '@/system/cylinderSolids';
 import { PneumaticCircuitPanels } from '@/components/modules/mechanical/paketC/PneumaticCircuitPanels';
 import { findPneumaticSize } from '@/data/mechanical/pneumaticCylinderSeries';
@@ -389,6 +391,16 @@ export default function CylinderDesignModule() {
         document.body.removeChild(link);
     };
 
+    // parameter bus: publish the solved cylinder; give AeGiS the live values
+    useEffect(() => {
+        const stop = startCylinderBusSync(useCylinderDesignStore);
+        const off = registerPageContext(() => {
+            const v = cylinderBusValues(useCylinderDesignStore.getState());
+            return v ? `CYLINDER (/cylinders, ISO 6020-2): bore Ø${v.D} mm, rod Ø${v.d} mm, stroke ${v.stroke} mm, p=${v.pMPa} MPa, push ${Math.round(v.pushN)} N, pull ${Math.round(v.pullN)} N, buckling SF ${v.bucklingSF.toFixed(2)}, tube SF ${v.tubeSF.toFixed(2)}` : null;
+        });
+        return () => { stop(); off(); };
+    }, []);
+
     // Check URL preset param
     useEffect(() => {
         if (typeof window !== 'undefined') {
@@ -422,6 +434,7 @@ export default function CylinderDesignModule() {
     // Open the piston rod in Shaft Design (/shafts) with the same segments the 3D export builds.
     const handleOpenRodInShafts = () => {
         if (!result) return;
+        linkCylinderRodToShaft();
         const rodInput = rodInputFromCylinder({
             rodD: rodDiameterD, strokeS, pistonLen: result.pistonLengthMm, glandLen: result.glandLengthMm,
             cushionLen: result.cushionLengthMm || Math.max(20, Math.round(boreDiameterD * 0.35)), rearCushion: hasCushioningRear,
@@ -436,6 +449,7 @@ export default function CylinderDesignModule() {
 
     const handleExportTo3D = () => {
         if (!result) return;
+        linkCylinderTo3D();
         // Real data, no bore-band guesses: tie-rod Ø and square head E from the ISO 6020-2 table
         // (Atos B137; the old list had bore 40 → E 65, the table says 63).
         const iso6020 = fluidMedium !== 'pneumatic_air' ? findIso6020Bore(boreDiameterD) : undefined;
