@@ -41,7 +41,7 @@ export interface MassingPart {
 }
 
 /**
- * Massing from the plan: params in mm, positions in studio units (cm = mm / 10, Y up,
+ * Massing from the plan: params and positions in mm (the studio renders mm / 10; Y up,
  * plan Y → −Z). Heuristic tier: geometry only, no structure.
  */
 export function planMassing(model: PlanModel, maxParts = 400): MassingPart[] {
@@ -58,7 +58,7 @@ export function planMassing(model: PlanModel, maxParts = 400): MassingPart[] {
     visible: true,
     locked: false,
     parentId: null,
-    position: { x: (x0 + x1) / 2 / 10, y: (baseY + h / 2) / 10, z: -((y0 + y1) / 2) / 10 },
+    position: { x: (x0 + x1) / 2, y: baseY + h / 2, z: -((y0 + y1) / 2) },
     rotation: { x: 0, y: 0, z: 0 },
     scale: { x: 1, y: 1, z: 1 },
     params: { width: Math.max(1, x1 - x0), height: Math.max(1, h), depth: Math.max(1, y1 - y0) },

@@ -199,3 +199,20 @@ describe('metric threads (ISO 261/262)', () => {
     expect(q.map((x) => [x.port, x.value])).toEqual([['diameter_mm', 12], ['length_mm', 50]]);
   });
 });
+
+describe('architectural massing geometry', () => {
+  it('walls stand on the slabs inside the footprint (positions in mm like the studio)', async () => {
+    const { runArchPlan } = await import('@/lib/ai/tools/archAdapter');
+    const res = runArchPlan('2 katlı her katta 2 daireli 90 m² apartman planı', {});
+    const mass = res.actions.find((a) => a.kind === 'design-parts');
+    const parts = (mass && mass.kind === 'design-parts' ? mass.parts : []) as Array<{ name: string; position: { x: number; y: number; z: number }; params: { width: number; height: number; depth: number } }>;
+    const slabs = parts.filter((p) => p.name.startsWith('Slab'));
+    const walls = parts.filter((p) => !p.name.startsWith('Slab'));
+    const s0 = slabs[0];
+    const inside = (p: (typeof parts)[number]) =>
+      Math.abs(p.position.x - s0.position.x) <= s0.params.width / 2 + 1 && Math.abs(p.position.z - s0.position.z) <= s0.params.depth / 2 + 1;
+    expect(walls.every(inside)).toBe(true);
+    expect(walls[0].params.height).toBe(2 * 3000);
+    expect(slabs[1].position.y - slabs[0].position.y).toBe(3000);
+  });
+});
