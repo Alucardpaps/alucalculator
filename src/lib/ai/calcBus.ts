@@ -35,7 +35,7 @@ export function publishCalculatorValues(calcId: string, title: string, inputs: F
       unit: port,
       label: { en: `${title}: ${f.label ?? f.key}`, tr: `${title}: ${f.label ?? f.key}` },
       source: calcId,
-      route: `/calculators/${calcId}/`,
+      // pages that host a calculator vary (module windows, [module] routes): no fixed link
       standard,
       verified: isOut, // outputs come from calculationEngine; inputs are typed by the user
     });
