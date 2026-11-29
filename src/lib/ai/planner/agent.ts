@@ -220,7 +220,7 @@ export async function runAgent(reqIn: AgentRequest): Promise<AgentOutcome> {
     planErrors = [...llmPlan.errors, ...planErrors];
   } else {
     plan = route.plan;
-    planErrors = llmPlan?.errors ?? [];
+    planErrors = [];
   }
 
   const results: ToolResult[] = [];
