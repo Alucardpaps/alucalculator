@@ -45,7 +45,7 @@ export async function runGroundingEval(opts: { llm?: LlmFn | null; examples?: Gr
   const examples = opts.examples ?? GROUNDING_EXAMPLES;
   const cases: EvalCase[] = [];
   for (const ex of examples) {
-    const out = await runAgent({ query: ex.request, language: ex.lang, llm: opts.llm ?? null, commentary: false, cardBudget: 2400 });
+    const out = await runAgent({ query: ex.request, language: ex.lang, llm: opts.llm ?? null, commentary: false, cardBudget: 2400, fewShotExclude: ex.request });
     const detail: string[] = [];
     const expectedTool = ex.plan[0].tool;
     const got = out.plan[0]?.tool ?? null;

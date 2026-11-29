@@ -35,6 +35,8 @@ export interface AgentRequest {
   cardBudget?: number;
   /** ask the LLM for a short commentary on the facts (default: when llm is set) */
   commentary?: boolean;
+  /** evaluation: never show the case under test as its own few-shot example */
+  fewShotExclude?: string;
   /** per-call LLM time limit (small local models on CPU are slow) */
   llmTimeoutMs?: number;
 }
@@ -79,7 +81,10 @@ async function planWithLlm(req: AgentRequest, retriever: CapabilityRetriever, ra
   if (!req.llm) return null;
   const lang = lang2(req.language);
   const cards = cardsWithinBudget(ranked, req.cardBudget ?? 3000, lang);
-  const examples = retrieveExamples(req.query, 2).map((e) => ({ request: e.request, plan: e.plan }));
+  const examples = retrieveExamples(req.query, 3)
+    .filter((e) => e.request !== req.fewShotExclude)
+    .slice(0, 2)
+    .map((e) => ({ request: e.request, plan: e.plan }));
   const sys = plannerSystemPrompt(cards, examples, lang);
   const user = req.pageContext ? `${req.query}\n\n(Current page data:\n${req.pageContext.slice(0, 800)})` : req.query;
   const messages: ChatMessage[] = [{ role: 'system', content: sys }, { role: 'user', content: user }];
@@ -173,14 +178,35 @@ export async function runAgent(reqIn: AgentRequest): Promise<AgentOutcome> {
   let planSource: PlanSource = 'router';
   let planErrors: string[] = [];
   const llmPlan = await planWithLlm(req, retriever, ranked);
-  if (llmPlan && llmPlan.steps.length) {
+  // Small models chain unrelated tools before the right one ("gear → bearings → shaft"
+  // for a shaft request). Keep only steps the retriever also ranks for this request, plus
+  // FEA / generator follow-ups; the router's own choice is always admissible.
+  const admissible = new Set([...ranked.slice(0, 3).map((r) => r.cap.id), ...route.plan.map((s) => s.tool)]);
+  const kept = llmPlan?.steps.filter((s) => admissible.has(s.tool) || /^(fea|generator):/.test(s.tool)) ?? [];
+  // when the model also picked the router's engine, run that one first
+  const routerTop = route.plan[0]?.tool;
+  const ti = kept.findIndex((s) => s.tool === routerTop);
+  if (ti > 0) kept.unshift(...kept.splice(ti, 1));
+  if (llmPlan && kept.length < llmPlan.steps.length) planErrors.push(`dropped unrelated steps: ${llmPlan.steps.filter((s) => !kept.includes(s)).map((s) => s.tool).join(', ')}`);
+  if (llmPlan && kept.length) {
     // The LLM chose the tools; numbers written in the request with units are extracted
     // deterministically and win over the model's copy (small models write "160" for
     // 160 bar into an MPa argument, or drop Ø values). The model only fills the rest.
-    plan = llmPlan.steps.map((s) => {
+    plan = kept.map((s) => {
       const cap = retriever.byId.get(s.tool);
       if (!cap || !cap.inputs.length) return s;
       const grounded = bindArgs(cap, req.query, route.quantities);
+      // a number the model wrote that appears nowhere in the request is invented: drop it
+      // (the engine then uses its documented default or derives it, e.g. T from P and n)
+      const textNums = [...req.query.matchAll(/-?\d+(?:[.,]\d+)?/g)].map((m) => Number(m[0].replace(',', '.')));
+      const known = [...textNums, ...route.quantities.map((q) => q.value)];
+      const invented = (v: unknown) => typeof v === 'number' && !known.some((n) => Math.abs(n - v) <= 1e-9 + 0.005 * Math.abs(n) || Math.abs(n * 1000 - v) < 1e-6 || Math.abs(n / 10 - v) < 1e-9 || Math.abs(n * 10 - v) < 1e-9);
+      for (const [k, v] of Object.entries(s.args)) {
+        if (grounded[k] === undefined && invented(v)) {
+          planErrors.push(`${s.tool}.${k}=${String(v)} not in the request — dropped`);
+          delete s.args[k];
+        }
+      }
       for (const [k, v] of Object.entries(grounded)) {
         if (k === 'prompt') continue;
         if (s.args[k] !== undefined && s.args[k] !== v) planErrors.push(`${s.tool}.${k}: model ${String(s.args[k])} → text ${String(v)}`);
@@ -188,6 +214,9 @@ export async function runAgent(reqIn: AgentRequest): Promise<AgentOutcome> {
       return { tool: s.tool, args: { ...s.args, ...Object.fromEntries(Object.entries(grounded).filter(([k]) => k !== 'prompt' || s.args.prompt === undefined)) } };
     });
     planSource = llmPlan.source;
+    planErrors = [...llmPlan.errors, ...planErrors];
+  } else if (llmPlan) {
+    plan = route.plan;
     planErrors = [...llmPlan.errors, ...planErrors];
   } else {
     plan = route.plan;
