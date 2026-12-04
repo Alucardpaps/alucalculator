@@ -149259,5 +149259,96 @@
   },
   "Show examples": {
     "tr": "Örnekleri göster"
+  },
+  "Key": {
+    "tr": "Kama",
+    "de": "Passfeder",
+    "es": "Chaveta",
+    "fr": "Clavette",
+    "it": "Linguetta",
+    "pt": "Chaveta",
+    "ru": "Шпонка",
+    "zh": "平键",
+    "ja": "キー",
+    "ko": "키",
+    "ar": "خابور"
+  },
+  "Hub pressure": {
+    "tr": "Göbek basıncı",
+    "de": "Nabenpressung",
+    "es": "Presión en el cubo",
+    "fr": "Pression sur le moyeu",
+    "it": "Pressione sul mozzo",
+    "pt": "Pressão no cubo",
+    "ru": "Давление на ступицу",
+    "zh": "轮毂挤压应力",
+    "ja": "ハブ面圧",
+    "ko": "허브 면압",
+    "ar": "ضغط الصرة"
+  },
+  "Key shear stress": {
+    "tr": "Kama kayma gerilmesi",
+    "de": "Scherspannung der Passfeder",
+    "es": "Tensión de corte de la chaveta",
+    "fr": "Contrainte de cisaillement de la clavette",
+    "it": "Tensione di taglio della linguetta",
+    "pt": "Tensão de cisalhamento da chaveta",
+    "ru": "Напряжение среза шпонки",
+    "zh": "键剪切应力",
+    "ja": "キーのせん断応力",
+    "ko": "키 전단 응력",
+    "ar": "إجهاد القص في الخابور"
+  },
+  "Radial clearance": {
+    "tr": "Radyal boşluk",
+    "de": "Radialspiel",
+    "es": "Holgura radial",
+    "fr": "Jeu radial",
+    "it": "Gioco radiale",
+    "pt": "Folga radial",
+    "ru": "Радиальный зазор",
+    "zh": "径向间隙",
+    "ja": "半径方向すきま",
+    "ko": "반경 방향 틈새",
+    "ar": "الخلوص الشعاعي"
+  },
+  "Shaft keyseat": {
+    "tr": "Mil kama kanalı",
+    "de": "Wellennut",
+    "es": "Chavetero del eje",
+    "fr": "Rainure de l'arbre",
+    "it": "Cava sull'albero",
+    "pt": "Rasgo do eixo",
+    "ru": "Паз вала",
+    "zh": "轴键槽",
+    "ja": "軸キー溝",
+    "ko": "축 키홈",
+    "ar": "مجرى الخابور في العمود"
+  },
+  "Hub keyway": {
+    "tr": "Göbek kama yuvası",
+    "de": "Nabennut",
+    "es": "Chavetero del cubo",
+    "fr": "Rainure du moyeu",
+    "it": "Cava nel mozzo",
+    "pt": "Rasgo do cubo",
+    "ru": "Паз ступицы",
+    "zh": "轮毂键槽",
+    "ja": "ハブキー溝",
+    "ko": "허브 키홈",
+    "ar": "مجرى الخابور في الصرة"
+  },
+  "(Ø…) hub outer diameter is a reference value ≈ 1.85·d": {
+    "tr": "(Ø…) göbek dış çapı yaklaşık referans değerdir ≈ 1,85·d",
+    "de": "(Ø…) Nabenaußendurchmesser ist ein Hilfsmaß ≈ 1,85·d",
+    "es": "(Ø…) el diámetro exterior del cubo es una cota de referencia ≈ 1,85·d",
+    "fr": "(Ø…) le diamètre extérieur du moyeu est une cote de référence ≈ 1,85·d",
+    "it": "(Ø…) il diametro esterno del mozzo è una quota di riferimento ≈ 1,85·d",
+    "pt": "(Ø…) o diâmetro externo do cubo é uma cota de referência ≈ 1,85·d",
+    "ru": "(Ø…) наружный диаметр ступицы — справочный размер ≈ 1,85·d",
+    "zh": "(Ø…) 轮毂外径为参考尺寸 ≈ 1.85·d",
+    "ja": "(Ø…) ハブ外径は参考寸法 ≈ 1.85·d",
+    "ko": "(Ø…) 허브 외경은 참고 치수 ≈ 1.85·d",
+    "ar": "(Ø…) القطر الخارجي للصرة قيمة مرجعية ≈ 1.85·d"
   }
 }
