@@ -76,6 +76,8 @@ export interface InvoluteGearInput {
     rhoFStar?: number;
     /** Face width b (mm). */
     faceWidth?: number;
+    /** Tip diameter override (mm): tip shortening / k-factor (DIN 3960 da = d + 2mn(ha* + x + k)). */
+    tipDiameter?: number;
     /** Tip rounding radius (mm) — optional. */
     tipRounding?: number;
     /** Tip chamfer, radial size (mm) — optional. */
@@ -369,6 +371,11 @@ export function generateInvoluteGear(input: InvoluteGearInput, tol = 0.001): Gea
 
     const spaceHalf = makeSpaceHalf(curves);
 
+    if (input.tipDiameter && input.tipDiameter > 0) {
+        const t = input.tipDiameter / 2;
+        if (internal ? t > tipR - 1e-9 && t < rootR : t < tipR + 1e-9 && t > rootR) tipR = t;
+        else warnings.push('tipDiameter outside the generated tooth height — ignored');
+    }
     const pitchAng = Math.PI / z;
     const rawHalf = (R: number): number => {
         return pitchAng - spaceHalf(R);
@@ -439,7 +446,7 @@ export function generateInvoluteGear(input: InvoluteGearInput, tol = 0.001): Gea
     // Derived data.
     const d = 2 * r;
     const db = 2 * rb;
-    const da = 2 * (internal ? r - (ha - x) * mn : r + (x + ha) * mn);
+    const da = pointedTip ? 2 * (internal ? r - (ha - x) * mn : r + (x + ha) * mn) : 2 * tipR;
     const df = 2 * (internal ? r + (ha + c + x) * mn : r + (x - ha - c) * mn);
     const sn = mn * (Math.PI / 2 + (internal ? -2 : 2) * x * Math.tan(an));
     const st = sn / cosB;

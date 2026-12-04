@@ -34,7 +34,7 @@ function distToSegment(p: Pt, a: Pt, b: Pt): { d: number; q: Pt; t: number } {
  * Returns tooth-local points ordered root → tip.
  */
 export function sampleHalfFlank(halfAngle: (R: number) => number, Rroot: number, Rtip: number, tol: number): Pt[] {
-    const eps = Math.abs(Rtip - Rroot) * 1e-6;
+    const eps = Math.abs(Rtip - Rroot) * 1e-9;
     const r0 = Rroot + Math.sign(Rtip - Rroot) * eps;
     const r1 = Rtip - Math.sign(Rtip - Rroot) * eps;
     const at = (R: number): Pt => localPoint(R, halfAngle(R));

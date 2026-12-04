@@ -15,6 +15,31 @@ import {
     pointsToSvgPath,
     validateAndCleanContour,
 } from './gear-involute-factory';
+import { assembleLoop, generateTimingPulley, type PulleyProfileId } from '@/engines/gears';
+
+/** Maps the legacy (type, pitch) pair onto a profile of the shared kernel (src/engines/gears). */
+export function kernelPulleyProfile(type: PulleyProfileType, pitchMm: number): PulleyProfileId | null {
+    const p = Math.round(pitchMm * 100) / 100;
+    if (type === 'timing-htd') {
+        if (p === 3) return 'HTD3M';
+        if (p === 5) return 'HTD5M';
+        if (p === 8) return 'HTD8M';
+        if (p === 14) return 'HTD14M';
+        if (p === 2) return 'GT2';
+    }
+    if (type === 'timing-gt') {
+        if (p === 2) return 'GT2';
+        if (p === 3) return 'GT3';
+        if (p === 8) return 'G8M';
+        if (p === 14) return 'G14M';
+    }
+    if (type === 'timing-t') {
+        if (p === 5) return 'T5';
+        if (p === 10) return 'T10';
+        if (p === 20) return 'T20';
+    }
+    return null;
+}
 
 export type PulleyProfileType = 'timing-htd' | 'timing-gt' | 'timing-t' | 'v-belt';
 
@@ -126,8 +151,10 @@ export function calculatePulleySpecs(params: PulleyParameters): PulleyCalculated
 
     const z = Math.max(8, Math.round(params.teeth ?? 24));
     const p = Math.max(1.5, params.pitch ?? 5.0);
-    const pld = getStandardPld(p, type);
-    const ht = getStandardToothDepth(p, type);
+    const kp = kernelPulleyProfile(type, p);
+    const kd = kp ? generateTimingPulley({ profile: kp, z }, 0.01).data : null;
+    const pld = kd ? kd.a : getStandardPld(p, type);
+    const ht = kd ? kd.grooveDepth : getStandardToothDepth(p, type);
 
     const dp = (z * p) / Math.PI;
     const rp = dp / 2;
@@ -165,6 +192,21 @@ export function calculatePulleySpecs(params: PulleyParameters): PulleyCalculated
  * Features true rounded tooth pocket troughs (HTD / Curvilinear) or trapezoidal troughs (T).
  */
 export function generateTimingPulleyContour(params: PulleyParameters): Point2D[] {
+    const type = params.type ?? 'timing-htd';
+    const kp = kernelPulleyProfile(type, params.pitch ?? 5.0);
+    if (kp) {
+        // Exact groove from the shared kernel (hob-generated HTD, ISO 13050 G tractrix, …).
+        const z = Math.max(8, Math.round(params.teeth ?? 24));
+        const tol = Math.max(0.0005, (params.pitch ?? 5) * 0.0008);
+        const res = generateTimingPulley({ profile: kp, z }, tol);
+        const rotRad = ((params.rotationAngle ?? 0) * Math.PI) / 180;
+        return assembleLoop(res.halfProfile, { z: res.data.z, tol, rotation: rotRad + Math.PI / res.data.z, center: params.center });
+    }
+    return generateLegacyTimingPulleyContour(params);
+}
+
+/** Pre-kernel stylised groove, kept only for pitches no kernel profile covers. */
+function generateLegacyTimingPulleyContour(params: PulleyParameters): Point2D[] {
     const specs = calculatePulleySpecs(params);
     const { teeth: z, outsideRadius: ra, rootRadius: rf, pitch } = specs;
     const center = params.center ?? { x: 0, y: 0 };
