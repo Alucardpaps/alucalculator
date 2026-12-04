@@ -33,6 +33,8 @@ import {
     type BoltTypeId,
     CLAMPED_MATERIALS,
 } from '@/lib/fastener/sharedEngine';
+import { usePageAdapter } from '@/lib/ai/pageAdapter';
+import { boltReading, type BoltState } from '@/lib/ai/pageAdapters';
 import { FastenerTechnicalDrawing } from './FastenerTechnicalDrawing';
 import { BoltTorqueOmniSuite } from './BoltTorqueOmniSuite';
 import { useI18nStore } from '@/store/i18nStore';
@@ -289,6 +291,17 @@ export default function FastenerAssemblyModule() {
     );
 
     // Deep Visual Stress & Torque Calculations
+    // live values → parameter bus, AeGiS page context and the Bağla bar (Flow node / AeGiS run the same engine)
+    const liveReading = useMemo(
+        () =>
+            boltReading({
+                threadStandard, size, grade, muThread, muHead, yieldUtilization, alphaA, clampedMaterialId, useProof, length,
+                results: results as unknown as BoltState['results'],
+            }),
+        [threadStandard, size, grade, muThread, muHead, yieldUtilization, alphaA, clampedMaterialId, useProof, length, results],
+    );
+    usePageAdapter(liveReading);
+
     const Fm = Number(results.Fm_max ?? 0); // kN (Max assembly preload)
     const FmMin = Number(results.FM_min_kN ?? Fm / alphaA); // FM,min = FM,max / αA (VDI 2230 Table A8)
     const F0 = Fm * 1000; // N

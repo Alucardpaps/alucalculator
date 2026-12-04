@@ -37,11 +37,13 @@ export interface AgentRequest {
   commentary?: boolean;
   /** evaluation: never show the case under test as its own few-shot example */
   fewShotExclude?: string;
+  /** a page hands over an explicit engine plan built from its live values (no planning) */
+  plan?: PlanStep[];
   /** per-call LLM time limit (small local models on CPU are slow) */
   llmTimeoutMs?: number;
 }
 
-export type PlanSource = 'llm' | 'llm-repaired' | 'router';
+export type PlanSource = 'llm' | 'llm-repaired' | 'router' | 'page';
 
 export interface AgentOutcome {
   plan: PlanStep[];
@@ -177,7 +179,7 @@ export async function runAgent(reqIn: AgentRequest): Promise<AgentOutcome> {
   let plan: PlanStep[] = [];
   let planSource: PlanSource = 'router';
   let planErrors: string[] = [];
-  const llmPlan = await planWithLlm(req, retriever, ranked);
+  const llmPlan = req.plan ? null : await planWithLlm(req, retriever, ranked);
   // Small models chain unrelated tools before the right one ("gear → bearings → shaft"
   // for a shaft request). Keep only steps the retriever also ranks for this request, plus
   // FEA / generator follow-ups; the router's own choice is always admissible.
@@ -218,6 +220,9 @@ export async function runAgent(reqIn: AgentRequest): Promise<AgentOutcome> {
   } else if (llmPlan) {
     plan = route.plan;
     planErrors = [...llmPlan.errors, ...planErrors];
+  } else if (req.plan?.length) {
+    plan = req.plan;
+    planSource = 'page';
   } else {
     plan = route.plan;
     planErrors = [];

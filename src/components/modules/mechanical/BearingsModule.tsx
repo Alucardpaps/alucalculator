@@ -27,6 +27,8 @@ import {
 } from '@/components/ui/workbench';
 import { useGlobalPrecision, formatEngineeringValue } from '@/components/calculator-kit/precisionUtils';
 import { analyzeBearingLife, CONTAMINATION_LEVELS } from '@/lib/mechanical/bearingLifeEngine';
+import { usePageAdapter } from '@/lib/ai/pageAdapter';
+import { bearingsReading } from '@/lib/ai/pageAdapters';
 
 const TYPES: { id: BearingType; en: string; tr: string }[] = [
     { id: 'deep-groove-ball', en: 'Deep Groove Ball', tr: 'Sabit Bilyalı' },
@@ -151,6 +153,16 @@ export function BearingsModule() {
         [selected, fr, fa, rpm, reliability, viscosity, ec],
     );
     const Lnm = iso.Lna ?? life.Lna;
+
+    // live values → parameter bus, AeGiS page context and the Bağla bar; Fr / n may follow a linked value
+    const liveReading = useMemo(
+        () => bearingsReading({ code: selected.code, d: selected.d, D: selected.D, B: selected.B, fr, fa, rpm, reliability, viscosity, ec, life, Lnm }),
+        [selected, fr, fa, rpm, reliability, viscosity, ec, life, Lnm],
+    );
+    usePageAdapter(liveReading, (key, value) => {
+        if (key === 'Fr') setFr(Math.round(value));
+        if (key === 'rpm') setRpm(Math.round(value));
+    });
     const massKg = selected.mass ?? (Math.PI / 4) * (selected.D ** 2 - selected.d ** 2) * selected.B * 7.85e-6 * 0.55; // ring volume × fill factor (estimate)
 
     const typeInfo = getBearingTypeInfo(selected.type);

@@ -71,6 +71,8 @@ import {
 } from './KhkGearFamilyViews';
 import { GearStandardsCitationsModal } from './GearStandardsCitationsModal';
 import { useGlobalPrecision, formatEngineeringValue } from '@/components/calculator-kit/precisionUtils';
+import { usePageAdapter } from '@/lib/ai/pageAdapter';
+import { gearsReading, type GearsState } from '@/lib/ai/pageAdapters';
 
 export type KhkGearFamily = 'cylindrical' | 'internal' | 'rack' | 'bevel' | 'worm' | 'screw';
 export type GearPairTab = 'RESULT' | 'GEOMETRY' | 'STRENGTH' | 'MANUFACTURING' | 'CAD' | 'AUDIT' | 'WORKSTATION';
@@ -108,9 +110,23 @@ export function GearsModule({ lang, dict: dictProp }: { lang?: string, dict?: an
         customK1, setCustomK1,
         customK2, setCustomK2,
         linkK, setLinkK,
+        motorSpeed: pinionSpeed, motorTorque,
     } = useDriveTrainCalculator();
 
     const material = useMemo(() => GEAR_MATERIALS.find(m => m.name === materialName) || GEAR_MATERIALS[0], [materialName]);
+
+    // live values → parameter bus, AeGiS page context and the Bağla bar (Flow / 2D / 3D / AeGiS)
+    const liveReading = useMemo(
+        () =>
+            gearsReading({
+                meshType, gearModule, z1, z2, helixAngle, pressureAngle, faceWidth, x1, x2,
+                power: motor.power, motorSpeed: pinionSpeed, motorTorque,
+                material: { name: material.name, sigma_Hlim: material.sigma_Hlim, sigma_Flim: material.sigma_Flim },
+                results: results as unknown as GearsState['results'],
+            }),
+        [meshType, gearModule, z1, z2, helixAngle, pressureAngle, faceWidth, x1, x2, motor.power, pinionSpeed, motorTorque, material, results],
+    );
+    usePageAdapter(liveReading);
 
     // ═══ WORKFLOW MODE: PAIR vs MULTI-GEAR TRAIN ═══
     const [workflowMode, setWorkflowMode] = useState<'pair' | 'train'>('pair');
