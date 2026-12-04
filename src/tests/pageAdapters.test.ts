@@ -9,7 +9,7 @@
  *     PASS/FAIL, also for pages with their own engine (welding, press fit).
  * Plus the opt-in follow rule (same unit only, never itself, no loops).
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, beforeAll } from 'vitest';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
 import { getSchema } from '@/flow/nodes/Registry';
@@ -27,6 +27,12 @@ import { calculateFit } from '@/lib/engine/iso286';
 import { calculatePressFit } from '@/lib/calculations/pressFit';
 import { readFileSync } from 'fs';
 import path from 'path';
+
+// warm the capability index once (it loads every registry; slow when the whole suite runs)
+beforeAll(async () => {
+  const { getRetriever } = await import('@/lib/ai/planner/agent');
+  await getRetriever();
+}, 120000);
 
 beforeEach(() => clearBus());
 
@@ -188,7 +194,7 @@ describe('wire rope and ball screw: engine tools + live readings', () => {
     const br = ballScrewReading({ b: DEFAULT_BALL_SCREW, r: pageScrew });
     for (const c of checkVerdicts(br)) expect(c.flow, c.key).toBe(c.page);
     expect((await quickRouteTool('5 t vinç için tel halat 4 donam 14 mm halat'))).toBe('engine:wire-rope');
-  });
+  }, 60000);
 });
 
 async function quickRouteTool(q: string) {

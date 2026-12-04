@@ -3,7 +3,7 @@
  * repair retry, deterministic fallback, engine execution with facts, parameter bus,
  * unverified-number flagging, retrieval budget.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, beforeAll } from 'vitest';
 import { extractJson, validatePlan } from '@/lib/ai/planner/protocol';
 import { runAgent, getRetriever, findUnverifiedNumbers, markUnverified, quickRoute, type LlmFn } from '@/lib/ai/planner/agent';
 import { extractQuantities } from '@/lib/ai/capabilities/quantities';
@@ -18,6 +18,12 @@ const fakeLlm = (replies: string[]): LlmFn & { calls: number } => {
   fn.calls = 0;
   return fn;
 };
+
+// warm the capability index once (it loads every registry; slow when the whole suite runs)
+beforeAll(async () => {
+  const { getRetriever } = await import('@/lib/ai/planner/agent');
+  await getRetriever();
+}, 120000);
 
 beforeEach(() => clearBus());
 

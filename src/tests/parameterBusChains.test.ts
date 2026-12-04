@@ -4,7 +4,7 @@
  *   cylinder engine (calculator result) → bus → Flow "bus read" → column buckling → report payload
  *   Flow "bus write" → bus → AeGiS page context
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, beforeAll } from 'vitest';
 import { clearBus, read, listLinks, consume } from '@/system/parameterBus';
 import { getSchema } from '@/flow/nodes/Registry';
 import { getRetriever } from '@/lib/ai/planner/agent';
@@ -12,6 +12,12 @@ import { executeStep } from '@/lib/ai/tools/executor';
 import { busParamToLoad } from '@/design-studio/analysis/BusLoadsStrip';
 import { shaftBusValues, publishShaft, linkShaftTo3D } from '@/modules/mechanical/ShaftDesign/busAdapter';
 import { collectPageContext } from '@/lib/ai/copilotEngine';
+
+// warm the capability index once (it loads every registry; slow when the whole suite runs)
+beforeAll(async () => {
+  const { getRetriever } = await import('@/lib/ai/planner/agent');
+  await getRetriever();
+}, 120000);
 
 beforeEach(() => clearBus());
 
