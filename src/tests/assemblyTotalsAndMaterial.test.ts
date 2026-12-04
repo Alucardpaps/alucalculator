@@ -76,6 +76,19 @@ describe('mesh volume', () => {
     expect(Math.abs(flanged - bare - annulus) / annulus).toBeLessThan(0.01);
   });
 
+  it('hole features are subtracted from a measured pulley (same CSG pass as the viewport)', () => {
+    const base = { position: at, rotation: at, scale: { x: 1, y: 1, z: 1 }, color: '#888', visible: true, locked: false, parentId: null } as const;
+    const params = { form: 'timing', kernelProfile: 'T10', pulleyProfileType: 'timing-t', teeth: 40, pitch: 10, diameter: 127.32, outsideDiameter: 125.47, bore: 40, depth: 44, hasKeyway: true };
+    const solid = partVolumeForTotals({ ...base, id: 'h0', name: 'h0', kind: 'pulley', params } as unknown as DesignPart) as number;
+    const holes = [{ id: 'b1', size: 'M10', type: 'clearance', diameter: 10, x: 40, y: 0, face: 'top', isThroughAll: true }];
+    const drilled = partVolumeForTotals({ ...base, id: 'h1', name: 'h1', kind: 'pulley', params, holes } as unknown as DesignPart) as number;
+    const hole = Math.PI * 5 ** 2 * 44;
+    expect(Math.abs(solid - drilled - hole) / hole).toBeLessThan(0.002);
+    // A blind Ø10 × 20 hole removes a 20 mm long plug.
+    const blind = partVolumeForTotals({ ...base, id: 'h2', name: 'h2', kind: 'pulley', params, holes: [{ ...holes[0], isThroughAll: false, depth: 20 }] } as unknown as DesignPart) as number;
+    expect(Math.abs(solid - blind - Math.PI * 25 * 20) / (Math.PI * 25 * 20)).toBeLessThan(0.002);
+  });
+
   it('measured gear parts without a material still get a mass (default grade)', () => {
     const r = calculateAssemblyMassProperties([{ name: 'Spur gear', kind: 'gear-blank', params: {}, position: at, volumeMm3: 100000 }]);
     expect(r.massKg).toBeGreaterThan(0.2);
