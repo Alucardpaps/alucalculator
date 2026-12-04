@@ -101,6 +101,16 @@ const ISO13050_1999_T1 = 'ISO 13050:1999 Table 1 (H belt tooth) — Normative';
 const ISO13050_1999_T3 = 'ISO 13050:1999 Table 1 a / Table 3 measuring pulley OD — Normative';
 const ISO13050_2022_T6 = 'ISO 13050:2022 Table 6 + eq. (2) (G pulley groove) — Normative';
 const UNVERIFIED = (what: string) => ({ source: `${what} — UNVERIFIED approximation, no citable table in hand`, verified: false });
+/**
+ * ISO 17396:2014 / :2017 Table 4 (belt-length measuring pulleys): pitch circumference and outside
+ * diameter per profile; 2a = circumference/π − OD (e.g. T20 z=20: 127.324 − 124.47 = 2.854;
+ * AT20 z=25: 159.155 − 156.33 = 2.825). Normative. The pulley groove table (Table 7) is not in the preview.
+ */
+const ISO17396_T4 = (what: string) => ({
+    source: `ISO 17396:2014/2017 Table 4 measuring pulley — ${what} — Normative`,
+    verified: true,
+    tier: 'Normative' as const,
+});
 const ISO5294_T2 = 'ISO 5294:2012 Table 2 (pulleys with straight-sided teeth: bw, hg, φ, rb max, rt, 2a) — Normative';
 /** Manufacturer catalogue (Scientific tier): MISUMI FA catalogue 2010, timing pulley pages (groove drawing + P.D./O.D. tables). */
 const MISUMI = (page: string, what: string) => ({
@@ -208,8 +218,8 @@ export const PULLEY_PROFILES: Record<PulleyProfileId, PulleyProfileDef> = {
         zRange: [12, 120],
     },
     T20: {
-        id: 'T20', label: 'T20 (DIN 7721)', family: 'T', pitch: 20, a: 1.5,
-        aSource: UNVERIFIED('T20 pitch line differential (DIN 7721-2 not in hand)'),
+        id: 'T20', label: 'T20 (DIN 7721)', family: 'T', pitch: 20, a: 1.427,
+        aSource: ISO17396_T4('T20 z=20: circumference 400, OD 124.47 → 2a = 2.854'),
         groove: { kind: 'trapezoid', ranges: [{ zMin: 15, zMax: 100000, bw: 6.8, hg: 6.4, angleDeg: 50, rb: 1.6, rt: 1.2 }], ...UNVERIFIED('T20 groove scaled ×2 from the T10 catalogue form') },
         zRange: [15, 120],
     },
@@ -226,8 +236,8 @@ export const PULLEY_PROFILES: Record<PulleyProfileId, PulleyProfileDef> = {
         zRange: [15, 100],
     },
     AT20: {
-        id: 'AT20', label: 'AT20', family: 'AT', pitch: 20, a: 1.5,
-        aSource: UNVERIFIED('AT20 pitch line differential (manufacturer table not in hand)'),
+        id: 'AT20', label: 'AT20', family: 'AT', pitch: 20, a: 1.4125,
+        aSource: ISO17396_T4('AT20 z=25: circumference 500, OD 156.33 → 2a = 2.825'),
         groove: { kind: 'trapezoid', ranges: [{ zMin: 18, zMax: 100000, bw: 10.8, hg: 4.7, angleDeg: 50, rb: 1.5, rt: 1.0 }], ...UNVERIFIED('AT20 groove scaled ×2 from the AT10 catalogue form') },
         zRange: [18, 100],
     },

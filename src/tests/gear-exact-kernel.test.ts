@@ -333,3 +333,23 @@ describe('pulley drawing table', () => {
         expect(row('HTD8M')).toBe('UNVERIFIED approximation');
     });
 });
+
+describe('ISO 17396 Table 4 measuring pulleys', () => {
+    // (profile, grooves, OD) — nominal OD of the belt-length measuring pulley, tolerance −0.05 / −0.08 mm.
+    const rows: [Parameters<typeof generateTimingPulley>[0]['profile'], number, number, number][] = [
+        ['T20', 20, 124.47, 0.005], ['AT20', 25, 156.33, 0.005],
+        // MISUMI-sourced pitch-line differentials agree with the ISO measuring pulleys to within 0.05 mm.
+        ['T5', 20, 30.99, 0.05], ['T10', 20, 61.8, 0.05], ['AT5', 20, 30.61, 0.05], ['AT10', 24, 74.57, 0.05],
+    ];
+    it.each(rows)('%s z=%i → OD %f', (profile, z, od, tol) => {
+        const d = generateTimingPulley({ profile, z, faceWidth: 20 }).data;
+        expect(Math.abs(d.OD - od)).toBeLessThan(tol);
+    });
+    it('T20 / AT20 pitch-line differential is marked verified (Normative)', () => {
+        for (const profile of ['T20', 'AT20'] as const) {
+            const d = generateTimingPulley({ profile, z: 30, faceWidth: 50 }).data;
+            expect(d.verified.pdOd).toBe(true);
+            expect(d.verified.groove).toBe(false);
+        }
+    });
+});
