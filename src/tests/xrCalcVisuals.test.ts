@@ -376,7 +376,9 @@ describe('real schemas', () => {
     // every family with a builder is reached by at least one real calculator
     expect(new Set(Object.values(expected))).toEqual(new Set(['gear', 'shaft', 'bar', 'bolt', 'spring', 'beam', 'rcSection', 'bearing', 'vessel', 'hydraulic', 'pulleys', 'flywheel', 'weld', 'sheet', 'section', 'pipe', 'disc', 'cam', 'drag', 'torque', 'slab', 'butt']));
     console.info('[xrCalcVisuals] triangles', JSON.stringify(report));
-  }, 60000);
+    // ~8 s alone; in a full parallel run the first import of every registry schema module is
+    // transformed while the other workers compete for CPU, which pushed it past 60 s.
+  }, 240000);
   it('gear calculators draw every gear they compute', async () => {
     const load = async (k: string) => ((await CALCULATOR_REGISTRY_V2[k].loader()) as { default: CalculatorSchemaV2 }).default;
     const count = async (k: string) => {
