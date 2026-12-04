@@ -12,7 +12,8 @@ import {
  * another label, a part outline, or any dimension, extension or leader line.
  */
 
-const DIAMETERS = [10, 14, 18, 22, 28, 35, 40, 48, 55, 62, 70, 80, 90, 100, 120, 140, 160, 190, 220];
+const DIAMETERS = [10, 14, 18, 22, 28, 35, 40, 48, 55, 62, 70, 80, 90, 100, 120, 140, 160, 190, 220, 300, 480];
+const FITS = ['tight', 'normal', 'loose'] as const;
 
 function input(d: number, over: Partial<KeywayLayoutInput> = {}): KeywayLayoutInput {
     const k = getStandardKeywayDimensions(d);
@@ -20,7 +21,7 @@ function input(d: number, over: Partial<KeywayLayoutInput> = {}): KeywayLayoutIn
     return {
         d, b: k.b, h: k.h, t1: k.t1, t2: k.t2,
         keyLength: L, effectiveLength: L - k.b, keyForm: 'A',
-        shaftFit: 'P9', hubFit: 'JS9', torque: 450, tangentialForce: 22500,
+        fit: 'normal', torque: 450, tangentialForce: 22500,
         keyCount: 1, doubleKeyAngle: 180, showForces: true, showAssembly: true,
         areaW: 720, areaH: 460,
         ...over,
@@ -61,9 +62,11 @@ describe('keyway drawing layout — labels never collide', () => {
                     expect(problems(longitudinalLayout(input(d, { areaW, keyForm })), areaW, 460)).toEqual([]);
                 });
             }
-            it(`machining views, d=${d}, area ${areaW}`, () => {
-                expect(problems(machiningLayout(input(d, { areaW })), areaW, 460)).toEqual([]);
-            });
+            for (const fit of FITS) {
+                it(`machining views, ${fit} fit, d=${d}, area ${areaW}`, () => {
+                    expect(problems(machiningLayout(input(d, { areaW, fit })), areaW, 460)).toEqual([]);
+                });
+            }
         }
     }
 
@@ -82,6 +85,20 @@ describe('keyway drawing layout — labels never collide', () => {
         expect((l.topShaftY - l.hubRoofY) / l.s).toBeCloseTo(3.3, 6);
         expect((2 * l.halfB) / l.s).toBeCloseTo(12, 6);
         const labels = l.dims.flatMap((g) => g.texts.map((t) => `${t.label.name ?? ''}|${t.label.value}|${t.label.tol ?? ''}`));
-        expect(labels).toEqual(expect.arrayContaining(['b|12|P9/h9', 't_2|3.3|', 't_1|5|', 'd−t_1|35|', 'd+t_2|43.3|', '|Ø40|h9', '|Ø74|']));
+        expect(labels).toEqual(expect.arrayContaining(['b|12|N9/h9', 't_2|3.3|', 't_1|5|', 'd−t_1|35|', 'd+t_2|43.3|', '|Ø40|', '|Ø74|']));
+    });
+
+    it('workshop views carry DIN 6885-1 seat fits and depth deviations (ISO 286-2)', () => {
+        const lab = (l: ViewLayout) => l.dims.flatMap((g) => g.texts.map((t) => `${t.label.value}|${t.label.tol ?? ''}|${(t.label.dev ?? []).join(' ')}`));
+        expect(lab(machiningLayout(input(40, { fit: 'normal' })))).toEqual(expect.arrayContaining([
+            '12|N9|0 −0.043', '12|JS9|+0.0215 −0.0215', '35||0 −0.2', '43.3||+0.2 0',
+        ]));
+        expect(lab(machiningLayout(input(40, { fit: 'tight' })))).toEqual(expect.arrayContaining(['12|P9|−0.018 −0.061']));
+        expect(lab(machiningLayout(input(40, { fit: 'loose' })))).toEqual(expect.arrayContaining(['12|H9|+0.043 0', '12|D10|+0.12 +0.05']));
+        // small keys (≤ 6 × 6): depth tolerance +0.1
+        expect(lab(machiningLayout(input(20)))).toEqual(expect.arrayContaining(['16.5||0 −0.1']));
+        // key plan view: b h9, h h11, L h14
+        const key = lab(longitudinalLayout(input(40)));
+        expect(key).toEqual(expect.arrayContaining(['12|h9|0 −0.043', '8|h11|0 −0.09', '60|h14|0 −0.74']));
     });
 });

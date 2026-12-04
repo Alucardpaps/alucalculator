@@ -45,6 +45,14 @@ export const DIN_6885_TABLE: KeywayStandardEntry[] = [
     { minDia: 150, maxDia: 170, b: 40, h: 22, t1: 13.0, t2: 9.4,  r: 1.60 },
     { minDia: 170, maxDia: 200, b: 45, h: 25, t1: 15.0, t2: 10.4, r: 1.60 },
     { minDia: 200, maxDia: 230, b: 50, h: 28, t1: 17.0, t2: 11.4, r: 1.60 },
+    // 56×32 … 100×50 (d ≤ 500): b, h, t1, t2 per DIN 6885-1 (same rows as machiningStandards DIN_6885).
+    // r = 2.5 keeps the value the former > 230 mm approximation used; not checked against the standard.
+    { minDia: 230, maxDia: 260, b: 56, h: 32, t1: 20.0, t2: 12.4, r: 2.50 },
+    { minDia: 260, maxDia: 290, b: 63, h: 32, t1: 20.0, t2: 12.4, r: 2.50 },
+    { minDia: 290, maxDia: 330, b: 70, h: 36, t1: 22.0, t2: 14.4, r: 2.50 },
+    { minDia: 330, maxDia: 380, b: 80, h: 40, t1: 25.0, t2: 15.4, r: 2.50 },
+    { minDia: 380, maxDia: 440, b: 90, h: 45, t1: 28.0, t2: 17.4, r: 2.50 },
+    { minDia: 440, maxDia: 500, b: 100, h: 50, t1: 31.0, t2: 19.5, r: 2.50 },
 ];
 
 export interface KeywayMaterial {
@@ -156,19 +164,18 @@ export function getStandardKeywayDimensions(shaftDiameter: number): KeywayStanda
 
     if (entry) return entry;
 
-    // Fallback for smaller than 6mm or larger than 230mm
+    // Fallback for smaller than 6mm or larger than 500mm (end of DIN 6885-1)
     if (shaftDiameter <= 6) {
         return DIN_6885_TABLE[0];
     }
 
-    const last = DIN_6885_TABLE[DIN_6885_TABLE.length - 1];
-    // Approximation for very large shafts > 230mm
+    // Heuristic approximation outside the standard (> 500 mm)
     const b = Math.round(shaftDiameter * 0.25);
     const h = Math.round(shaftDiameter * 0.15);
     const t1 = Math.round(h * 0.6);
     const t2 = h - t1;
     return {
-        minDia: 230,
+        minDia: 500,
         maxDia: 1000,
         b,
         h,

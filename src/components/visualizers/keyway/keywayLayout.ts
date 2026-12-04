@@ -5,13 +5,15 @@
  * No React here: `keywayLayout.test.ts` checks the label boxes for overlaps.
  *
  * Tier: Heuristic (drafting layout). Key/keyseat sizes come from the caller
- * (DIN 6885-1 table in `src/lib/calculations/keywayConnection.ts`).
+ * (DIN 6885-1 table in `src/lib/calculations/keywayConnection.ts`); fits and limit
+ * deviations from `src/lib/calculations/keywayTolerances.ts` (DIN 6885-1 / ISO 286-2).
  */
 
 import {
     chainDim, diameterDim, fmt, forceArrow, labelHeight, labelWidth, linearDim, radiusDim, torqueArc,
     DIM_STYLE, type Box, type DimGeom, type Pt, type Seg,
 } from '@/components/drawing/dims/geometry';
+import { deviationPair, keywayTolerances, type KeywayFit, type ToleranceZone } from '@/lib/calculations/keywayTolerances';
 
 export interface KeywayLayoutInput {
     d: number;
@@ -24,8 +26,8 @@ export interface KeywayLayoutInput {
     keyForm: 'A' | 'B';
     /** Hub outer diameter (mm). When omitted ≈ 1.85·d is drawn and dimensioned as auxiliary. */
     hubOD?: number;
-    shaftFit: string;
-    hubFit: string;
+    /** DIN 6885-1 width fit: tight P9/P9, normal N9/JS9, loose H9/D10. */
+    fit: KeywayFit;
     torque: number;
     tangentialForce: number;
     keyCount: 1 | 2;
@@ -57,7 +59,13 @@ export interface TransverseLayout extends ViewLayout {
     hubOD: number; hubODAssumed: boolean;
 }
 
-export const KEYWAY_DEPTH_TOL = 0.2; // mm, keyseat depth deviation used across the app (DIN 6885-1, t1/t2 +0.2 for h 7…18)
+/** Keyseat / key tolerances for the layout input. */
+export function layoutTolerances(p: KeywayLayoutInput) {
+    return keywayTolerances({ d: p.d, b: p.b, h: p.h, t1: p.t1, t2: p.t2, keyLength: p.keyLength, fit: p.fit });
+}
+
+/** Label parts for a toleranced size: ISO class + stacked limit deviations. */
+const tolOf = (z: ToleranceZone) => ({ tol: z.code, dev: deviationPair(z) });
 
 export function hubDiameter(input: Pick<KeywayLayoutInput, 'd' | 'hubOD'>): { Dh: number; assumed: boolean } {
     if (input.hubOD && input.hubOD > input.d) return { Dh: input.hubOD, assumed: false };
@@ -96,13 +104,16 @@ export function transverseLayout(p: KeywayLayoutInput): TransverseLayout {
 
     const dims: DimGeom[] = [];
     const loads: DimGeom[] = [];
+    const tz = layoutTolerances(p);
 
-    // b — key width with the shaft-seat fit (ISO 286 fit notation)
+    // b — key width with the fit (ISO 286 fit notation: keyway / key)
     const bRefY = p.showAssembly ? keyTopY : hubRoofY;
     dims.push(linearDim({
         axis: 'h', a: { x: cx - halfB, y: bRefY }, b: { x: cx + halfB, y: bRefY },
         at: cy - rHub - 16,
-        label: p.showAssembly ? { name: 'b', value: fmt(p.b), tol: `${p.shaftFit}/h9` } : { name: 'b', value: fmt(p.b), tol: p.hubFit },
+        label: p.showAssembly
+            ? { name: 'b', value: fmt(p.b), tol: `${tz.shaftSeatWidth.code}/${tz.keyWidth.code}` }
+            : { name: 'b', value: fmt(p.b), tol: tz.hubSeatWidth.code },
     }));
 
     // t2 | t1 — chain dimension left of the hub, from hub keyway roof, shaft top line, shaft seat floor
@@ -134,7 +145,7 @@ export function transverseLayout(p: KeywayLayoutInput): TransverseLayout {
     // shaft Ø — through the centre, leader to the lower left outside the hub
     dims.push(diameterDim({
         c: { x: cx, y: cy }, r: rShaft, angle: 120, clearR: rHub, leaderLen: 10,
-        label: { value: `Ø${fmt(p.d)}`, tol: 'h9' },
+        label: { value: `Ø${fmt(p.d)}` },
     }));
 
     // hub OD — below the hub, tangent extension lines
@@ -206,11 +217,15 @@ export function longitudinalLayout(p: KeywayLayoutInput): LongitudinalLayout {
     const gapPlan = 46;
     const below = 52;
     const sV = (p.areaH - top - gapPlan - below - 10) / (Dh + p.b);
-    const sH = (p.areaW - 170) / shaftLen;
+    const tz = layoutTolerances(p);
+    const hLabel = { name: 'h', value: fmt(p.h), ...tolOf(tz.keyHeight) };
+    const hubDimGap = Math.max(44, labelWidth(hLabel) + 16); // h text sits between the h and hub Ø lines
+    const extraR = hubDimGap - 44;
+    const sH = (p.areaW - 170 - extraR) / shaftLen;
     const s = Math.min(sV, sH);
     const rShaft = (p.d / 2) * s;
     const rHub = (Dh / 2) * s;
-    const shaftX0 = Math.round((p.areaW - shaftLen * Math.min(sV, sH) - 110) / 2 + 40);
+    const shaftX0 = Math.round((p.areaW - shaftLen * Math.min(sV, sH) - 110 - extraR) / 2 + 40);
     const cy = top + rHub;
     const shaftX1 = shaftX0 + shaftLen * s;
     const hubX1 = shaftX1, hubX0 = hubX1 - hubLen * s;
@@ -226,16 +241,17 @@ export function longitudinalLayout(p: KeywayLayoutInput): LongitudinalLayout {
     // Ø d — left of the shaft, extension lines continue the shaft outline
     dims.push(linearDim({
         axis: 'v', a: { x: shaftX0, y: cy - rShaft }, b: { x: shaftX0, y: cy + rShaft }, at: shaftX0 - 18,
-        label: { value: `Ø${fmt(p.d)}`, tol: 'h9' },
+        label: { value: `Ø${fmt(p.d)}` },
     }));
     // h (key) then hub Ø — right of the hub
     const xR1 = hubX1 + DIM_STYLE.firstOffset;
     dims.push(linearDim({
         axis: 'v', a: { x: keyX1, y: keyTopY }, b: { x: keyX1, y: keyBotY }, at: xR1,
-        label: { name: 'h', value: fmt(p.h) }, text: 'beside', side: 1, halo: false,
+        label: hLabel, text: 'beside', side: 1, halo: false,
     }));
+    // hub Ø clears the h text written beside its dimension line
     dims.push(linearDim({
-        axis: 'v', a: { x: hubX1, y: cy - rHub }, b: { x: hubX1, y: cy + rHub }, at: xR1 + 44,
+        axis: 'v', a: { x: hubX1, y: cy - rHub }, b: { x: hubX1, y: cy + rHub }, at: xR1 + hubDimGap,
         label: { value: `Ø${fmt(Dh)}`, aux: assumed },
     }));
 
@@ -247,7 +263,7 @@ export function longitudinalLayout(p: KeywayLayoutInput): LongitudinalLayout {
     // L overall
     dims.push(linearDim({
         axis: 'h', a: { x: keyX0, y: planY1 }, b: { x: keyX1, y: planY1 }, at: planY1 + 18,
-        label: { name: 'L', value: fmt(L) },
+        label: tz.keyLength ? { name: 'L', value: fmt(L), ...tolOf(tz.keyLength) } : { name: 'L', value: fmt(L) },
     }));
     // l_e (Form A: between the end-radius centres)
     if (p.keyForm === 'A') {
@@ -263,7 +279,7 @@ export function longitudinalLayout(p: KeywayLayoutInput): LongitudinalLayout {
     // b on the left end of the plan view
     dims.push(linearDim({
         axis: 'v', a: { x: keyX0 + r, y: planY0 }, b: { x: keyX0 + r, y: planY1 }, at: keyX0 - 16,
-        label: { name: 'b', value: fmt(p.b), tol: 'h9' }, text: 'beside', side: -1,
+        label: { name: 'b', value: fmt(p.b), ...tolOf(tz.keyWidth) }, text: 'beside', side: -1,
     }));
 
     const segs: Seg[] = [
@@ -323,30 +339,30 @@ export function machiningLayout(p: KeywayLayoutInput): MachiningLayout {
     const sideY = (_cx: number) => sideYc;
     const floorY = cy - rS + p.t1 * s;
     const roofY = cy - rS - p.t2 * s;
-    const tol = fmt(KEYWAY_DEPTH_TOL);
+    const tz = layoutTolerances(p);
 
     const dims: DimGeom[] = [];
     // ── shaft keyseat ──
     dims.push(linearDim({
         axis: 'h', a: { x: cx1 - halfB, y: sideY(cx1) }, b: { x: cx1 + halfB, y: sideY(cx1) }, at: cy - rS - 16,
-        label: { value: fmt(p.b), tol: p.shaftFit },
+        label: { value: fmt(p.b), ...tolOf(tz.shaftSeatWidth) },
     }));
     dims.push(linearDim({
         axis: 'v', a: { x: cx1 + halfB, y: floorY }, b: { x: cx1, y: cy + rS }, at: cx1 + rS + DIM_STYLE.firstOffset,
-        label: { value: fmt(p.d - p.t1), dev: ['0', `−${tol}`] },
+        label: { value: fmt(tz.dMinusT1.nominal), dev: deviationPair(tz.dMinusT1) },
     }));
     dims.push(diameterDim({
         c: { x: cx1, y: cy }, r: rS, angle: 125, leaderLen: 14,
-        label: { value: `Ø${fmt(p.d)}`, tol: 'h9' },
+        label: { value: `Ø${fmt(p.d)}` },
     }));
     // ── hub keyway ──
     dims.push(linearDim({
         axis: 'h', a: { x: cx2 - halfB, y: roofY }, b: { x: cx2 + halfB, y: roofY }, at: cy - rHub - 16,
-        label: { value: fmt(p.b), tol: p.hubFit },
+        label: { value: fmt(p.b), ...tolOf(tz.hubSeatWidth) },
     }));
     dims.push(linearDim({
         axis: 'v', a: { x: cx2 + halfB, y: roofY }, b: { x: cx2, y: cy + rS }, at: cx2 + rHub + DIM_STYLE.firstOffset,
-        label: { value: fmt(p.d + p.t2), dev: [`+${tol}`, '0'] },
+        label: { value: fmt(tz.dPlusT2.nominal), dev: deviationPair(tz.dPlusT2) },
     }));
     dims.push(diameterDim({
         c: { x: cx2, y: cy }, r: rS, angle: 125, clearR: rHub, leaderLen: 10,

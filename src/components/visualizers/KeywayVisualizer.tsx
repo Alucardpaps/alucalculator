@@ -8,7 +8,7 @@ import { useI18nStore, Language } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 import { useGlobalPrecision, formatEngineeringValue } from '@/components/calculator-kit/precisionUtils';
 import { Dim, ViewCaption, CenterLine, DIM_FONT_STYLE } from '@/components/drawing/dims/Dims';
-import { fitCode } from '@/components/drawing/dims/geometry';
+import { normalizeKeywayFit } from '@/lib/calculations/keywayTolerances';
 import {
     transverseLayout, longitudinalLayout, machiningLayout, hubDiameter, type KeywayLayoutInput,
 } from '@/components/visualizers/keyway/keywayLayout';
@@ -32,9 +32,11 @@ export interface KeywayVisualizerProps {
     tauKey?: number;                // Shear stress (MPa)
     allowableTauKey?: number;       // Allowable shear stress (MPa)
     isSafe?: boolean;               // Overall stress safety
-    fitClass?: KeywayFitClass;      // Fit tolerance class
-    shaftToleranceStr?: string;     // e.g. "12 P9 (-0.018 / -0.054)"
-    hubToleranceStr?: string;       // e.g. "12 JS9 (±0.018)"
+    fitClass?: KeywayFitClass;      // DIN 6885-1 width fit; drawing tolerances are derived from it (ISO 286-2)
+    /** @deprecated ignored — the drawing derives fit codes and deviations from `fitClass`. */
+    shaftToleranceStr?: string;
+    /** @deprecated ignored — see `shaftToleranceStr`. */
+    hubToleranceStr?: string;
     hubOuterDiameter?: number;      // Hub OD (mm); drawn as a reference ≈1.85·d when omitted
     language?: Language;
     hideLegend?: boolean;
@@ -63,8 +65,6 @@ export default function KeywayVisualizer({
     allowableTauKey = 90,
     isSafe = true,
     fitClass = 'normal',
-    shaftToleranceStr = 'P9',
-    hubToleranceStr = 'JS9',
     hubOuterDiameter,
     language: propLang,
     hideLegend = false,
@@ -108,10 +108,10 @@ export default function KeywayVisualizer({
 
     const layoutInput: KeywayLayoutInput = useMemo(() => ({
         d, b, h, t1, t2, keyLength, effectiveLength, keyForm, hubOD: hubOuterDiameter,
-        shaftFit: fitCode(shaftToleranceStr, 'P9'), hubFit: fitCode(hubToleranceStr, 'JS9'),
+        fit: normalizeKeywayFit(fitClass),
         torque, tangentialForce, keyCount, doubleKeyAngle, showForces, showAssembly,
         areaW: hideLegend ? 720 : 800, areaH: vbH,
-    }), [d, b, h, t1, t2, keyLength, effectiveLength, keyForm, hubOuterDiameter, shaftToleranceStr, hubToleranceStr,
+    }), [d, b, h, t1, t2, keyLength, effectiveLength, keyForm, hubOuterDiameter, fitClass,
         torque, tangentialForce, keyCount, doubleKeyAngle, showForces, showAssembly, hideLegend]);
     const hubOdAssumed = hubDiameter(layoutInput).assumed;
     const hatchIds = { shaft: hatchShaftId, hub: hatchHubId, key: hatchKeyId };

@@ -15,6 +15,8 @@
  */
 
 import { EngineMetadata } from '@/engine/project/ProjectSchema';
+import { getStandardKeywayDimensions } from '@/lib/calculations/keywayConnection';
+import { keywayTolerances, formatZone } from '@/lib/calculations/keywayTolerances';
 import { betaFactors, din743Check, roughnessForGrade, type Din743Material, type NotchKind, type SteelClass } from './din743';
 
 // ============================================================================
@@ -313,25 +315,23 @@ export interface ShaftDesignResult {
 /**
  * Standard DIN 6885-1 Keyway dimensions based on shaft diameter
  */
-export function getStandardKeywayDIN6885(diameter: number): { width: number; height: number; depth: number; minLength: number; maxLength: number } {
-    const d = Math.max(6, diameter);
-    if (d <= 8) return { width: 2, height: 2, depth: 1.2, minLength: 6, maxLength: 20 };
-    if (d <= 10) return { width: 3, height: 3, depth: 1.8, minLength: 8, maxLength: 36 };
-    if (d <= 12) return { width: 4, height: 4, depth: 2.5, minLength: 10, maxLength: 45 };
-    if (d <= 17) return { width: 5, height: 5, depth: 3.0, minLength: 12, maxLength: 56 };
-    if (d <= 22) return { width: 6, height: 6, depth: 3.5, minLength: 14, maxLength: 70 };
-    if (d <= 30) return { width: 8, height: 7, depth: 4.0, minLength: 18, maxLength: 90 };
-    if (d <= 38) return { width: 10, height: 8, depth: 5.0, minLength: 22, maxLength: 110 };
-    if (d <= 44) return { width: 12, height: 8, depth: 5.0, minLength: 28, maxLength: 140 };
-    if (d <= 50) return { width: 14, height: 9, depth: 5.5, minLength: 36, maxLength: 160 };
-    if (d <= 58) return { width: 16, height: 10, depth: 6.0, minLength: 45, maxLength: 180 };
-    if (d <= 65) return { width: 18, height: 11, depth: 7.0, minLength: 50, maxLength: 200 };
-    if (d <= 75) return { width: 20, height: 12, depth: 7.5, minLength: 56, maxLength: 220 };
-    if (d <= 85) return { width: 22, height: 14, depth: 9.0, minLength: 63, maxLength: 250 };
-    if (d <= 95) return { width: 25, height: 14, depth: 9.0, minLength: 70, maxLength: 280 };
-    if (d <= 110) return { width: 28, height: 16, depth: 10.0, minLength: 80, maxLength: 320 };
-    return { width: 32, height: 18, depth: 11.0, minLength: 90, maxLength: 360 };
+export function getStandardKeywayDIN6885(diameter: number): { width: number; height: number; depth: number; hubDepth: number; minLength: number; maxLength: number } {
+    // b, h, t1, t2 from the shared DIN 6885-1 table (shaft d over–to ranges, up to Ø500);
+    // above Ø500 the table's last row (100 × 50) is used.
+    const d = Math.min(500, Math.max(6, diameter));
+    const row = getStandardKeywayDimensions(d);
+    const [minLength, maxLength] = DIN6885_KEY_LENGTH_RANGE[row.b] ?? [row.b * 3, 400];
+    return { width: row.b, height: row.h, depth: row.t1, hubDepth: row.t2, minLength, maxLength };
 }
+
+/** DIN 6885-1 key length range l (min, max) per key width b, mm. */
+const DIN6885_KEY_LENGTH_RANGE: Record<number, [number, number]> = {
+    2: [6, 20], 3: [6, 36], 4: [8, 45], 5: [10, 56], 6: [14, 70], 8: [18, 90], 10: [22, 110],
+    12: [28, 140], 14: [36, 160], 16: [45, 180], 18: [50, 200], 20: [56, 220], 22: [63, 250],
+    25: [70, 280], 28: [80, 320], 32: [90, 360], 36: [100, 400], 40: [110, 400], 45: [125, 400],
+    50: [140, 400], 56: [160, 400], 63: [180, 400], 70: [200, 400], 80: [220, 400], 90: [250, 400],
+    100: [280, 400],
+};
 
 /**
  * Standard DIN 471 External Circlip groove dimensions based on shaft diameter
@@ -518,7 +518,7 @@ export function calculateKeywayFullDIN6885(params: {
     const b = std.width;
     const h = std.height;
     const t1 = std.depth;
-    const t2 = Number((h - t1 + 0.3).toFixed(1)); // hub keyway depth
+    const t2 = std.hubDepth; // hub keyway depth t2 (DIN 6885-1, with back clearance)
     const clearanceC = Number((t1 + t2 - h).toFixed(1)); // ~0.5 mm
 
     // 1. Tangential Force: Ft = (2 * T * KA) / (d - t1)
@@ -542,8 +542,10 @@ export function calculateKeywayFullDIN6885(params: {
     const safetyShear = tau > 0 ? Number((tauAllowable / tau).toFixed(2)) : 99;
 
     // Tolerance strings
-    const shaftTolStr = fit === 'tight' ? `${b} N9` : (fit === 'free' ? `${b} D10` : `${b} P9`);
-    const hubTolStr = fit === 'tight' ? `${b} P9` : (fit === 'free' ? `${b} H11` : `${b} JS9`);
+    // DIN 6885-1 width fits with ISO 286-2 deviations: tight P9/P9, normal N9/JS9, loose ('free') H9/D10
+    const tolerances = keywayTolerances({ d, b, h, t1, t2, keyLength: L, fit });
+    const shaftTolStr = formatZone(tolerances.shaftSeatWidth);
+    const hubTolStr = formatZone(tolerances.hubSeatWidth);
 
     return {
         d,
@@ -564,6 +566,8 @@ export function calculateKeywayFullDIN6885(params: {
         isSafe: safetyPressure >= 1.0 && safetyShear >= 1.0,
         shaftTolStr,
         hubTolStr,
+        fitClass: tolerances.fit,
+        tolerances,
         callout: `DIN 6885 - ${form} ${b}x${h}x${L}`
     };
 }

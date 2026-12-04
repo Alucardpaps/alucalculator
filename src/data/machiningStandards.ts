@@ -8,6 +8,8 @@
  * - ISO 273: clearance hole series
  */
 
+import { keywayTolerances, formatDeviation } from '@/lib/calculations/keywayTolerances';
+
 export interface RangeRow {
     min: number;
     max: number;
@@ -50,7 +52,8 @@ export interface ClearanceHoleRow {
     coarse: number;
 }
 
-export type KeywayFitClass = 'normal' | 'free' | 'tight';
+/** DIN 6885-1 width fit. 'free' is the legacy name of 'loose' (sliding fit H9/D10). */
+export type KeywayFitClass = 'normal' | 'tight' | 'loose' | 'free';
 
 /** DIN 6885-1 parallel key table (shaft d1 over-to ranges, mm) */
 export const DIN_6885: KeywayRow[] = [
@@ -112,11 +115,15 @@ export const DIN_6885_LENGTHS: Record<number, number[]> = {
     100: [250, 280, 315, 355, 400],
 };
 
-/** Key width tolerances (mm) - DIN 6885 / ISO 286 simplified */
-export const KEYWAY_FIT_TOLERANCES: Record<KeywayFitClass, { shaft: string; hub: string; key: string; shaftTol: [number, number]; hubTol: [number, number] }> = {
-    normal: { shaft: 'P9', hub: 'JS9', key: 'h9', shaftTol: [-0.03, 0], hubTol: [-0.02, 0.02] },
-    free: { shaft: 'D10', hub: 'H11', key: 'h9', shaftTol: [-0.05, 0], hubTol: [0, 0.06] },
-    tight: { shaft: 'N9', hub: 'P9', key: 'h9', shaftTol: [-0.02, 0], hubTol: [-0.03, 0] },
+/**
+ * Keyway width fits per DIN 6885-1 (fester Sitz P9/P9, leichter Sitz N9/JS9, Gleitsitz H9/D10);
+ * key width h9. Limit deviations: `keywayTolerances()` (ISO 286-2 tables).
+ */
+export const KEYWAY_FIT_TOLERANCES: Record<KeywayFitClass, { shaft: string; hub: string; key: string }> = {
+    normal: { shaft: 'N9', hub: 'JS9', key: 'h9' },
+    tight: { shaft: 'P9', hub: 'P9', key: 'h9' },
+    loose: { shaft: 'H9', hub: 'D10', key: 'h9' },
+    free: { shaft: 'H9', hub: 'D10', key: 'h9' },
 };
 
 /** DIN 471 shaft circlips - verified hc-maschinentechnik.de */
@@ -530,13 +537,16 @@ export function getKeywayData(d: number): (KeywayRow & { hubMinBore: number; rec
     };
 }
 
+/** Keyseat / key width tolerances with real ISO 286-2 deviations (see keywayTolerances.ts). */
 export function getKeywayTolerances(b: number, fit: KeywayFitClass) {
-    const fitData = KEYWAY_FIT_TOLERANCES[fit];
-    const scale = b <= 10 ? 1 : b <= 25 ? 1.5 : 2;
+    const fitData = KEYWAY_FIT_TOLERANCES[fit] ?? KEYWAY_FIT_TOLERANCES.normal;
+    // only the width zones are read here; depths are irrelevant to these strings
+    const r = keywayTolerances({ d: 0, b, h: b, t1: 0, t2: 0, fit });
+    const range = (z: { upper: number; lower: number }) => `${formatDeviation(z.upper)} / ${formatDeviation(z.lower)}`;
     return {
         ...fitData,
-        bShaft: `${b}${fitData.shaftTol[0] * scale} / ${b}${fitData.shaftTol[1] >= 0 ? '+' : ''}${fitData.shaftTol[1] * scale}`,
-        bHub: `${b}${fitData.hubTol[0] * scale} / +${fitData.hubTol[1] * scale}`,
+        bShaft: range(r.shaftSeatWidth),
+        bHub: range(r.hubSeatWidth),
     };
 }
 
