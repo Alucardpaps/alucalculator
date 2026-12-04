@@ -1625,6 +1625,22 @@ export function createRawBaseShapeGeometry(part: DesignPart, isSculpt = false): 
         if (outerRimContour.length >= 3 && innerTeethContour.length >= 3) {
           shape = contourToShape(outerRimContour);
           addContourHole(shape, innerTeethContour);
+          // Ring mounting holes (PCD, n × Ø) — axial through holes in the rim.
+          const nb = Math.round(Number(p.boltCount || 0));
+          const pcd = Number(p.boltPcd || 0);
+          const dh = Number(p.boltDiameter || 0);
+          if (nb > 0 && pcd > 0 && dh > 0) {
+            const start = (Number(p.boltStartDeg || 0) * Math.PI) / 180;
+            for (let i = 0; i < nb; i++) {
+              const t = start + (2 * Math.PI * i) / nb;
+              const c = { x: (pcd / 2) * Math.cos(t), y: (pcd / 2) * Math.sin(t) };
+              const ring = Array.from({ length: 24 }, (_, k) => ({
+                x: c.x + (dh / 2) * Math.cos((2 * Math.PI * k) / 24),
+                y: c.y + (dh / 2) * Math.sin((2 * Math.PI * k) / 24),
+              }));
+              addContourHole(shape, ring);
+            }
+          }
         }
       } else {
         const outer = generateExternalGearContour(gearParams);

@@ -202,6 +202,10 @@ export interface GearTransferItem {
   isInternal?: boolean;
   gearType?: 'external' | 'internal' | 'planetary_stage' | 'hybrid';
   ringOuterDia?: number;
+  /** Ring gear mounting holes: pitch circle diameter, count, hole diameter (mm). */
+  boltPcd?: number;
+  boltCount?: number;
+  boltDiameter?: number;
   material?: string;
   shaftId?: number;
   isCoaxial?: boolean;
@@ -894,6 +898,9 @@ export class CrossModuleBridge {
           isInternal,
           gearType: isInternal ? 'internal' : 'external',
           ringOuterDia: isInternal ? d_ring : undefined,
+          boltPcd: isInternal ? g.boltPcd : undefined,
+          boltCount: isInternal ? g.boltCount : undefined,
+          boltDiameter: isInternal ? g.boltDiameter : undefined,
           pitchDiameter: d_p,
           tipDiameter: d_a,
           rootDiameter: d_f,
