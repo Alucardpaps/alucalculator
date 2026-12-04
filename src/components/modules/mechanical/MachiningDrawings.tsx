@@ -6,6 +6,7 @@ import { UndercutVisualizer } from '@/components/visualizers/UndercutVisualizer'
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 import { useGlobalPrecision, formatEngineeringValue } from '@/components/calculator-kit/precisionUtils';
+import { HorizDim, VertDim, DimNote } from '@/components/drawing/dims/Dims';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // CAD BLUEPRINT FRAME & COMMON DEFINITIONS
@@ -210,101 +211,8 @@ function LegendRow({ y, label, value, highlight = false, color, unit }: { y: num
     );
 }
 
-function DimBadge({ x, y, text, color = 'var(--cyan, #00e5ff)', bg = 'var(--bg-1, #030712)' }: { x: number; y: number; text: string; color?: string; bg?: string }) {
-    const w = Math.max(56, text.length * 8.8 + 20);
-    return (
-        <g transform={`translate(${x}, ${y})`}>
-            <rect
-                x={-w / 2}
-                y={-13}
-                width={w}
-                height={26}
-                rx="5"
-                fill={bg}
-                stroke={color}
-                strokeWidth="1.3"
-                strokeOpacity="0.95"
-            />
-            <text
-                x="0"
-                y="5"
-                textAnchor="middle"
-                fontSize="13"
-                fontWeight="900"
-                fill={color}
-                fontFamily="ui-monospace, monospace"
-            >
-                {text}
-            </text>
-        </g>
-    );
-}
 
-function HorizDim({
-    x1,
-    x2,
-    y,
-    extY1,
-    extY2,
-    label,
-    color = '#00e5ff',
-    arrowId,
-}: {
-    x1: number;
-    x2: number;
-    y: number;
-    extY1: number;
-    extY2?: number;
-    label: string;
-    color?: string;
-    arrowId?: string;
-}) {
-    const mid = (x1 + x2) / 2;
-    const y2 = extY2 ?? extY1;
-    const marker = arrowId ? `url(#${arrowId})` : undefined;
 
-    return (
-        <g stroke={color} strokeWidth="1" fill="none">
-            <line x1={x1} y1={extY1} x2={x1} y2={y > extY1 ? y + 6 : y - 6} stroke="#64748b" strokeWidth="0.9" strokeDasharray="3 2" opacity="0.7" />
-            <line x1={x2} y1={y2} x2={x2} y2={y > y2 ? y + 6 : y - 6} stroke="#64748b" strokeWidth="0.9" strokeDasharray="3 2" opacity="0.7" />
-            <line x1={x1} y1={y} x2={x2} y2={y} markerStart={marker} markerEnd={marker} stroke={color} strokeWidth="1.3" />
-            <DimBadge x={mid} y={y} text={label} color={color} />
-        </g>
-    );
-}
-
-function VertDim({
-    x,
-    y1,
-    y2,
-    extX1,
-    extX2,
-    label,
-    color = '#00e5ff',
-    arrowId,
-}: {
-    x: number;
-    y1: number;
-    y2: number;
-    extX1: number;
-    extX2?: number;
-    label: string;
-    color?: string;
-    arrowId?: string;
-}) {
-    const mid = (y1 + y2) / 2;
-    const x2 = extX2 ?? extX1;
-    const marker = arrowId ? `url(#${arrowId})` : undefined;
-
-    return (
-        <g stroke={color} strokeWidth="1" fill="none">
-            <line x1={extX1} y1={y1} x2={x > extX1 ? x + 6 : x - 6} y2={y1} stroke="#64748b" strokeWidth="0.9" strokeDasharray="3 2" opacity="0.7" />
-            <line x1={x2} y1={y2} x2={x > x2 ? x + 6 : x - 6} y2={y2} stroke="#64748b" strokeWidth="0.9" strokeDasharray="3 2" opacity="0.7" />
-            <line x1={x} y1={y1} x2={x} y2={y2} markerStart={marker} markerEnd={marker} stroke={color} strokeWidth="1.3" />
-            <DimBadge x={x} y={mid} text={label} color={color} />
-        </g>
-    );
-}
 
 function CenterLine({ x1, y1, x2, y2 }: { x1: number; y1: number; x2: number; y2: number }) {
     return (
@@ -452,7 +360,7 @@ export function ImbusSVG({
                         strokeWidth="1.2"
                         opacity="0.8"
                     />
-                    <DimBadge
+                    <DimNote scale={1.4}
                         x={cx}
                         y={topY + (scaledT - scaledK) + 32}
                         text={`SW ${data.s || 8}`}
@@ -486,7 +394,7 @@ export function ImbusSVG({
 
             {/* CAD Dimensions */}
             {/* 1. Counterbore Diameter D */}
-            <HorizDim
+            <HorizDim scale={1.4}
                 x1={cx - scaledD / 2}
                 x2={cx + scaledD / 2}
                 y={topY - 26}
@@ -497,7 +405,7 @@ export function ImbusSVG({
             />
 
             {/* 2. Clearance Hole dh */}
-            <HorizDim
+            <HorizDim scale={1.4}
                 x1={cx - scaledDh / 2}
                 x2={cx + scaledDh / 2}
                 y={topY + blockH + 26}
@@ -508,7 +416,7 @@ export function ImbusSVG({
             />
 
             {/* 3. Counterbore Depth T */}
-            <VertDim
+            <VertDim scale={1.4}
                 x={cx + scaledD / 2 + 28}
                 y1={topY}
                 y2={topY + scaledT}
@@ -520,7 +428,7 @@ export function ImbusSVG({
 
             {/* 4. Screw Head Height k */}
             {showAssembly && (
-                <VertDim
+                <VertDim scale={1.4}
                     x={cx - scaledD / 2 - 28}
                     y1={topY + (scaledT - scaledK)}
                     y2={topY + scaledT}
@@ -724,18 +632,19 @@ export function CirclipSVG({
 
             {/* CAD Dimensions */}
             {/* 1. Groove Width m */}
-            <HorizDim
+            <HorizDim scale={1.4}
                 x1={cx - grooveW / 2}
                 x2={cx + grooveW / 2}
                 y={cy - r1 - 32}
                 extY1={cy - r1}
                 label={`m = ${data.m} (H13)`}
+                outside="start"
                 color="#f59e0b"
                 arrowId={`${arrowId}-amber`}
             />
 
             {/* 2. Edge Margin n >= 3t */}
-            <HorizDim
+            <HorizDim scale={1.4}
                 x1={cx + grooveW / 2}
                 x2={cx + rightLen - chamferLen}
                 y={cy - r1 - 32}
@@ -746,7 +655,7 @@ export function CirclipSVG({
             />
 
             {/* 3. Nominal Shaft Diameter d1 - Outside Left Face */}
-            <VertDim
+            <VertDim scale={1.4}
                 x={cx - leftLen - 26}
                 y1={cy - r1}
                 y2={cy + r1}
@@ -757,7 +666,7 @@ export function CirclipSVG({
             />
 
             {/* 4. Groove Bottom Diameter d2 - Inside Central Well */}
-            <VertDim
+            <VertDim scale={1.4}
                 x={cx}
                 y1={cy - r2}
                 y2={cy + r2}
@@ -861,7 +770,7 @@ export function CenterDrillSVG({
 
                     {/* 60° Angle Arc Callout */}
                     <path d={`M ${cx - 36} ${topY + 32} A 42 42 0 0 0 ${cx + 36} ${topY + 32}`} fill="none" stroke="#f59e0b" strokeWidth="1.6" strokeDasharray="4 2" />
-                    <DimBadge x={cx} y={topY + 48} text="60° Cone" color="#f59e0b" />
+                    <DimNote scale={1.4} x={cx} y={topY + 48} text="60° Cone" color="#f59e0b" />
                 </g>
             )}
 
@@ -902,14 +811,14 @@ export function CenterDrillSVG({
 
                     {/* 120° Outer Rim Chamfer Callout (Leader to left side) */}
                     <line x1={cx - scaledD3 / 2 + 12} y1={topY + rimH / 2} x2={cx - scaledD3 / 2 - 24} y2={topY - 14} stroke="#f59e0b" strokeWidth="1.2" markerStart={`url(#${arrowId}-amber)`} />
-                    <DimBadge x={cx - scaledD3 / 2 - 70} y={topY - 14} text="120° Rim" color="#f59e0b" />
+                    <DimNote scale={1.4} x={cx - scaledD3 / 2 - 70} y={topY - 14} text="120° Rim" color="#f59e0b" />
 
                     {/* 60° Inner Center Cone Callout (Leader to left side to eliminate overlap with depth t) */}
                     <line x1={cx - scaledD1 / 2 - 14} y1={topY + rimH + coneH / 2} x2={cx - scaledD1 / 2 - 45} y2={topY + rimH + coneH / 2} stroke="#38bdf8" strokeWidth="1.2" markerStart={`url(#${arrowId}-sky)`} />
-                    <DimBadge x={cx - scaledD1 / 2 - 92} y={topY + rimH + coneH / 2} text="60° Cone" color="#38bdf8" />
+                    <DimNote scale={1.4} x={cx - scaledD1 / 2 - 92} y={topY + rimH + coneH / 2} text="60° Cone" color="#38bdf8" />
 
                     {/* d3 Outer Diameter */}
-                    <HorizDim
+                    <HorizDim scale={1.4}
                         x1={cx - scaledD3 / 2}
                         x2={cx + scaledD3 / 2}
                         y={topY - 26}
@@ -956,14 +865,14 @@ export function CenterDrillSVG({
                         strokeLinejoin="round"
                     />
 
-                    <DimBadge x={cx} y={topY + coneH / 2} text={`R ${data.r || 2.5} mm`} color="#f59e0b" />
+                    <DimNote scale={1.4} x={cx} y={topY + coneH / 2} text={`R ${data.r || 2.5} mm`} color="#f59e0b" />
                 </g>
             )}
 
             {/* Common Dimensions */}
             {/* 1. d2 Cone Diameter */}
             {form !== 'B' && (
-                <HorizDim
+                <HorizDim scale={1.4}
                     x1={cx - scaledD2 / 2}
                     x2={cx + scaledD2 / 2}
                     y={topY - 26}
@@ -975,7 +884,7 @@ export function CenterDrillSVG({
             )}
 
             {/* 2. d1 Pilot Hole Diameter */}
-            <HorizDim
+            <HorizDim scale={1.4}
                 x1={cx - scaledD1 / 2}
                 x2={cx + scaledD1 / 2}
                 y={topY + (form === 'B' ? rimH : 0) + coneH + pilotH + 34}
@@ -986,7 +895,7 @@ export function CenterDrillSVG({
             />
 
             {/* 3. Total Depth t */}
-            <VertDim
+            <VertDim scale={1.4}
                 x={cx + (form === 'B' ? scaledD3 : scaledD2) / 2 + 28}
                 y1={topY}
                 y2={topY + (form === 'B' ? rimH : 0) + coneH}
@@ -1098,7 +1007,7 @@ export function CountersinkSVG({
 
             {/* 90° Countersink Angle Callout Arc */}
             <path d={`M ${cx - 36} ${topY + 18} A 40 40 0 0 0 ${cx + 36} ${topY + 18}`} fill="none" stroke="#f59e0b" strokeWidth="1.6" strokeDasharray="4 2" />
-            <DimBadge x={cx} y={topY + 34} text="90° (DIN 74-A)" color="#f59e0b" />
+            <DimNote scale={1.4} x={cx} y={topY + 34} text="90° (DIN 74-A)" color="#f59e0b" />
 
             {/* Assembled Flush DIN 7991 Screw */}
             {showAssembly && (
@@ -1121,7 +1030,7 @@ export function CountersinkSVG({
                         stroke="#00e5ff"
                         strokeWidth="1.6"
                     />
-                    <DimBadge x={cx} y={topY + (coneH - 6) / 2} text={`SW ${effectiveSW}`} color="#00e5ff" />
+                    <DimNote scale={1.4} x={cx} y={topY + (coneH - 6) / 2} text={`SW ${effectiveSW}`} color="#00e5ff" />
 
                     {/* Threaded Shank */}
                     <rect
@@ -1150,7 +1059,7 @@ export function CountersinkSVG({
 
             {/* CAD Dimensions */}
             {/* 1. Countersink Diameter D */}
-            <HorizDim
+            <HorizDim scale={1.4}
                 x1={cx - scaledD / 2}
                 x2={cx + scaledD / 2}
                 y={topY - 26}
@@ -1161,7 +1070,7 @@ export function CountersinkSVG({
             />
 
             {/* 2. Clearance Hole dh */}
-            <HorizDim
+            <HorizDim scale={1.4}
                 x1={cx - scaledDh / 2}
                 x2={cx + scaledDh / 2}
                 y={topY + blockH + 26}

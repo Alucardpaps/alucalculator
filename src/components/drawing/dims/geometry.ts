@@ -536,6 +536,43 @@ export function geomBounds(g: DimGeom): Box {
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
+/**
+ * Turn a free-text label from older drawings into a DimLabel:
+ * "b = 12 P9" → {name:"b", value:"12", tol:"P9"}; "t1 = 5 mm" → {name:"t_1", value:"5"}.
+ */
+export function parseDimLabel(text: string): DimLabel {
+    let name: string | undefined;
+    let rest = text.trim();
+    const eq = rest.match(/^(.{1,12}?)\s*=\s*(.+)$/);
+    if (eq) { name = eq[1].trim().replace(/^([A-Za-z])(\d)$/, '$1_$2'); rest = eq[2].trim(); }
+    rest = rest.replace(/\s*\bmm\b/gi, '');
+    // ISO 286 fit codes used on drawings carry IT grades 5…13 ("h9", "H13", "P9/h9"); "d3" is a symbol
+    const isFit = (s: string) => /^[A-Za-z]{1,2}([5-9]|1[0-3])(\/[A-Za-z]{1,2}([5-9]|1[0-3]))?$/.test(s);
+    let tol: string | undefined;
+    // trailing "(…)": fit codes become the tolerance suffix, a bare symbol becomes the name
+    const paren = rest.match(/^(.*?)\s*\(([^)]*)\)$/);
+    if (paren) {
+        const inner = paren[2].trim().split(/\s+/);
+        const fits = inner.filter(isFit);
+        const others = inner.filter((s) => !isFit(s));
+        const symbolOnly = others.length === 1 && /^[A-Za-z][\p{No}\w]{0,2}$/u.test(others[0]) && !/^\d/.test(others[0]);
+        if (fits.length && (others.length === 0 || (symbolOnly && !name))) {
+            tol = fits.join(' ');
+            if (others.length) name = others[0];
+            rest = paren[1];
+        } else if (symbolOnly && !name && !fits.length) {
+            name = others[0];
+            rest = paren[1];
+        }
+    }
+    const parts = rest.split(/\s+/);
+    if (!tol && parts.length > 1 && isFit(parts[parts.length - 1])) tol = parts.pop();
+    const value = parts.join(' ');
+    // "d₁" / "d1" → "d_1" so the kit sets a real subscript with a known width
+    if (name) name = name.replace(/[₀-₉]/g, (c) => `_${c.charCodeAt(0) - 0x2080}`).replace(/^([A-Za-z])(\d)$/, '$1_$2');
+    return { name, value, tol };
+}
+
 /** Parse "12 P9 (-0.018 / -0.054)" or "P9" → fit code "P9". */
 export function fitCode(s: string | undefined, fallback: string): string {
     const m = s?.match(/\b([A-Za-z]{1,2}\d{1,2})\b/);

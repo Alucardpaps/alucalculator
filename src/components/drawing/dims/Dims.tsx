@@ -8,7 +8,7 @@
 
 import React from 'react';
 import {
-    DIM_STYLE as S, labelWidth, mainPart, nameLayout,
+    DIM_STYLE as S, labelWidth, linearDim, mainPart, nameLayout, parseDimLabel, placeText,
     type DimGeom, type DimLabel, type PlacedText, type Term, type Tone,
 } from './geometry';
 
@@ -111,6 +111,46 @@ export function ViewCaption({ x, y, children, sub }: { x: number; y: number; chi
 /** Centre line (long dash – dot), thin. */
 export function CenterLine({ x1, y1, x2, y2, color = 'var(--alu-dim)' }: { x1: number; y1: number; x2: number; y2: number; color?: string }) {
     return <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={0.5} strokeDasharray="14 3 2 3" />;
+}
+
+// ── drop-in replacements for the old badge-style helpers ───────────────────
+// Same props as the per-file HorizDim / VertDim / DimBadge they replace; `scale`
+// enlarges the kit's text/arrows for drawings authored in a larger viewBox.
+
+interface HorizDimProps {
+    x1: number; x2: number; y: number; extY1: number; extY2?: number; label: string;
+    /** Ignored: dimensions use one colour (kept for call-site compatibility). */
+    color?: string; arrowId?: string; scale?: number; halo?: boolean; outside?: 'start' | 'end';
+}
+
+export function HorizDim({ x1, x2, y, extY1, extY2, label, scale = 1, halo, outside }: HorizDimProps) {
+    const k = scale;
+    const g = linearDim({
+        axis: 'h', a: { x: x1 / k, y: extY1 / k }, b: { x: x2 / k, y: (extY2 ?? extY1) / k }, at: y / k,
+        label: parseDimLabel(label), halo, outside,
+    });
+    return <g transform={k === 1 ? undefined : `scale(${k})`}><Dim g={g} /></g>;
+}
+
+interface VertDimProps {
+    x: number; y1: number; y2: number; extX1: number; extX2?: number; label: string;
+    color?: string; arrowId?: string; scale?: number; halo?: boolean; outside?: 'start' | 'end';
+}
+
+export function VertDim({ x, y1, y2, extX1, extX2, label, scale = 1, halo, outside }: VertDimProps) {
+    const k = scale;
+    const g = linearDim({
+        axis: 'v', a: { x: extX1 / k, y: y1 / k }, b: { x: (extX2 ?? extX1) / k, y: y2 / k }, at: x / k,
+        label: parseDimLabel(label), halo, outside,
+    });
+    return <g transform={k === 1 ? undefined : `scale(${k})`}><Dim g={g} /></g>;
+}
+
+/** Unboxed annotation text (replaces bordered "badge" callouts). */
+export function DimNote({ x, y, text, scale = 1, halo = true }: { x: number; y: number; text: string; color?: string; bg?: string; scale?: number; halo?: boolean }) {
+    const k = scale;
+    const t = placeText(parseDimLabel(text), x / k, y / k, 0, halo);
+    return <g transform={k === 1 ? undefined : `scale(${k})`}><DimText t={t} tone="note" /></g>;
 }
 
 export type { DimLabel };
