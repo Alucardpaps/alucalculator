@@ -21,6 +21,7 @@
 
 import { buildEngineMetadata } from '@/lib/calculations/engineTrace';
 import type { EngineMetadata } from '@/engine/project/ProjectSchema';
+import { din3967Allowances, parseDin3967Fit } from './din3967';
 import {
     type CutterElement,
     type PolarSample,
@@ -85,13 +86,18 @@ export interface InvoluteGearInput {
     /** Upper / lower normal tooth-thickness allowance (µm, usually negative), DIN 3967 sense. */
     AsneUm?: number;
     AsniUm?: number;
+    /**
+     * DIN 3967 fit, e.g. "8cd26" / "cd26": when given and AsneUm/AsniUm are not, the allowances
+     * come from DIN 3967 Tables 1 & 2 at the reference diameter d.
+     */
+    din3967Fit?: string;
     /** ISO 1328-1:2013 accuracy grade A (1…11). */
     quality?: number;
     /** Internal gears: shaper cutter teeth z0 and shift x0. */
     cutterTeeth?: number;
     cutterShift?: number;
     /** Mating gear for εα / centre distance / backlash. */
-    mate?: { z: number; x?: number; kind?: GearKind; AsneUm?: number; AsniUm?: number };
+    mate?: { z: number; x?: number; kind?: GearKind; AsneUm?: number; AsniUm?: number; din3967Fit?: string };
     /** Measuring ball / pin diameter DM (mm); default ≈ 1.68·mn external, 1.44·mn internal. */
     ballDiameter?: number;
     /** External: bore diameter (mm). Internal: outer rim diameter (mm). */
@@ -129,6 +135,8 @@ export interface GearData {
     /** Normal tooth-thickness allowances (mm). */
     Asne: number;
     Asni: number;
+    /** DIN 3967 fit the allowances were taken from (when din3967Fit was given). */
+    din3967?: { fit: string; AsneUm: number; AsniUm: number; TsnUm: number };
     /** Span measurement (external gears). */
     k?: number;
     Wk?: number;
@@ -218,6 +226,7 @@ interface Normalised {
     b: number;
     Asne: number;
     Asni: number;
+    din3967?: { fit: string; AsneUm: number; AsniUm: number; TsnUm: number };
 }
 
 function normalise(inp: InvoluteGearInput): Normalised {
@@ -241,9 +250,25 @@ function normalise(inp: InvoluteGearInput): Normalised {
         c: inp.cStar ?? 0.25,
         rho: inp.rhoFStar ?? 0.38,
         b: inp.faceWidth ?? 10 * mn,
-        Asne: (inp.AsneUm ?? 0) / 1000,
-        Asni: (inp.AsniUm ?? inp.AsneUm ?? 0) / 1000,
+        ...allowancesMm(inp, z, mn, beta),
     };
+}
+
+/** Tooth-thickness allowances (mm): explicit µm inputs win, else the DIN 3967 fit symbol, else 0. */
+function allowancesMm(
+    inp: { AsneUm?: number; AsniUm?: number; din3967Fit?: string },
+    z: number,
+    mn: number,
+    beta: number,
+): { Asne: number; Asni: number; din3967?: { fit: string; AsneUm: number; AsniUm: number; TsnUm: number } } {
+    if (inp.AsneUm === undefined && inp.AsniUm === undefined && inp.din3967Fit) {
+        const fit = parseDin3967Fit(inp.din3967Fit);
+        if (!fit) throw new Error(`DIN 3967: cannot read fit symbol "${inp.din3967Fit}"`);
+        const d = (z * mn) / Math.cos(beta);
+        const r = din3967Allowances(d, fit.allowance, fit.tolerance);
+        return { Asne: r.AsneUm / 1000, Asni: r.AsniUm / 1000, din3967: { fit: inp.din3967Fit.trim(), ...r } };
+    }
+    return { Asne: (inp.AsneUm ?? 0) / 1000, Asni: (inp.AsniUm ?? inp.AsneUm ?? 0) / 1000 };
 }
 
 /** ISO 1328-1:2013 eq. (single pitch / total cumulative pitch), unrounded, µm. */
@@ -529,8 +554,11 @@ export function generateInvoluteGear(input: InvoluteGearInput, tol = 0.001): Gea
         }
         const epsAlpha = gA / pbt;
         const epsBeta = (N.b * Math.sin(beta)) / (Math.PI * mn);
-        const mAsne = (input.mate.AsneUm ?? input.AsneUm ?? 0) / 1000;
-        const mAsni = (input.mate.AsniUm ?? input.mate.AsneUm ?? input.AsniUm ?? input.AsneUm ?? 0) / 1000;
+        const mateAllow = input.mate.AsneUm !== undefined || input.mate.AsniUm !== undefined || input.mate.din3967Fit
+            ? allowancesMm(input.mate, Math.round(input.mate.z), N.mn, N.beta)
+            : { Asne: N.Asne, Asni: N.Asni };
+        const mAsne = mateAllow.Asne;
+        const mAsni = mateAllow.Asni;
         mesh = {
             a,
             alphaWt: aW / DEG,
@@ -576,6 +604,7 @@ export function generateInvoluteGear(input: InvoluteGearInput, tol = 0.001): Gea
         snGenerated,
         Asne: N.Asne,
         Asni: N.Asni,
+        din3967: N.din3967,
         k,
         Wk,
         WkMax,
@@ -601,14 +630,16 @@ export function generateInvoluteGear(input: InvoluteGearInput, tol = 0.001): Gea
         moduleName: 'gear-exact-kernel',
         engineVersion: GEAR_KERNEL_VERSION,
         tier: 'Normative',
-        standardReference: 'ISO 53:1998; ISO 21771:2007; DIN 3960:1987; ISO 1328-1:2013 §5.3',
+        standardReference: `ISO 53:1998; ISO 21771:2007; DIN 3960:1987; ISO 1328-1:2013 §5.3${N.din3967 ? '; DIN 3967:1978 Tables 1 & 2' : ''}`,
         methodologyCitation:
             'Tooth form by generating-cutter envelope (Litvin & Fuentes 2004, Scientific); gear data per ISO 21771 / DIN 3960; pitch tolerances per ISO 1328-1:2013.',
         assumptions: [
             internal ? 'Internal gear generated by pinion-type shaper cutter' : 'External gear generated by ISO 53 basic rack (hob)',
             'Helical: transverse section generated by the transverse section of the normal basic rack',
             'Profile shift x > 0 moves the profile away from the gear axis (internal: da grows)',
-            'DIN 3967 deviation series are not tabulated here — tooth-thickness allowances are user inputs',
+            N.din3967
+                ? `Tooth-thickness allowances from DIN 3967:1978 Tables 1 & 2, fit ${N.din3967.fit}: Asne = ${N.din3967.AsneUm} µm, Tsn = ${N.din3967.TsnUm} µm`
+                : 'Tooth-thickness allowances Asne / Asni are user inputs (or DIN 3967 fit symbol via din3967Fit)',
         ],
         input: { ...input },
         result: { d, da, df, db, sn, Wk: Wk ?? null, MdK },

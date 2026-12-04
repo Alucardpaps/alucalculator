@@ -9,6 +9,8 @@ export * from './profile';
 export * from './involuteGear';
 export * from './timingPulley';
 export * from './dxf';
+export * from './din3967';
+export * from './sprocket';
 
 import type { GearData } from './involuteGear';
 import type { TimingPulleyData } from './timingPulley';
@@ -40,6 +42,7 @@ export function gearManufacturingTable(g: GearData, mateLabel?: string): DxfTabl
     });
     rows.push({ label: 'Tooth thickness sn at d', value: f(g.sn, 4) });
     rows.push({ label: 'Allowance Asne / Asni [mm]', value: `${f(g.Asne, 3)} / ${f(g.Asni, 3)}` });
+    if (g.din3967) rows.push({ label: 'Tooth thickness fit DIN 3967', value: `${g.din3967.fit} (Tsn ${g.din3967.TsnUm} µm)` });
     if (g.tolerances) {
         rows.push({ label: 'Accuracy grade ISO 1328-1', value: String(g.tolerances.grade) });
         rows.push({ label: 'fpT / FpT [µm]', value: `${f(g.tolerances.fpT, 1)} / ${f(g.tolerances.FpT, 1)}` });
@@ -54,6 +57,11 @@ export function gearManufacturingTable(g: GearData, mateLabel?: string): DxfTabl
     return rows;
 }
 
+/** Short groove-source label for the drawing table: the source up to " — ", without a trailing descriptive "(…)". */
+export function grooveSourceShort(source: string): string {
+    return source.split(' — ')[0].replace(/\s\([^()]*\s[^()]*\)$/, '').trim() || 'source';
+}
+
 export function pulleyManufacturingTable(p: TimingPulleyData): DxfTableRow[] {
     return [
         { label: 'Profile', value: p.label },
@@ -64,7 +72,7 @@ export function pulleyManufacturingTable(p: TimingPulleyData): DxfTableRow[] {
         { label: 'Pitch line differential a', value: f(p.a, 4) },
         { label: 'Groove depth', value: f(p.grooveDepth, 3) },
         { label: 'Groove width at OD', value: f(p.grooveWidth, 3) },
-        { label: 'Groove form', value: p.verified.groove ? 'ISO 13050 (verified)' : 'UNVERIFIED approximation' },
+        { label: 'Groove form', value: p.verified.groove ? `${grooveSourceShort(p.sources[1] ?? '')} (verified)` : 'UNVERIFIED approximation' },
         { label: 'Face width', value: f(p.faceWidth, 1) },
     ];
 }
