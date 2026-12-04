@@ -34,11 +34,13 @@ export type PulleyProfileId =
     | 'HTD3M' | 'HTD5M' | 'HTD8M' | 'HTD14M'
     | 'G8M' | 'G14M' | 'GT2' | 'GT3'
     | 'T5' | 'T10' | 'T20' | 'AT5' | 'AT10' | 'AT20'
-    | 'XL' | 'L' | 'H';
+    | 'MXL' | 'XXL' | 'XL' | 'L' | 'H' | 'XH' | 'XXH';
 
 interface Sourced {
     source: string;
     verified: boolean;
+    /** Methodology tier of the source (AGENTS.md §6.1). Default: Normative when verified, Heuristic otherwise. */
+    tier?: 'Normative' | 'Scientific' | 'Heuristic';
 }
 
 interface RackBeltGroove extends Sourced {
@@ -99,6 +101,20 @@ const ISO13050_1999_T1 = 'ISO 13050:1999 Table 1 (H belt tooth) — Normative';
 const ISO13050_1999_T3 = 'ISO 13050:1999 Table 1 a / Table 3 measuring pulley OD — Normative';
 const ISO13050_2022_T6 = 'ISO 13050:2022 Table 6 + eq. (2) (G pulley groove) — Normative';
 const UNVERIFIED = (what: string) => ({ source: `${what} — UNVERIFIED approximation, no citable table in hand`, verified: false });
+const ISO5294_T2 = 'ISO 5294:2012 Table 2 (pulleys with straight-sided teeth: bw, hg, φ, rb max, rt, 2a) — Normative';
+/** Manufacturer catalogue (Scientific tier): MISUMI FA catalogue 2010, timing pulley pages (groove drawing + P.D./O.D. tables). */
+const MISUMI = (page: string, what: string) => ({
+    source: `MISUMI FA catalogue 2010 p.${page} — ${what} — Scientific (manufacturer data, not the DIN 7721 / ISO 17396 text)`,
+    verified: true,
+    tier: 'Scientific' as const,
+});
+/** ISO 5294:2012 Table 2 row → trapezoid groove (φ is the half angle; angleDeg is the included angle). */
+const iso5294 = (zMin: number, bw: number, hg: number, phiDeg: number, rb: number, rt: number): TrapezoidGroove => ({
+    kind: 'trapezoid',
+    ranges: [{ zMin, zMax: 100000, bw, hg, angleDeg: 2 * phiDeg, rb, rt }],
+    source: ISO5294_T2,
+    verified: true,
+});
 
 /** H belt tooth scaled from H8M (ISO 13050:1999) by pitch — used only for 3M / 5M, unverified. */
 function scaledH(p: number, ht: number): RackBeltGroove {
@@ -179,58 +195,76 @@ export const PULLEY_PROFILES: Record<PulleyProfileId, PulleyProfileDef> = {
         zRange: [12, 120],
     },
     T5: {
-        id: 'T5', label: 'T5 (DIN 7721)', family: 'T', pitch: 5, a: 0.3,
-        aSource: UNVERIFIED('T5 pitch line differential (DIN 7721-2 not in hand)'),
-        groove: { kind: 'trapezoid', ranges: [{ zMin: 10, zMax: 1000, bw: 1.75, hg: 1.25, angleDeg: 50, rb: 0.6, rt: 0.4 }], ...UNVERIFIED('T5 groove (DIN 7721-2)') },
+        id: 'T5', label: 'T5 (DIN 7721)', family: 'T', pitch: 5, a: 0.4,
+        // OD = PD − 0.80 … 0.86 across the catalogue P.D./O.D. table (O.D. rounded to 0.05 mm).
+        aSource: MISUMI('1131', 'T5 O.D. = P.D. − 0.80'),
+        groove: { kind: 'trapezoid', ranges: [{ zMin: 10, zMax: 100000, bw: 1.5, hg: 1.8, angleDeg: 50, rb: 0.6, rt: 0.4 }], ...MISUMI('1131', 'T5 standard tooth profile: bottom width 1.50, depth 1.8, flanks 25°/25°, R0.6 root, R0.4 tip') },
         zRange: [10, 114],
     },
     T10: {
         id: 'T10', label: 'T10 (DIN 7721)', family: 'T', pitch: 10, a: 0.925,
-        aSource: UNVERIFIED('T10 pitch line differential (DIN 7721-2 not in hand; catalogue OD = PD − 1.85)'),
-        groove: { kind: 'trapezoid', ranges: [{ zMin: 12, zMax: 1000, bw: 3.05, hg: 2.6, angleDeg: 40, rb: 1.0, rt: 0.6 }], ...UNVERIFIED('T10 groove (DIN 7721-2)') },
+        aSource: MISUMI('1133', 'T10 O.D. = P.D. − 1.85'),
+        groove: { kind: 'trapezoid', ranges: [{ zMin: 12, zMax: 100000, bw: 3.4, hg: 3.2, angleDeg: 50, rb: 0.8, rt: 0.6 }], ...MISUMI('1133', 'T10 standard tooth profile: bottom width 3.4, depth 3.2, flanks 25°/25°, R0.8 root, R0.6 tip') },
         zRange: [12, 120],
     },
     T20: {
         id: 'T20', label: 'T20 (DIN 7721)', family: 'T', pitch: 20, a: 1.5,
         aSource: UNVERIFIED('T20 pitch line differential (DIN 7721-2 not in hand)'),
-        groove: { kind: 'trapezoid', ranges: [{ zMin: 15, zMax: 1000, bw: 6.0, hg: 5.2, angleDeg: 40, rb: 1.5, rt: 0.8 }], ...UNVERIFIED('T20 groove (DIN 7721-2)') },
+        groove: { kind: 'trapezoid', ranges: [{ zMin: 15, zMax: 100000, bw: 6.8, hg: 6.4, angleDeg: 50, rb: 1.6, rt: 1.2 }], ...UNVERIFIED('T20 groove scaled ×2 from the T10 catalogue form') },
         zRange: [15, 120],
     },
     AT5: {
-        id: 'AT5', label: 'AT5', family: 'AT', pitch: 5, a: 0.375,
-        aSource: UNVERIFIED('AT5 pitch line differential (manufacturer table not in hand)'),
-        groove: { kind: 'trapezoid', ranges: [{ zMin: 12, zMax: 1000, bw: 2.5, hg: 1.2, angleDeg: 50, rb: 0.5, rt: 0.4 }], ...UNVERIFIED('AT5 groove') },
+        id: 'AT5', label: 'AT5', family: 'AT', pitch: 5, a: 0.6,
+        aSource: MISUMI('1135', 'AT5 O.D. = P.D. − 1.20'),
+        groove: { kind: 'trapezoid', ranges: [{ zMin: 12, zMax: 100000, bw: 2.7, hg: 1.1, angleDeg: 50, rb: 0.4, rt: 0.4 }], ...UNVERIFIED('AT5 groove: bottom width 2.7, depth 1.1, flanks 25°/25° per MISUMI p.1135; corner radii not given (assumed)') },
         zRange: [12, 100],
     },
     AT10: {
         id: 'AT10', label: 'AT10', family: 'AT', pitch: 10, a: 0.925,
-        aSource: UNVERIFIED('AT10 pitch line differential (manufacturer table not in hand)'),
-        groove: { kind: 'trapezoid', ranges: [{ zMin: 15, zMax: 1000, bw: 5.0, hg: 2.5, angleDeg: 50, rb: 0.8, rt: 0.6 }], ...UNVERIFIED('AT10 groove') },
+        aSource: MISUMI('1135', 'AT10 O.D. = P.D. − 1.85'),
+        groove: { kind: 'trapezoid', ranges: [{ zMin: 15, zMax: 100000, bw: 5.4, hg: 2.35, angleDeg: 50, rb: 0.8, rt: 0.6 }], ...UNVERIFIED('AT10 groove: bottom width 5.4, depth 2.35, flanks 25°/25° per MISUMI p.1135; corner radii not given (assumed)') },
         zRange: [15, 100],
     },
     AT20: {
         id: 'AT20', label: 'AT20', family: 'AT', pitch: 20, a: 1.5,
         aSource: UNVERIFIED('AT20 pitch line differential (manufacturer table not in hand)'),
-        groove: { kind: 'trapezoid', ranges: [{ zMin: 18, zMax: 1000, bw: 10.0, hg: 5.0, angleDeg: 50, rb: 1.5, rt: 1.0 }], ...UNVERIFIED('AT20 groove') },
+        groove: { kind: 'trapezoid', ranges: [{ zMin: 18, zMax: 100000, bw: 10.8, hg: 4.7, angleDeg: 50, rb: 1.5, rt: 1.0 }], ...UNVERIFIED('AT20 groove scaled ×2 from the AT10 catalogue form') },
         zRange: [18, 100],
+    },
+    MXL: {
+        id: 'MXL', label: 'MXL (0.080")', family: 'Imperial', pitch: 2.032, a: 0.254,
+        aSource: { source: ISO5294_T2, verified: true },
+        groove: iso5294(10, 0.84, 0.69, 20, 0.25, 0.13), zRange: [10, 120],
+    },
+    XXL: {
+        id: 'XXL', label: 'XXL (1/8")', family: 'Imperial', pitch: 3.175, a: 0.254,
+        aSource: { source: ISO5294_T2, verified: true },
+        groove: iso5294(10, 0.96, 0.84, 25, 0.35, 0.30), zRange: [10, 120],
     },
     XL: {
         id: 'XL', label: 'XL (1/5")', family: 'Imperial', pitch: 5.08, a: 0.254,
-        aSource: UNVERIFIED('XL pitch line differential (ISO 5294 not in hand)'),
-        groove: { kind: 'trapezoid', ranges: [{ zMin: 10, zMax: 1000, bw: 1.32, hg: 0.71, angleDeg: 50, rb: 0.61, rt: 0.38 }], ...UNVERIFIED('XL groove (ISO 5294)') },
-        zRange: [10, 72],
+        aSource: { source: ISO5294_T2, verified: true },
+        groove: iso5294(10, 1.32, 1.65, 25, 0.41, 0.64), zRange: [10, 72],
     },
     L: {
         id: 'L', label: 'L (3/8")', family: 'Imperial', pitch: 9.525, a: 0.381,
-        aSource: UNVERIFIED('L pitch line differential (ISO 5294 not in hand)'),
-        groove: { kind: 'trapezoid', ranges: [{ zMin: 10, zMax: 1000, bw: 3.05, hg: 1.6, angleDeg: 40, rb: 1.19, rt: 0.64 }], ...UNVERIFIED('L groove (ISO 5294)') },
-        zRange: [10, 84],
+        aSource: { source: ISO5294_T2, verified: true },
+        groove: iso5294(10, 3.05, 2.67, 20, 1.19, 1.17), zRange: [10, 84],
     },
     H: {
         id: 'H', label: 'H (1/2")', family: 'Imperial', pitch: 12.7, a: 0.686,
-        aSource: UNVERIFIED('H pitch line differential (ISO 5294 not in hand)'),
-        groove: { kind: 'trapezoid', ranges: [{ zMin: 14, zMax: 1000, bw: 4.24, hg: 2.59, angleDeg: 40, rb: 1.6, rt: 1.04 }], ...UNVERIFIED('H groove (ISO 5294)') },
-        zRange: [14, 120],
+        aSource: { source: ISO5294_T2, verified: true },
+        groove: iso5294(14, 4.19, 3.05, 20, 1.60, 1.60), zRange: [14, 120],
+    },
+    XH: {
+        id: 'XH', label: 'XH (7/8")', family: 'Imperial', pitch: 22.225, a: 1.397,
+        aSource: { source: ISO5294_T2, verified: true },
+        groove: iso5294(18, 7.90, 7.14, 20, 1.98, 2.39), zRange: [18, 120],
+    },
+    XXH: {
+        id: 'XXH', label: 'XXH (1 1/4")', family: 'Imperial', pitch: 31.75, a: 1.524,
+        aSource: { source: ISO5294_T2, verified: true },
+        groove: iso5294(18, 12.17, 10.31, 20, 3.96, 3.18), zRange: [18, 120],
     },
 };
 
@@ -319,7 +353,10 @@ function grooveCurves(def: PulleyProfileDef, z: number, rp: number, ro: number):
         els.push(sampleArc({ x: X, y: -Y }, rbb, -Math.PI / 2, 0, 1500, true));
         els.push(sampleArc({ x: xf, y: -rr }, rr, Math.PI, Math.PI / 2, 600, false));
         const curves = rackEnvelope(els, rp, def.a);
-        return { curves, depth: ht, rCrest: 0, radii: { rbb, rr } };
+        // Crest: the belt root fillet rr wraps the pulley tip, so the land corners are rounded with
+        // rr (Heuristic tier, conjugate-surface argument). This also removes the small envelope
+        // intersection of the hob flank arc and its straight side just below the OD.
+        return { curves, depth: ht, rCrest: rr, radii: { rbb, rr, rt: rr } };
     }
     if (g.kind === 'tractrix') {
         const rg = g.ranges.find((q) => z >= q.zMin && z <= q.zMax) ?? g.ranges[g.ranges.length - 1];
@@ -371,6 +408,13 @@ function grooveCurves(def: PulleyProfileDef, z: number, rp: number, ro: number):
 }
 
 const cache = new Map<string, TimingPulleyResult>();
+
+function tierOf(def: PulleyProfileDef): 'Normative' | 'Scientific' | 'Heuristic' {
+    const t = (x: Sourced) => x.tier ?? (x.verified ? 'Normative' : 'Heuristic');
+    const order = { Normative: 0, Scientific: 1, Heuristic: 2 } as const;
+    const a = t(def.aSource), g = t(def.groove);
+    return order[a] >= order[g] ? a : g;
+}
 
 export function generateTimingPulley(input: TimingPulleyInput, tol = 0.001): TimingPulleyResult {
     const key = JSON.stringify({ ...input, tol });
@@ -428,8 +472,8 @@ export function generateTimingPulley(input: TimingPulleyInput, tol = 0.001): Tim
     const metadata = buildEngineMetadata({
         moduleName: 'timing-pulley-kernel',
         engineVersion: PULLEY_KERNEL_VERSION,
-        tier: def.groove.verified && def.aSource.verified ? 'Normative' : 'Heuristic',
-        standardReference: 'ISO 13050:1999 Tables 1 & 3; ISO 13050:2022 Table 6',
+        tier: tierOf(def),
+        standardReference: [def.aSource.source, def.groove.source].join(' | '),
         methodologyCitation: `PD = p·z/π, OD = PD − 2a. ${def.groove.source}`,
         assumptions: [
             'HTD grooves generated by a hob rack whose tooth equals the nominal belt tooth (zero clearance)',

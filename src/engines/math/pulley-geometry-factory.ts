@@ -54,6 +54,8 @@ export interface PulleyParameters {
     keywayWidth?: number;
     keywayDepth?: number;
     hasFlange?: boolean;         // include outer flange circle
+    /** Exact kernel profile id (e.g. 'AT10', 'XL'); wins over the type/pitch lookup. */
+    kernelProfile?: PulleyProfileId;
     center?: Point2D;            // center {x, y}
     rotationAngle?: number;      // degrees
     pointsPerTooth?: number;     // resolution
@@ -151,7 +153,7 @@ export function calculatePulleySpecs(params: PulleyParameters): PulleyCalculated
 
     const z = Math.max(8, Math.round(params.teeth ?? 24));
     const p = Math.max(1.5, params.pitch ?? 5.0);
-    const kp = kernelPulleyProfile(type, p);
+    const kp = params.kernelProfile ?? kernelPulleyProfile(type, p);
     const kd = kp ? generateTimingPulley({ profile: kp, z }, 0.01).data : null;
     const pld = kd ? kd.a : getStandardPld(p, type);
     const ht = kd ? kd.grooveDepth : getStandardToothDepth(p, type);
@@ -193,7 +195,7 @@ export function calculatePulleySpecs(params: PulleyParameters): PulleyCalculated
  */
 export function generateTimingPulleyContour(params: PulleyParameters): Point2D[] {
     const type = params.type ?? 'timing-htd';
-    const kp = kernelPulleyProfile(type, params.pitch ?? 5.0);
+    const kp = params.kernelProfile ?? kernelPulleyProfile(type, params.pitch ?? 5.0);
     if (kp) {
         // Exact groove from the shared kernel (hob-generated HTD, ISO 13050 G tractrix, …).
         const z = Math.max(8, Math.round(params.teeth ?? 24));

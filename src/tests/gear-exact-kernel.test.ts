@@ -12,6 +12,7 @@ import {
     inv,
     invInverse,
     outlineToDxf,
+    pulleyManufacturingTable,
     pointInPolygon,
     signedArea,
     timingPulleyOutline,
@@ -231,7 +232,8 @@ describe('timing pulleys', () => {
                 const a2 = Math.atan2(h[i + 1].y - h[i].y, h[i + 1].x - h[i].x);
                 let d = Math.abs(a2 - a1);
                 if (d > Math.PI) d = 2 * Math.PI - d;
-                expect(d).toBeLessThan(50 * DEG);
+                // Crest rounded with the belt root fillet rr → no envelope kink left below the OD.
+                expect(d).toBeLessThan(20 * DEG);
             }
             return p.data.grooveWidthMid;
         });
@@ -254,12 +256,39 @@ describe('timing pulleys', () => {
         expect(d.verified.groove).toBe(false);
     });
 
-    it('T10 z = 20 → PD 63.662, OD 61.812 (catalogue; flagged unverified)', () => {
-        const d = generateTimingPulley({ profile: 'T10', z: 20 }).data;
+    it('T10 z = 20 → PD 63.662, OD 61.812 (MISUMI catalogue table 63.66 / 61.80)', () => {
+        const r = generateTimingPulley({ profile: 'T10', z: 20 });
+        const d = r.data;
         expect(d.PD).toBeCloseTo(63.662, 3);
         expect(d.OD).toBeCloseTo(61.812, 3);
-        expect(d.verified.pdOd).toBe(false);
-        expect(d.grooveDepth).toBeCloseTo(2.6, 9);
+        expect(Math.abs(d.OD - 61.8)).toBeLessThan(0.03);
+        expect(d.verified.pdOd).toBe(true);
+        expect(d.grooveDepth).toBeCloseTo(3.2, 9);
+        expect(r.metadata.methodologyType).toBe('empirical'); // Scientific tier (manufacturer data)
+    });
+
+    it('AT5 O.D. = P.D. − 1.2 (MISUMI p.1135: z = 15 → 23.87 / 22.65, z = 30 → 47.75 / 46.55)', () => {
+        expect(generateTimingPulley({ profile: 'AT5', z: 15 }).data.OD).toBeCloseTo(22.67, 1);
+        expect(generateTimingPulley({ profile: 'AT5', z: 30 }).data.OD).toBeCloseTo(46.55, 1);
+    });
+
+    it('ISO 5294:2012 Table 2 grooves (XL, L, H): bottom width, depth, flank angle, 2a', () => {
+        const rows: [('XL' | 'L' | 'H'), number, number, number, number][] = [
+            ['XL', 1.32, 1.65, 25, 0.508],
+            ['L', 3.05, 2.67, 20, 0.762],
+            ['H', 4.19, 3.05, 20, 1.372],
+        ];
+        for (const [id, bw, hg, phi, twoA] of rows) {
+            const r = generateTimingPulley({ profile: id, z: 30 });
+            expect(r.data.verified).toEqual({ pdOd: true, groove: true });
+            expect(r.data.PD - r.data.OD).toBeCloseTo(twoA, 6);
+            expect(r.data.grooveDepth).toBeCloseTo(hg, 9);
+            expect(r.data.rootDiameter).toBeCloseTo(r.data.OD - 2 * hg, 9);
+            // Width at the OD of a straight-flanked groove = bw + 2·hg·tan φ (wrapped arc ≈ chord here).
+            const open = bw + 2 * hg * Math.tan(phi * DEG);
+            expect(Math.abs(r.data.grooveWidth - open) / open).toBeLessThan(0.03);
+            expect(r.metadata.methodologyType).toBe('normative');
+        }
     });
 
     it('every profile outline is closed and non-self-intersecting', () => {
@@ -291,5 +320,16 @@ describe('DXF export', () => {
         expect(dxf).toContain('AC1009');
         expect(dxf).toContain('POLYLINE');
         expect(dxf.trim().endsWith('EOF')).toBe(true);
+    });
+});
+
+describe('pulley drawing table', () => {
+    it('names the real groove source per profile', () => {
+        const row = (profile: Parameters<typeof generateTimingPulley>[0]['profile']) =>
+            pulleyManufacturingTable(generateTimingPulley({ profile, z: 20, faceWidth: 20 }).data).find((r) => r.label === 'Groove form')?.value;
+        expect(row('XL')).toBe('ISO 5294:2012 Table 2 (verified)');
+        expect(row('T10')).toBe('MISUMI FA catalogue 2010 p.1133 (verified)');
+        expect(row('G8M')).toBe('ISO 13050:2022 Table 6 + eq. (2) (verified)');
+        expect(row('HTD8M')).toBe('UNVERIFIED approximation');
     });
 });
