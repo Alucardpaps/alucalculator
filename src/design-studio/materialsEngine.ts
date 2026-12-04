@@ -288,7 +288,9 @@ export function calculateAssemblyMassProperties(
       }
       const vol = part.volumeMm3 * sx * sy * sz;
       totalVolMm3 += vol;
-      if (!part.materialId) {
+      // Imported meshes have no implied material; measured parametric solids (gears, pulleys)
+      // fall back to the same grade resolution as the primitive estimate below.
+      if (!part.materialId && (!part.kind || part.kind === 'imported-model')) {
         missingMaterial.push(part.name || part.kind || '?');
         return;
       }

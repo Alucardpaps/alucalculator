@@ -55,6 +55,32 @@ describe('mesh volume', () => {
     expect(partVolumeForTotals({ ...base, id: 'b', name: 'b', kind: 'box', params: {} } as unknown as DesignPart)).toBeUndefined();
     expect(partVolumeForTotals({ ...base, id: 'c-not-loaded', name: 'c', kind: 'imported-model', params: {} } as unknown as DesignPart)).toBeNull();
   });
+
+  it('gear / ring / pulley primitives are measured from their toothed solid, not a box', () => {
+    const base = { position: at, rotation: at, scale: { x: 1, y: 1, z: 1 }, color: '#888', visible: true, locked: false, parentId: null } as const;
+    // Spur m2 z30, b 20, bore 20: between the root-circle disc and the tip-circle disc minus the bore.
+    const spur = partVolumeForTotals({ ...base, id: 'g', name: 'g', kind: 'gear-blank', params: { module: 2, teeth: 30, depth: 20, bore: 20, hasKeyway: false } } as unknown as DesignPart) as number;
+    expect(spur).toBeGreaterThan(Math.PI * (27.5 ** 2 - 10 ** 2) * 20);
+    expect(spur).toBeLessThan(Math.PI * (32 ** 2 - 10 ** 2) * 20);
+    // Internal ring m3 z120, OD 420, b 40 (the 3D-studio case that read 64 cm³): ~ annulus df…OD.
+    const ring = partVolumeForTotals({ ...base, id: 'r', name: 'r', kind: 'gear-blank', params: { module: 3, teeth: 120, depth: 40, isInternal: true, ringOuterDia: 420 } } as unknown as DesignPart) as number;
+    expect(ring / 1000).toBeGreaterThan((Math.PI / 4) * (420 ** 2 - 367.5 ** 2) * 40 / 1000);
+    expect(ring / 1000).toBeLessThan((Math.PI / 4) * (420 ** 2 - 354 ** 2) * 40 / 1000);
+  });
+  it('timing-pulley flanges are built in studio units and add their annulus volume', () => {
+    const base = { position: at, rotation: at, scale: { x: 1, y: 1, z: 1 }, color: '#888', visible: true, locked: false, parentId: null } as const;
+    const params = { form: 'timing', kernelProfile: 'T10', pulleyProfileType: 'timing-t', teeth: 40, pitch: 10, diameter: 127.32, outsideDiameter: 125.47, bore: 40, depth: 44, hasKeyway: true };
+    const bare = partVolumeForTotals({ ...base, id: 'p1', name: 'p1', kind: 'pulley', params } as unknown as DesignPart) as number;
+    const flanged = partVolumeForTotals({ ...base, id: 'p2', name: 'p2', kind: 'pulley', params: { ...params, flanges: true, flangeDiameter: 136.87, flangeThickness: 1.5 } } as unknown as DesignPart) as number;
+    const annulus = 2 * (Math.PI / 4) * (136.87 ** 2 - 40 ** 2) * 1.5;
+    expect(Math.abs(flanged - bare - annulus) / annulus).toBeLessThan(0.01);
+  });
+
+  it('measured gear parts without a material still get a mass (default grade)', () => {
+    const r = calculateAssemblyMassProperties([{ name: 'Spur gear', kind: 'gear-blank', params: {}, position: at, volumeMm3: 100000 }]);
+    expect(r.massKg).toBeGreaterThan(0.2);
+    expect(r.missingMaterial).toEqual([]);
+  });
 });
 
 describe('part editor material options', () => {
