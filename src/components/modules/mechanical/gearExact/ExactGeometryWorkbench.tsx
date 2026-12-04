@@ -25,6 +25,9 @@ import {
     pulleyManufacturingTable,
     listPulleyProfiles,
     outlineToDxf,
+    generateSprocket,
+    sprocketOutline,
+    type SprocketInput,
     type GearOutline,
     type InvoluteGearInput,
     type PulleyProfileId,
@@ -39,11 +42,30 @@ const ExactGeometry3D = dynamic(() => import('./ExactGeometry3D'), {
     loading: () => <div className="h-[340px] grid place-items-center text-[11px] text-[var(--muted)] font-mono">3D…</div>,
 });
 
-type Mode = 'gear' | 'ring' | 'pulley';
+type Mode = 'gear' | 'ring' | 'pulley' | 'sprocket';
+
+/** ISO 606:2015 Table 1 chain pitch p and maximum roller diameter d1 (mm), European B and ANSI A series. */
+const CHAINS: { id: string; p: number; d1: number }[] = [
+    { id: '05B', p: 8.0, d1: 5.0 },
+    { id: '06B', p: 9.525, d1: 6.35 },
+    { id: '08A', p: 12.7, d1: 7.92 },
+    { id: '08B', p: 12.7, d1: 8.51 },
+    { id: '10A', p: 15.875, d1: 10.16 },
+    { id: '10B', p: 15.875, d1: 10.16 },
+    { id: '12A', p: 19.05, d1: 11.91 },
+    { id: '12B', p: 19.05, d1: 12.07 },
+    { id: '16A', p: 25.4, d1: 15.88 },
+    { id: '16B', p: 25.4, d1: 15.88 },
+    { id: '20B', p: 31.75, d1: 19.05 },
+    { id: '24B', p: 38.1, d1: 25.4 },
+];
+
+interface SprocketForm { chain: string; z: number; form: 'mean' | 'min' | 'max'; b: number; bore: number }
+const SPROCKET_DEFAULT: SprocketForm = { chain: '08B', z: 20, form: 'mean', b: 7.2, bore: 25 };
 
 interface GearForm {
     m: number; z: number; alpha: number; beta: number; hand: 'right' | 'left'; x: number; b: number;
-    mateZ: number; quality: number; asne: number; asni: number; tipRound: number;
+    mateZ: number; quality: number; asne: number; asni: number; fit: string; tipRound: number;
     rim: number; bore: number; boltPcd: number; boltN: number; boltD: number;
 }
 
@@ -53,7 +75,7 @@ interface PulleyForm {
 
 const GEAR_DEFAULT: GearForm = {
     m: 3, z: 17, alpha: 20, beta: 0, hand: 'right', x: 0, b: 30,
-    mateZ: 40, quality: 7, asne: -60, asni: -120, tipRound: 0,
+    mateZ: 40, quality: 7, asne: -60, asni: -120, fit: '', tipRound: 0,
     rim: 0, bore: 20, boltPcd: 0, boltN: 0, boltD: 0,
 };
 const PULLEY_DEFAULT: PulleyForm = { profile: 'HTD14M', z: 40, belt: 40, flanges: true, bore: 40 };
@@ -176,7 +198,9 @@ export function ExactGeometryWorkbench() {
     const [mode, setMode] = useState<Mode>('gear');
     const [g, setG] = useState<GearForm>(GEAR_DEFAULT);
     const [p, setP] = useState<PulleyForm>(PULLEY_DEFAULT);
+    const [sp, setSp] = useState<SprocketForm>(SPROCKET_DEFAULT);
     const [show3D, setShow3D] = useState(false);
+    const setSpf = <K extends keyof SprocketForm>(k: K, v: SprocketForm[K]) => setSp((s) => ({ ...s, [k]: v }));
     const setGf = <K extends keyof GearForm>(k: K, v: GearForm[K]) => setG((s) => ({ ...s, [k]: v }));
     const setPf = <K extends keyof PulleyForm>(k: K, v: PulleyForm[K]) => setP((s) => ({ ...s, [k]: v }));
 
@@ -192,8 +216,9 @@ export function ExactGeometryWorkbench() {
             hand: g.hand,
             x: g.x,
             faceWidth: Math.max(1, g.b),
-            AsneUm: g.asne,
-            AsniUm: g.asni,
+            AsneUm: g.fit.trim() ? undefined : g.asne,
+            AsniUm: g.fit.trim() ? undefined : g.asni,
+            din3967Fit: g.fit.trim() || undefined,
             quality: g.quality,
             tipRounding: g.tipRound > 0 ? g.tipRound : undefined,
             mate: g.mateZ >= 4 ? { z: Math.round(g.mateZ), kind: 'external' } : undefined,
@@ -213,8 +238,46 @@ export function ExactGeometryWorkbench() {
         boreDiameter: p.bore > 0 ? p.bore : undefined,
     }), [p]);
 
+    const sprocketInput = useMemo<SprocketInput>(() => {
+        const c = CHAINS.find((q) => q.id === sp.chain) ?? CHAINS[3];
+        return { z: Math.max(6, Math.round(sp.z)), pitch: c.p, rollerDiameter: c.d1, form: sp.form, boreDiameter: sp.bore > 0 ? sp.bore : undefined };
+    }, [sp]);
+
     const view = useMemo(() => {
         try {
+            if (mode === 'sprocket') {
+                const res = generateSprocket(sprocketInput);
+                const D = res.data;
+                const outline = sprocketOutline(sprocketInput, Math.max(0.002, D.da * 2e-5), Math.PI / D.z);
+                const circles: Circle[] = [
+                    { r: D.d / 2, label: `d ${fmt(D.d)}`, dash: true },
+                    { r: D.da / 2, label: `da ${fmt(D.da)}` },
+                    { r: D.df / 2, label: `df ${fmt(D.df)}` },
+                ];
+                const rows: DxfTableRow[] = [
+                    { label: 'Chain (ISO 606)', value: sp.chain },
+                    { label: 'Pitch p', value: fmt(D.pitch, 3) },
+                    { label: 'Roller diameter d1', value: fmt(D.d1, 2) },
+                    { label: 'Number of teeth z', value: String(D.z) },
+                    { label: 'Pitch diameter d', value: fmt(D.d, 3) },
+                    { label: 'Tip diameter da', value: `${fmt(D.da, 3)}  (${fmt(D.daMin, 2)} … ${fmt(D.daMax, 2)})` },
+                    { label: 'Root diameter df', value: fmt(D.df, 3) },
+                    { label: 'Seating radius ri', value: fmt(D.ri, 3) },
+                    { label: 'Seating angle α', value: `${fmt(D.alphaDeg, 2)}°` },
+                    { label: 'Flank radius re', value: fmt(D.re, 3) },
+                    { label: 'Tooth-gap form', value: D.form === 'min' ? t12(language, 'Minimum gap', 'En küçük boşluk') : D.form === 'max' ? t12(language, 'Maximum gap', 'En büyük boşluk') : t12(language, 'Mean of min / max', 'Min / maks ortalaması') },
+                    { label: 'Face width b', value: fmt(sp.b, 2) },
+                ];
+                // Roller seated in the top gap, for the detail view.
+                const rc = { x: 0, y: D.d / 2 };
+                const extra = <circle cx={rc.x} cy={rc.y} r={D.d1 / 2} fill="none" stroke="var(--warn)" strokeWidth={1} strokeDasharray="3 2" vectorEffect="non-scaling-stroke" />;
+                return {
+                    kind: 'sprocket' as const, outline, circles, rows, extra,
+                    pitchAngle: (2 * Math.PI) / D.z, zoomCenterR: (D.da / 2 + D.d / 2 - D.ri) / 2, zoomHalf: D.pitch * 1.05,
+                    warnings: D.warnings, sources: [] as string[], verified: undefined, metadata: res.metadata,
+                    faceWidth: Math.max(1, sp.b), twist: 0, flange: undefined, pulley: undefined, gear: undefined,
+                };
+            }
             if (mode === 'pulley') {
                 const res = generateTimingPulley(pulleyInput);
                 const D = res.data;
@@ -267,20 +330,25 @@ export function ExactGeometryWorkbench() {
         } catch (e) {
             return { kind: 'error' as const, message: e instanceof Error ? e.message : String(e) };
         }
-    }, [mode, gearInput, pulleyInput, p.flanges]);
+    }, [mode, gearInput, pulleyInput, p.flanges, sprocketInput, sp.chain, sp.b, language]);
 
     const outline3D = useMemo(() => {
         if (!show3D || view.kind === 'error') return null;
         const R = Math.max(...view.outline.outer.map((q) => Math.hypot(q.x, q.y)));
         const tol = Math.max(0.005, R * 4e-4);
+        if (mode === 'sprocket') return sprocketOutline(sprocketInput, tol);
         return mode === 'pulley' ? timingPulleyOutline(pulleyInput, tol) : gearOutline(gearInput, tol);
-    }, [show3D, view, mode, pulleyInput, gearInput]);
+    }, [show3D, view, mode, pulleyInput, gearInput, sprocketInput]);
 
     const exportDxf = () => {
         if (view.kind === 'error') return;
-        const fine = mode === 'pulley' ? timingPulleyOutline(pulleyInput, 0.002) : gearOutline(gearInput, 0.002);
+        const fine = mode === 'sprocket'
+            ? sprocketOutline(sprocketInput, 0.002)
+            : mode === 'pulley' ? timingPulleyOutline(pulleyInput, 0.002) : gearOutline(gearInput, 0.002);
         const ref = view.circles.filter((c) => c.dash).map((c) => ({ r: c.r, layer: 'PITCH' }));
-        const title = mode === 'pulley'
+        const title = mode === 'sprocket'
+            ? `Sprocket ${sp.chain} z=${sprocketInput.z}`
+            : mode === 'pulley'
             ? `${pulleyInput.profile} z=${pulleyInput.z}`
             : `${mode === 'ring' ? 'Internal gear' : 'Gear'} mn=${gearInput.module} z=${gearInput.z}`;
         const dxf = outlineToDxf({ outline: fine, referenceCircles: ref, table: view.rows, title });
@@ -288,7 +356,24 @@ export function ExactGeometryWorkbench() {
     };
 
     const sendTo3D = () => {
-        if (mode === 'pulley') return;
+        if (mode === 'sprocket') {
+            CrossModuleBridge.exportChainDriveTo3D(sprocketInput.z, sprocketInput.z, sprocketInput.pitch, sprocketInput.pitch * 40, {
+                faceWidth: sp.b, rollerDiameter: sprocketInput.rollerDiameter, chainSize: sp.chain,
+            });
+            window.location.href = '/design-studio/';
+            return;
+        }
+        if (mode === 'pulley') {
+            CrossModuleBridge.exportTimingPulleyTo3D({
+                profile: pulleyInput.profile,
+                z: pulleyInput.z,
+                faceWidth: view.kind === 'pulley' ? view.faceWidth : pulleyInput.beltWidth ?? 20,
+                bore: pulleyInput.boreDiameter,
+                flanges: p.flanges,
+            });
+            window.location.href = '/design-studio/';
+            return;
+        }
         const internal = mode === 'ring';
         const item: GearTransferItem = {
             name: internal ? `Internal Ring Gear z=${gearInput.z} mn=${gearInput.module}` : `Gear z=${gearInput.z} mn=${gearInput.module}`,
@@ -316,6 +401,7 @@ export function ExactGeometryWorkbench() {
         { id: 'hel', label: L('Helical β=20°', 'Helis β=20°'), apply: () => { setMode('gear'); setG({ ...GEAR_DEFAULT, m: 3, z: 24, beta: 20, b: 40, mateZ: 48 }); setShow3D(true); } },
         { id: 'ring', label: L('Ring z=120 + holes', 'Çember z=120 + delikler'), apply: () => { setMode('ring'); setG({ ...GEAR_DEFAULT, m: 3, z: 120, b: 40, mateZ: 24, rim: 420, boltPcd: 395, boltN: 12, boltD: 13.5, bore: 0 }); } },
         { id: 'htd', label: 'HTD 14M z=40', apply: () => { setMode('pulley'); setP({ ...PULLEY_DEFAULT }); setShow3D(true); } },
+        { id: 'spr', label: L('Sprocket 08B z=20', 'Zincir dişlisi 08B z=20'), apply: () => { setMode('sprocket'); setSp({ ...SPROCKET_DEFAULT }); } },
     ];
 
     const tab = (m: Mode, label: string) => (
@@ -338,6 +424,7 @@ export function ExactGeometryWorkbench() {
                     {tab('gear', L('Spur / helical', 'Düz / helis'))}
                     {tab('ring', L('Internal ring', 'İç çember'))}
                     {tab('pulley', L('Timing pulley', 'Triger kasnak'))}
+                    {tab('sprocket', L('Chain sprocket', 'Zincir dişlisi'))}
                 </div>
             </header>
 
@@ -349,7 +436,27 @@ export function ExactGeometryWorkbench() {
 
             <div className="grid gap-3 lg:grid-cols-[260px_1fr]">
                 <div className="flex flex-col gap-2">
-                    {mode !== 'pulley' ? (
+                    {mode === 'sprocket' ? (
+                        <div className="grid grid-cols-2 gap-1.5">
+                            <label className="flex flex-col gap-0.5">
+                                <span className="text-[10px] text-[var(--alu-dim)]">{L('Chain (ISO 606)', 'Zincir (ISO 606)')}</span>
+                                <select value={sp.chain} onChange={(e) => setSpf('chain', e.target.value)} className="rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-3)] px-1 py-1 text-[12px] text-[var(--ink)] font-mono">
+                                    {CHAINS.map((c) => <option key={c.id} value={c.id}>{c.id} · p {c.p}</option>)}
+                                </select>
+                            </label>
+                            <NumField label={L('Teeth z', 'Diş sayısı z')} value={sp.z} min={6} onChange={(v) => setSpf('z', v)} />
+                            <label className="flex flex-col gap-0.5">
+                                <span className="text-[10px] text-[var(--alu-dim)]">{L('Tooth-gap form', 'Diş boşluğu formu')}</span>
+                                <select value={sp.form} onChange={(e) => setSpf('form', e.target.value as SprocketForm['form'])} className="rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-3)] px-1 py-1 text-[12px] text-[var(--ink)]">
+                                    <option value="min">{L('Minimum gap', 'En küçük boşluk')}</option>
+                                    <option value="mean">{L('Mean of min / max', 'Min / maks ortalaması')}</option>
+                                    <option value="max">{L('Maximum gap', 'En büyük boşluk')}</option>
+                                </select>
+                            </label>
+                            <NumField label={L('Face width b', 'Diş genişliği b')} unit="mm" value={sp.b} step={0.1} onChange={(v) => setSpf('b', v)} />
+                            <NumField label={L('Bore', 'Delik')} unit="mm" value={sp.bore} onChange={(v) => setSpf('bore', v)} />
+                        </div>
+                    ) : mode !== 'pulley' ? (
                         <div className="grid grid-cols-2 gap-1.5">
                             <NumField label={L('Normal module mn', 'Normal modül mn')} unit="mm" value={g.m} step={0.25} min={0.1} onChange={(v) => setGf('m', v)} />
                             <NumField label={L('Teeth z', 'Diş sayısı z')} value={g.z} min={4} onChange={(v) => setGf('z', v)} />
@@ -367,6 +474,16 @@ export function ExactGeometryWorkbench() {
                             <NumField label={L('Mating teeth', 'Karşı diş sayısı')} value={g.mateZ} onChange={(v) => setGf('mateZ', v)} />
                             <NumField label="Asne" unit="µm" value={g.asne} step={5} onChange={(v) => setGf('asne', v)} />
                             <NumField label="Asni" unit="µm" value={g.asni} step={5} onChange={(v) => setGf('asni', v)} />
+                            <label className="flex flex-col gap-0.5 min-w-0 col-span-2">
+                                <span className="text-[10px] text-[var(--alu-dim)] truncate">{L('DIN 3967 fit (e.g. 8cd26) — overrides Asne/Asni', 'DIN 3967 geçme (örn. 8cd26) — Asne/Asni yerine')}</span>
+                                <input
+                                    type="text"
+                                    value={g.fit}
+                                    placeholder="8cd26"
+                                    onChange={(e) => setGf('fit', e.target.value)}
+                                    className="w-full rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-3)] px-1.5 py-1 text-[12px] text-[var(--ink)] font-mono outline-none focus-visible:[box-shadow:var(--focus-ring)]"
+                                />
+                            </label>
                             <NumField label={L('ISO 1328 grade', 'ISO 1328 kalite')} value={g.quality} min={1} max={11} onChange={(v) => setGf('quality', v)} />
                             <NumField label={L('Tip rounding', 'Diş başı radyüsü')} unit="mm" value={g.tipRound} step={0.1} min={0} onChange={(v) => setGf('tipRound', v)} />
                             {mode === 'gear' ? (
@@ -404,9 +521,7 @@ export function ExactGeometryWorkbench() {
                     <div className="flex flex-wrap gap-1">
                         <button type="button" onClick={exportDxf} disabled={view.kind === 'error'} className={btn}>DXF</button>
                         <button type="button" onClick={() => setShow3D((s) => !s)} className={btn}>{show3D ? L('Hide 3D', '3B gizle') : L('Show 3D', '3B göster')}</button>
-                        {mode !== 'pulley' && (
-                            <button type="button" onClick={sendTo3D} disabled={view.kind === 'error'} className={btn}>{L('Send to 3D Studio', '3B Stüdyoya gönder')}</button>
-                        )}
+                        <button type="button" onClick={sendTo3D} disabled={view.kind === 'error'} className={btn}>{L('Send to 3D Studio', '3B Stüdyoya gönder')}</button>
                     </div>
 
                     {view.kind !== 'error' && view.warnings.length > 0 && (
@@ -436,7 +551,7 @@ export function ExactGeometryWorkbench() {
                                 zoomCenterR={view.zoomCenterR}
                                 zoomHalf={view.zoomHalf}
                                 extra={view.extra}
-                                title={mode === 'pulley' ? `${pulleyInput.profile} z=${pulleyInput.z}` : `mn=${gearInput.module} z=${gearInput.z}`}
+                                title={mode === 'sprocket' ? `${sp.chain} z=${sprocketInput.z}` : mode === 'pulley' ? `${pulleyInput.profile} z=${pulleyInput.z}` : `mn=${gearInput.module} z=${gearInput.z}`}
                             />
                             {show3D && outline3D && (
                                 <ExactGeometry3D
@@ -444,7 +559,7 @@ export function ExactGeometryWorkbench() {
                                     faceWidth={view.faceWidth}
                                     twistPerMm={view.twist}
                                     flange={view.flange}
-                                    name={mode === 'pulley' ? `${pulleyInput.profile}_z${pulleyInput.z}` : `gear_m${gearInput.module}_z${gearInput.z}`}
+                                    name={mode === 'sprocket' ? `sprocket_${sp.chain}_z${sprocketInput.z}` : mode === 'pulley' ? `${pulleyInput.profile}_z${pulleyInput.z}` : `gear_m${gearInput.module}_z${gearInput.z}`}
                                 />
                             )}
                             <div className="grid gap-2 md:grid-cols-2">

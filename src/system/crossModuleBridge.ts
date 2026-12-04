@@ -27,6 +27,7 @@ import { pointsToProfileLoop, circleLoop } from '@/cad/geometry/profileLoop';
 import { calculateInvoluteGearSpecs } from '@/engines/math/gear-involute-factory';
 import { calculateSprocketSpecs, getStandardRollerDiameter } from '@/engines/math/sprocket-geometry-factory';
 import { calculatePulleySpecs } from '@/engines/math/pulley-geometry-factory';
+import { generateTimingPulley, type PulleyProfileId } from '@/engines/gears';
 import { computeThreadProfile } from '@/lib/fastener/threadProfiles';
 import { getFastenerGeometry } from '@/data/boltNutStandards';
 import { getFastenerStandardSpecs } from '@/lib/fastener/sharedEngine';
@@ -3322,6 +3323,63 @@ export class CrossModuleBridge {
     commitDesignParts(parts, parts[0].id);
     if (options?.switchWindow) this.openDesignStudio();
     return { createdIds: parts.map((p) => p.id), totalParts: parts.length };
+  }
+
+  /**
+   * One timing pulley with the exact kernel groove (any kernel profile id, incl. AT / XL / G),
+   * optional side flanges, bore + DIN 6885 keyway → 3D Design Studio.
+   */
+  static exportTimingPulleyTo3D(opts: {
+    profile: PulleyProfileId;
+    z: number;
+    faceWidth: number;
+    bore?: number;
+    flanges?: boolean;
+    flangeDiameter?: number;
+    flangeThickness?: number;
+    switchWindow?: boolean;
+  }): { createdIds: string[]; totalParts: number } {
+    const k = generateTimingPulley({ profile: opts.profile, z: opts.z, faceWidth: opts.faceWidth, flanges: opts.flanges }, 0.01).data;
+    const fam = k.profile.startsWith('HTD') ? 'timing-htd' : k.profile.startsWith('G') ? 'timing-gt' : 'timing-t';
+    const bore = opts.bore && opts.bore > 0 ? opts.bore : Math.max(8, Math.round(k.OD * 0.25));
+    const part: DesignPart = {
+      id: `pulley-${k.profile.toLowerCase()}-${Date.now().toString(36)}`,
+      kind: 'pulley',
+      name: `Timing Pulley ${k.label} z=${k.z}`,
+      color: '#94a3b8',
+      visible: true,
+      locked: false,
+      parentId: null,
+      position: { x: 0, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      scale: { x: 1, y: 1, z: 1 },
+      params: {
+        form: 'timing',
+        pulleyProfileType: fam,
+        kernelProfile: k.profile,
+        diameter: k.PD,
+        outsideDiameter: k.OD,
+        innerDiameter: bore,
+        bore,
+        depth: opts.faceWidth,
+        teeth: k.z,
+        pitch: k.pitch,
+        hasKeyway: true,
+        flanges: !!opts.flanges,
+        flangeDiameter: opts.flangeDiameter ?? k.flangeDiameter,
+        flangeThickness: opts.flangeThickness ?? k.flangeThickness,
+      },
+      manufacturingFormulas: [
+        { label: 'Pitch Diameter', formula: 'PD = p · z / π', result: `${k.PD.toFixed(3)} mm`, unit: 'mm', standard: 'ISO 13050 / ISO 5294' },
+        { label: 'Outside Dia', formula: 'OD = PD − 2a', result: `${k.OD.toFixed(3)} mm`, unit: 'mm', standard: k.verified.pdOd ? 'sourced' : 'UNVERIFIED a' },
+        { label: 'Groove depth', formula: 'hg', result: `${k.grooveDepth.toFixed(3)} mm`, unit: 'mm', standard: k.verified.groove ? 'sourced' : 'UNVERIFIED groove' },
+      ],
+      manufacturingNotes: [...k.sources, ...k.warnings],
+      designStandard: k.verified.groove ? 'ISO 13050 / ISO 5294 / catalogue' : 'UNVERIFIED groove form',
+    };
+    commitDesignParts([part], part.id);
+    if (opts.switchWindow) this.openDesignStudio();
+    return { createdIds: [part.id], totalParts: 1 };
   }
 
   /**

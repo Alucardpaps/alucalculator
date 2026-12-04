@@ -18,6 +18,7 @@ import {
 } from '@/engines/math/gear-involute-factory';
 import { generateSprocketContour, calculateSprocketSpecs } from '@/engines/math/sprocket-geometry-factory';
 import { generateTimingPulleyContour, calculatePulleySpecs, type PulleyProfileType } from '@/engines/math/pulley-geometry-factory';
+import type { PulleyProfileId } from '@/engines/gears';
 import { createDriveLoop } from '@/engines/math/drive-loop-engine';
 import { SOCKET_CAP_DATA } from '@/data/boltHeadStandards';
 import { DIN_7991 } from '@/data/machiningStandards';
@@ -1726,6 +1727,7 @@ export function createRawBaseShapeGeometry(part: DesignPart, isSculpt = false): 
         boreDiameter: boreMm,
         hasKeyway: p.hasKeyway !== false,
         pointsPerTooth: 12,
+        kernelProfile: typeof p.kernelProfile === 'string' ? (p.kernelProfile as PulleyProfileId) : undefined,
       };
       const specs = calculatePulleySpecs(pulleyParams);
       const contour = generateTimingPulleyContour(pulleyParams);
@@ -1741,6 +1743,23 @@ export function createRawBaseShapeGeometry(part: DesignPart, isSculpt = false): 
           addContourHole(shape, borePts);
         }
         const geom = extrudeClosedContour(shape, depthMm, 1);
+        // Optional side flanges (annular discs, bore through) — exact kernel teeth stay in between.
+        const fD = Number(p.flangeDiameter || 0);
+        const fT = Number(p.flangeThickness || 0);
+        if (p.flanges && fD > specs.outsideDiameter && fT > 0) {
+          // Studio units (mm / CAD_MM), explicit polygons: absarc would get only 2 × curveSegments.
+          const ring = (rMm: number, n: number) =>
+            Array.from({ length: n }, (_, k) => ({ x: rMm * Math.cos((2 * Math.PI * k) / n), y: rMm * Math.sin((2 * Math.PI * k) / n) }));
+          const disc = contourToShape(ring(fD / 2, 128));
+          if (specs.boreDiameter > 0) addContourHole(disc, ring(specs.boreDiameter / 2, 64));
+          const f1 = extrudeClosedContour(disc, fT, 1);
+          const f2 = f1.clone();
+          f1.translate(0, 0, -Math.max(0.05, fT / CAD_MM));
+          f2.translate(0, 0, Math.max(0.05, depthMm / CAD_MM));
+          const merged = BufferGeometryUtils.mergeGeometries([geom.toNonIndexed(), f1.toNonIndexed(), f2.toNonIndexed()], false);
+          geom.dispose(); f1.dispose(); f2.dispose();
+          if (merged) return finishAxialSolid(merged);
+        }
         return finishAxialSolid(geom);
       }
     }
