@@ -9,6 +9,7 @@ import { StaticWorkedExample } from '@/components/solvers/StaticWorkedExample';
 import { MathFormula } from '@/components/ui/MathFormula';
 import Link from 'next/link';
 import { ToolSections } from '@/components/modules/mechanical/paketA/ToolSections';
+import { ExactGeometryWorkbench } from '@/components/modules/mechanical/gearExact/ExactGeometryWorkbench';
 
 export const metadata: Metadata = {
   title: 'Gear Design & Strength Calculator (ISO 6336)',
@@ -31,6 +32,7 @@ export default function GearsPage() {
         <ToolSections tool="gears">
           <GearsModule />
         </ToolSections>
+        <ExactGeometryWorkbench />
       </div>
 
       <SolverTransparencyDrawer solverId="gears" />
