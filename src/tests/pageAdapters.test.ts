@@ -166,3 +166,32 @@ describe('every registered page adapter is mounted by its page', () => {
     }
   });
 });
+
+describe('wire rope and ball screw: engine tools + live readings', () => {
+  it('engine:wire-rope and engine:ball-screw run the page engines; readings judge with the page limits', async () => {
+    const { executeStep } = await import('@/lib/ai/tools/executor');
+    const { getRetriever } = await import('@/lib/ai/planner/agent');
+    const { wireRopeReading, ballScrewReading } = await import('@/lib/ai/pageAdapters');
+    const { calculateHoistRope } = await import('@/modules/mechanical/WireRope/engine');
+    const { DEFAULT_HOIST } = await import('@/modules/mechanical/WireRope/store');
+    const { calculateBallScrew } = await import('@/modules/mechanical/LinearMotion/engine');
+    const { DEFAULT_BALL_SCREW } = await import('@/modules/mechanical/LinearMotion/store');
+    const ret = await getRetriever();
+    const rope = await executeStep(ret.byId.get('engine:wire-rope')!, { tool: 'engine:wire-rope', args: { load: DEFAULT_HOIST.load_kg, d: DEFAULT_HOIST.ropeDiameter_mm, falls: DEFAULT_HOIST.falls, group: DEFAULT_HOIST.group } }, '');
+    const page = calculateHoistRope(DEFAULT_HOIST).result;
+    expect(rope.facts.find((f) => f.key === 'rope.safety')!.value).toBeCloseTo(page.actualSafetyFactor, 9);
+    const rr = wireRopeReading({ hoist: DEFAULT_HOIST, r: page });
+    for (const c of checkVerdicts(rr)) expect(c.flow, c.key).toBe(c.page);
+    const screw = await executeStep(ret.byId.get('engine:ball-screw')!, { tool: 'engine:ball-screw', args: rr ? { lead: 10, d: 20, F: 5000, rpm: 1000, Ca: 25000, L: 1000 } : {} }, '');
+    const pageScrew = calculateBallScrew(DEFAULT_BALL_SCREW).result;
+    expect(screw.facts.find((f) => f.key === 'screw.life_h')!.value).toBeCloseTo(pageScrew.life_h, 6);
+    const br = ballScrewReading({ b: DEFAULT_BALL_SCREW, r: pageScrew });
+    for (const c of checkVerdicts(br)) expect(c.flow, c.key).toBe(c.page);
+    expect((await quickRouteTool('5 t vinç için tel halat 4 donam 14 mm halat'))).toBe('engine:wire-rope');
+  });
+});
+
+async function quickRouteTool(q: string) {
+  const { quickRoute } = await import('@/lib/ai/planner/agent');
+  return (await quickRoute(q)).top?.id;
+}

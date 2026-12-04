@@ -21,6 +21,8 @@ import type { DynamicBlockDef } from '@/cad/blocks/dynamic/types';
 import { getRetriever } from './planner/agent';
 import type { Capability } from './capabilities/types';
 import { tokenize } from './capabilities/text';
+import { ENGINE_TOOLS } from './tools/engines';
+import { PAGE_ADAPTERS } from './pageAdapters';
 import { CANONICAL_TOOLS } from '@/data/canonicalInventory';
 
 export interface ModuleAdapter {
@@ -39,6 +41,12 @@ const norm = (r: string) => `/${r.replace(/^\/+|\/+$/g, '')}/`;
 
 /** Pages with a dedicated bus adapter (live values). */
 export const DEDICATED_BUS_ROUTES = new Set(['/shafts/', '/cylinders/']);
+
+/** Pages whose AeGiS tool is a first-class engine (the capability's own route). */
+const ENGINE_ROUTES: Record<string, string> = Object.fromEntries(Object.values(ENGINE_TOOLS).filter((t) => t.capability.route).map((t) => [norm(t.capability.route!), t.capability.id]));
+
+/** Live values: a dedicated bus adapter or a registered page adapter (src/lib/ai/pageAdapters). */
+export const hasLiveValues = (route: string) => DEDICATED_BUS_ROUTES.has(norm(route)) || !!PAGE_ADAPTERS[norm(route)];
 
 function linkForRoute(route: string) {
   const r = norm(route);
@@ -89,7 +97,7 @@ export async function resolveRouteAdapter(route: string, title: string): Promise
   const block = blockForRoute(r, link?.dynamicBlockId);
   const solver = isSolverRoute(r);
   const flowCap = link || !solver ? null : await bestCapability(title, ['flow-node']);
-  const special = r === '/shafts/' ? 'engine:shaft' : r === '/cylinders/' ? 'engine:cylinder' : null;
+  const special = ENGINE_ROUTES[r] ?? null;
   const aiCap = special ?? (link ? `flow:${link.schemaId}` : solver ? (await bestCapability(title, ['engine', 'calculator', 'flow-node']))?.id ?? null : null);
   return {
     key: r,
@@ -97,7 +105,7 @@ export async function resolveRouteAdapter(route: string, title: string): Promise
     flowNodeId: link?.schemaId ?? flowCap?.sourceKey ?? null,
     blockId: block?.id ?? null,
     aiCapabilityId: aiCap,
-    publishesBus: DEDICATED_BUS_ROUTES.has(r),
+    publishesBus: hasLiveValues(r),
   };
 }
 
@@ -198,6 +206,8 @@ export interface AdapterRow {
   key: string;
   kind: 'tool' | 'calculator' | 'uda';
   bus: boolean;
+  /** Send-to actions carry the values on screen (page adapter, bus adapter or calculator renderer) */
+  live: boolean;
   ai: boolean;
   d3: boolean;
   d2: boolean;
@@ -211,17 +221,17 @@ export async function adapterMatrix(): Promise<AdapterRow[]> {
   for (const c of caps.filter((x) => x.domain === 'tool' && x.route)) {
     const a = await resolveRouteAdapter(c.route!, c.title.en);
     const b = a.blockId ? blockById(a.blockId) : null;
-    rows.push({ key: c.route!, kind: 'tool', bus: a.publishesBus, ai: !!a.aiCapabilityId, d3: !!b || !!linkForRoute(c.route!)?.executeExport3D, d2: !!b, flow: !!a.flowNodeId });
+    rows.push({ key: c.route!, kind: 'tool', bus: a.publishesBus, live: hasLiveValues(c.route!), ai: !!a.aiCapabilityId, d3: !!b || !!linkForRoute(c.route!)?.executeExport3D, d2: !!b, flow: !!a.flowNodeId || !!PAGE_ADAPTERS[norm(c.route!)] });
   }
   for (const c of caps.filter((x) => x.domain === 'calculator')) {
     const a = await resolveCalculatorAdapter(c.sourceKey, c.title.en);
-    rows.push({ key: `calc:${c.sourceKey}`, kind: 'calculator', bus: c.computes, ai: !!a.aiCapabilityId, d3: !!a.blockId, d2: !!a.blockId, flow: !!a.flowNodeId });
+    rows.push({ key: `calc:${c.sourceKey}`, kind: 'calculator', bus: c.computes, live: c.computes, ai: !!a.aiCapabilityId, d3: !!a.blockId, d2: !!a.blockId, flow: !!a.flowNodeId });
   }
   for (const c of caps.filter((x) => x.source === 'uda:manifest.json')) {
     const route = c.route ?? '';
     const a = await resolveRouteAdapter(route, c.title.en);
     const b = a.blockId ? blockById(a.blockId) : null;
-    rows.push({ key: `uda:${c.sourceKey}`, kind: 'uda', bus: a.publishesBus, ai: !!a.aiCapabilityId, d3: !!b || route === '/shafts/' || route === '/cylinders/', d2: !!b || route === '/shafts/', flow: !!a.flowNodeId });
+    rows.push({ key: `uda:${c.sourceKey}`, kind: 'uda', bus: a.publishesBus, live: hasLiveValues(route), ai: !!a.aiCapabilityId, d3: !!b || route === '/shafts/' || route === '/cylinders/', d2: !!b || route === '/shafts/', flow: !!a.flowNodeId || !!PAGE_ADAPTERS[norm(route)] });
   }
   return rows;
 }

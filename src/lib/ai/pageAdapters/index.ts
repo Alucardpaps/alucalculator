@@ -506,6 +506,83 @@ export function sheetReading(s: SheetState): PageReading {
   };
 }
 
+// ── /wire-rope (hoist tab, DIN 15020-1 via calculateHoistRope) ───────────────────────
+export interface WireRopeState {
+  hoist: { load_kg: number; falls: number; ropeDiameter_mm: number; group: string; ropeGrade_mpa: number };
+  r: { ropePull_n: number; minimumBreakingForce_n: number; requiredSafetyFactor: number; actualSafetyFactor: number; minDrumDiameter_mm: number; minPulleyDiameter_mm: number };
+}
+
+export function wireRopeReading(s: WireRopeState): PageReading {
+  const h = s.hoist;
+  const args = { load: h.load_kg, d: h.ropeDiameter_mm, falls: h.falls, group: h.group, grade: h.ropeGrade_mpa };
+  return {
+    route: '/wire-rope/',
+    title: { en: 'Hoist wire rope (DIN 15020-1)', tr: 'Kaldırma tel halatı (DIN 15020-1)' },
+    standard: 'DIN 15020-1 / EN 12385-4',
+    tier: 'normative',
+    values: [
+      v('load', 'Load', 'Yük', h.load_kg, 'mass_kg'),
+      v('falls', 'Falls', 'Donam', h.falls, 'number'),
+      v('d', 'Rope Ø', 'Halat çapı', h.ropeDiameter_mm, 'diameter_mm'),
+      v('group', 'Mechanism group', 'Mekanizma grubu', h.group, 'string'),
+      v('pull', 'Rope pull S', 'Halat çekme kuvveti S', s.r.ropePull_n, 'force_n', true, 'DIN 15020-1'),
+      v('fmin', 'Minimum breaking force', 'Minimum kopma kuvveti', s.r.minimumBreakingForce_n, 'force_n', true, 'EN 12385-4'),
+      v('sf', 'Actual safety Fmin/S', 'Gerçek emniyet Fmin/S', s.r.actualSafetyFactor, 'safety_factor', true, 'DIN 15020-1'),
+      v('drum', 'Minimum drum Ø', 'Minimum tambur çapı', s.r.minDrumDiameter_mm, 'diameter_mm', true, 'DIN 15020-1'),
+      v('pulley', 'Minimum pulley Ø', 'Minimum makara çapı', s.r.minPulleyDiameter_mm, 'diameter_mm', true, 'DIN 15020-1'),
+    ],
+    checks: [{ key: 'sf', required: s.r.requiredSafetyFactor, label: { en: `Fmin/S ≥ Zp ${s.r.requiredSafetyFactor}`, tr: `Fmin/S ≥ Zp ${s.r.requiredSafetyFactor}` } }],
+    aegis: {
+      prompt: { en: `Hoist rope: ${h.load_kg} kg, ${h.falls} falls, ${h.group}, Ø${h.ropeDiameter_mm} mm`, tr: `Kaldırma halatı: ${h.load_kg} kg, ${h.falls} donam, ${h.group}, Ø${h.ropeDiameter_mm} mm` },
+      plan: [{ tool: 'engine:wire-rope', args }],
+    },
+    follow: [{ key: 'load', unit: 'mass_kg', label: { en: 'Load', tr: 'Yük' } }],
+  };
+}
+
+// ── /linear-motion (ball-screw tab, ISO 3408 via calculateBallScrew) ─────────────────
+export interface BallScrewState {
+  b: { lead_mm: number; rootDiameter_mm: number; axialLoad_n: number; speed_rpm: number; dynamicLoadRating_n: number; unsupportedLength_mm: number; endFixity: string };
+  r: { driveTorque_nm: number; life_h: number; permissibleSpeed_rpm: number; permissibleAxialLoad_n: number; criticalSpeed_rpm: number };
+}
+
+export function ballScrewReading(s: BallScrewState): PageReading {
+  const b = s.b;
+  const args = { lead: b.lead_mm, d: b.rootDiameter_mm, F: b.axialLoad_n, rpm: b.speed_rpm, Ca: b.dynamicLoadRating_n, L: b.unsupportedLength_mm, fixity: b.endFixity };
+  return {
+    route: '/linear-motion/',
+    title: { en: 'Ball screw (ISO 3408)', tr: 'Bilyalı vida (ISO 3408)' },
+    standard: 'ISO 3408-5',
+    tier: 'normative',
+    values: [
+      v('lead', 'Lead', 'Hatve', b.lead_mm, 'length_mm'),
+      v('d', 'Root Ø', 'Diş dibi çapı', b.rootDiameter_mm, 'diameter_mm'),
+      v('F', 'Axial load', 'Eksenel yük', b.axialLoad_n, 'force_n'),
+      v('rpm', 'Speed', 'Devir', b.speed_rpm, 'rpm'),
+      v('L', 'Unsupported length', 'Serbest boy', b.unsupportedLength_mm, 'length_mm'),
+      v('torque', 'Drive torque', 'Tahrik torku', s.r.driveTorque_nm, 'torque_nm', true, 'ISO 3408'),
+      v('life', 'Rating life', 'Nominal ömür', s.r.life_h, 'life_hours', true, 'ISO 3408-5'),
+      v('n_perm', 'Permissible speed', 'İzin verilen devir', s.r.permissibleSpeed_rpm, 'rpm', true),
+      v('F_perm', 'Permissible axial load', 'İzin verilen eksenel yük', s.r.permissibleAxialLoad_n, 'force_n', true),
+      // margins are explicit ratios of the engine's own limits to the operating point
+      v('speed_margin', 'Speed margin n_perm/n', 'Devir payı n_izin/n', b.speed_rpm > 0 ? s.r.permissibleSpeed_rpm / b.speed_rpm : 99, 'safety_factor', true),
+      v('buckling_margin', 'Buckling margin F_perm/F', 'Burkulma payı F_izin/F', b.axialLoad_n > 0 ? s.r.permissibleAxialLoad_n / b.axialLoad_n : 99, 'safety_factor', true),
+    ],
+    checks: [
+      { key: 'speed_margin', required: 1, label: { en: 'n ≤ 0.8·n_crit', tr: 'n ≤ 0,8·n_kritik' } },
+      { key: 'buckling_margin', required: 1, label: { en: 'F ≤ 0.5·F_Euler', tr: 'F ≤ 0,5·F_Euler' } },
+    ],
+    aegis: {
+      prompt: { en: `Ball screw lead ${b.lead_mm} mm, Ø${b.rootDiameter_mm}, ${b.axialLoad_n} N at ${b.speed_rpm} rpm`, tr: `Bilyalı vida ${b.lead_mm} mm hatve, Ø${b.rootDiameter_mm}, ${b.axialLoad_n} N, ${b.speed_rpm} d/dk` },
+      plan: [{ tool: 'engine:ball-screw', args }],
+    },
+    follow: [
+      { key: 'F', unit: 'force_n', label: { en: 'Axial load', tr: 'Eksenel yük' } },
+      { key: 'rpm', unit: 'rpm', label: { en: 'Speed', tr: 'Devir' } },
+    ],
+  };
+}
+
 /**
  * Registry for coverage: route → mapping function name and the component that must
  * call it through usePageAdapter (checked against the source by the coverage test).
@@ -522,4 +599,6 @@ export const PAGE_ADAPTERS: Record<string, { fn: string; component: string }> = 
   '/column-buckling/': { fn: 'columnReading', component: 'src/components/modules/mechanical/ColumnBucklingModule.tsx' },
   '/pressure-vessel/': { fn: 'vesselReading', component: 'src/components/modules/mechanical/PressureVesselModule.tsx' },
   '/sheet-metal/': { fn: 'sheetReading', component: 'src/components/modules/mechanical/SheetMetalModule.tsx' },
+  '/wire-rope/': { fn: 'wireRopeReading', component: 'src/modules/mechanical/WireRope/index.tsx' },
+  '/linear-motion/': { fn: 'ballScrewReading', component: 'src/modules/mechanical/LinearMotion/index.tsx' },
 };

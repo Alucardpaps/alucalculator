@@ -9,6 +9,8 @@
  */
 
 import React, { useMemo } from 'react';
+import { usePageAdapter } from '@/lib/ai/pageAdapter';
+import { wireRopeReading } from '@/lib/ai/pageAdapters';
 import { AlertTriangle, Anchor, CheckCircle2, RotateCcw } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
@@ -94,6 +96,19 @@ export default function WireRopeModule() {
     const { language } = useI18nStore();
     const tr = (en: string, turkish: string) => t12(language, en, turkish);
     const { tab, hoist, sling, setTab, setHoist, setSling, reset } = useWireRopeStore();
+
+    // live values → parameter bus, AeGiS page context and the Bağla bar (same engine, hoist tab)
+    const liveReading = useMemo(() => {
+        if (tab !== 'hoist') return null;
+        try {
+            return wireRopeReading({ hoist, r: calculateHoistRope(hoist).result });
+        } catch {
+            return null;
+        }
+    }, [tab, hoist]);
+    usePageAdapter(liveReading, (key, value) => {
+        if (key === 'load') setHoist({ load_kg: Math.round(value) });
+    });
 
     const solved = useMemo<Solved>(() => {
         try {
