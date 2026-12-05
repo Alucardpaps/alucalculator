@@ -151053,5 +151053,44 @@
     "ja": "建物の写真を読み取り中…",
     "ko": "건물 사진 읽는 중…",
     "ar": "جارٍ قراءة صورة المبنى…"
+  },
+  "Take a photo": {
+    "tr": "Fotoğraf çek",
+    "de": "Foto aufnehmen",
+    "es": "Tomar foto",
+    "fr": "Prendre une photo",
+    "it": "Scatta foto",
+    "pt": "Tirar foto",
+    "ru": "Сделать фото",
+    "zh": "拍照",
+    "ja": "写真を撮る",
+    "ko": "사진 촬영",
+    "ar": "التقط صورة"
+  },
+  "Turned upright and reduced for tracing / the vision model": {
+    "tr": "İzleme / görsel model için düzeltildi ve küçültüldü",
+    "de": "Für Nachzeichnen / Bildmodell aufgerichtet und verkleinert",
+    "es": "Enderezada y reducida para calco / modelo de visión",
+    "fr": "Redressée et réduite pour le traçage / le modèle de vision",
+    "it": "Raddrizzata e ridotta per ricalco / modello visivo",
+    "pt": "Endireitada e reduzida para traçado / modelo de visão",
+    "ru": "Повёрнута и уменьшена для трассировки / модели зрения",
+    "zh": "已摆正并缩小，用于描图/视觉模型",
+    "ja": "トレース／画像モデル用に向きを補正し縮小",
+    "ko": "트레이스/비전 모델용으로 회전 보정 및 축소",
+    "ar": "تم تعديل الاتجاه والتصغير للتتبع / نموذج الرؤية"
+  },
+  "{name}: this browser cannot open HEIC photos. On the iPhone choose Settings → Camera → Formats → \"Most Compatible\" (JPEG), or share / export the photo as JPEG, and attach it again.": {
+    "tr": "{name}: bu tarayıcı HEIC fotoğrafı açamıyor. iPhone’da Ayarlar → Kamera → Formatlar → “En Uyumlu” (JPEG) seçin ya da fotoğrafı JPEG olarak paylaşıp / dışa aktarıp yeniden ekleyin.",
+    "de": "{name}: Dieser Browser kann HEIC-Fotos nicht öffnen. Auf dem iPhone Einstellungen → Kamera → Formate → „Maximale Kompatibilität“ (JPEG) wählen oder das Foto als JPEG teilen / exportieren und erneut anhängen.",
+    "es": "{name}: este navegador no puede abrir fotos HEIC. En el iPhone elija Ajustes → Cámara → Formatos → «Más compatible» (JPEG), o comparta / exporte la foto como JPEG y adjúntela de nuevo.",
+    "fr": "{name} : ce navigateur ne peut pas ouvrir les photos HEIC. Sur l’iPhone, choisissez Réglages → Appareil photo → Formats → « Le plus compatible » (JPEG), ou partagez / exportez la photo en JPEG et joignez-la à nouveau.",
+    "it": "{name}: questo browser non apre le foto HEIC. Sull’iPhone scegli Impostazioni → Fotocamera → Formati → «Più compatibile» (JPEG), oppure condividi / esporta la foto in JPEG e allegala di nuovo.",
+    "pt": "{name}: este navegador não abre fotos HEIC. No iPhone escolha Definições → Câmara → Formatos → «Mais compatível» (JPEG), ou partilhe / exporte a foto como JPEG e anexe-a novamente.",
+    "ru": "{name}: этот браузер не открывает фото HEIC. На iPhone выберите Настройки → Камера → Форматы → «Наиболее совместимый» (JPEG) или отправьте / экспортируйте фото как JPEG и прикрепите снова.",
+    "zh": "{name}：此浏览器无法打开 HEIC 照片。在 iPhone 上选择 设置 → 相机 → 格式 → “兼容性最佳”（JPEG），或将照片以 JPEG 共享/导出后重新添加。",
+    "ja": "{name}: このブラウザは HEIC 写真を開けません。iPhone の 設定 → カメラ → フォーマット → 「互換性優先」(JPEG) を選ぶか、写真を JPEG で共有／書き出して再度添付してください。",
+    "ko": "{name}: 이 브라우저는 HEIC 사진을 열 수 없습니다. iPhone에서 설정 → 카메라 → 포맷 → \"높은 호환성\"(JPEG)을 선택하거나 사진을 JPEG로 공유/내보낸 뒤 다시 첨부하세요.",
+    "ar": "{name}: لا يستطيع هذا المتصفح فتح صور HEIC. على iPhone اختر الإعدادات ← الكاميرا ← التنسيقات ← \"الأكثر توافقًا\" (JPEG)، أو شارك / صدّر الصورة بصيغة JPEG وأرفقها مجددًا."
   }
 }

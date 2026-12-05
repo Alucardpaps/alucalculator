@@ -14,7 +14,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle, ArrowRight, CheckCircle2, FileText, GraduationCap, Image as ImageIcon, KeyRound,
-  Loader2, ScanLine, Sparkles, Trash2, Upload, Wand2, X, ListChecks, Ruler, Bot, Building2,
+  Loader2, ScanLine, Sparkles, Trash2, Upload, Wand2, X, ListChecks, Ruler, Bot, Building2, Camera,
 } from 'lucide-react';
 import { AegisCadTrainingModal } from '@/design-studio/v2/AegisCadTrainingModal';
 import {
@@ -38,6 +38,7 @@ import {
   type PhotoInputs, type PhotoInputKey, type PhotoInputSource, type RasterClass, type RoofType,
 } from '@/engines/cad/archPlan';
 import { pdfVectorSegments, extractEmbeddedJpeg } from '@/engines/cad/trace/pdfVector';
+import { readJpegOrientation, orientationSwapsAxes, isHeic, fitWithin, needsReencode, MAX_IMAGE_SIDE } from '@/engines/cad/trace/imagePrep';
 import type { TraceResult } from '@/engines/cad/trace/lineTracer';
 import type { TraceLabel, TraceScale } from '@/engines/cad/trace/traceToEntities';
 import { entitiesToSvg } from '@/engines/cad/preview/entitiesToSvg';
@@ -157,6 +158,58 @@ async function decodeRaster(blob: Blob, maxSide = 1800): Promise<{ rgba: Uint8Cl
   return { rgba: ctx.getImageData(0, 0, width, height).data, width, height, scaleFromSource: k };
 }
 
+/** Thrown for HEIC files the browser cannot decode (the UI shows a JPEG hint). */
+class HeicUnsupportedError extends Error {}
+
+/**
+ * Camera photos → upright, ≤ 2048 px JPEG (EXIF orientation applied by the decoder, HEIC
+ * converted where the browser can decode it). Small, upright PNG / JPEG / WebP pass unchanged.
+ * Returns the attachment and a short "4032×3024 → 2048×1536" note when it was changed.
+ */
+async function prepareImageAttachment(att: AIFileAttachment): Promise<{ att: AIFileAttachment; note?: string }> {
+  const bytes = base64ToBytes(att.base64);
+  const heic = isHeic(att.mimeType, att.name, bytes);
+  const orientation = /jpe?g/i.test(att.mimeType) ? readJpegOrientation(bytes) : 1;
+  let bmp: ImageBitmap;
+  try {
+    bmp = await createImageBitmap(new Blob([bytes as BlobPart], { type: heic ? 'image/heic' : att.mimeType }), { imageOrientation: 'from-image' });
+  } catch {
+    if (heic) throw new HeicUnsupportedError(att.name);
+    throw new Error(att.name);
+  }
+  // the decoder applies EXIF; a decoder that does not would leave a sideways bitmap: swap here
+  const sideways = orientationSwapsAxes(orientation) && bmp.width > bmp.height;
+  const srcW = bmp.width, srcH = bmp.height;
+  if (!needsReencode({ mimeType: att.mimeType, orientation, width: srcW, height: srcH, bytes: bytes.length, heic })) { bmp.close?.(); return { att }; }
+  const fit = fitWithin(srcW, srcH, MAX_IMAGE_SIDE);
+  const canvas = document.createElement('canvas');
+  canvas.width = sideways ? fit.height : fit.width;
+  canvas.height = sideways ? fit.width : fit.height;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = 'white';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (sideways) {
+    // orientation 6 = rotate 90° clockwise, 8 = 90° counter-clockwise (5 / 7 also mirror; rare from cameras)
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate(orientation === 8 || orientation === 7 ? -Math.PI / 2 : Math.PI / 2);
+    ctx.drawImage(bmp, -fit.width / 2, -fit.height / 2, fit.width, fit.height);
+  } else ctx.drawImage(bmp, 0, 0, fit.width, fit.height);
+  bmp.close?.();
+  const keepPng = att.mimeType === 'image/png' && !heic;
+  const type = keepPng ? 'image/png' : 'image/jpeg';
+  const blob: Blob = await new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error(att.name))), type, 0.88));
+  const out = new Uint8Array(await blob.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < out.length; i += 0x8000) bin += String.fromCharCode(...out.subarray(i, i + 0x8000));
+  const base64 = btoa(bin);
+  const name = heic ? att.name.replace(/\.(heic|heif)$/i, '.jpg') : att.name;
+  const mb = (n: number) => (n / 1e6).toFixed(1);
+  return {
+    att: { ...att, name, mimeType: type, base64, dataUrl: `data:${type};base64,${base64}` },
+    note: `${srcW}×${srcH} → ${canvas.width}×${canvas.height}${orientation !== 1 ? ' ↻' : ''} · ${mb(bytes.length)} → ${mb(out.length)} MB`,
+  };
+}
+
 type ScaleMode = 'overallWidth' | 'twoPoints' | 'pdfFactor' | 'none';
 
 export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt, autoRunKey }: Aegis2DCadModalProps) {
@@ -185,6 +238,8 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
   const [useVisionLabels, setUseVisionLabels] = useState(true);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const [prepNotes, setPrepNotes] = useState<Record<string, string>>({});
   const abortRef = useRef<AbortController | null>(null);
   const currentEntCount = useCadStore((s) => s.entities.length);
 
@@ -240,13 +295,26 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
     if (!files || files.length === 0) return;
     setErrorMessage(null);
     const added: AIFileAttachment[] = [];
+    const notes: Record<string, string> = {};
     for (let i = 0; i < files.length; i++) {
       try {
-        added.push(await readAttachmentFile(files[i]));
+        let att = await readAttachmentFile(files[i]);
+        if (att.mimeType.startsWith('image/') || isHeic(att.mimeType, att.name)) {
+          if (isHeic(att.mimeType, att.name) && !att.mimeType.startsWith('image/')) att = { ...att, mimeType: 'image/heic' };
+          const prep = await prepareImageAttachment(att);
+          att = prep.att;
+          if (prep.note) notes[att.name] = prep.note;
+        }
+        added.push(att);
       } catch (err: any) {
-        setErrorMessage(t12f(language, 'File read error: {message}', 'Dosya okuma hatası: {message}', { message: err?.message || files[i].name }));
+        if (err instanceof HeicUnsupportedError) {
+          setErrorMessage(t12f(language,
+            '{name}: this browser cannot open HEIC photos. On the iPhone choose Settings → Camera → Formats → "Most Compatible" (JPEG), or share / export the photo as JPEG, and attach it again.',
+            '{name}: bu tarayıcı HEIC fotoğrafı açamıyor. iPhone’da Ayarlar → Kamera → Formatlar → “En Uyumlu” (JPEG) seçin ya da fotoğrafı JPEG olarak paylaşıp / dışa aktarıp yeniden ekleyin.', { name: err.message }));
+        } else setErrorMessage(t12f(language, 'File read error: {message}', 'Dosya okuma hatası: {message}', { message: err?.message || files[i].name }));
       }
     }
+    setPrepNotes((p) => ({ ...p, ...notes }));
     setAttachments((prev) => [...prev, ...added]);
     setPicks([]);
   };
@@ -391,6 +459,7 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
   /** Photo form → brief (sources 'photo' / assumed) → full sheet set. */
   const projectFromPhoto = () => {
     setLastGenerated(null);
+    setErrorMessage(null);
     const b = photoToBrief(photoForm.inputs, photoForm.sources, lang);
     setBrief(b);
     setBriefInfo({ fromPhoto: true, aiUsed: !!photoInfo?.aiUsed, providerLabel: photoInfo?.aiUsed ? `${providerMeta?.name} · ${activeModel}` : undefined });
@@ -580,21 +649,31 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
                 </span>
                 <span className="text-[10px] text-[var(--muted)]">{attachments.length} {T('files attached', 'dosya yüklendi')}</span>
               </div>
+              <div className="flex gap-2 items-stretch">
               <button type="button" onClick={() => fileInputRef.current?.click()}
-                className="w-full border-2 border-dashed border-[var(--line)] hover:border-[var(--accent-line)] rounded-[var(--radius-s)] p-3 text-center bg-[var(--bg-0)] focus-visible:[box-shadow:var(--focus-ring)] transition-colors">
-                <input ref={fileInputRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf" onChange={(e) => handleFileUpload(e.target.files)} className="hidden" />
+                className="flex-1 min-w-0 border-2 border-dashed border-[var(--line)] hover:border-[var(--accent-line)] rounded-[var(--radius-s)] p-3 text-center bg-[var(--bg-0)] focus-visible:[box-shadow:var(--focus-ring)] transition-colors">
+                <input ref={fileInputRef} type="file" multiple accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif,application/pdf" onChange={(e) => { void handleFileUpload(e.target.files); e.target.value = ''; }} className="hidden" />
                 <div className="flex flex-col items-center gap-1 text-[var(--muted)]">
                   <div className="flex items-center gap-2 text-[var(--cyan)]"><ImageIcon size={16} /><FileText size={16} /></div>
                   <span className="text-[11px] text-[var(--alu)]">{T('Drop a sketch photo (PNG, JPG) or a 2D drawing PDF, or click to browse', 'Eskiz fotoğrafı (PNG, JPG) veya 2B teknik resim PDF sürükleyin ya da tıklayın')}</span>
                   <span className="text-[9px]">{T('Lines, walls, arcs and holes are traced from the pixels; vector PDFs are read directly; AI only reads labels', 'Çizgiler, duvarlar, yaylar ve delikler piksellerden izlenir; vektör PDF doğrudan okunur; AI yalnızca etiketleri okur')}</span>
                 </div>
               </button>
+              {/* phone camera: opens the rear camera on mobile, a file picker on desktop */}
+              <button type="button" onClick={() => cameraInputRef.current?.click()} data-testid="aegis-camera"
+                className="shrink-0 w-24 flex flex-col items-center justify-center gap-1 border-2 border-dashed border-[var(--line)] hover:border-[var(--accent-line)] rounded-[var(--radius-s)] p-2 bg-[var(--bg-0)] text-[var(--cyan)] focus-visible:[box-shadow:var(--focus-ring)] transition-colors">
+                <Camera size={18} />
+                <span className="text-[10.5px] text-[var(--alu)] text-center leading-tight">{T('Take a photo', 'Fotoğraf çek')}</span>
+                <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" onChange={(e) => { void handleFileUpload(e.target.files); e.target.value = ''; }} className="hidden" />
+              </button>
+              </div>
               {attachments.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {attachments.map((att, idx) => (
                     <div key={idx} className="flex items-center gap-1.5 px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] text-[11px]">
                       {att.mimeType.includes('pdf') ? <FileText size={12} className="text-[var(--bad)]" /> : <ImageIcon size={12} className="text-[var(--cyan)]" />}
                       <span className="text-[var(--alu)] max-w-[150px] truncate">{att.name}</span>
+                      {prepNotes[att.name] && <span className="text-[9.5px] text-[var(--muted)] tabular-nums" title={T('Turned upright and reduced for tracing / the vision model', 'İzleme / görsel model için düzeltildi ve küçültüldü')}>{prepNotes[att.name]}</span>}
                       <button type="button" onClick={() => { setAttachments((prev) => prev.filter((_, i) => i !== idx)); setPicks([]); }} className="text-[var(--muted)] hover:text-[var(--bad)] ml-1" aria-label={T('Remove', 'Kaldır')}><Trash2 size={11} /></button>
                     </div>
                   ))}

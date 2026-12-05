@@ -69,10 +69,13 @@ export const PHOTO_PROMPT = `You look at ONE image attached by an architect. Dec
  "groundCommercial":{"value":bool,"confidence":0-1},
  "notes":"short"}
 Rules:
+- The image is usually a phone camera photo taken from the street at an angle, often tilted, with converging verticals, cars or trees in front. Do NOT measure pixels or assume the view is straight-on: COUNT things (storeys, window columns, balconies, shop fronts) on the main facade and derive sizes from those counts.
+- If two facades are visible (corner view), read the one with the entrance or the most windows; ignore neighbouring buildings.
+- A photo of a paper drawing or a screen showing a plan is kind "plan", even if it is shot at an angle.
 - kind "plan" = a floor plan / technical drawing / scanned drawing; "sketch" = a hand sketch of a plan; "exterior" = a photo or rendering of a building from outside.
 - floors = storeys ABOVE ground including the ground floor: count the rows of windows. Do not count a roof attic without windows.
 - basement = true only if basement windows / a sunken level are visible.
-- facadeWidthM: estimate the width of the main facade using a storey ≈ 3.0 m (shops ≈ 4 m), a window ≈ 1.2–1.5 m wide and a door ≈ 1.0 m wide as the scale.
+- facadeWidthM: estimate from the counts — about 3.0–3.5 m per window column for housing (≈ 4–6 m per shop front) — cross-checked with a storey ≈ 3.0 m and a door ≈ 1.0 m wide. Lower its confidence for steep angles.
 - baysPerFloor = window columns on the main facade on a typical upper floor (count each window or glazed door once).
 - balconiesPerFloor = balconies on the main facade on a typical upper floor.
 - groundCommercial = true when the ground floor has shop fronts.
