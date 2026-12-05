@@ -18,6 +18,7 @@ import {
     createHatchEntity
 } from '../../../kernel/types';
 import { DynamicBlockDef, DynamicGrip, DynamicPart3DDef } from '../types';
+import { getStandardKeywayDimensions } from '@/lib/calculations/keywayConnection';
 
 export interface JawCouplingCatalogSpec {
     code: string;
@@ -32,6 +33,12 @@ export interface JawCouplingCatalogSpec {
     torqueNomNm: number; // Nominal torque TKN (98 ShA)
 }
 
+/**
+ * KTR ROTEX catalogue envelope sizes (DH, dH, L, l1, E, max bore, TKN 98 ShA).
+ * Tier: Scientific (manufacturer catalogue) — values not re-checked against a current KTR
+ * catalogue in the 2026-12 transmission geometry audit; spider lobes in the radial view are
+ * illustrative only (Heuristic).
+ */
 export const ROTEX_COUPLING_CATALOG: Record<string, JawCouplingCatalogSpec> = {
     ROTEX_19: { code: 'ROTEX_19', size: 19, outerD: 40,  hubD: 40,  totalL: 66,  hubL: 25, gapE: 16, defaultBore: 14, maxBore: 20, torqueNomNm: 17 },
     ROTEX_24: { code: 'ROTEX_24', size: 24, outerD: 55,  hubD: 55,  totalL: 78,  hubL: 30, gapE: 18, defaultBore: 19, maxBore: 28, torqueNomNm: 60 },
@@ -148,10 +155,13 @@ export const DYN_SHAFT_COUPLING: DynamicBlockDef = {
                 createCircleEntity({ x: cx, y: cy }, d1 / 2, layerHub, '#f8fafc')
             );
             // DIN 6885 Keyway at top of bore d1
-            const keyW = Math.max(4, Math.round(d1 * 0.28));
-            const keyH = Math.max(2, Math.round(keyW * 0.45));
+            // DIN 6885-1 hub keyseat: width b, depth t2 (floor at R + t2), walls start on the bore chord.
+            const kd = getStandardKeywayDimensions(d1);
+            const keyW = kd.b;
+            const yChord = Math.sqrt(Math.max(0, (d1 / 2) ** 2 - (keyW / 2) ** 2));
+            const keyH = d1 / 2 + kd.t2 - yChord;
             entities.push(
-                createRectangleEntity({ x: cx, y: cy + d1 / 2 + keyH / 2 - 0.5 }, keyW, keyH, layerSpider, '#f59e0b')
+                createRectangleEntity({ x: cx, y: cy + yChord + keyH / 2 }, keyW, keyH, layerSpider, '#f59e0b')
             );
             // 6 Spider Elastomer Lobes around pitch circle
             const lobePitchR = (outerD * 0.48 + d1 * 0.65) / 2;
