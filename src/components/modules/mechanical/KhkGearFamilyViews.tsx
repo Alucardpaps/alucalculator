@@ -1329,16 +1329,16 @@ export function KhkBevelView({ isTr, currentLang }: CommonViewProps) {
 
                     <svg viewBox={`${vbX.toFixed(1)} ${vbY.toFixed(1)} ${vbW.toFixed(1)} ${vbH.toFixed(1)}`} className="w-full h-full max-h-[500px]" preserveAspectRatio="xMidYMid meet">
                         <g opacity="0.35">
-                            <line x1={apexX} y1={vbY} x2={apexX} y2={vbY + vbH} stroke="#38bdf8" strokeWidth="1" strokeDasharray="16 4 3 4" />
-                            <line x1={vbX} y1={apexY} x2={vbX + vbW} y2={apexY} stroke="#38bdf8" strokeWidth="1" strokeDasharray="16 4 3 4" />
-                            <line x1={apexX} y1={apexY} x2={pxOut} y2={pyOut} stroke="#e6b84a" strokeWidth="1.2" strokeDasharray="6 3" />
-                            <line x1={apexX} y1={apexY} x2={mirX(pxOut)} y2={pyOut} stroke="#e6b84a" strokeWidth="1" strokeDasharray="4 2" opacity="0.6" />
-                            <line x1={apexX} y1={apexY} x2={pxOut} y2={mirY(pyOut)} stroke="#e6b84a" strokeWidth="1" strokeDasharray="4 2" opacity="0.6" />
+                            <line x1={apexX} y1={vbY} x2={apexX} y2={vbY + vbH} stroke="var(--cyan)" strokeWidth="1" strokeDasharray="16 4 3 4" />
+                            <line x1={vbX} y1={apexY} x2={vbX + vbW} y2={apexY} stroke="var(--cyan)" strokeWidth="1" strokeDasharray="16 4 3 4" />
+                            <line x1={apexX} y1={apexY} x2={pxOut} y2={pyOut} stroke="var(--alu)" strokeWidth="1.2" strokeDasharray="6 3" />
+                            <line x1={apexX} y1={apexY} x2={mirX(pxOut)} y2={pyOut} stroke="var(--alu)" strokeWidth="1" strokeDasharray="4 2" opacity="0.6" />
+                            <line x1={apexX} y1={apexY} x2={pxOut} y2={mirY(pyOut)} stroke="var(--alu)" strokeWidth="1" strokeDasharray="4 2" opacity="0.6" />
                         </g>
 
                         <g>
-                            <circle cx={apexX} cy={apexY} r="4" fill="#3dd68c" filter="url(#emeraldLaserGlow)" />
-                            <text x={apexX - 25} y={apexY + 16} fill="#3dd68c" fontSize="10" fontFamily="monospace" fontWeight="bold">Apex (O)</text>
+                            <circle cx={apexX} cy={apexY} r="4" fill="var(--ok)" filter="url(#emeraldLaserGlow)" />
+                            <text x={apexX - 25} y={apexY + 16} fill="var(--ok)" fontSize="10" fontFamily="monospace" fontWeight="bold">Apex (O)</text>
                         </g>
 
                         <g>
@@ -1355,20 +1355,20 @@ export function KhkBevelView({ isTr, currentLang }: CommonViewProps) {
                                     ${p2_root_out[0]},${p2_root_out[1]}
                                     ${p3_root_in[0]},${p3_root_in[1]}
                                 `}
-                                fill="#0c1016"
-                                stroke="#475569"
+                                fill="var(--bg-3)"
+                                stroke="var(--line)"
                                 strokeWidth="1.2"
                             />
                             <polygon
                                 points={`${p1_tip_out[0]},${p1_tip_out[1]} ${p2_root_out[0]},${p2_root_out[1]} ${p3_root_in[0]},${p3_root_in[1]} ${p4_tip_in[0]},${p4_tip_in[1]}`}
                                 fill="url(#metalPinionGrad)"
-                                stroke="#38bdf8"
+                                stroke="var(--cyan)"
                                 strokeWidth="1.4"
                             />
                             <polygon
                                 points={`${p1L[0]},${p1L[1]} ${p2L[0]},${p2L[1]} ${p3L[0]},${p3L[1]} ${p4L[0]},${p4L[1]}`}
                                 fill="url(#metalPinionGrad)"
-                                stroke="#38bdf8"
+                                stroke="var(--cyan)"
                                 strokeWidth="1.4"
                             />
                         </g>
@@ -1387,39 +1387,39 @@ export function KhkBevelView({ isTr, currentLang }: CommonViewProps) {
                                     ${g2_root_out[0]},${g2_root_out[1]}
                                     ${g3_root_in[0]},${g3_root_in[1]}
                                 `}
-                                fill="#0c1016"
-                                stroke="#475569"
+                                fill="var(--bg-3)"
+                                stroke="var(--line)"
                                 strokeWidth="1.2"
                             />
                             <polygon
                                 points={`${g1_tip_out[0]},${g1_tip_out[1]} ${g2_root_out[0]},${g2_root_out[1]} ${g3_root_in[0]},${g3_root_in[1]} ${g4_tip_in[0]},${g4_tip_in[1]}`}
                                 fill="url(#metalGearGrad)"
-                                stroke="#38bdf8"
+                                stroke="var(--cyan)"
                                 strokeWidth="1.4"
                             />
                             <polygon
                                 points={`${g1B[0]},${g1B[1]} ${g2B[0]},${g2B[1]} ${g3B[0]},${g3B[1]} ${g4B[0]},${g4B[1]}`}
                                 fill="url(#metalGearGrad)"
-                                stroke="#38bdf8"
+                                stroke="var(--cyan)"
                                 strokeWidth="1.4"
                             />
                         </g>
 
                         <g>
-                            <circle cx={pxOut} cy={pyOut} r="4.5" fill="#3dd68c" filter="url(#emeraldLaserGlow)" />
-                            <circle cx={pxOut} cy={pyOut} r="8" fill="none" stroke="#3dd68c" strokeWidth="0.8" opacity="0.6" />
-                            <text x={pxOut + 10} y={pyOut - 6} fill="#3dd68c" fontSize="10" fontFamily="monospace" fontWeight="bold">
+                            <circle cx={pxOut} cy={pyOut} r="4.5" fill="var(--ok)" filter="url(#emeraldLaserGlow)" />
+                            <circle cx={pxOut} cy={pyOut} r="8" fill="none" stroke="var(--ok)" strokeWidth="0.8" opacity="0.6" />
+                            <text x={pxOut + 10} y={pyOut - 6} fill="var(--ok)" fontSize="10" fontFamily="monospace" fontWeight="bold">
                                 {t('P (Pitch Point)', 'P (Kavrama Noktası)')}
                             </text>
                         </g>
 
                         {selectedDim === 'Re' && (
                             <g>
-                                <line x1={apexX} y1={apexY} x2={pxOut} y2={pyOut} stroke="#3dd68c" strokeWidth="2.5" filter="url(#emeraldLaserGlow)" />
-                                <circle cx={apexX} cy={apexY} r="4" fill="#3dd68c" />
-                                <circle cx={pxOut} cy={pyOut} r="4" fill="#3dd68c" />
-                                <rect x={(apexX + pxOut) / 2 - 50} y={(apexY + pyOut) / 2 - 14} width="100" height="24" rx="4" fill="#07090c" stroke="#3dd68c" strokeWidth="1.2" />
-                                <text x={(apexX + pxOut) / 2} y={(apexY + pyOut) / 2 + 2} textAnchor="middle" fill="#3dd68c" fontSize="10" fontFamily="monospace" fontWeight="bold">
+                                <line x1={apexX} y1={apexY} x2={pxOut} y2={pyOut} stroke="var(--ok)" strokeWidth="2.5" filter="url(#emeraldLaserGlow)" />
+                                <circle cx={apexX} cy={apexY} r="4" fill="var(--ok)" />
+                                <circle cx={pxOut} cy={pyOut} r="4" fill="var(--ok)" />
+                                <rect x={(apexX + pxOut) / 2 - 50} y={(apexY + pyOut) / 2 - 14} width="100" height="24" rx="4" fill="var(--bg-1)" stroke="var(--ok)" strokeWidth="1.2" />
+                                <text x={(apexX + pxOut) / 2} y={(apexY + pyOut) / 2 + 2} textAnchor="middle" fill="var(--ok)" fontSize="10" fontFamily="monospace" fontWeight="bold">
                                     Re = {formatEngineeringValue(calc.coneDistanceRe, precision, false)} mm
                                 </text>
                             </g>
@@ -1430,17 +1430,17 @@ export function KhkBevelView({ isTr, currentLang }: CommonViewProps) {
                                 <path
                                     d={`M ${apexX} ${apexY - 60} A 60 60 0 0 1 ${apexX + 60 * Math.sin(calc.delta1Deg * Math.PI / 180)} ${apexY - 60 * Math.cos(calc.delta1Deg * Math.PI / 180)}`}
                                     fill="none"
-                                    stroke="#38bdf8"
+                                    stroke="var(--cyan)"
                                     strokeWidth="2.5"
                                     filter="url(#neonLaserGlow)"
                                 />
-                                <rect x={apexX + 25} y={apexY - 80} width="95" height="20" rx="4" fill="#07090c" stroke="#38bdf8" strokeWidth="1.2" />
-                                <text x={apexX + 72} y={apexY - 66} textAnchor="middle" fill="#38bdf8" fontSize="9.5" fontFamily="monospace" fontWeight="bold">
+                                <rect x={apexX + 25} y={apexY - 80} width="95" height="20" rx="4" fill="var(--bg-1)" stroke="var(--cyan)" strokeWidth="1.2" />
+                                <text x={apexX + 72} y={apexY - 66} textAnchor="middle" fill="var(--cyan)" fontSize="9.5" fontFamily="monospace" fontWeight="bold">
                                     δ₁ = {formatEngineeringValue(calc.delta1Deg, precision, false)}°
                                 </text>
 
-                                <rect x={apexX + 80} y={apexY - 35} width="95" height="20" rx="4" fill="#07090c" stroke="#e6b84a" strokeWidth="1.2" />
-                                <text x={apexX + 127} y={apexY - 21} textAnchor="middle" fill="#e6b84a" fontSize="9.5" fontFamily="monospace" fontWeight="bold">
+                                <rect x={apexX + 80} y={apexY - 35} width="95" height="20" rx="4" fill="var(--bg-1)" stroke="var(--alu)" strokeWidth="1.2" />
+                                <text x={apexX + 127} y={apexY - 21} textAnchor="middle" fill="var(--alu)" fontSize="9.5" fontFamily="monospace" fontWeight="bold">
                                     δ₂ = {formatEngineeringValue(calc.delta2Deg, precision, false)}°
                                 </text>
                             </g>
@@ -1448,11 +1448,11 @@ export function KhkBevelView({ isTr, currentLang }: CommonViewProps) {
 
                         {selectedDim === 'd' && (
                             <g>
-                                <line x1={apexX - r1} y1={pyOut} x2={apexX + r1} y2={pyOut} stroke="#3ad0e6" strokeWidth="2" filter="url(#neonLaserGlow)" />
-                                <circle cx={apexX - r1} cy={pyOut} r="3" fill="#3ad0e6" />
-                                <circle cx={apexX + r1} cy={pyOut} r="3" fill="#3ad0e6" />
-                                <rect x={apexX - 45} y={pyOut - 24} width="90" height="20" rx="4" fill="#07090c" stroke="#3ad0e6" strokeWidth="1.2" />
-                                <text x={apexX} y={pyOut - 10} textAnchor="middle" fill="#3ad0e6" fontSize="10" fontFamily="monospace" fontWeight="bold">
+                                <line x1={apexX - r1} y1={pyOut} x2={apexX + r1} y2={pyOut} stroke="var(--cyan)" strokeWidth="2" filter="url(#neonLaserGlow)" />
+                                <circle cx={apexX - r1} cy={pyOut} r="3" fill="var(--cyan)" />
+                                <circle cx={apexX + r1} cy={pyOut} r="3" fill="var(--cyan)" />
+                                <rect x={apexX - 45} y={pyOut - 24} width="90" height="20" rx="4" fill="var(--bg-1)" stroke="var(--cyan)" strokeWidth="1.2" />
+                                <text x={apexX} y={pyOut - 10} textAnchor="middle" fill="var(--cyan)" fontSize="10" fontFamily="monospace" fontWeight="bold">
                                     d₁ = {formatEngineeringValue(calc.d1, precision, false)} mm
                                 </text>
                             </g>
