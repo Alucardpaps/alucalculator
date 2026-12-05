@@ -122,7 +122,7 @@ const CARDS: Record<string, ModuleMethod> = {
     assumptions: [
       'Equivalent dynamic load P = X·Fr + Y·Fa computed per ISO 281 radial/axial factors',
       'Modified life Lnm = a1·aISO·L10h with aISO(eC·Cu/P, κ) per ISO 281 §9.3 (κ = ν/ν1)',
-      'Catalog dynamic capacity C and static capacity C0 sourced from verified bearing standards',
+      'Boundary dimensions per ISO 15 / ISO 355 / ISO 104; C, C0, e/Y, f0 and abutment da/Da/ra from the SKF master records or the NSK online catalogue (Scientific tier, manufacturer data). Sizes in neither source are not offered; shaft/housing fit suggestions are Heuristic',
     ],
     academyHref: '/academy/bearing-life-calculation-explained/',
     academyLabel: 'Bearing life guide',
@@ -277,8 +277,8 @@ const CARDS: Record<string, ModuleMethod> = {
   },
   'spring-design': {
     formula: '\\tau = K_w \\frac{8 F D}{\\pi d^3}, \\quad K_w = \\frac{4C-1}{4C-4} + \\frac{0.615}{C}, \\quad k = \\frac{G d^4}{8 D^3 n_a}',
-    formulaNote: 'Wahl curvature stress concentration factor Kw, torsional shear stress τ, and linear spring rate k for helical compression springs.',
-    standards: ['DIN EN 13906-1', 'IS 7906', 'ASTM A228 (Music Wire)'],
+    formulaNote: 'Wahl curvature stress concentration factor Kw (Shigley / SMI handbook), torsional shear stress τ, and linear spring rate k for helical compression springs. EN 13906-1 uses the Bergsträsser factor k = (w + 0.5)/(w − 0.75) instead (≈1 % lower); the EN-based spring module uses that one.',
+    standards: ['Shigley ch. 10 (Wahl)', 'EN 13906-1 (rate k)', 'IS 7906', 'ASTM A228 (Music Wire)'],
     assumptions: [
       'Spring index C = D/d maintained within standard manufacturing bounds (4 ≤ C ≤ 12)',
       'Shear modulus G remains constant within operating temperature limit (G ≈ 79.3 GPa for spring steel)',

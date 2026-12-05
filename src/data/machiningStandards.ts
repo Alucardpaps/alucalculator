@@ -6,6 +6,10 @@
  * - DIN 471 / DIN 472: hc-maschinentechnik.de (DIN 471:2011 table)
  * - DIN 912 / ISO 4762: ISO catalog values
  * - ISO 273: clearance hole series
+ *
+ * NOT verified (Heuristic tier until checked against the DIN sheets): the DIN 332 centre-hole table
+ * and the DIN 509 undercut tables below. The public sources tried (de.wikipedia "Freistich" /
+ * "Zentrierbohrung") carry no usable table, so the values could not be traced.
  */
 
 import { keywayTolerances, formatDeviation } from '@/lib/calculations/keywayTolerances';
@@ -392,6 +396,7 @@ export interface CenterDrillRow {
     t1?: number; // 60° ana koni derinliği (Form B)
 }
 
+/** Heuristic tier: not traced to DIN 332-1 (see file header). */
 export const DIN_332: CenterDrillRow[] = [
     // ── Form A: Düz 60° Punta Deliği ──
     { type: 'A 0.5x1.06', form: 'A', d1: 0.5, d2: 1.06, t: 0.8 },
@@ -460,6 +465,7 @@ export interface UndercutRow {
     angleCylinder?: number;
 }
 
+/** Heuristic tier: DIN 509 E/F/G/H rows not traced to the DIN 509 sheet (see file header). */
 export const DIN_509_E: UndercutRow[] = [
     { min: 1.6, max: 3, form: 'E', r: 0.4, t1: 0.2, f: 2.0, angleCylinder: 15 },
     { min: 3, max: 10, form: 'E', r: 0.6, t1: 0.2, f: 2.5, angleCylinder: 15 },

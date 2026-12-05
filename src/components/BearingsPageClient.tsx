@@ -35,7 +35,7 @@ export default function BearingsPageClient({ dict, lang }: { dict: any, lang: st
     // Search & Filter State
     const [searchCode, setSearchCode] = useState('');
     const [typeFilter, setTypeFilter] = useState<BearingType | 'all'>('all');
-    const [selectedBearing, setSelectedBearing] = useState<BearingData>(BEARING_CATALOG[14]); // 6204 default
+    const [selectedBearing, setSelectedBearing] = useState<BearingData>(() => BEARING_CATALOG.find(b => b.code === '6204') ?? BEARING_CATALOG[0]);
 
     // Load Inputs
     const [fr, setFr] = useState(5000);  // Radial Load (N) -> convert to kN for calc

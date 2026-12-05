@@ -205,7 +205,7 @@ export const SKF_MASTER_CATALOG: SKFBearingRecord[] = [
         speedReferenceRpm: 60000, speedLimitingOpenRpm: 38000, speedLimitingSealedRpm: 19000,
         kr: 0.025, f0: 12, massKg: 0.019, capping: '2RSH',
         tolerances: getIso492Tolerances(10, 26),
-        e: 0.22, Y: 2.0, Y0: 0.6,
+        e: 0.22, Y: 2.0, Y0: 0.5, // ISO 76: X0 = 0.6, Y0 = 0.5 for deep groove ball bearings (was 0.6)
         catalogPageRef: 266
     },
     {
@@ -220,7 +220,7 @@ export const SKF_MASTER_CATALOG: SKFBearingRecord[] = [
         speedReferenceRpm: 53000, speedLimitingOpenRpm: 32000, speedLimitingSealedRpm: 17000,
         kr: 0.025, f0: 13, massKg: 0.021, capping: '2RSH',
         tolerances: getIso492Tolerances(12, 28),
-        e: 0.22, Y: 2.0, Y0: 0.6,
+        e: 0.22, Y: 2.0, Y0: 0.5, // ISO 76: X0 = 0.6, Y0 = 0.5 for deep groove ball bearings (was 0.6)
         catalogPageRef: 266
     },
     {
@@ -235,7 +235,7 @@ export const SKF_MASTER_CATALOG: SKFBearingRecord[] = [
         speedReferenceRpm: 43000, speedLimitingOpenRpm: 26000, speedLimitingSealedRpm: 14000,
         kr: 0.025, f0: 14, massKg: 0.030, capping: '2RSH',
         tolerances: getIso492Tolerances(15, 32),
-        e: 0.22, Y: 2.0, Y0: 0.6,
+        e: 0.22, Y: 2.0, Y0: 0.5, // ISO 76: X0 = 0.6, Y0 = 0.5 for deep groove ball bearings (was 0.6)
         catalogPageRef: 266
     },
     {
@@ -250,7 +250,7 @@ export const SKF_MASTER_CATALOG: SKFBearingRecord[] = [
         speedReferenceRpm: 34000, speedLimitingOpenRpm: 20000, speedLimitingSealedRpm: 11000,
         kr: 0.025, f0: 14, massKg: 0.069, capping: '2RSH',
         tolerances: getIso492Tolerances(20, 42),
-        e: 0.25, Y: 1.8, Y0: 0.6,
+        e: 0.25, Y: 1.8, Y0: 0.5, // ISO 76: X0 = 0.6, Y0 = 0.5 for deep groove ball bearings (was 0.6)
         catalogPageRef: 266
     },
     {
@@ -265,7 +265,7 @@ export const SKF_MASTER_CATALOG: SKFBearingRecord[] = [
         speedReferenceRpm: 28000, speedLimitingOpenRpm: 17000, speedLimitingSealedRpm: 9000,
         kr: 0.025, f0: 14, massKg: 0.080, capping: '2RSH',
         tolerances: getIso492Tolerances(25, 47),
-        e: 0.26, Y: 1.7, Y0: 0.6,
+        e: 0.26, Y: 1.7, Y0: 0.5, // ISO 76: X0 = 0.6, Y0 = 0.5 for deep groove ball bearings (was 0.6)
         catalogPageRef: 266
     },
 
@@ -284,7 +284,7 @@ export const SKF_MASTER_CATALOG: SKFBearingRecord[] = [
         speedReferenceRpm: 48000, speedLimitingOpenRpm: 30000, speedLimitingSealedRpm: 15000,
         kr: 0.025, f0: 13, massKg: 0.032, capping: '2RSH',
         tolerances: getIso492Tolerances(10, 30),
-        e: 0.22, Y: 2.0, Y0: 0.6,
+        e: 0.22, Y: 2.0, Y0: 0.5, // ISO 76: X0 = 0.6, Y0 = 0.5 for deep groove ball bearings (was 0.6)
         catalogPageRef: 270
     },
     {
@@ -299,7 +299,7 @@ export const SKF_MASTER_CATALOG: SKFBearingRecord[] = [
         speedReferenceRpm: 32000, speedLimitingOpenRpm: 20000, speedLimitingSealedRpm: 11000,
         kr: 0.025, f0: 13, massKg: 0.106, capping: '2RSH',
         tolerances: getIso492Tolerances(20, 47),
-        e: 0.25, Y: 1.8, Y0: 0.6,
+        e: 0.25, Y: 1.8, Y0: 0.5, // ISO 76: X0 = 0.6, Y0 = 0.5 for deep groove ball bearings (was 0.6)
         catalogPageRef: 270
     },
     {
@@ -314,7 +314,7 @@ export const SKF_MASTER_CATALOG: SKFBearingRecord[] = [
         speedReferenceRpm: 28000, speedLimitingOpenRpm: 17000, speedLimitingSealedRpm: 8500,
         kr: 0.025, f0: 14, massKg: 0.128, capping: '2RSH',
         tolerances: getIso492Tolerances(25, 52),
-        e: 0.28, Y: 1.6, Y0: 0.6,
+        e: 0.28, Y: 1.6, Y0: 0.5, // ISO 76: X0 = 0.6, Y0 = 0.5 for deep groove ball bearings (was 0.6)
         catalogPageRef: 270
     },
 
@@ -333,7 +333,7 @@ export const SKF_MASTER_CATALOG: SKFBearingRecord[] = [
         speedReferenceRpm: 40000, speedLimitingOpenRpm: 24000, speedLimitingSealedRpm: 14000,
         kr: 0.025, f0: 12, massKg: 0.06, capping: '2RSH',
         tolerances: getIso492Tolerances(12, 37),
-        e: 0.26, Y: 1.7, Y0: 0.6,
+        e: 0.26, Y: 1.7, Y0: 0.5, // ISO 76: X0 = 0.6, Y0 = 0.5 for deep groove ball bearings (was 0.6)
         catalogPageRef: 272
     },
     {
@@ -348,7 +348,7 @@ export const SKF_MASTER_CATALOG: SKFBearingRecord[] = [
         speedReferenceRpm: 24000, speedLimitingOpenRpm: 15000,
         kr: 0.03, f0: 12, massKg: 0.23, capping: 'open',
         tolerances: getIso492Tolerances(25, 62),
-        e: 0.28, Y: 1.6, Y0: 0.6,
+        e: 0.28, Y: 1.6, Y0: 0.5, // ISO 76: X0 = 0.6, Y0 = 0.5 for deep groove ball bearings (was 0.6)
         catalogPageRef: 272
     },
 

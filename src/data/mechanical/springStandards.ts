@@ -278,7 +278,14 @@ export interface SpringOutputs {
 }
 
 /**
- * Calculates diameter-dependent tensile strength Rm per EN 10270 formulas
+ * Diameter-dependent minimum tensile strength Rm ≈ A / d^m.
+ *
+ * Methodology tier: Heuristic. EN 10270-1/-2/-3 tabulate Rm min–max per nominal diameter;
+ * the A/m pairs here are a curve fit, NOT the table. Checked against the only rows of
+ * EN 10270-1:2011/2024 Table 3 available to us (public preview, thin wire ≈ 0.4–0.6 mm:
+ * SH min ≈ 2 480–2 660 MPa): the SH fit (≈1 970 MPa at 0.5 mm) is about 20–25 % LOW there,
+ * i.e. conservative. Larger diameters could not be checked.
+ * Enter the certificate value via a custom material when it matters.
  */
 export function getMaterialRm(mat: SpringMaterial, d: number, customRm?: number): number {
     if (mat.id === 'custom' && customRm && customRm > 0) {
@@ -335,12 +342,11 @@ export function calculateHelicalSpring(inputs: SpringInputs): SpringOutputs {
     const C = Dm / d;
     const isIndexRecommended = C >= 4 && C <= 12;
 
-    // Wahl stress correction factor kw (DIN EN 13906-1/2)
-    let kw = 1.0;
+    // Stress correction factor k (Bergsträsser), EN 13906-1:2013 eq. (8): k = (w + 0.5) / (w − 0.75).
+    // Was the Wahl factor (4w−1)/(4w−4) + 0.615/w, which EN 13906 does not use (≈1 % higher at w = 6).
+    let kw = 1.6;
     if (C > 1.1) {
-        kw = ((4 * C - 1) / (4 * C - 4)) + (0.615 / C);
-    } else {
-        kw = 1.6;
+        kw = (C + 0.5) / (C - 0.75);
     }
 
     // Hook curvature bending factor kb (DIN EN 13906-2)
@@ -384,7 +390,9 @@ export function calculateHelicalSpring(inputs: SpringInputs): SpringOutputs {
             Lc = nt * d;
             p = (L0 - 2 * d) / n;
         } else if (endType === 'squared_unground') {
-            nt = n + 1.5;
+            // EN 13906-1 §9.2: cold-coiled, ends closed but not ground → nt = n + 2, Lc ≤ (nt + 1.5)·d.
+            // (Was nt = n + 1.5, Lc = (n + 3)·d — wrong total coil count, solid length 0.5·d short.)
+            nt = n + 2;
             Lc = (nt + 1.5) * d;
             p = (L0 - 3 * d) / n;
         } else {
@@ -520,7 +528,8 @@ export function calculateHelicalSpring(inputs: SpringInputs): SpringOutputs {
     let De_2 = De;
     let De_c = De;
     if (springKind === 'compression') {
-        deltaDe_c = Math.max(0, (p * p - d * d) / (Math.PI * Math.PI * Dm));
+        // EN 13906-1 eq. (26): ΔDe = 0.1·(m² − 0.8·m·d − 0.2·d²)/D, m = pitch of the unloaded spring.
+        deltaDe_c = Math.max(0, 0.1 * (p * p - 0.8 * p * d - 0.2 * d * d) / Dm);
         deltaDe_2 = deltaDe_c * (sc > 0 ? Math.min(1, s2 / sc) : 0);
         De_2 = De + deltaDe_2;
         De_c = De + deltaDe_c;
@@ -554,16 +563,18 @@ export function calculateHelicalSpring(inputs: SpringInputs): SpringOutputs {
     let requiresMandrel = false;
 
     if (springKind === 'compression') {
+        // EN 13906-1 eq. (21): sK = L0 · 0.5/(1 − G/E) · [1 − √(1 − (1 − G/E)/(0.5 + G/E) · (π·D/(ν·L0))²)]
+        // ν = seating coefficient (EN 13906-1 Fig. 4). Ground ends seated on parallel plates → ν = 0.5;
+        // other end forms → ν = 1 (hinged, conservative). If the root is negative the spring is
+        // theoretically buckling-proof. (Was an empirical 0.72 factor applied only above L0/D = 4.)
         slenderness = Dm > 0 ? L0 / Dm : 0;
-        isBucklingRisk = slenderness > 4.0;
-        if (isBucklingRisk) {
-            const innerVal = 1 - Math.pow(Math.PI / slenderness, 2) * 0.72;
-            if (innerVal > 0) {
-                criticalDeflection = L0 * (1 - Math.sqrt(innerVal));
-                if (s2 > criticalDeflection) {
-                    requiresMandrel = true;
-                }
-            }
+        const nu = endType === 'squared_ground' ? 0.5 : 1.0;
+        const GE = G_effective / (mat.E || 206000);
+        const root = 1 - ((1 - GE) / (0.5 + GE)) * Math.pow((Math.PI * Dm) / (nu * L0), 2);
+        if (root > 0) {
+            criticalDeflection = L0 * (0.5 / (1 - GE)) * (1 - Math.sqrt(root));
+            isBucklingRisk = s2 > 0.8 * criticalDeflection;
+            requiresMandrel = s2 > criticalDeflection;
         }
     }
 
@@ -597,7 +608,7 @@ export function calculateHelicalSpring(inputs: SpringInputs): SpringOutputs {
             warnings.push(`Sargılar arası serbest aralık (sa = ${sa.toFixed(2)} mm) kritik seviyede (min 0.1·d = ${(0.1 * d).toFixed(2)} mm).`);
         }
         if (requiresMandrel) {
-            warnings.push(`Burkulma Uyarısı: Narinlik oranı (L0/D = ${slenderness.toFixed(1)} > 4) ve s2 > scrit (${criticalDeflection.toFixed(1)} mm). Kılavuz pim/kovan gereklidir.`);
+            warnings.push(`Burkulma Uyarısı (EN 13906-1 denk. 21): s2 = ${s2.toFixed(1)} mm > sK = ${criticalDeflection.toFixed(1)} mm (L0/D = ${slenderness.toFixed(1)}). Kılavuz pim/kovan gereklidir.`);
         }
         if (isHousingOk === false) {
             warnings.push(`Kovan Çapı Uyarısı: Blok durumunda dış çap genişlemesi (Dec = ${De_c.toFixed(2)} mm) kovan çapını (${housingDiameter} mm) zorlamaktadır.`);
