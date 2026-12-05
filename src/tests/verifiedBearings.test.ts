@@ -37,6 +37,21 @@ describe('verified bearing dataset (NSK catalogue)', () => {
         const b = findVerifiedBearing('51104')!;
         expect([b.d, b.D, b.B]).toEqual([20, 35, 10]);
     });
+    it('d > 150: ISO 15 boundaries and NSK ratings (6032 160×240×38, Cr 150 / C0r 135 kN; 6240 200×360×58, 296 / 310)', () => {
+        const b = findVerifiedBearing('6032')!;
+        expect([b.d, b.D, b.B, b.Cr, b.C0r]).toEqual([160, 240, 38, 150, 135]);
+        const c = findVerifiedBearing('6240')!;
+        expect([c.d, c.D, c.B, c.Cr, c.C0r]).toEqual([200, 360, 58, 296, 310]);
+        // boundary dims of the other large DGBB checked against ISO 15 (same as every maker)
+        const iso15: [string, number, number, number][] = [['6232', 160, 290, 48], ['6332', 160, 340, 68], ['6034', 170, 260, 42], ['6234', 170, 310, 52],
+            ['6036', 180, 280, 46], ['6236', 180, 320, 52], ['6038', 190, 290, 46], ['6040', 200, 310, 51]];
+        for (const [code, d, D, B] of iso15) expect([findVerifiedBearing(code)?.d, findVerifiedBearing(code)?.D, findVerifiedBearing(code)?.B], code).toEqual([d, D, B]);
+    });
+    it('large spherical, tapered and cylindrical roller bearings are present', () => {
+        expect(VERIFIED_BEARINGS.filter(b => b.d > 150).length).toBeGreaterThan(300);
+        for (const t of ['spherical-roller', 'tapered-roller', 'cylindrical-roller', 'angular-contact-ball', 'deep-groove-ball'] as const)
+            expect(VERIFIED_BEARINGS.some(b => b.type === t && b.d > 150), t).toBe(true);
+    });
     it('every row is geometrically sane', () => {
         expect(VERIFIED_BEARINGS.length).toBeGreaterThan(500);
         for (const b of VERIFIED_BEARINGS) {

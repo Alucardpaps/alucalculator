@@ -3,7 +3,7 @@ import { layoutBearingMounting, FOOTER_Y } from '@/components/visualizers/bearin
 import { boxesOverlap, segmentCrossesBox } from '@/components/drawing/dims/geometry';
 import { findVerifiedBearing } from '@/data/bearings/verifiedBearings';
 
-const cases = ['6205', '6210', 'NU205', '22210', '7205B', '6305'];
+const cases = ['6205', '6210', 'NU205', '22210', '7205B', '6305', '6240', '22340', 'NU232'];
 
 describe('bearing mounting layout (to scale, ISO 129-1 dims)', () => {
     for (const code of cases) {
