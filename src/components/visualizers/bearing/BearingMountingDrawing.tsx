@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useId, useMemo } from 'react';
-import { Dim, ViewCaption, CenterLine, DIM_FONT_STYLE } from '@/components/drawing/dims/Dims';
-import { layoutBearingMounting, type BearingMountingInput } from './bearingMountingLayout';
+import { Dim, CenterLine, DIM_FONT_STYLE } from '@/components/drawing/dims/Dims';
+import { DIM_STYLE } from '@/components/drawing/dims/geometry';
+import { layoutBearingMounting, FOOTER_Y, type BearingMountingInput } from './bearingMountingLayout';
 import { t12, t12f } from '@/locales/t12';
 import type { Language } from '@/store/i18nStore';
 
@@ -71,20 +72,21 @@ export function BearingMountingDrawing({ code, source, language = 'en', x, y, wi
 
             {L.dims.map((g, i) => <Dim key={i} g={g} />)}
 
-            <ViewCaption x={24} y={22} sub={t12f(language, 'scale ≈ {s} : 1 · bearing per ISO 8826-1 (simplified)', 'ölçek ≈ {s} : 1 · rulman ISO 8826-1 (basitleştirilmiş)', { s: L.scale.toFixed(2) })}>
+            {/* view caption, left-aligned (ViewCaption centres on x) */}
+            <text x={24} y={22} fontSize={DIM_STYLE.font + 1.5} fill="var(--ink)" fontWeight={600}>
                 {`${code} — ${t12(language, 'MOUNTING SECTION', 'MONTAJ KESİTİ')}`}
-            </ViewCaption>
-            <text
-                x={24}
-                y={L.vbH - 12}
-                fontSize="8.5"
-                fill={source === 'estimated' ? 'var(--warn)' : 'var(--muted)'}
-            >
-                {srcText}
-                {input.shaftFit || input.housingFit
-                    ? ` · ${t12(language, 'fits: typical rotating-inner-ring recommendation, check load case', 'geçmeler: dönen iç bilezik için tipik öneri, yük durumunu kontrol edin')}`
-                    : ''}
             </text>
+            <text x={24} y={34} fontSize={DIM_STYLE.tolFont + 0.6} fill="var(--alu-dim)">
+                {t12f(language, 'scale ≈ {s} : 1 · bearing per ISO 8826-1 (simplified)', 'ölçek ≈ {s} : 1 · rulman ISO 8826-1 (basitleştirilmiş)', { s: L.scale.toFixed(2) })}
+            </text>
+            <text x={24} y={FOOTER_Y} fontSize="8.5" fill={source === 'estimated' ? 'var(--warn)' : 'var(--muted)'}>
+                {srcText}
+            </text>
+            {(input.shaftFit || input.housingFit) && (
+                <text x={24} y={FOOTER_Y + 12} fontSize="8.5" fill="var(--muted)">
+                    {t12(language, 'fits: typical rotating-inner-ring recommendation, check load case', 'geçmeler: dönen iç bilezik için tipik öneri, yük durumunu kontrol edin')}
+                </text>
+            )}
         </svg>
     );
 }

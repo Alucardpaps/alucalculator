@@ -48,7 +48,9 @@ export interface BearingMountingLayout {
 }
 
 const VB_W = 640;
-const VB_H = 330;
+const VB_H = 352;
+/** Baseline of the source / fit footer line; all dimension texts stay above FOOTER_Y - 12. */
+export const FOOTER_Y = VB_H - 24;
 
 export function layoutBearingMounting(inp: BearingMountingInput): BearingMountingLayout {
     const { d, D, B } = inp;
@@ -62,11 +64,14 @@ export function layoutBearingMounting(inp: BearingMountingInput): BearingMountin
     const L2 = Math.max(0.6 * B, 6);                      // seat length right of the bearing
     const Lh1 = Math.max(0.6 * B, 6);                     // housing shoulder length
 
-    // drawing area: x from 70 to 400, y height 250
-    const areaW = 300, areaH = 250;
+    // drawing area: up to 420 wide, 230 high below the caption; B dimension and footer underneath
+    const areaW = 420, areaH = 230;
     const scale = Math.min(areaW / (L1 + B + L2), areaH / Dh);
-    const axisY = 26 + areaH / 2 + 10;
-    const x0 = 80;
+    const axisY = 44 + areaH / 2;
+    // centre the part plus its left (d_a, D_a) and right (Ø d, Ø D) dimension columns in the view
+    const left0 = Math.min(0, L1 - Lh1);
+    const blockW = (L1 + B + L2 - left0) * scale + 60 + 62;
+    const x0 = (VB_W - blockW) / 2 + 60 - left0 * scale;
     const X = (mm: number) => x0 + mm * scale;           // axial position from shaft left end
     const Y = (rad: number) => axisY - rad * scale;       // upper half
     const Ym = (rad: number) => axisY + rad * scale;      // lower half
@@ -147,9 +152,9 @@ export function layoutBearingMounting(inp: BearingMountingInput): BearingMountin
         axis: 'h', a: { x: X(xb), y: Ym(Dh / 2) }, b: { x: X(xe), y: Ym(Dh / 2) }, at: Ym(Dh / 2) + 22,
         label: { name: 'B', value: fmt(B) }, side: 1,
     }));
-    // fillet ra at the shaft shoulder, bearing chamfer r
+    // fillet r_a (catalogue: max shaft AND housing fillet) — shown at the housing shoulder, bearing chamfer r
     dims.push(leader({
-        from: { x: X(xb + ra * 0.3), y: Y(d / 2 + ra * 0.3) }, knee: { x: X(xb) - 34, y: Y(d / 2) - 30 },
+        from: { x: X(xb + ra * 0.3), y: Y(D / 2 - ra * 0.3) }, knee: { x: X(hx0) - 10, y: Y(Dh / 2) + 12 },
         label: { name: 'r_a', value: `≤${fmt(inp.raMax)}` }, dir: -1,
     }));
     dims.push(leader({

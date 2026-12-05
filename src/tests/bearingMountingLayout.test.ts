@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { layoutBearingMounting } from '@/components/visualizers/bearing/bearingMountingLayout';
-import { boxesOverlap } from '@/components/drawing/dims/geometry';
+import { layoutBearingMounting, FOOTER_Y } from '@/components/visualizers/bearing/bearingMountingLayout';
+import { boxesOverlap, segmentCrossesBox } from '@/components/drawing/dims/geometry';
 import { findVerifiedBearing } from '@/data/bearings/verifiedBearings';
 
 const cases = ['6205', '6210', 'NU205', '22210', '7205B', '6305'];
@@ -36,9 +36,21 @@ describe('bearing mounting layout (to scale, ISO 129-1 dims)', () => {
                 expect(t.x).toBeGreaterThanOrEqual(0);
                 expect(t.y).toBeGreaterThanOrEqual(0);
                 expect(t.x + t.w).toBeLessThanOrEqual(L.vbW);
-                expect(t.y + t.h).toBeLessThanOrEqual(L.vbH);
+                expect(t.y + t.h).toBeLessThanOrEqual(FOOTER_Y - 12);
+                expect(boxesOverlap(t, { x: 16, y: 6, w: 340, h: 32 })).toBe(false); // view caption + scale line
                 for (let j = i + 1; j < texts.length; j++) expect(boxesOverlap(t, texts[j].box)).toBe(false);
             }
+        });
+
+        it(`${code}: no text sits on another dimension's lines`, () => {
+            L.dims.forEach((g, gi) => {
+                for (const t of g.texts) {
+                    L.dims.forEach((h, hi) => {
+                        if (hi === gi) return;
+                        for (const s of [...h.lines, ...h.ext]) expect(segmentCrossesBox(s, t.box), `${t.label.name ?? t.label.value}`).toBe(false);
+                    });
+                }
+            });
         });
     }
 });
