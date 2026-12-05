@@ -117,11 +117,11 @@ describe('DIN 6885 Keyway Calculation Engine', () => {
 });
 
 describe('DIN 509 Relief Grooves / Undercuts Data Engine', () => {
-    it('should correctly provide standard Form E dimensions', () => {
+    it('should correctly provide standard Form E dimensions (normal load: E 0.6 x 0.3 for over 18 to 80)', () => {
         const d25 = getUndercutData(25, 'E');
         expect(d25.form).toBe('E');
-        expect(d25.r).toBe(1.0);
-        expect(d25.t1).toBe(0.2);
+        expect(d25.r).toBe(0.6);
+        expect(d25.t1).toBe(0.3);
         expect(d25.f).toBe(2.5);
         expect(d25.angleCylinder).toBe(15);
     });
@@ -129,10 +129,10 @@ describe('DIN 509 Relief Grooves / Undercuts Data Engine', () => {
     it('should correctly provide standard Form F dimensions including face undercut t2 and g', () => {
         const d25 = getUndercutData(25, 'F');
         expect(d25.form).toBe('F');
-        expect(d25.r).toBe(1.0);
-        expect(d25.t1).toBe(0.2);
-        expect(d25.t2).toBe(0.1);
-        expect(d25.g).toBe(1.4);
+        expect(d25.r).toBe(0.6);
+        expect(d25.t1).toBe(0.3);
+        expect(d25.t2).toBe(0.2);
+        expect(d25.g).toBe(2.1);
         expect(d25.angleFace).toBe(8);
         expect(d25.angleCylinder).toBe(15);
     });

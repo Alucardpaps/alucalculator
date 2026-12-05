@@ -25,6 +25,8 @@ const BEARING_TYPE_FILTERS: { id: BearingType | 'all'; label: string; labelTr: s
     { id: 'cylindrical-roller', label: 'Cylindrical', labelTr: 'Silindirik' },
     { id: 'needle-roller', label: 'Needle', labelTr: 'İğne Makaralı' },
     { id: 'thrust-ball', label: 'Thrust Ball', labelTr: 'Eksenel Bilyalı' },
+    { id: 'self-aligning-ball', label: 'Self-Aligning Ball', labelTr: 'Oynak Bilyalı' },
+    { id: 'spherical-roller', label: 'Spherical Roller', labelTr: 'Oynak Makaralı' },
 ];
 
 import { getBearingsPageStrings, getBearingFilterLabel } from '@/locales/bearingsPageTranslations';
