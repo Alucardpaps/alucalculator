@@ -31,6 +31,26 @@ const ICON = {
 function OfferButton({ offer, language }: { offer: ToolAction; language: string }) {
   const router = useRouter();
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
+  if (offer.kind === 'arch-3d') {
+    return (
+      <button
+        type="button"
+        disabled={state !== 'idle'}
+        data-testid="aegis-offer"
+        onClick={async () => {
+          setState('busy');
+          const { sendProgramTo3D } = await import('@/design-studio/archImport');
+          await sendProgramTo3D(offer.program as never, { tr: language === 'tr', title: offer.title });
+          setState('done');
+        }}
+        className="inline-flex items-center gap-1 rounded-[var(--radius-s)] border border-[var(--accent-line)] bg-[var(--accent-soft)] px-2 py-1 text-[10.5px] text-[var(--cyan)] hover:bg-[var(--hover)] disabled:opacity-60 focus-visible:[box-shadow:var(--focus-ring)]"
+      >
+        <Box size={11} />
+        {offer.label[language === 'tr' ? 'tr' : 'en']}
+        {state === 'done' ? ' ✓' : ''}
+      </button>
+    );
+  }
   if (offer.kind !== 'design-parts') return null;
   return (
     <button

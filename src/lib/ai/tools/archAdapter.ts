@@ -3,12 +3,13 @@
  *
  * The LLM (if any) only extracts the building programme (floors, flats per floor, m²,
  * bedrooms …); the deterministic layout engine places rooms, walls, cores and stairs
- * (TS 9111 / Planlı Alanlar İmar Yönetmeliği rules, Heuristic tier) and drawPlan()
- * turns it into 2D entities. A simple 3D massing extrudes the walls to the building
- * height and adds one slab per storey.
+ * (TS 9111 / Planlı Alanlar İmar Yönetmeliği rules, Heuristic tier). The same BuildingModel
+ * gives the full 2D sheet set (drawBuildingSet: plans per level, roof, sections, elevations,
+ * schedules) and, on request, the per-level 3D solids (archPlan/solids.ts via
+ * design-studio/archImport.ts — walls with openings cut, slabs, columns, cores, stairs, roof).
  */
 
-import { BUILDING_LIMITS, mergeBuilding, parseBuildingFields, classifyIntent, summarizeBrief, titleForBuilding, generateFloorPlan, drawPlan, type BuildingProgram, type PlanModel } from '@/engines/cad/archPlan';
+import { BUILDING_LIMITS, mergeBuilding, parseBuildingFields, classifyIntent, summarizeBrief, titleForBuilding, generateBuilding, drawBuildingSet, type BuildingProgram } from '@/engines/cad/archPlan';
 import type { Capability } from '../capabilities/types';
 import { emptyResult, type ToolResult } from './facts';
 import { registerArchPlanAdapter } from './engines';
@@ -24,57 +25,6 @@ export const ARCH_INPUTS: Capability['inputs'] = [
   ...NUMERIC_FIELDS.map((k) => ({ name: k, unit: k === 'unitAreaM2' ? 'm²' : k === 'storeyHeightM' ? 'm' : '-', label: k, min: BUILDING_LIMITS[k][0], max: BUILDING_LIMITS[k][1] })),
 ];
 
-/** One massing part per wall (full building height) + one slab per storey, in design-studio units. */
-export interface MassingPart {
-  id: string;
-  kind: 'box';
-  name: string;
-  color: string;
-  visible: true;
-  locked: false;
-  parentId: null;
-  position: { x: number; y: number; z: number };
-  rotation: { x: 0; y: 0; z: 0 };
-  scale: { x: 1; y: 1; z: 1 };
-  params: { width: number; height: number; depth: number };
-  designStandard: string;
-}
-
-/**
- * Massing from the plan: params and positions in mm (the studio renders mm / 10; Y up,
- * plan Y → −Z). Heuristic tier: geometry only, no structure.
- */
-export function planMassing(model: PlanModel, maxParts = 400): MassingPart[] {
-  const p = model.program;
-  const Hmm = p.floors * p.storeyHeightM * 1000;
-  const slabT = 200;
-  const stamp = Date.now().toString(36);
-  const out: MassingPart[] = [];
-  const box = (name: string, x0: number, y0: number, x1: number, y1: number, h: number, baseY: number, color: string): MassingPart => ({
-    id: `arch-${stamp}-${out.length}`,
-    kind: 'box',
-    name,
-    color,
-    visible: true,
-    locked: false,
-    parentId: null,
-    position: { x: (x0 + x1) / 2, y: baseY + h / 2, z: -((y0 + y1) / 2) },
-    rotation: { x: 0, y: 0, z: 0 },
-    scale: { x: 1, y: 1, z: 1 },
-    params: { width: Math.max(1, x1 - x0), height: Math.max(1, h), depth: Math.max(1, y1 - y0) },
-    designStandard: 'Massing — Heuristic (AluCAD archPlan)',
-  });
-  for (let f = 0; f < p.floors && out.length < maxParts; f++) {
-    const b = model.building;
-    out.push(box(`Slab ${f + 1}`, b.x0, b.y0, b.x1, b.y1, slabT, f * p.storeyHeightM * 1000, '#9aa3ad'));
-  }
-  for (const w of model.walls) {
-    if (out.length >= maxParts) break;
-    out.push(box(w.exterior ? 'Exterior wall' : 'Interior wall', w.rect.x0, w.rect.y0, w.rect.x1, w.rect.y1, Hmm, 0, w.exterior ? '#c8b89a' : '#d9d4cc'));
-  }
-  return out;
-}
-
 export function runArchPlan(prompt: string, args: Args, capId = 'generator:arch-plan'): ToolResult {
   const out = emptyResult(capId);
   if (classifyIntent(prompt) !== 'building' && !NUMERIC_FIELDS.some((k) => args[k] !== undefined)) {
@@ -88,8 +38,12 @@ export function runArchPlan(prompt: string, args: Args, capId = 'generator:arch-
     if (args[k] !== undefined && Number.isFinite(v)) (ai as Record<string, number>)[k] = v;
   }
   const { program, sources } = mergeBuilding(parseBuildingFields(prompt), ai);
-  const model = generateFloorPlan(program);
-  const entities = drawPlan(model, { lang: 'tr', idPrefix: `aegis-arch-${Date.now().toString(36)}` });
+  const bm = generateBuilding(program);
+  const idPrefix = `aegis-arch-${Date.now().toString(36)}`;
+  const set = drawBuildingSet(bm, { lang: 'tr', idPrefix });
+  const entities = set.entities;
+  // the typical (first upper) floor carries the flats; the ground floor when single-storey
+  const model = (bm.levels.find((l) => l.floors.includes(1)) ?? bm.levels.find((l) => l.floors.includes(0)) ?? bm.levels[0]).model;
   const grossFloor = model.units.reduce((s, u) => s + u.grossAreaM2, 0);
   const src = capId;
   const std = model.standards.slice(0, 2).join(', ') || model.metadata.standardReference;
@@ -102,17 +56,18 @@ export function runArchPlan(prompt: string, args: Args, capId = 'generator:arch-
     { key: 'arch.floor_area', label: { en: 'Flats area per floor', tr: 'Kat başına daire alanı' }, value: Math.round(grossFloor), unit: 'm²', source: src, tier: 'heuristic' },
     { key: 'arch.footprint', label: { en: 'Footprint', tr: 'Taban ölçüsü' }, value: `${((model.building.x1 - model.building.x0) / 1000).toFixed(1)} × ${((model.building.y1 - model.building.y0) / 1000).toFixed(1)} m`, unit: '', source: src, tier: 'heuristic' },
     { key: 'arch.height', label: { en: 'Building height', tr: 'Bina yüksekliği' }, value: +(program.floors * program.storeyHeightM).toFixed(2), unit: 'm', source: src, tier: 'heuristic' },
+    { key: 'arch.sheets', label: { en: 'Drawing sheets', tr: 'Pafta sayısı' }, value: set.sheets.length, unit: '-', source: src, tier: 'heuristic' },
   );
   for (const k of Object.keys(sources)) if (sources[k] === 'default') out.assumptions.push(`${k} = ${String((program as unknown as Record<string, unknown>)[k])} (default)`);
-  out.warnings.push(...model.warnings.map((w) => w.tr));
-  out.assumptions.push(...model.assumptions.slice(0, 3).map((a) => a.tr));
+  out.warnings.push(...bm.warnings.map((w) => w.tr));
+  out.assumptions.push(...bm.assumptions.slice(0, 3).map((a) => a.tr));
   publish([
     { key: 'arch.floors', value: program.floors, unit: 'number', label: { en: 'Storeys', tr: 'Kat sayısı' }, source: 'aegis-arch', route: '/cad-editor/', tier: 'heuristic', verified: true },
     { key: 'arch.storey_height', value: program.storeyHeightM * 1000, unit: 'length_mm', label: { en: 'Storey height', tr: 'Kat yüksekliği' }, source: 'aegis-arch', route: '/cad-editor/', tier: 'heuristic', verified: true },
   ]);
   const title = titleForBuilding(program);
   out.actions.push({ kind: 'cad2d-entities', entities, title, summary: summarizeBrief({ kind: 'building', title, building: program, sources }) });
-  out.actions.push({ kind: 'design-parts', parts: planMassing(model), label: { en: 'Send massing to 3D', tr: 'Kütleyi 3D’ye gönder' } });
+  out.actions.push({ kind: 'arch-3d', program, title, idPrefix, levels: bm.levels.reduce((n, l) => n + l.floors.length, 0), label: { en: 'Send building to 3D', tr: 'Binayı 3D’ye aktar' } });
   return out;
 }
 

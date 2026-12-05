@@ -14,7 +14,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle, ArrowRight, CheckCircle2, FileText, GraduationCap, Image as ImageIcon, KeyRound,
-  Loader2, ScanLine, Sparkles, Trash2, Upload, Wand2, X, ListChecks, Ruler, Bot, Building2, Camera,
+  Loader2, ScanLine, Sparkles, Trash2, Upload, Wand2, X, ListChecks, Ruler, Bot, Building2, Camera, Box,
 } from 'lucide-react';
 import { AegisCadTrainingModal } from '@/design-studio/v2/AegisCadTrainingModal';
 import {
@@ -227,6 +227,7 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
   const [brief, setBrief] = useState<DrawingBrief | null>(null);
   const [briefInfo, setBriefInfo] = useState<{ aiUsed: boolean; aiError?: string; providerLabel?: string; fromPhoto?: boolean } | null>(null);
   const [lastGenerated, setLastGenerated] = useState<Generated2DCadDrawing | null>(null);
+  const [sending3D, setSending3D] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showTrainingModal, setShowTrainingModal] = useState(false);
   // tracing
@@ -485,6 +486,24 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
     addGenerated2DCadToStore(lastGenerated);
     onNotification?.(t12f(language, '✓ {n} entities inserted into canvas and zoomed to fit.', '✓ {n} varlık çizim alanına aktarıldı ve ekrana sığdırıldı.', { n: lastGenerated.entities.length }));
     onClose();
+  };
+
+  /** One click: the set goes to the 2D canvas and the same building model to the 3D studio. */
+  const handleSendTo3D = async () => {
+    if (!lastGenerated?.building || sending3D) return;
+    setSending3D(true);
+    setErrorMessage(null);
+    try {
+      addGenerated2DCadToStore(lastGenerated);
+      const { sendProgramTo3D } = await import('@/design-studio/archImport');
+      const r = await sendProgramTo3D(lastGenerated.building, { tr: lang === 'tr', title: lastGenerated.name });
+      onNotification?.(t12f(language, '✓ Building sent to 3D: {n} solids on {f} levels.', '✓ Bina 3D’ye aktarıldı: {f} seviyede {n} katı.', { n: r.parts, f: r.floors }));
+      onClose();
+    } catch (err: any) {
+      setErrorMessage(err?.message || String(err));
+    } finally {
+      setSending3D(false);
+    }
   };
 
   // ── brief editing ──────────────────────────────────────────────────────────
@@ -999,10 +1018,19 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
                 </div>
                 <div className="pt-2 border-t border-[var(--line)] flex items-center justify-between">
                   <span className="text-[10px] text-[var(--muted)]">{t12f(language, 'Current Canvas: {currentEntCount} entities', 'Mevcut Çizim Alanı: {currentEntCount} varlık', { currentEntCount })}</span>
+                  <div className="flex items-center gap-2">
+                  {lastGenerated.building && (
+                    <button type="button" onClick={handleSendTo3D} disabled={sending3D} className={secondaryBtn} data-testid="aegis-send-3d"
+                      title={T('Insert the set and open the same building as 3D solids in the Design Studio', 'Paftaları çizime ekler ve aynı binayı 3B katılar olarak Tasarım Stüdyosu’nda açar')}>
+                      {sending3D ? <Loader2 size={13} className="animate-spin" /> : <Box size={13} />}
+                      <span className="text-xs font-bold">{T('Send to 3D', '3D’ye aktar')}</span>
+                    </button>
+                  )}
                   <button type="button" onClick={handleInsertToCanvas} className={primaryBtn} data-testid="aegis-insert">
                     <span>{T('Insert to Canvas & Zoom Extents', 'Çizimi AluCAD’e Aktar & Odakla')}</span>
                     <ArrowRight size={13} />
                   </button>
+                  </div>
                 </div>
               </div>
             )}

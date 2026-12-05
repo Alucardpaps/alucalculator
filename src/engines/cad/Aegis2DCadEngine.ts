@@ -8,6 +8,7 @@
 
 import type { CadEntity, Layer } from '@/cad/kernel/types';
 import { useCadStore } from '@/cad/store/cadStore';
+import { rememberArchSet } from '@/cad/archSets';
 import {
   PROVIDERS,
   streamChat,
@@ -63,6 +64,10 @@ export interface Generated2DCadDrawing {
   sheets?: SheetInfo[];
   /** methodology trace (AGENTS.md §6) */
   metadata?: { methodologyType: 'normative' | 'scientific' | 'heuristic'; standardReference: string; calculationHash?: string };
+  /** building programme of a drawing set (rebuilds the same BuildingModel for "Send to 3D") */
+  building?: BuildingProgram;
+  /** entity id prefix of the set */
+  idPrefix?: string;
 }
 
 const ENTITY_TYPES = new Set(['LINE', 'CIRCLE', 'ARC', 'RECTANGLE', 'POLYLINE', 'DIMENSION', 'TEXT']);
@@ -308,6 +313,7 @@ export function addGenerated2DCadToStore(drawing: Generated2DCadDrawing) {
   }
   if (drawing.entities && drawing.entities.length > 0) {
     useCadStore.getState().addEntities(drawing.entities);
+    if (drawing.building && drawing.idPrefix) rememberArchSet(drawing.idPrefix, drawing.building, drawing.name);
     setTimeout(() => {
       useCadStore.getState().zoomExtents();
     }, 100);
@@ -433,6 +439,8 @@ export function generateDrawingFromBrief(brief: DrawingBrief, opts: { lang?: 'tr
       checks: bm.checks,
       sheets: set.sheets,
       metadata: { methodologyType: 'heuristic', standardReference: bm.metadata.standardReference, calculationHash: bm.metadata.calculationHash },
+      building: brief.building,
+      idPrefix,
     };
   }
   const part = generatePartDrawing(brief.part ?? { type: 'other', dims: {} }, idPrefix);

@@ -151092,5 +151092,57 @@
     "ja": "{name}: このブラウザは HEIC 写真を開けません。iPhone の 設定 → カメラ → フォーマット → 「互換性優先」(JPEG) を選ぶか、写真を JPEG で共有／書き出して再度添付してください。",
     "ko": "{name}: 이 브라우저는 HEIC 사진을 열 수 없습니다. iPhone에서 설정 → 카메라 → 포맷 → \"높은 호환성\"(JPEG)을 선택하거나 사진을 JPEG로 공유/내보낸 뒤 다시 첨부하세요.",
     "ar": "{name}: لا يستطيع هذا المتصفح فتح صور HEIC. على iPhone اختر الإعدادات ← الكاميرا ← التنسيقات ← \"الأكثر توافقًا\" (JPEG)، أو شارك / صدّر الصورة بصيغة JPEG وأرفقها مجددًا."
+  },
+  "SEND TO 3D": {
+    "tr": "3D’YE AKTAR",
+    "de": "IN 3D",
+    "es": "ENVIAR A 3D",
+    "fr": "ENVOYER EN 3D",
+    "it": "INVIA IN 3D",
+    "pt": "ENVIAR PARA 3D",
+    "ru": "В 3D",
+    "zh": "发送到 3D",
+    "ja": "3D に送る",
+    "ko": "3D로 보내기",
+    "ar": "إرسال إلى 3D"
+  },
+  "Insert the set and open the same building as 3D solids in the Design Studio": {
+    "tr": "Paftaları çizime ekler ve aynı binayı 3B katılar olarak Tasarım Stüdyosu’nda açar",
+    "de": "Fügt den Plansatz ein und öffnet dasselbe Gebäude als 3D-Körper im Design Studio",
+    "es": "Inserta el juego de planos y abre el mismo edificio como sólidos 3D en el Design Studio",
+    "fr": "Insère le jeu de plans et ouvre le même bâtiment en solides 3D dans le Design Studio",
+    "it": "Inserisce le tavole e apre lo stesso edificio come solidi 3D nel Design Studio",
+    "pt": "Insere as pranchas e abre o mesmo edifício como sólidos 3D no Design Studio",
+    "ru": "Вставляет комплект листов и открывает то же здание как 3D-тела в Design Studio",
+    "zh": "插入图纸并在设计工作室中以 3D 实体打开同一建筑",
+    "ja": "図面セットを挿入し、同じ建物を Design Studio で 3D ソリッドとして開きます",
+    "ko": "도면 세트를 삽입하고 같은 건물을 디자인 스튜디오에서 3D 솔리드로 엽니다",
+    "ar": "يُدرج مجموعة اللوحات ويفتح المبنى نفسه كمجسمات ثلاثية الأبعاد في Design Studio"
+  },
+  "✓ Building sent to 3D: {n} solids on {f} levels.": {
+    "tr": "✓ Bina 3D’ye aktarıldı: {f} seviyede {n} katı.",
+    "de": "✓ Gebäude in 3D übertragen: {n} Körper auf {f} Ebenen.",
+    "es": "✓ Edificio enviado a 3D: {n} sólidos en {f} niveles.",
+    "fr": "✓ Bâtiment envoyé en 3D : {n} solides sur {f} niveaux.",
+    "it": "✓ Edificio inviato in 3D: {n} solidi su {f} livelli.",
+    "pt": "✓ Edifício enviado para 3D: {n} sólidos em {f} níveis.",
+    "ru": "✓ Здание передано в 3D: {n} тел на {f} уровнях.",
+    "zh": "✓ 建筑已发送到 3D：{f} 层共 {n} 个实体。",
+    "ja": "✓ 建物を 3D に送りました：{f} レベルで {n} ソリッド。",
+    "ko": "✓ 건물을 3D로 보냈습니다: {f}개 층에 {n}개 솔리드.",
+    "ar": "✓ أُرسل المبنى إلى ثلاثي الأبعاد: {n} مجسمًا على {f} مستويات."
+  },
+  "Open {name} as 3D solids in the Design Studio (walls, slabs, stairs, roof per level)": {
+    "tr": "{name} projesini 3B katılar olarak Tasarım Stüdyosu’nda aç (kat kat duvar, döşeme, merdiven, çatı)",
+    "de": "{name} als 3D-Körper im Design Studio öffnen (Wände, Decken, Treppen, Dach je Geschoss)",
+    "es": "Abrir {name} como sólidos 3D en el Design Studio (muros, forjados, escaleras, cubierta por planta)",
+    "fr": "Ouvrir {name} en solides 3D dans le Design Studio (murs, dalles, escaliers, toit par niveau)",
+    "it": "Apri {name} come solidi 3D nel Design Studio (muri, solai, scale, tetto per piano)",
+    "pt": "Abrir {name} como sólidos 3D no Design Studio (paredes, lajes, escadas, cobertura por pavimento)",
+    "ru": "Открыть {name} как 3D-тела в Design Studio (стены, перекрытия, лестницы, кровля по этажам)",
+    "zh": "在设计工作室中以 3D 实体打开 {name}（逐层墙体、楼板、楼梯、屋顶）",
+    "ja": "{name} を Design Studio で 3D ソリッドとして開く（階ごとの壁・床・階段・屋根）",
+    "ko": "{name}을(를) 디자인 스튜디오에서 3D 솔리드로 열기 (층별 벽, 슬래브, 계단, 지붕)",
+    "ar": "افتح {name} كمجسمات ثلاثية الأبعاد في Design Studio (الجدران والبلاطات والسلالم والسقف لكل طابق)"
   }
 }

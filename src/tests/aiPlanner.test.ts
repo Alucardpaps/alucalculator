@@ -158,7 +158,7 @@ describe('executor + parameter bus', () => {
     expect(res.facts.find((f) => f.key === 'bolt-stress.stressArea' && !f.input)?.value as number).toBeCloseTo(84.3, 0);
   });
 
-  it('architectural plans run the real floor-plan engine: 2D entities + 3D massing offer', async () => {
+  it('architectural plans run the real building engine: 2D sheet set + one-click 3D offer', async () => {
     const r = await getRetriever();
     const cap = r.byId.get('generator:arch-plan')!;
     const res = await executeStep(cap, { tool: cap.id, args: {} }, '3 katlı her katta 4 daireli 110 m² apartman kat planı çiz');
@@ -167,8 +167,10 @@ describe('executor + parameter bus', () => {
     expect(res.facts.find((f) => f.key === 'arch.rooms')!.value as number).toBeGreaterThan(10);
     const draw = res.actions.find((a) => a.kind === 'cad2d-entities');
     expect(draw && draw.kind === 'cad2d-entities' && draw.entities.length).toBeGreaterThan(50);
-    const mass = res.actions.find((a) => a.kind === 'design-parts');
-    expect(mass && mass.kind === 'design-parts' && mass.parts.length).toBeGreaterThan(3);
+    expect(res.facts.find((f) => f.key === 'arch.sheets')!.value as number).toBeGreaterThan(5);
+    const to3d = res.actions.find((a) => a.kind === 'arch-3d');
+    expect(to3d && to3d.kind === 'arch-3d' && to3d.levels).toBe(3);
+    expect(to3d && to3d.kind === 'arch-3d' && (to3d.program as { floors: number }).floors).toBe(3);
     // a part drawing is handed to the 2D drafter
     const part = await executeStep(cap, { tool: cap.id, args: {} }, 'DN50 PN16 flanş çiz');
     expect(part.actions[0]).toMatchObject({ kind: 'cad', target: '2d' });
@@ -206,19 +208,18 @@ describe('metric threads (ISO 261/262)', () => {
   });
 });
 
-describe('architectural massing geometry', () => {
-  it('walls stand on the slabs inside the footprint (positions in mm like the studio)', async () => {
+describe('architectural 3D export from the AeGiS tool', () => {
+  it('offers the same building model as per-level solids (not a single-plan massing)', async () => {
     const { runArchPlan } = await import('@/lib/ai/tools/archAdapter');
+    const { buildingSolids, generateBuilding } = await import('@/engines/cad/archPlan');
     const res = runArchPlan('2 katlı her katta 2 daireli 90 m² apartman planı', {});
-    const mass = res.actions.find((a) => a.kind === 'design-parts');
-    const parts = (mass && mass.kind === 'design-parts' ? mass.parts : []) as Array<{ name: string; position: { x: number; y: number; z: number }; params: { width: number; height: number; depth: number } }>;
-    const slabs = parts.filter((p) => p.name.startsWith('Slab'));
-    const walls = parts.filter((p) => !p.name.startsWith('Slab'));
-    const s0 = slabs[0];
-    const inside = (p: (typeof parts)[number]) =>
-      Math.abs(p.position.x - s0.position.x) <= s0.params.width / 2 + 1 && Math.abs(p.position.z - s0.position.z) <= s0.params.depth / 2 + 1;
-    expect(walls.every(inside)).toBe(true);
-    expect(walls[0].params.height).toBe(2 * 3000);
-    expect(slabs[1].position.y - slabs[0].position.y).toBe(3000);
+    const to3d = res.actions.find((a) => a.kind === 'arch-3d');
+    expect(to3d && to3d.kind === 'arch-3d').toBe(true);
+    if (!to3d || to3d.kind !== 'arch-3d') return;
+    const draw = res.actions.find((a) => a.kind === 'cad2d-entities');
+    expect(draw && draw.kind === 'cad2d-entities' && (draw.entities as Array<{ id: string }>).every((e) => e.id.startsWith(to3d.idPrefix + '-'))).toBe(true);
+    const groups = buildingSolids(generateBuilding(to3d.program as never));
+    expect(new Set(groups.map((g) => g.floor))).toEqual(new Set([0, 1, 2]));
+    expect(res.actions.some((a) => a.kind === 'design-parts')).toBe(false);
   });
 });

@@ -30,9 +30,9 @@ import type { RoofType } from './brief';
 export const ROOF_PITCH = { gable: 0.33, hip: 0.33, shed: 0.1 } as const;
 export const EAVE_MM = 500;
 
-interface RoofGeom { kind: RoofType; ridgeAlongX: boolean; rise: number; perpSpan: number }
+export interface RoofGeom { kind: RoofType; ridgeAlongX: boolean; rise: number; perpSpan: number }
 
-function roofGeom(bm: BuildingModel): RoofGeom {
+export function roofGeom(bm: BuildingModel): RoofGeom {
   const B = bm.levels[bm.levels.length - 1].model.building;
   const kind = bm.program.envelope?.roof ?? 'flat';
   const W = B.x1 - B.x0 + 250, D = B.y1 - B.y0 + 250;

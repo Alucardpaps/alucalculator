@@ -10,3 +10,4 @@ export { drawPlan, drawLevelSheet, drawTitleBlock, programLines, levelText, Buil
 export { wallOutline, overlapArea, type Rect } from './geometry';
 export { drawBuildingSet, sectionCuts, sheetLayers, SHEET_LAYERS, FACADE_NAMES, ROOF_PITCH, EAVE_MM, type SheetSet, type SheetInfo } from './sheets';
 export * from './photo';
+export * from './solids';

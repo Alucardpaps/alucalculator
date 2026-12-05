@@ -34,6 +34,6 @@ export async function appendDesignParts(parts: unknown[]): Promise<number> {
 /** Route to open after applying an action. */
 export function routeForAction(a: ToolAction): string | null {
   if (a.kind === 'cad2d-entities') return '/cad-editor/';
-  if (a.kind === 'design-parts') return '/design-studio/';
+  if (a.kind === 'design-parts' || a.kind === 'arch-3d') return '/design-studio/';
   return null;
 }

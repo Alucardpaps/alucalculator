@@ -1232,6 +1232,7 @@ if (typeof window !== 'undefined') {
             state.units !== prevState.units
         ) {
             import('../persistence/autoSaveManager').then(({ autoSaveManager }) => {
+                autoSaveManager.markCadTouched();
                 autoSaveManager.triggerChange();
             }).catch(() => {});
         }
