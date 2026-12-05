@@ -172,3 +172,19 @@ describe('EXPLODE and SVG', () => {
         expect(svg).toContain('<path');
     });
 });
+
+describe('DXF writer — large drawings', () => {
+    it('writes a 15 000-entity drawing (AI floor-plan size) without overflowing the call stack', () => {
+        const ents: CadEntity[] = [];
+        for (let i = 0; i < 7500; i++) {
+            const x = (i % 100) * 60, y = Math.floor(i / 100) * 60;
+            ents.push(createHatchEntity([{ x, y }, { x: x + 50, y }, { x: x + 50, y: y + 50 }, { x, y: y + 50 }], 'SOLID', 'layer-0', '#ffffff'));
+            ents.push(createLineEntity({ x, y }, { x: x + 50, y: y + 50 }, 'l-cut', '#ff0000'));
+        }
+        for (const version of ['AC1009', 'AC1015'] as const) {
+            const dxf = generateDXF(ents, LAYERS, { version });
+            expect(dxf.endsWith('EOF\n') || dxf.trimEnd().endsWith('EOF')).toBe(true);
+            expect(pairs(dxf).filter(([c, v]) => c === 0 && v === 'LINE').length).toBeGreaterThanOrEqual(7500);
+        }
+    });
+});
