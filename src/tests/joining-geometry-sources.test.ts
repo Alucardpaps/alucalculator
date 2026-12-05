@@ -178,6 +178,16 @@ describe('Nuts, washers, bolts', () => {
     expect(SOCKET_CAP_DATA.M30.t).toBe(15.5);
     expect(SOCKET_CAP_DATA.M36.t).toBe(19);
   });
+  it('DIN 974-1 row 1 counterbore Ø for ISO 4762 (Strobel "DIN 974-1 series 1" + engineersbible.com)', () => {
+    const cb: [string, number][] = [
+      ['M3', 6.5], ['M4', 8], ['M5', 10], ['M6', 11], ['M8', 15], ['M10', 18], ['M12', 20],
+      ['M16', 26], ['M20', 33], ['M24', 40], ['M36', 58],
+    ];
+    for (const [size, d] of cb) {
+      expect(METRIC_FASTENER_SPECS[size as keyof typeof METRIC_FASTENER_SPECS].cbDia).toBe(d);
+      expect(SOCKET_CAP_DATA[size as keyof typeof SOCKET_CAP_DATA].cbDia).toBe(d);
+    }
+  });
   it('sizes outside the standard tables are flagged as estimated', () => {
     expect(getBoltHeadDimensions('countersunk', 'M24').estimated).toBe(true);
     expect(getBoltHeadDimensions('countersunk', 'M10').estimated).toBeUndefined();
