@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseBriefFromText, generateBuilding, overlapArea, briefFromAi, validateAiBrief, summarizeBrief,
-  Builder, drawLevelSheet, type BuildingModel, type PlanModel,
+  Builder, drawLevelSheet, drawBuildingSet, type BuildingModel, type PlanModel,
 } from '@/engines/cad/archPlan';
 
+import { generateDrawingFromBrief } from '@/engines/cad/Aegis2DCadEngine';
 const area = (r: { x0: number; y0: number; x1: number; y1: number }) => (r.x1 - r.x0) * (r.y1 - r.y0);
 
 /** Rooms reachable from the circulation through doors and wall-less joins. */
@@ -199,4 +200,44 @@ describe('typologies — construction-drawing layers', () => {
       }
     });
   }
+});
+
+describe('typologies — sheet set', () => {
+  const cases = {
+    residential: '6 katlı apartman, bodrum, her katta 4 daire, 110 m2, asansör, 2 yangın merdiveni',
+    school: '3 katlı okul, 24 derslik, 4 laboratuvar',
+    hospital: '4 katlı hastane, 12 poliklinik, 4 ameliyathane, 2 yatak asansörü',
+    mall: '2 katlı AVM, 24 mağaza, atrium, 2 yürüyen merdiven',
+    mixed: '5 katlı karma kullanım, zeminde dükkan, her katta 4 daire 100 m2, asansör, 2 yangın merdiveni',
+  };
+  for (const [name, text] of Object.entries(cases)) {
+    it(`${name}: plans + roof + 2 sections + 4 elevations + schedules, light and non-overlapping`, () => {
+      const bm = generateBuilding(parseBriefFromText(text).building!);
+      const set = drawBuildingSet(bm, { idPrefix: name });
+      const count = (k: string) => set.sheets.filter((s) => s.kind === k).length;
+      expect(count('plan')).toBe(bm.levels.length);
+      expect(count('roof')).toBe(1);
+      expect(count('section')).toBe(2);
+      expect(count('elevation')).toBe(4);
+      expect(count('schedule')).toBe(2);
+      for (let i = 0; i < set.sheets.length; i++) for (let j = i + 1; j < set.sheets.length; j++) expect(overlapArea(set.sheets[i].box, set.sheets[j].box), `${set.sheets[i].key} × ${set.sheets[j].key}`).toBe(0);
+      const texts = set.entities.filter((e) => e.geometry.type === 'TEXT').map((e) => (e.geometry as { content: string }).content);
+      for (const t of ['KESİT A-A   1:100', 'KESİT B-B   1:100', 'GÜNEY GÖRÜNÜŞ   1:100', 'KUZEY GÖRÜNÜŞ   1:100', 'ÇATI PLANI   1:100', 'MAHAL LİSTESİ (net alanlar, m²)', 'KAPI / PENCERE LİSTESİ']) expect(texts).toContain(t);
+      // every opening type appears in the door / window schedule
+      for (const ot of bm.openingTypes) expect(texts).toContain(ot.code);
+      // section marks on the plans, level marks in the sections
+      expect(texts.filter((t) => t === 'A').length).toBeGreaterThanOrEqual(2 * bm.levels.length);
+      expect(texts).toContain('±0.00');
+      expect(set.entities.length).toBeLessThan(7000);
+      expect(new Set(set.entities.map((e) => e.id)).size).toBe(set.entities.length);
+    });
+  }
+
+  it('the drafter engine returns the whole set with sheet list and checks', () => {
+    const d = generateDrawingFromBrief(parseBriefFromText('4 katlı hastane, 12 poliklinik, 4 ameliyathane, 2 yatak asansörü'), { idPrefix: 'h' });
+    expect(d.sheets!.length).toBeGreaterThanOrEqual(3 + 1 + 2 + 4 + 2);
+    expect(d.layers!.map((l) => l.name)).toEqual(expect.arrayContaining(['A-WALL-EXT', 'A-WALL-INT', 'S-WALL', 'S-COLS', 'S-GRID', 'A-SHFT', 'A-FURN', 'A-SAN', 'A-SECT-MCUT', 'A-ELEV-OTLN']));
+    expect(Array.isArray(d.checks)).toBe(true);
+    expect(d.explanation.tr).toContain('hastane');
+  });
 });

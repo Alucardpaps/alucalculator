@@ -71,7 +71,7 @@ function levelPlan(p: BuildingProgram): Array<{ level: LevelKind; floors: number
   return out;
 }
 
-function floorName(f: number, tr: boolean): string {
+export function floorName(f: number, tr: boolean): string {
   if (f < 0) return tr ? `${-f}. bodrum` : `basement ${-f}`;
   if (f === 0) return tr ? 'zemin' : 'ground';
   return tr ? `${f}. kat` : `floor ${f}`;
