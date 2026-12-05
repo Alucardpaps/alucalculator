@@ -103,14 +103,21 @@ describe('Gear Involute Production Engine', () => {
     });
 
     it('generates standard DIN 6885-1 keyways for various bore diameters', () => {
+        // Hub keyseat: depth = t2 (DIN 6885-1), shaft depth t1 reported separately.
         expect(getDin6885Keyway(14).width).toBe(5);
-        expect(getDin6885Keyway(14).depth).toBe(3.0);
+        expect(getDin6885Keyway(14).depth).toBe(2.3);
+        expect(getDin6885Keyway(14).shaftDepth).toBe(3.0);
 
         expect(getDin6885Keyway(25).width).toBe(8);
-        expect(getDin6885Keyway(25).depth).toBe(4.0);
+        expect(getDin6885Keyway(25).depth).toBe(3.3);
+        expect(getDin6885Keyway(25).shaftDepth).toBe(4.0);
 
         expect(getDin6885Keyway(32).width).toBe(10);
-        expect(getDin6885Keyway(32).depth).toBe(5.0);
+        expect(getDin6885Keyway(32).depth).toBe(3.3);
+        expect(getDin6885Keyway(32).shaftDepth).toBe(5.0);
+
+        expect(getDin6885Keyway(40).depth).toBe(3.3);
+        expect(getDin6885Keyway(200).width).toBe(45);
 
         const borePoints = generateBoreAndKeywayContour(
             { x: 0, y: 0 },

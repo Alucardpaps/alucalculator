@@ -25,6 +25,7 @@ import {
     generateInvoluteGear as generateKernelGear,
     type InvoluteGearInput as KernelGearInput,
 } from '@/engines/gears';
+import { getStandardKeywayDimensions } from '@/lib/calculations/keywayConnection';
 
 export interface Point2D {
     x: number;
@@ -40,7 +41,7 @@ export interface InvoluteGearParameters {
     boreDiameter?: number;       // Shaft bore diameter (mm, optional)
     hasKeyway?: boolean;         // Include DIN 6885-1 keyway (default true if bore > 0)
     keywayWidth?: number;        // Custom keyway width (mm, optional)
-    keywayDepth?: number;        // Custom keyway depth t1 (mm, optional)
+    keywayDepth?: number;        // Custom HUB keyseat depth t2 (mm, optional)
     pointsPerFlank?: number;     // Resolution per flank (default 16)
     faceWidth?: number;          // Face width b (mm)
     center?: Point2D;            // Center coordinates in mm (default {x: 0, y: 0})
@@ -222,44 +223,31 @@ export function calculateInvoluteGearSpecs(params: InvoluteGearParameters): Gear
 }
 
 /**
- * DIN 6885-1 Standard Parallel Key dimensions
+ * DIN 6885-1 parallel key, HUB keyseat (every caller cuts the keyseat into a bore: gear, pulley,
+ * sprocket, coupling hub). `depth` is the hub depth t2, measured from the bore surface on the key
+ * centre line (drawing dimension d + t2). It used to return the SHAFT depth t1, which cut hub
+ * keyseats 0.5–3.6 mm too deep (e.g. Ø40: 12×8 key, t1 5.0 vs t2 3.3).
+ * Table: `DIN_6885_TABLE` (src/lib/calculations/keywayConnection.ts, DIN 6885-1:1968 sizes up to Ø500).
  */
 export function getDin6885Keyway(
     shaftDiameter: number,
     customWidth?: number,
     customDepth?: number
-): { width: number; depth: number; standard: string } {
+): { width: number; depth: number; standard: string; shaftDepth?: number; keyHeight?: number } {
     if (shaftDiameter <= 0) {
         return { width: 0, depth: 0, standard: 'None' };
     }
     if (customWidth !== undefined && customDepth !== undefined) {
         return { width: customWidth, depth: customDepth, standard: 'Custom' };
     }
-
-    const d = shaftDiameter;
-    let b = 6;
-    let t1 = 3.5;
-
-    if (d <= 6) { b = 2; t1 = 1.2; }
-    else if (d <= 8) { b = 2; t1 = 1.2; }
-    else if (d <= 10) { b = 3; t1 = 1.8; }
-    else if (d <= 12) { b = 4; t1 = 2.5; }
-    else if (d <= 17) { b = 5; t1 = 3.0; }
-    else if (d <= 22) { b = 6; t1 = 3.5; }
-    else if (d <= 30) { b = 8; t1 = 4.0; }
-    else if (d <= 38) { b = 10; t1 = 5.0; }
-    else if (d <= 44) { b = 12; t1 = 5.0; }
-    else if (d <= 50) { b = 14; t1 = 5.5; }
-    else if (d <= 58) { b = 16; t1 = 6.0; }
-    else if (d <= 65) { b = 18; t1 = 7.0; }
-    else if (d <= 75) { b = 20; t1 = 7.5; }
-    else if (d <= 85) { b = 22; t1 = 9.0; }
-    else if (d <= 95) { b = 25; t1 = 9.0; }
-    else if (d <= 110) { b = 28; t1 = 10.0; }
-    else if (d <= 130) { b = 32; t1 = 11.0; }
-    else { b = 36; t1 = 12.0; }
-
-    return { width: b, depth: t1, standard: `DIN 6885-1 (${b}x${t1})` };
+    const k = getStandardKeywayDimensions(shaftDiameter);
+    return {
+        width: k.b,
+        depth: k.t2,
+        shaftDepth: k.t1,
+        keyHeight: k.h,
+        standard: `DIN 6885-1 (${k.b}x${k.h}, t2 ${k.t2})`,
+    };
 }
 
 // ============================================
@@ -400,7 +388,7 @@ export function generateBoreAndKeywayContour(
 
     // DIN 6885 Keyway located at the top (angle = π/2 = 90°)
     const b = keyway.width;
-    const t1 = keyway.depth;
+    const t1 = keyway.depth; // hub keyseat depth t2 (DIN 6885-1), floor at R + t2
     const halfB = b / 2;
 
     // Y at bottom of keyway opening into the bore
@@ -411,10 +399,12 @@ export function generateBoreAndKeywayContour(
     const openingAngle = Math.atan2(chordY, halfB);
     const leftOpeningAngle = Math.PI - openingAngle;
 
-    // Arc from opening right around bottom to opening left
+    // Bore arc from the left edge of the opening, round the bottom, to the right edge
+    // (sweep 2π − opening; it used to run from the right edge over the top, re-tracing
+    // the bore arc under the keyseat).
     const arcSteps = 40;
-    const startAngle = openingAngle;
-    const endAngle = 2 * Math.PI + leftOpeningAngle;
+    const startAngle = leftOpeningAngle;
+    const endAngle = 2 * Math.PI + openingAngle;
 
     for (let i = 0; i <= arcSteps; i++) {
         const a = startAngle + (endAngle - startAngle) * (i / arcSteps);
@@ -424,10 +414,9 @@ export function generateBoreAndKeywayContour(
         });
     }
 
-    // Keyway slot walls: up to keyTop, across, down
-    points.push({ x: center.x - halfB, y: center.y + keyTopY });
+    // Keyseat walls: right wall up to the floor, across, left wall back down to the start
     points.push({ x: center.x + halfB, y: center.y + keyTopY });
-    points.push({ x: center.x + halfB, y: center.y + chordY });
+    points.push({ x: center.x - halfB, y: center.y + keyTopY });
 
     return points;
 }

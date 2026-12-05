@@ -34,7 +34,7 @@ export interface SprocketParameters {
     boreDiameter?: number;     // shaft bore diameter (mm, optional)
     hasKeyway?: boolean;       // include DIN 6885-1 keyway (default true if bore > 0)
     keywayWidth?: number;      // custom keyway width (mm, optional)
-    keywayDepth?: number;      // custom keyway depth t1 (mm, optional)
+    keywayDepth?: number;      // custom HUB keyseat depth t2 (mm, optional)
     center?: Point2D;          // center {x, y} in mm
     rotationAngle?: number;    // rotation in degrees
     pointsPerTooth?: number;   // resolution per tooth (default 16)
