@@ -161,5 +161,16 @@ export function applyStructure(m: PlanModel, s: Structure) {
       [w.from, w.to] = best;
     }
   }
+  // a window a column still sits in keeps its larger free part (≥ 400 mm) or is dropped
+  for (const w of m.openings) {
+    if (w.kind !== 'window' || drop.has(w)) continue;
+    const col = clash(w);
+    if (!col) continue;
+    const c0 = w.axis === 'v' ? col.y0 : col.x0, c1 = w.axis === 'v' ? col.y1 : col.x1;
+    const left: [number, number] = [w.from, c0 - 60], right: [number, number] = [c1 + 60, w.to];
+    const best = left[1] - left[0] >= right[1] - right[0] ? left : right;
+    if (best[1] - best[0] < 400) drop.add(w);
+    else [w.from, w.to] = best;
+  }
   if (drop.size) m.openings = m.openings.filter((o) => !drop.has(o));
 }

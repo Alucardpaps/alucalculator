@@ -250,6 +250,7 @@ describe('pre-drawing checks', () => {
   it('every check reports with its tier and source; generated layouts pass the geometric / fire checks', () => {
     for (const t of [
       '6 katlı apartman, bodrum, her katta 4 daire, 110 m2, asansör, 2 yangın merdiveni',
+      '6 katlı apartman, bodrum, her katta 4 daire, 110 m2, 2 banyo, 2 balkon, asansör, 2 yangın merdiveni',
       '3 katlı okul, 24 derslik, 4 laboratuvar',
       '4 katlı hastane, 12 poliklinik, 4 ameliyathane, 2 yatak asansörü',
       '2 katlı AVM, 24 mağaza, atrium, 2 yürüyen merdiven',
