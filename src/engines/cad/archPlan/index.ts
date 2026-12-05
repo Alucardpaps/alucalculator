@@ -8,4 +8,5 @@ export { structuralGrid, applyStructure } from './structure';
 export { runChecks } from './checks';
 export { drawPlan, drawLevelSheet, drawTitleBlock, programLines, levelText, Builder, archLayers, ARCH_LAYERS, openingCut, TB_W, TB_H, type LevelSheetOptions } from './draw';
 export { wallOutline, overlapArea, type Rect } from './geometry';
-export { drawBuildingSet, sectionCuts, sheetLayers, SHEET_LAYERS, FACADE_NAMES, type SheetSet, type SheetInfo } from './sheets';
+export { drawBuildingSet, sectionCuts, sheetLayers, SHEET_LAYERS, FACADE_NAMES, ROOF_PITCH, EAVE_MM, type SheetSet, type SheetInfo } from './sheets';
+export * from './photo';

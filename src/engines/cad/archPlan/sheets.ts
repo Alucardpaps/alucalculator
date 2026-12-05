@@ -18,6 +18,54 @@ import { Builder, ARCH_LAYERS, drawLevelSheet, drawTitleBlock, levelText, type A
 import { bbox, rect, wallOutline, type Rect } from './geometry';
 import type { PlanModel, PlanOpening, PlanStair } from './model';
 import { OPENING_HEIGHTS, STRUCT } from './rules';
+import type { RoofType } from './brief';
+
+// ─── roof form ──────────────────────────────────────────────────────────────
+
+/**
+ * Pitched roofs (Heuristic tier — common Turkish practice: RC top slab + timber roof over it):
+ * clay-tile gable / hip at 33 % (≈ 18°, within the 30–45 % tile makers give for interlocking
+ * tiles), mono-pitch metal sheet at 10 %; eaves overhang 500 mm. Ridge along the long side.
+ */
+export const ROOF_PITCH = { gable: 0.33, hip: 0.33, shed: 0.1 } as const;
+export const EAVE_MM = 500;
+
+interface RoofGeom { kind: RoofType; ridgeAlongX: boolean; rise: number; perpSpan: number }
+
+function roofGeom(bm: BuildingModel): RoofGeom {
+  const B = bm.levels[bm.levels.length - 1].model.building;
+  const kind = bm.program.envelope?.roof ?? 'flat';
+  const W = B.x1 - B.x0 + 250, D = B.y1 - B.y0 + 250;
+  const ridgeAlongX = W >= D;
+  const perpSpan = ridgeAlongX ? D : W;
+  const rise = kind === 'flat' ? 0 : Math.round(kind === 'shed' ? ROOF_PITCH.shed * (perpSpan + 2 * EAVE_MM) : ROOF_PITCH[kind] * (perpSpan / 2 + EAVE_MM));
+  return { kind, ridgeAlongX, rise, perpSpan };
+}
+
+/**
+ * Outline of the roof seen in a view whose horizontal runs lo → hi (wall faces), eaves at zE.
+ * alongRidge: the view direction is across the ridge (the ridge runs left–right on the sheet).
+ * risesToHi: for a mono-pitch roof seen end-on, the high side is on the right.
+ */
+function roofProfile(g: RoofGeom, lo: number, hi: number, zE: number, alongRidge: boolean, risesToHi: boolean): Point[] {
+  const a = lo - EAVE_MM, c = hi + EAVE_MM, zR = zE + g.rise;
+  if (alongRidge) {
+    if (g.kind === 'hip') {
+      const r0 = lo + g.perpSpan / 2, r1 = hi - g.perpSpan / 2;
+      if (r1 - r0 < 200) return [{ x: a, y: zE }, { x: c, y: zE }, { x: (lo + hi) / 2, y: zR }];
+      return [{ x: a, y: zE }, { x: c, y: zE }, { x: r1, y: zR }, { x: r0, y: zR }];
+    }
+    return [{ x: a, y: zE }, { x: c, y: zE }, { x: c, y: zR }, { x: a, y: zR }];
+  }
+  if (g.kind === 'shed') return risesToHi ? [{ x: a, y: zE }, { x: c, y: zE }, { x: c, y: zR }] : [{ x: a, y: zE }, { x: c, y: zE }, { x: a, y: zR }];
+  return [{ x: a, y: zE }, { x: (lo + hi) / 2, y: zR }, { x: c, y: zE }];
+}
+
+const ROOF_NOTE: Record<Exclude<RoofType, 'flat'>, { tr: string; en: string }> = {
+  gable: { tr: 'BEŞİK ÇATI — ahşap konstrüksiyon, kiremit, eğim %33', en: 'GABLE ROOF — timber structure, clay tiles, 33 % pitch' },
+  hip: { tr: 'KIRMA ÇATI — ahşap konstrüksiyon, kiremit, eğim %33', en: 'HIP ROOF — timber structure, clay tiles, 33 % pitch' },
+  shed: { tr: 'TEK EĞİMLİ ÇATI — trapez sac, eğim %10', en: 'MONO-PITCH ROOF — profiled metal sheet, 10 % pitch' },
+};
 
 export interface SheetInfo {
   key: string;
@@ -122,7 +170,8 @@ function drawSection(b: Builder, bm: BuildingModel, cut: Cut, tr: boolean): void
   solids.push(rect(lo - 300, zLow - STRUCT.foundationM * 1000, hi + 300, zLow));
   const zRoof = top * H;
   solids.push(rect(lo - 125, zRoof - slab, hi + 125, zRoof));
-  solids.push(rect(lo - 125, zRoof, lo + 125, zRoof + STRUCT.parapetM * 1000), rect(hi - 125, zRoof, hi + 125, zRoof + STRUCT.parapetM * 1000));
+  const rg = roofGeom(bm);
+  if (rg.kind === 'flat') solids.push(rect(lo - 125, zRoof, lo + 125, zRoof + STRUCT.parapetM * 1000), rect(hi - 125, zRoof, hi + 125, zRoof + STRUCT.parapetM * 1000));
   const roomsLbl: Array<{ u: number; z: number; text: string }> = [];
   for (const f of floors) {
     const m = levelFor(bm, f);
@@ -193,7 +242,7 @@ function drawSection(b: Builder, bm: BuildingModel, cut: Cut, tr: boolean): void
   // core overruns above the roof (stair tower / lift machine room)
   const topModel = levelFor(bm, top - 1) ?? ref;
   const cores = topModel.rooms.filter((r) => (r.kind === 'stair' || r.kind === 'fireStair' || r.kind === 'lift') && across(r.rect)).map((r) => span(r.rect));
-  for (const [u0, u1] of mergeSpans(cores)) {
+  for (const [u0, u1] of rg.kind === 'flat' ? mergeSpans(cores) : []) {
     const zt = zRoof + 3000;
     solids.push(rect(u0 - 125, zRoof, u0 + 125, zt), rect(u1 - 125, zRoof, u1 + 125, zt), rect(u0 - 125, zt - slab, u1 + 125, zt));
   }
@@ -205,6 +254,15 @@ function drawSection(b: Builder, bm: BuildingModel, cut: Cut, tr: boolean): void
     b.line(SHEET_LAYERS.beyond, { x: u + 40, y: z0 }, { x: u + 40, y: z1 });
   }
   for (const l of roomsLbl) b.text(ARCH_LAYERS.area, { x: l.u, y: l.z }, l.text, 200, 'center', true);
+  if (rg.kind !== 'flat') {
+    const along = (cut.axis === 'h') === rg.ridgeAlongX;
+    const pts = roofProfile(rg, lo - 125, hi + 125, zRoof, along, true);
+    b.poly(SHEET_LAYERS.cut, pts, true);
+    // tile / sheet line 150 mm inside the top edges
+    b.poly(SHEET_LAYERS.beyond, pts.map((p) => ({ x: p.x, y: p.y > zRoof + 1 ? p.y - 150 : p.y + 150 })), true);
+    const n = tr ? ROOF_NOTE[rg.kind].tr : ROOF_NOTE[rg.kind].en;
+    b.text(ARCH_LAYERS.area, { x: (lo + hi) / 2, y: zRoof + rg.rise + 700 }, n, 200, 'center', true);
+  }
   // ground line
   b.line(SHEET_LAYERS.ground, { x: lo - 4000, y: -150 }, { x: lo - 125, y: -150 });
   b.line(SHEET_LAYERS.ground, { x: hi + 125, y: -150 }, { x: hi + 4000, y: -150 });
@@ -262,14 +320,19 @@ function drawElevation(b: Builder, bm: BuildingModel, side: Facade, tr: boolean)
   const U = (v: number) => (side === 'y0' || side === 'x1' ? v : lo + hi - v);
   const sp = (a: number, c: number): [number, number] => { const p = U(a), q = U(c); return [Math.min(p, q), Math.max(p, q)]; };
   const zRoof = top * H;
-  const sil: Rect[] = [rect(lo - 125, -150, hi + 125, zRoof + STRUCT.parapetM * 1000)];
+  const rg = roofGeom(bm);
+  const sil: Rect[] = [rect(lo - 125, -150, hi + 125, zRoof + (rg.kind === 'flat' ? STRUCT.parapetM * 1000 : 0))];
   const topModel = levelFor(bm, top - 1) ?? ref;
   const cores = topModel.rooms.filter((r) => r.kind === 'stair' || r.kind === 'fireStair' || r.kind === 'lift').map((r) => (horiz ? sp(r.rect.x0, r.rect.x1) : sp(r.rect.y0, r.rect.y1)));
-  for (const [u0, u1] of mergeSpans(cores)) sil.push(rect(u0 - 125, zRoof, u1 + 125, zRoof + 3000));
+  if (rg.kind === 'flat') for (const [u0, u1] of mergeSpans(cores)) sil.push(rect(u0 - 125, zRoof, u1 + 125, zRoof + 3000));
   for (const s of wallOutline(sil, []).segments) b.line(SHEET_LAYERS.elev, s.a, s.b);
+  if (rg.kind !== 'flat') {
+    // the mono-pitch rises toward +y / +x in plan; on the sheet that is the right side when U keeps the order
+    b.poly(SHEET_LAYERS.elev, roofProfile(rg, lo - 125, hi + 125, zRoof, horiz === rg.ridgeAlongX, U(hi) > U(lo)), true);
+  }
   // slab bands + parapet coping line
   for (const f of floors) if (f > 0) b.line(SHEET_LAYERS.elevFine, { x: lo - 125, y: f * H - 100 }, { x: hi + 125, y: f * H - 100 });
-  b.line(SHEET_LAYERS.elevFine, { x: lo - 125, y: zRoof }, { x: hi + 125, y: zRoof });
+  if (rg.kind === 'flat') b.line(SHEET_LAYERS.elevFine, { x: lo - 125, y: zRoof }, { x: hi + 125, y: zRoof });
   // openings on this facade
   const at = side === 'y0' ? B.y0 : side === 'y1' ? B.y1 : side === 'x0' ? B.x0 : B.x1;
   const axis = horiz ? 'h' : 'v';
@@ -310,6 +373,8 @@ function drawRoof(b: Builder, bm: BuildingModel, tr: boolean) {
   const ref = bm.levels[bm.levels.length - 1].model;
   const B = ref.building;
   const R = SHEET_LAYERS.roof, F = SHEET_LAYERS.roofFine;
+  const rg = roofGeom(bm);
+  if (rg.kind !== 'flat') return drawPitchedRoof(b, bm, rg, tr);
   b.rect(R, rect(B.x0 - 125, B.y0 - 125, B.x1 + 125, B.y1 + 125));
   b.rect(R, rect(B.x0 + 125, B.y0 + 125, B.x1 - 125, B.y1 - 125));
   // core overruns (stair towers, lift machine rooms) with their own small roofs
@@ -362,6 +427,84 @@ function drawRoof(b: Builder, bm: BuildingModel, tr: boolean) {
   for (const ax of ref.grid.y) { b.circle(ARCH_LAYERS.gridTag, { x: B.x0 - 2950, y: ax.value }, 450); b.text(ARCH_LAYERS.gridTag, { x: B.x0 - 2950, y: ax.value - 150 }, ax.label, 400, 'center', true); }
   b.dim({ x: B.x0, y: B.y1 }, { x: B.x1, y: B.y1 }, 1200, W);
   b.dim({ x: B.x1, y: B.y0 }, { x: B.x1, y: B.y1 }, -1200, D);
+}
+
+function roofGrid(b: Builder, ref: PlanModel, off: number) {
+  const B = ref.building;
+  for (const ax of ref.grid.x) b.line(ARCH_LAYERS.grid, { x: ax.value, y: B.y0 - 2500 - off }, { x: ax.value, y: B.y1 + 1500 + off });
+  for (const ax of ref.grid.y) b.line(ARCH_LAYERS.grid, { x: B.x0 - 2500 - off, y: ax.value }, { x: B.x1 + 1500 + off, y: ax.value });
+  for (const ax of ref.grid.x) { b.circle(ARCH_LAYERS.gridTag, { x: ax.value, y: B.y0 - 2950 - off }, 450); b.text(ARCH_LAYERS.gridTag, { x: ax.value, y: B.y0 - 3100 - off }, ax.label, 400, 'center', true); }
+  for (const ax of ref.grid.y) { b.circle(ARCH_LAYERS.gridTag, { x: B.x0 - 2950 - off, y: ax.value }, 450); b.text(ARCH_LAYERS.gridTag, { x: B.x0 - 2950 - off, y: ax.value - 150 }, ax.label, 400, 'center', true); }
+}
+
+/** Pitched roof plan: eaves, wall line below (dashed), ridge / hips, falls, gutters + downpipes. */
+function drawPitchedRoof(b: Builder, bm: BuildingModel, rg: RoofGeom, tr: boolean) {
+  const ref = bm.levels[bm.levels.length - 1].model;
+  const B = ref.building;
+  const R = SHEET_LAYERS.roof, F = SHEET_LAYERS.roofFine;
+  const e = rect(B.x0 - 125 - EAVE_MM, B.y0 - 125 - EAVE_MM, B.x1 + 125 + EAVE_MM, B.y1 + 125 + EAVE_MM);
+  b.rect(R, e);
+  b.rect(ARCH_LAYERS.ovhd, rect(B.x0 - 125, B.y0 - 125, B.x1 + 125, B.y1 + 125));
+  const cx = (e.x0 + e.x1) / 2, cy = (e.y0 + e.y1) / 2;
+  const half = rg.ridgeAlongX ? (e.y1 - e.y0) / 2 : (e.x1 - e.x0) / 2;
+  const arrow = (from: Point, to: Point, label: string) => {
+    b.line(F, from, to);
+    const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+    const ux = (to.x - from.x) / len, uy = (to.y - from.y) / len;
+    b.poly(F, [{ x: to.x - ux * 250 - uy * 120, y: to.y - uy * 250 + ux * 120 }, to, { x: to.x - ux * 250 + uy * 120, y: to.y - uy * 250 - ux * 120 }], false);
+    b.text(F, { x: (from.x + to.x) / 2 + 250, y: (from.y + to.y) / 2 }, label, 160, 'left');
+  };
+  const pct = `%${Math.round(ROOF_PITCH[rg.kind as Exclude<RoofType, 'flat'>] * 100)}`;
+  if (rg.kind === 'shed') {
+    // high edge on +y (ridge along x) or +x; falls toward the low eave
+    for (const t of [0.25, 0.5, 0.75]) {
+      if (rg.ridgeAlongX) arrow({ x: e.x0 + (e.x1 - e.x0) * t, y: e.y1 - 600 }, { x: e.x0 + (e.x1 - e.x0) * t, y: e.y0 + 600 }, pct);
+      else arrow({ x: e.x1 - 600, y: e.y0 + (e.y1 - e.y0) * t }, { x: e.x0 + 600, y: e.y0 + (e.y1 - e.y0) * t }, pct);
+    }
+  } else {
+    let r0: Point, r1: Point;
+    if (rg.ridgeAlongX) {
+      const inset = rg.kind === 'hip' ? Math.min(half, (e.x1 - e.x0) / 2) : 0;
+      r0 = { x: e.x0 + inset, y: cy }; r1 = { x: e.x1 - inset, y: cy };
+    } else {
+      const inset = rg.kind === 'hip' ? Math.min(half, (e.y1 - e.y0) / 2) : 0;
+      r0 = { x: cx, y: e.y0 + inset }; r1 = { x: cx, y: e.y1 - inset };
+    }
+    b.line(R, r0, r1);
+    if (rg.kind === 'hip') {
+      const lo = rg.ridgeAlongX ? [{ x: e.x0, y: e.y0 }, { x: e.x0, y: e.y1 }] : [{ x: e.x0, y: e.y0 }, { x: e.x1, y: e.y0 }];
+      const hi = rg.ridgeAlongX ? [{ x: e.x1, y: e.y0 }, { x: e.x1, y: e.y1 }] : [{ x: e.x0, y: e.y1 }, { x: e.x1, y: e.y1 }];
+      for (const p of lo) b.line(R, p, r0);
+      for (const p of hi) b.line(R, p, r1);
+    }
+    for (const t of [0.3, 0.7]) {
+      if (rg.ridgeAlongX) {
+        const x = e.x0 + (e.x1 - e.x0) * t;
+        arrow({ x, y: cy - 500 }, { x, y: e.y0 + 700 }, pct);
+        arrow({ x, y: cy + 500 }, { x, y: e.y1 - 700 }, pct);
+      } else {
+        const y = e.y0 + (e.y1 - e.y0) * t;
+        arrow({ x: cx - 500, y }, { x: e.x0 + 700, y }, pct);
+        arrow({ x: cx + 500, y }, { x: e.x1 - 700, y }, pct);
+      }
+    }
+  }
+  // eaves gutters + downpipes at the corners
+  for (const p of [{ x: e.x0 + 300, y: e.y0 + 300 }, { x: e.x1 - 300, y: e.y0 + 300 }, { x: e.x0 + 300, y: e.y1 - 300 }, { x: e.x1 - 300, y: e.y1 - 300 }]) {
+    b.circle(F, p, 120);
+    b.text(F, { x: p.x + (p.x < cx ? 220 : -220), y: p.y + (p.y < cy ? 250 : -400) }, tr ? 'YS' : 'RWP', 120, p.x < cx ? 'left' : 'right', true);
+  }
+  b.rect(F, rect(e.x0 + 150, e.y0 + 150, e.x1 - 150, e.y1 - 150));
+  for (const v of ref.voids) {
+    b.rect(ARCH_LAYERS.ovhd, v);
+    b.text(ARCH_LAYERS.area, { x: (v.x0 + v.x1) / 2, y: v.y0 - 450 }, tr ? 'ÇATI AYDINLATMASI (ATRİUM)' : 'ROOFLIGHT (ATRIUM)', 200, 'center', true);
+  }
+  const note = tr ? ROOF_NOTE[rg.kind as Exclude<RoofType, 'flat'>].tr : ROOF_NOTE[rg.kind as Exclude<RoofType, 'flat'>].en;
+  b.text(ARCH_LAYERS.area, { x: cx, y: e.y0 + 1300 }, note, 220, 'center', true);
+  b.text(ARCH_LAYERS.area, { x: cx, y: e.y0 + 900 }, tr ? `mahya +${(rg.rise / 1000).toFixed(2)} m (son kat döşemesinden)` : `ridge +${(rg.rise / 1000).toFixed(2)} m above the top slab`, 170, 'center');
+  roofGrid(b, ref, EAVE_MM);
+  b.dim({ x: e.x0, y: e.y1 }, { x: e.x1, y: e.y1 }, 1200, e.x1 - e.x0);
+  b.dim({ x: e.x1, y: e.y0 }, { x: e.x1, y: e.y1 }, -1200, e.y1 - e.y0);
 }
 
 // ─── schedules ──────────────────────────────────────────────────────────────
@@ -501,7 +644,8 @@ export function drawBuildingSet(bm: BuildingModel, opts: SheetSetOptions = {}): 
   add('sec-b', 'section', tr ? 'KESİT B-B' : 'SECTION B-B', (b) => drawSection(b, bm, cuts[1], tr));
   flush();
   // row 3: elevations
-  for (const side of ['y0', 'x1', 'y1', 'x0'] as const) add(`elev-${side}`, 'elevation', tr ? FACADE_NAMES[side].tr : FACADE_NAMES[side].en, (b) => drawElevation(b, bm, side, tr));
+  const front = p.envelope?.front;
+  for (const side of ['y0', 'x1', 'y1', 'x0'] as const) add(`elev-${side}`, 'elevation', (tr ? FACADE_NAMES[side].tr : FACADE_NAMES[side].en) + (front === side ? (tr ? ' (ÖN CEPHE)' : ' (FRONT)') : ''), (b) => drawElevation(b, bm, side, tr));
   flush();
   // row 4: schedules + set title block
   const rs = roomSchedule(bm, tr);

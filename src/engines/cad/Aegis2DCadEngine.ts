@@ -27,6 +27,11 @@ import {
   sheetLayers,
   TYPOLOGY_NAMES,
   validateAiBrief,
+  parsePhotoReading,
+  PHOTO_PROMPT,
+  type BuildingProgram,
+  type PhotoReading,
+  type RoofType,
   type DrawingBrief,
   type PlanCheck,
   type SheetInfo,
@@ -369,6 +374,32 @@ export async function extractDrawingBrief(
   return { brief: local, aiUsed: false, aiError: lastIssue, providerLabel };
 }
 
+const ROOF_NAMES: Record<RoofType, { tr: string; en: string }> = {
+  flat: { tr: 'teras (düz) çatı', en: 'flat terrace roof' }, gable: { tr: 'beşik çatı', en: 'gable roof' }, hip: { tr: 'kırma çatı', en: 'hip roof' }, shed: { tr: 'tek eğimli çatı', en: 'mono-pitch roof' },
+};
+
+/** How a photo was turned into the programme (shown first in the assumptions list). */
+function photoAssumptions(p: BuildingProgram): { tr: string; en: string }[] {
+  const e = p.envelope;
+  if (!e?.fromPhoto) return [];
+  const out = [{ tr: 'Proje bir dış cephe fotoğrafından türetildi: kat sayısı, çatı, cephe genişliği ve pencere aksları fotoğraftan okunan / girilen değerlerdir; iç bölümler tipolojiye göre varsayılmıştır (rölöve değildir).', en: 'Project derived from an exterior photo: storeys, roof, facade width and window bays are the values read / entered; the interior is assumed from the typology (not a survey).' }];
+  out.push({ tr: `Çatı: ${ROOF_NAMES[e.roof].tr}.`, en: `Roof: ${ROOF_NAMES[e.roof].en}.` });
+  if (e.fit) out.push({
+    tr: `Ön cephe ${e.fit.lengthM.toFixed(1)} m (fotoğraf: ${e.facadeWidthM} m), katta ${e.fit.windows} pencere (fotoğraf: ${e.bays}) — en yakın plan seçildi.`,
+    en: `Front facade ${e.fit.lengthM.toFixed(1)} m (photo: ${e.facadeWidthM} m), ${e.fit.windows} windows per floor (photo: ${e.bays}) — closest plan chosen.`,
+  });
+  return out;
+}
+
+function photoWarnings(p: BuildingProgram): { tr: string; en: string }[] {
+  const e = p.envelope;
+  if (!e?.fromPhoto || !e.fit || !e.facadeWidthM || e.fit.widthOffM <= 0.2 * e.facadeWidthM) return [];
+  return [{
+    tr: `Fotoğraftaki cephe genişliği (${e.facadeWidthM} m) bu tipolojinin plan modülleriyle yakalanamadı; çizilen ön cephe ${e.fit.lengthM.toFixed(1)} m.`,
+    en: `The photo's facade width (${e.facadeWidthM} m) could not be matched with this typology's plan modules; the drawn front is ${e.fit.lengthM.toFixed(1)} m.`,
+  }];
+}
+
 /** Deterministic geometry for a brief (floor plan or part drawing). */
 export function generateDrawingFromBrief(brief: DrawingBrief, opts: { lang?: 'tr' | 'en'; idPrefix?: string } = {}): Generated2DCadDrawing {
   const lang = opts.lang ?? 'tr';
@@ -397,8 +428,8 @@ export function generateDrawingFromBrief(brief: DrawingBrief, opts: { lang?: 'tr
         ...(p.lifts ? [`${p.lifts} asansör`] : []), ...(p.fireStairs ? [`${Math.min(2, p.fireStairs)} yangın merd.`] : []),
         `${set.sheets.length} pafta`,
       ],
-      assumptions: bm.assumptions,
-      warnings: [...failed.map((c) => ({ tr: `${c.title.tr}: ${c.detail.tr}`, en: `${c.title.en}: ${c.detail.en}` })), ...bm.warnings],
+      assumptions: [...photoAssumptions(p), ...bm.assumptions],
+      warnings: [...photoWarnings(p), ...failed.map((c) => ({ tr: `${c.title.tr}: ${c.detail.tr}`, en: `${c.title.en}: ${c.detail.en}` })), ...bm.warnings],
       checks: bm.checks,
       sheets: set.sheets,
       metadata: { methodologyType: 'heuristic', standardReference: bm.metadata.standardReference, calculationHash: bm.metadata.calculationHash },
@@ -500,5 +531,27 @@ export async function readDrawingLabels(att: AIFileAttachment, signal?: AbortSig
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e;
     return { labels: [], error: (e as Error).message };
+  }
+}
+
+/**
+ * Exterior photo → typed reading (vision model). The model only fills PhotoReading; the
+ * project is then generated deterministically (archPlan/photo.ts photoToBrief). `chat` can be
+ * injected for tests; by default the active connection is used.
+ */
+export async function readBuildingPhoto(
+  att: AIFileAttachment,
+  signal?: AbortSignal,
+  chat: (messages: ChatMessage[], signal?: AbortSignal) => Promise<string> = (messages, s) => {
+    const conn = getActiveConnection();
+    return streamChat({ provider: conn.provider, model: conn.model, apiKey: conn.apiKey, baseUrl: conn.baseUrl, temperature: 0, maxTokens: 900, jsonMode: true, signal: s, messages });
+  },
+): Promise<{ reading?: PhotoReading; error?: string }> {
+  try {
+    const raw = await chat([{ role: 'user', content: PHOTO_PROMPT, attachments: [att] }], signal);
+    return { reading: parsePhotoReading(robustParseAiJson(raw)) };
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e;
+    return { error: (e as Error).message };
   }
 }
