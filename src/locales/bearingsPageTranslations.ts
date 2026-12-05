@@ -10,6 +10,8 @@ export type BearingsPageStrings = {
   filter_cylindrical_roller: string;
   filter_needle_roller: string;
   filter_thrust_ball: string;
+  filter_self_aligning_ball: string;
+  filter_spherical_roller: string;
   life_excellent: string;
   life_good: string;
   life_acceptable: string;
@@ -25,6 +27,8 @@ const EN: BearingsPageStrings = {
   "filter_cylindrical_roller": "Cylindrical",
   "filter_needle_roller": "Needle",
   "filter_thrust_ball": "Thrust Ball",
+  "filter_self_aligning_ball": "Self-Aligning Ball",
+  "filter_spherical_roller": "Spherical Roller",
   "life_excellent": "Excellent",
   "life_good": "Good",
   "life_acceptable": "Acceptable"
@@ -40,6 +44,8 @@ const TR: BearingsPageStrings = {
   "filter_cylindrical_roller": "Silindirik",
   "filter_needle_roller": "İğne Makaralı",
   "filter_thrust_ball": "Eksenel Bilyalı",
+  "filter_self_aligning_ball": "Oynak Bilyalı",
+  "filter_spherical_roller": "Oynak Makaralı",
   "life_excellent": "Excellent",
   "life_good": "Good",
   "life_acceptable": "Acceptable"
@@ -55,6 +61,8 @@ const DE: BearingsPageStrings = {
   "filter_cylindrical_roller": "Zylinderrollenlager",
   "filter_needle_roller": "Nadellager",
   "filter_thrust_ball": "Axialkugellager",
+  "filter_self_aligning_ball": "Pendelkugellager",
+  "filter_spherical_roller": "Pendelrollenlager",
   "life_excellent": "Excellent",
   "life_good": "Good",
   "life_acceptable": "Acceptable"
@@ -70,6 +78,8 @@ const ES: BearingsPageStrings = {
   "filter_cylindrical_roller": "Cylindrical",
   "filter_needle_roller": "Needle",
   "filter_thrust_ball": "Thrust Ball",
+  "filter_self_aligning_ball": "Rodamiento de bolas a rótula",
+  "filter_spherical_roller": "Rodamiento de rodillos a rótula",
   "life_excellent": "Excellent",
   "life_good": "Good",
   "life_acceptable": "Acceptable"
@@ -85,6 +95,8 @@ const FR: BearingsPageStrings = {
   "filter_cylindrical_roller": "Cylindrical",
   "filter_needle_roller": "Needle",
   "filter_thrust_ball": "Thrust Ball",
+  "filter_self_aligning_ball": "Roulement à rotule sur billes",
+  "filter_spherical_roller": "Roulement à rotule sur rouleaux",
   "life_excellent": "Excellent",
   "life_good": "Good",
   "life_acceptable": "Acceptable"
@@ -100,6 +112,8 @@ const IT: BearingsPageStrings = {
   "filter_cylindrical_roller": "Cylindrical",
   "filter_needle_roller": "Needle",
   "filter_thrust_ball": "Thrust Ball",
+  "filter_self_aligning_ball": "Cuscinetto orientabile a sfere",
+  "filter_spherical_roller": "Cuscinetto orientabile a rulli",
   "life_excellent": "Excellent",
   "life_good": "Good",
   "life_acceptable": "Acceptable"
@@ -115,6 +129,8 @@ const PT: BearingsPageStrings = {
   "filter_cylindrical_roller": "Cylindrical",
   "filter_needle_roller": "Needle",
   "filter_thrust_ball": "Thrust Ball",
+  "filter_self_aligning_ball": "Rolamento autocompensador de esferas",
+  "filter_spherical_roller": "Rolamento autocompensador de rolos",
   "life_excellent": "Excellent",
   "life_good": "Good",
   "life_acceptable": "Acceptable"
@@ -130,6 +146,8 @@ const RU: BearingsPageStrings = {
   "filter_cylindrical_roller": "Cylindrical",
   "filter_needle_roller": "Needle",
   "filter_thrust_ball": "Thrust Ball",
+  "filter_self_aligning_ball": "Шариковый самоустанавливающийся",
+  "filter_spherical_roller": "Сферический роликовый",
   "life_excellent": "Excellent",
   "life_good": "Good",
   "life_acceptable": "Acceptable"
@@ -145,6 +163,8 @@ const JA: BearingsPageStrings = {
   "filter_cylindrical_roller": "Cylindrical",
   "filter_needle_roller": "Needle",
   "filter_thrust_ball": "Thrust Ball",
+  "filter_self_aligning_ball": "自動調心玉軸受",
+  "filter_spherical_roller": "自動調心ころ軸受",
   "life_excellent": "Excellent",
   "life_good": "Good",
   "life_acceptable": "Acceptable"
@@ -160,6 +180,8 @@ const ZH: BearingsPageStrings = {
   "filter_cylindrical_roller": "Cylindrical",
   "filter_needle_roller": "Needle",
   "filter_thrust_ball": "Thrust Ball",
+  "filter_self_aligning_ball": "调心球轴承",
+  "filter_spherical_roller": "调心滚子轴承",
   "life_excellent": "Excellent",
   "life_good": "Good",
   "life_acceptable": "Acceptable"
@@ -175,6 +197,8 @@ const KO: BearingsPageStrings = {
   "filter_cylindrical_roller": "Cylindrical",
   "filter_needle_roller": "Needle",
   "filter_thrust_ball": "Thrust Ball",
+  "filter_self_aligning_ball": "자동조심 볼 베어링",
+  "filter_spherical_roller": "자동조심 롤러 베어링",
   "life_excellent": "Excellent",
   "life_good": "Good",
   "life_acceptable": "Acceptable"
@@ -190,6 +214,8 @@ const AR: BearingsPageStrings = {
   "filter_cylindrical_roller": "Cylindrical",
   "filter_needle_roller": "Needle",
   "filter_thrust_ball": "Thrust Ball",
+  "filter_self_aligning_ball": "محمل كريات ذاتي المحاذاة",
+  "filter_spherical_roller": "محمل أسطوانات كروي",
   "life_excellent": "Excellent",
   "life_good": "Good",
   "life_acceptable": "Acceptable"
@@ -204,6 +230,6 @@ export function getBearingsPageStrings(locale: string): BearingsPageStrings {
 }
 
 export function getBearingFilterLabel(s: BearingsPageStrings, id: string): string {
-  const key = ('filter_' + id) as keyof BearingsPageStrings;
+  const key = ('filter_' + id.replace(/-/g, '_')) as keyof BearingsPageStrings;
   return String(s[key] ?? id);
 }

@@ -37,6 +37,8 @@ const TYPES: { id: BearingType; en: string; tr: string }[] = [
     { id: 'cylindrical-roller', en: 'Cylindrical Roller', tr: 'Silindirik Makaralı' },
     { id: 'needle-roller', en: 'Needle Roller', tr: 'İğne Makaralı' },
     { id: 'thrust-ball', en: 'Thrust Ball', tr: 'Eksenel Bilyalı' },
+    { id: 'self-aligning-ball', en: 'Self-Aligning Ball', tr: 'Oynak Bilyalı' },
+    { id: 'spherical-roller', en: 'Spherical Roller', tr: 'Oynak Makaralı' },
 ];
 
 export function BearingsModule() {

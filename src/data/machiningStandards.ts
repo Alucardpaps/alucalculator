@@ -7,9 +7,14 @@
  * - DIN 912 / ISO 4762: ISO catalog values
  * - ISO 273: clearance hole series
  *
- * NOT verified (Heuristic tier until checked against the DIN sheets): the DIN 332 centre-hole table
- * and the DIN 509 undercut tables below. The public sources tried (de.wikipedia "Freistich" /
- * "Zentrierbohrung") carry no usable table, so the values could not be traced.
+ * - DIN 332-1 (centre holes, forms R/A/B): d1, d2, d3, t min from the DIN 332-1 reproduction at
+ *   ostoncarbide.com ("Standard of 60° Centre Hole - Types R, A, B and C [DIN 332-1]"), retrieved
+ *   2026-12-05. Single secondary source → Scientific tier, not checked against the DIN sheet itself.
+ *   Form R radius r is not in that source and stays Heuristic.
+ * - DIN 509 (undercuts, forms E/F): r × t1, f, g, t2 and diameter ranges from two independent
+ *   reproductions that agree (zencnc.com/fachwissen/freistich, full E/F table; lineup.de, the
+ *   normal-load rows), retrieved 2026-12-05. The increased-fatigue rows come from zencnc only.
+ *   Forms G/H, z1/z2 and the 15° / 8° angles are NOT in those sources and stay Heuristic.
  */
 
 import { keywayTolerances, formatDeviation } from '@/lib/calculations/keywayTolerances';
@@ -396,46 +401,50 @@ export interface CenterDrillRow {
     t1?: number; // 60° ana koni derinliği (Form B)
 }
 
-/** Heuristic tier: not traced to DIN 332-1 (see file header). */
+/**
+ * DIN 332-1 60° centre holes. d1, d2, d3 and t (= t min) per the DIN 332-1 reproduction cited in the
+ * file header (Scientific tier, single source). Form B t1 (depth of the 60° cone alone) is not in that
+ * source and is left out; form R r stays Heuristic (not in the source).
+ */
 export const DIN_332: CenterDrillRow[] = [
-    // ── Form A: Düz 60° Punta Deliği ──
-    { type: 'A 0.5x1.06', form: 'A', d1: 0.5, d2: 1.06, t: 0.8 },
-    { type: 'A 0.8x1.7', form: 'A', d1: 0.8, d2: 1.70, t: 1.2 },
-    { type: 'A 1.0x2.12', form: 'A', d1: 1.0, d2: 2.12, t: 1.5 },
-    { type: 'A 1.25x2.65', form: 'A', d1: 1.25, d2: 2.65, t: 1.9 },
-    { type: 'A 1.6x3.35', form: 'A', d1: 1.6, d2: 3.35, t: 2.4 },
-    { type: 'A 2.0x4.25', form: 'A', d1: 2.0, d2: 4.25, t: 3.0 },
-    { type: 'A 2.5x5.3', form: 'A', d1: 2.5, d2: 5.30, t: 3.8 },
-    { type: 'A 3.15x6.7', form: 'A', d1: 3.15, d2: 6.70, t: 4.7 },
-    { type: 'A 4.0x8.5', form: 'A', d1: 4.0, d2: 8.50, t: 5.9 },
-    { type: 'A 5.0x10.6', form: 'A', d1: 5.0, d2: 10.60, t: 7.5 },
-    { type: 'A 6.3x13.2', form: 'A', d1: 6.3, d2: 13.20, t: 9.4 },
-    { type: 'A 8.0x17.0', form: 'A', d1: 8.0, d2: 17.00, t: 12.0 },
-    { type: 'A 10.0x21.2', form: 'A', d1: 10.0, d2: 21.20, t: 15.0 },
+    // ── Form A: 60° straight ──
+    { type: 'A 0.5x1.06', form: 'A', d1: 0.5, d2: 1.06, t: 1.0 },
+    { type: 'A 0.8x1.7', form: 'A', d1: 0.8, d2: 1.70, t: 1.5 },
+    { type: 'A 1.0x2.12', form: 'A', d1: 1.0, d2: 2.12, t: 1.9 },
+    { type: 'A 1.25x2.65', form: 'A', d1: 1.25, d2: 2.65, t: 2.3 },
+    { type: 'A 1.6x3.35', form: 'A', d1: 1.6, d2: 3.35, t: 2.9 },
+    { type: 'A 2.0x4.25', form: 'A', d1: 2.0, d2: 4.25, t: 3.7 },
+    { type: 'A 2.5x5.3', form: 'A', d1: 2.5, d2: 5.30, t: 4.6 },
+    { type: 'A 3.15x6.7', form: 'A', d1: 3.15, d2: 6.70, t: 5.9 },
+    { type: 'A 4.0x8.5', form: 'A', d1: 4.0, d2: 8.50, t: 7.4 },
+    { type: 'A 5.0x10.6', form: 'A', d1: 5.0, d2: 10.60, t: 9.2 },
+    { type: 'A 6.3x13.2', form: 'A', d1: 6.3, d2: 13.20, t: 11.5 },
+    { type: 'A 8.0x17.0', form: 'A', d1: 8.0, d2: 17.00, t: 14.8 },
+    { type: 'A 10.0x21.2', form: 'A', d1: 10.0, d2: 21.20, t: 18.4 },
 
-    // ── Form B: Çift / Koruyucu Havşalı (60° + 120°) Punta Deliği ──
-    { type: 'B 1.0x2.12', form: 'B', d1: 1.0, d2: 2.12, d3: 3.15, t: 1.9, t1: 1.5 },
-    { type: 'B 1.25x2.65', form: 'B', d1: 1.25, d2: 2.65, d3: 4.00, t: 2.3, t1: 1.9 },
-    { type: 'B 1.6x3.35', form: 'B', d1: 1.6, d2: 3.35, d3: 5.00, t: 2.9, t1: 2.4 },
-    { type: 'B 2.0x4.25', form: 'B', d1: 2.0, d2: 4.25, d3: 6.30, t: 3.6, t1: 3.0 },
-    { type: 'B 2.5x5.3', form: 'B', d1: 2.5, d2: 5.30, d3: 8.00, t: 4.6, t1: 3.8 },
-    { type: 'B 3.15x6.7', form: 'B', d1: 3.15, d2: 6.70, d3: 10.00, t: 5.7, t1: 4.7 },
-    { type: 'B 4.0x8.5', form: 'B', d1: 4.0, d2: 8.50, d3: 12.50, t: 7.1, t1: 5.9 },
-    { type: 'B 5.0x10.6', form: 'B', d1: 5.0, d2: 10.60, d3: 16.00, t: 9.0, t1: 7.5 },
-    { type: 'B 6.3x13.2', form: 'B', d1: 6.3, d2: 13.20, d3: 20.00, t: 11.3, t1: 9.4 },
-    { type: 'B 8.0x17.0', form: 'B', d1: 8.0, d2: 17.00, d3: 25.00, t: 14.3, t1: 12.0 },
-    { type: 'B 10.0x21.2', form: 'B', d1: 10.0, d2: 21.20, d3: 31.50, t: 18.0, t1: 15.0 },
+    // ── Form B: 60° with 120° protecting countersink ──
+    { type: 'B 1.0x2.12', form: 'B', d1: 1.0, d2: 2.12, d3: 3.15, t: 2.2 },
+    { type: 'B 1.25x2.65', form: 'B', d1: 1.25, d2: 2.65, d3: 4.00, t: 2.7 },
+    { type: 'B 1.6x3.35', form: 'B', d1: 1.6, d2: 3.35, d3: 5.00, t: 3.4 },
+    { type: 'B 2.0x4.25', form: 'B', d1: 2.0, d2: 4.25, d3: 6.30, t: 4.3 },
+    { type: 'B 2.5x5.3', form: 'B', d1: 2.5, d2: 5.30, d3: 8.00, t: 5.4 },
+    { type: 'B 3.15x6.7', form: 'B', d1: 3.15, d2: 6.70, d3: 10.00, t: 6.8 },
+    { type: 'B 4.0x8.5', form: 'B', d1: 4.0, d2: 8.50, d3: 12.50, t: 8.6 },
+    { type: 'B 5.0x10.6', form: 'B', d1: 5.0, d2: 10.60, d3: 16.00, t: 10.8 },
+    { type: 'B 6.3x13.2', form: 'B', d1: 6.3, d2: 13.20, d3: 18.00, t: 12.9 },
+    { type: 'B 8.0x17.0', form: 'B', d1: 8.0, d2: 17.00, d3: 22.40, t: 16.4 },
+    { type: 'B 10.0x21.2', form: 'B', d1: 10.0, d2: 21.20, d3: 28.00, t: 20.4 },
 
-    // ── Form R: Radyuslu Punta Deliği ──
-    { type: 'R 1.0x2.12', form: 'R', d1: 1.0, d2: 2.12, r: 2.5, t: 1.6 },
-    { type: 'R 1.25x2.65', form: 'R', d1: 1.25, d2: 2.65, r: 3.15, t: 2.0 },
-    { type: 'R 1.6x3.35', form: 'R', d1: 1.6, d2: 3.35, r: 4.0, t: 2.4 },
-    { type: 'R 2.0x4.25', form: 'R', d1: 2.0, d2: 4.25, r: 5.0, t: 3.0 },
-    { type: 'R 2.5x5.3', form: 'R', d1: 2.5, d2: 5.30, r: 6.3, t: 3.8 },
-    { type: 'R 3.15x6.7', form: 'R', d1: 3.15, d2: 6.70, r: 8.0, t: 4.7 },
-    { type: 'R 4.0x8.5', form: 'R', d1: 4.0, d2: 8.50, r: 10.0, t: 5.9 },
-    { type: 'R 5.0x10.6', form: 'R', d1: 5.0, d2: 10.60, r: 12.5, t: 7.5 },
-    { type: 'R 6.3x13.2', form: 'R', d1: 6.3, d2: 13.20, r: 16.0, t: 9.4 },
+    // ── Form R: radiused (r Heuristic, not in the cited source) ──
+    { type: 'R 1.0x2.12', form: 'R', d1: 1.0, d2: 2.12, r: 2.5, t: 1.9 },
+    { type: 'R 1.25x2.65', form: 'R', d1: 1.25, d2: 2.65, r: 3.15, t: 2.3 },
+    { type: 'R 1.6x3.35', form: 'R', d1: 1.6, d2: 3.35, r: 4.0, t: 2.9 },
+    { type: 'R 2.0x4.25', form: 'R', d1: 2.0, d2: 4.25, r: 5.0, t: 3.7 },
+    { type: 'R 2.5x5.3', form: 'R', d1: 2.5, d2: 5.30, r: 6.3, t: 4.6 },
+    { type: 'R 3.15x6.7', form: 'R', d1: 3.15, d2: 6.70, r: 8.0, t: 5.8 },
+    { type: 'R 4.0x8.5', form: 'R', d1: 4.0, d2: 8.50, r: 10.0, t: 7.4 },
+    { type: 'R 5.0x10.6', form: 'R', d1: 5.0, d2: 10.60, r: 12.5, t: 9.2 },
+    { type: 'R 6.3x13.2', form: 'R', d1: 6.3, d2: 13.20, r: 16.0, t: 11.4 },
 ];
 
 export const DIN_7991 = [
@@ -465,29 +474,38 @@ export interface UndercutRow {
     angleCylinder?: number;
 }
 
-/** Heuristic tier: DIN 509 E/F/G/H rows not traced to the DIN 509 sheet (see file header). */
-export const DIN_509_E: UndercutRow[] = [
-    { min: 1.6, max: 3, form: 'E', r: 0.4, t1: 0.2, f: 2.0, angleCylinder: 15 },
-    { min: 3, max: 10, form: 'E', r: 0.6, t1: 0.2, f: 2.5, angleCylinder: 15 },
-    { min: 10, max: 18, form: 'E', r: 0.6, t1: 0.3, f: 2.5, angleCylinder: 15 },
-    { min: 18, max: 50, form: 'E', r: 1.0, t1: 0.2, f: 2.5, angleCylinder: 15 },
-    { min: 50, max: 80, form: 'E', r: 1.2, t1: 0.2, f: 4.0, angleCylinder: 15 },
-    { min: 80, max: 125, form: 'E', r: 1.6, t1: 0.3, f: 4.0, angleCylinder: 15 },
-    { min: 125, max: 250, form: 'E', r: 2.5, t1: 0.4, f: 5.0, angleCylinder: 15 },
-    { min: 250, max: 500, form: 'E', r: 4.0, t1: 0.5, f: 7.0, angleCylinder: 15 },
+/**
+ * DIN 509 form E / F undercuts, normal load (sources in the file header). Ranges are "over min up to
+ * max"; where two sizes share a diameter range the standard lists both — getUndercutData picks the
+ * narrowest range, then the smaller size. angleCylinder 15° / angleFace 8° are Heuristic.
+ */
+const E_F_NORMAL: [number, number, number, number, number, number, number][] = [
+    // min, max, r, t1, f, g (F), t2 (F)
+    [1.6, 3, 0.2, 0.1, 1, 0.9, 0.1],
+    [3, 18, 0.4, 0.2, 2, 1.1, 0.1],
+    [10, 18, 0.6, 0.2, 2, 1.4, 0.1],
+    [18, 80, 0.6, 0.3, 2.5, 2.1, 0.2],
+    [18, 80, 0.8, 0.3, 2.5, 2.3, 0.2],
+    [80, 500, 1.0, 0.4, 4, 3.2, 0.3],
+    [80, 500, 1.2, 0.4, 4, 3.4, 0.3],
 ];
-
-export const DIN_509_F: UndercutRow[] = [
-    { min: 1.6, max: 3, form: 'F', r: 0.4, t1: 0.2, t2: 0.1, f: 2.0, g: 0.7, z1: 0.9, z2: 1.4, angleFace: 8, angleCylinder: 15 },
-    { min: 3, max: 10, form: 'F', r: 0.6, t1: 0.2, t2: 0.1, f: 2.5, g: 1.0, z1: 1.1, z2: 1.8, angleFace: 8, angleCylinder: 15 },
-    { min: 10, max: 18, form: 'F', r: 0.6, t1: 0.3, t2: 0.2, f: 2.5, g: 1.4, z1: 1.4, z2: 2.1, angleFace: 8, angleCylinder: 15 },
-    { min: 18, max: 50, form: 'F', r: 1.0, t1: 0.2, t2: 0.1, f: 2.5, g: 1.4, z1: 2.0, z2: 3.0, angleFace: 8, angleCylinder: 15 },
-    { min: 50, max: 80, form: 'F', r: 1.2, t1: 0.4, t2: 0.2, f: 4.0, g: 2.0, z1: 2.5, z2: 4.0, angleFace: 8, angleCylinder: 15 },
-    { min: 80, max: 125, form: 'F', r: 1.6, t1: 0.3, t2: 0.2, f: 4.0, g: 2.5, z1: 2.5, z2: 4.0, angleFace: 8, angleCylinder: 15 },
-    { min: 125, max: 250, form: 'F', r: 2.5, t1: 0.4, t2: 0.3, f: 5.0, g: 3.5, z1: 4.0, z2: 6.0, angleFace: 8, angleCylinder: 15 },
-    { min: 250, max: 500, form: 'F', r: 4.0, t1: 0.5, t2: 0.3, f: 7.0, g: 5.0, z1: 5.0, z2: 7.0, angleFace: 8, angleCylinder: 15 },
+/** DIN 509 E / F for increased fatigue strength (single source: zencnc.com). */
+const E_F_FATIGUE: [number, number, number, number, number, number, number][] = [
+    [18, 50, 1.0, 0.2, 2.5, 1.8, 0.1],
+    [18, 50, 1.2, 0.2, 2.5, 2.0, 0.1],
+    [50, 80, 1.6, 0.3, 4, 3.1, 0.2],
+    [80, 125, 2.5, 0.4, 5, 4.8, 0.3],
+    [125, 500, 4.0, 0.5, 7, 6.4, 0.3],
 ];
+const eRow = ([min, max, r, t1, f]: number[]): UndercutRow => ({ min, max, form: 'E', r, t1, f, angleCylinder: 15 });
+const fRow = ([min, max, r, t1, f, g, t2]: number[]): UndercutRow => ({ min, max, form: 'F', r, t1, f, g, t2, angleFace: 8, angleCylinder: 15 });
 
+export const DIN_509_E: UndercutRow[] = E_F_NORMAL.map(eRow);
+export const DIN_509_F: UndercutRow[] = E_F_NORMAL.map(fRow);
+export const DIN_509_E_FATIGUE: UndercutRow[] = E_F_FATIGUE.map(eRow);
+export const DIN_509_F_FATIGUE: UndercutRow[] = E_F_FATIGUE.map(fRow);
+
+/** Heuristic tier: forms G and H are not in the cited sources and were never traced to DIN 509. */
 export const DIN_509_G: UndercutRow[] = [
     { min: 1.6, max: 3, form: 'G', r: 0.4, t1: 0.2, t2: 0.1, f: 2.0, g: 0.7, angleFace: 55, angleCylinder: 17.5 },
     { min: 3, max: 10, form: 'G', r: 0.6, t1: 0.2, t2: 0.1, f: 2.5, g: 1.0, angleFace: 55, angleCylinder: 17.5 },
@@ -594,12 +612,20 @@ export function getCirclipData(d: number, isShaft: boolean): CirclipResult | nul
     };
 }
 
-export function getUndercutData(dSmall: number, form: 'E' | 'F' | 'G' | 'H' = 'E'): UndercutRow {
-    let table = DIN_509_E;
-    if (form === 'F') table = DIN_509_F;
+export function getUndercutData(
+    dSmall: number,
+    form: 'E' | 'F' | 'G' | 'H' = 'E',
+    load: 'normal' | 'fatigue' = 'normal',
+): UndercutRow {
+    let table = load === 'fatigue' ? DIN_509_E_FATIGUE : DIN_509_E;
+    if (form === 'F') table = load === 'fatigue' ? DIN_509_F_FATIGUE : DIN_509_F;
     else if (form === 'G') table = DIN_509_G;
     else if (form === 'H') table = DIN_509_H;
-    return table.find(u => dSmall >= u.min && dSmall < u.max) || table[table.length - 1];
+    // "over min up to max"; narrowest range first, then the smaller size
+    const hits = table.filter(u => dSmall > u.min && dSmall <= u.max)
+        .sort((a, b) => (a.max - a.min) - (b.max - b.min) || a.r - b.r);
+    if (hits.length) return hits[0];
+    return dSmall <= table[0].min ? table[0] : table[table.length - 1];
 }
 
 export function getClearanceHole(size: string, series: 'fine' | 'normal' | 'coarse' = 'normal') {

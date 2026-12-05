@@ -150598,5 +150598,31 @@
     "ja": "はめあい：内輪回転の一般的推奨値、荷重条件を確認",
     "ko": "끼워맞춤: 내륜 회전 시 일반 권장값, 하중 조건 확인",
     "ar": "التوافقات: توصية نموذجية لحلقة داخلية دوّارة، تحقق من حالة الحمل"
+  },
+  "Self-Aligning Ball": {
+    "tr": "Oynak Bilyalı",
+    "de": "Pendelkugellager",
+    "es": "Rodamiento de bolas a rótula",
+    "fr": "Roulement à rotule sur billes",
+    "it": "Cuscinetto orientabile a sfere",
+    "pt": "Rolamento autocompensador de esferas",
+    "ru": "Шариковый самоустанавливающийся",
+    "ja": "自動調心玉軸受",
+    "zh": "调心球轴承",
+    "ko": "자동조심 볼 베어링",
+    "ar": "محمل كريات ذاتي المحاذاة"
+  },
+  "Spherical Roller": {
+    "tr": "Oynak Makaralı",
+    "de": "Pendelrollenlager",
+    "es": "Rodamiento de rodillos a rótula",
+    "fr": "Roulement à rotule sur rouleaux",
+    "it": "Cuscinetto orientabile a rulli",
+    "pt": "Rolamento autocompensador de rolos",
+    "ru": "Сферический роликовый",
+    "ja": "自動調心ころ軸受",
+    "zh": "调心滚子轴承",
+    "ko": "자동조심 롤러 베어링",
+    "ar": "محمل أسطوانات كروي"
   }
 }
