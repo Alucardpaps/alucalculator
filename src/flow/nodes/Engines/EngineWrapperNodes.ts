@@ -55,6 +55,8 @@ export const Vdi2230PreloadNode: EngineeringNodeSchema = {
         { id: 'utilization', label: 'Yield utilisation ν', type: 'ratio', required: true, defaultValue: 0.9, min: 0.1, max: 1, hint: 'Share of Rp0.2 used at assembly (VDI 2230 recommends 0.9).' },
         { id: 'alpha_A', label: 'Tightening factor αA', type: 'ratio', required: true, defaultValue: 1.6, min: 1, max: 4, hint: 'VDI 2230 Table A8: 1.6 torque wrench, 1.2 angle-controlled.' },
         { id: 'clamped', label: 'Clamped material', type: 'string', defaultValue: 'steel_s235', options: CLAMPED_MATERIALS.map((m) => m.id) },
+        { id: 'use_proof', label: 'Base on proof stress Sp (not Rp0.2)', type: 'boolean', defaultValue: false, hint: 'The /bolt-torque page offers proof-stress based preload; VDI 2230 FM,zul uses Rp0.2.' },
+        { id: 'length', label: 'Bolt length', type: 'length_mm', required: false, min: 1 },
     ],
     outputs: [
         { id: 'MA', label: 'Tightening torque MA', type: 'torque_nm' },
@@ -86,9 +88,10 @@ export const Vdi2230PreloadNode: EngineeringNodeSchema = {
             muThread: num(i.mu_thread),
             muHead: num(i.mu_head),
             yieldUtilization: num(i.utilization) * 100, // engine takes percent
-            useProofStress: false, // VDI 2230 FM,zul uses Rp0.2
+            useProofStress: i.use_proof === true, // VDI 2230 FM,zul uses Rp0.2 unless asked
             alphaA: num(i.alpha_A, 1.6),
             clampedMaterialId: String(i.clamped ?? 'steel_s235'),
+            ...(num(i.length) > 0 ? { length: num(i.length) } : {}),
         });
         return {
             MA: r(res.MA),

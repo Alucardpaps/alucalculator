@@ -465,6 +465,9 @@ export const useDriveTrainCalculator = () => {
         selectedPower, setSelectedPower,
         selectedPoles, setSelectedPoles,
         motor,
+        /** pinion speed and torque fed to ISO 6336 (shared with the page adapter / Flow) */
+        motorSpeed,
+        motorTorque,
 
         // Application (YR)
         loadClass, setLoadClass,

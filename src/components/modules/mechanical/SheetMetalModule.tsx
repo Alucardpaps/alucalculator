@@ -26,6 +26,8 @@ import {
   savePendingSheetMetalForStudio,
   consumePendingSheetMetalForCalculator,
 } from '@/design-studio/sheetMetalEngine';
+import { usePageAdapter } from '@/lib/ai/pageAdapter';
+import { sheetReading } from '@/lib/ai/pageAdapters';
 
 const SheetMetal3DPreview = dynamic(() => import('./SheetMetal3DPreview'), {
   ssr: false,
@@ -1086,6 +1088,15 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
     kTable,
     color: '#38bdf8',
   }), [partName, mat, thickness, length, firstFlange, bends, cutouts, kTable]);
+
+  // live values → parameter bus, AeGiS page context and the Bağla bar (first bend → Flow, K from the page's K table)
+  const liveReading = useMemo(() => {
+    const b0 = bends[0];
+    const rt = b0 && thickness > 0 ? b0.radius / thickness : 0;
+    const kRow = kTable.find((k) => rt >= k.rtMin && rt < k.rtMax);
+    return sheetReading({ thickness, length, firstFlange, bends, kFactor: kRow?.k });
+  }, [thickness, length, firstFlange, bends, kTable]);
+  usePageAdapter(liveReading);
 
   const applyPreset = (presetId: string) => {
     const preset = SHEET_METAL_PRESETS.find(p => p.id === presetId);

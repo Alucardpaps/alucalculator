@@ -14,6 +14,8 @@ import {
   type BucklingCurve, type EndCondition, type SectionKind,
 } from '@/lib/structural/columnBuckling';
 import { BucklingChart, ColumnDiagram, SectionSketch } from './column/ColumnBucklingViz';
+import { usePageAdapter } from '@/lib/ai/pageAdapter';
+import { columnReading } from '@/lib/ai/pageAdapters';
 
 export type { BucklingCurve } from '@/lib/structural/columnBuckling';
 
@@ -111,6 +113,13 @@ export default function ColumnBucklingModule() {
   const f = (v: number, dp = precision) => formatEngineeringValue(v, dp, true);
   const kN = (v: number) => f(v / 1000);
   const verdictOk = r.ec3Util <= 1;
+
+  // live values → parameter bus, AeGiS page context and the Bağla bar; N may follow a linked force
+  // (e.g. a cylinder push force)
+  const liveReading = useMemo(() => columnReading({ L, N, E, fy, r }), [L, N, E, fy, r]);
+  usePageAdapter(liveReading, (key, value) => {
+    if (key === 'N') setN(Math.round(value));
+  });
 
   const endLabel = (e: EndCondition) =>
     e === 'pinned-pinned' ? tr('Pinned – pinned', 'Mafsallı – mafsallı')

@@ -9,6 +9,8 @@
  */
 
 import React, { useMemo } from 'react';
+import { usePageAdapter } from '@/lib/ai/pageAdapter';
+import { ballScrewReading } from '@/lib/ai/pageAdapters';
 import { AlertTriangle, CheckCircle2, RotateCcw, Settings } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
@@ -94,6 +96,20 @@ export default function LinearMotionModule() {
     const tr = (en: string, turkish: string) => t12(language, en, turkish);
     const { tab, powerScrew, ballScrew, linearGuide, setTab, setPowerScrew, setBallScrew, setLinearGuide, reset } =
         useLinearMotionStore();
+
+    // live values → parameter bus, AeGiS page context and the Bağla bar (same engine, ball-screw tab)
+    const liveReading = useMemo(() => {
+        if (tab !== 'ball-screw') return null;
+        try {
+            return ballScrewReading({ b: ballScrew, r: calculateBallScrew(ballScrew).result });
+        } catch {
+            return null;
+        }
+    }, [tab, ballScrew]);
+    usePageAdapter(liveReading, (key, value) => {
+        if (key === 'F') setBallScrew({ axialLoad_n: Math.round(value) });
+        if (key === 'rpm') setBallScrew({ speed_rpm: Math.round(value) });
+    });
 
     const yes = tr('Yes', 'Evet');
     const no = tr('No', 'Hayır');

@@ -45,6 +45,8 @@ import { useOSStore } from '@/store/osStore';
 import { t12 } from '@/locales/t12';
 import { getWeldingModuleStrings } from '@/locales/weldingModuleTranslations';
 import { useGlobalPrecision, formatEngineeringValue } from '@/components/calculator-kit/precisionUtils';
+import { usePageAdapter } from '@/lib/ai/pageAdapter';
+import { weldingReading, type WeldingState } from '@/lib/ai/pageAdapters';
 
 type WeldingActiveTab = 'eurocode_aws' | 'omni_joint_solver' | 'carbon_equivalent' | 'cost_gas';
 
@@ -247,6 +249,16 @@ export function WeldingModule() {
     ]);
 
     // ─── COMPUTE TAB 2: OMNI JOINT STRENGTH & REVERSE SOLVER ───
+    // live values → parameter bus, AeGiS page context and the Bağla bar; loads may follow linked forces
+    const liveReading = useMemo(
+        () => weldingReading({ jointType, legSize, thickness, length, loadParallel, loadTransverse, results: results as unknown as WeldingState['results'] }),
+        [jointType, legSize, thickness, length, loadParallel, loadTransverse, results],
+    );
+    usePageAdapter(liveReading, (key, value) => {
+        if (key === 'F_par') setLoadParallel(Math.round(value));
+        if (key === 'F_tr') setLoadTransverse(Math.round(value));
+    });
+
     const omniResult = useMemo(
         () =>
             calculateOmniWeldStrength({

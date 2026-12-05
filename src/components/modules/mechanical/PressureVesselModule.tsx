@@ -10,6 +10,8 @@ import { useGlobalPrecision, formatEngineeringValue } from '@/components/calcula
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 import { asmeHeads, en13445, en13445DesignStress, pressureVesselMetadata } from '@/lib/mechanical/pressureVesselEngine';
+import { usePageAdapter } from '@/lib/ai/pageAdapter';
+import { vesselReading } from '@/lib/ai/pageAdapters';
 
 // -------------------------------------------------------------
 // ASME Section VIII Div 1 Steel Material Catalog (UG-23)
@@ -140,6 +142,19 @@ export default function PressureVesselModule() {
   // -------------------------------------------------------------
   // EN 13445-3 §6.2.1 / §7 — same inputs, European design-by-formula
   // -------------------------------------------------------------
+  // live values → parameter bus, AeGiS page context and the Bağla bar; P may follow a linked pressure
+  const liveReading = useMemo(
+    () =>
+      vesselReading({
+        P: designPressureMpa, R: innerRadiusMm, t: nominalThicknessMm, CA: corrosionAllowanceMm, E: jointEfficiency,
+        S: activeMaterial.sMpa, shell: shellResults,
+      }),
+    [designPressureMpa, innerRadiusMm, nominalThicknessMm, corrosionAllowanceMm, jointEfficiency, activeMaterial, shellResults],
+  );
+  usePageAdapter(liveReading, (key, value) => {
+    if (key === 'P') setDesignPressureMpa(value);
+  });
+
   const enResults = useMemo(() => {
     const f = en13445DesignStress(activeMaterial.syMpa, activeMaterial.rmMpa);
     const input = { P: Math.max(0.01, designPressureMpa), Di: 2 * Math.max(10, innerRadiusMm), f, z: jointEfficiency, c: Math.max(0, corrosionAllowanceMm) };

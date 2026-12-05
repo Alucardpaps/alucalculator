@@ -57,7 +57,9 @@ export function stem(t: string): string {
  * This is a dictionary of the engineering vocabulary, not a list of capabilities.
  */
 const SYNONYM_GROUPS: string[][] = [
-  ['shaft', 'mil', 'aks', 'axle', 'saft'],
+  // phrases first: "bilyalı vida" is a ball screw, not a bearing plus a bolt
+  ['ballscrew', 'ball screw', 'bilyali vida', 'bilyali mil', 'vidali mil', 'trapez vida'],
+  ['shaft', 'mil', 'mili', 'aks', 'axle', 'saft'],
   ['gear', 'disli', 'cark', 'pinion', 'pinyon'],
   ['spur', 'duz disli', 'duz'],
   ['helical', 'helis', 'helisel', 'egik'],
@@ -104,7 +106,7 @@ const SYNONYM_GROUPS: string[][] = [
   ['motor', 'elektrik motoru', 'tahrik'],
   ['gearbox', 'reduktor', 'redüktör', 'sanziman', 'reducer'],
   ['wire', 'halat', 'rope', 'tel'],
-  ['linear', 'lineer', 'ray', 'rail', 'kizak', 'vidali mil', 'ballscrew'],
+  ['linear', 'lineer', 'ray', 'rail', 'kizak'],
   ['material', 'malzeme', 'celik', 'steel', 'aluminyum', 'aluminum'],
   ['weight', 'agirlik', 'kutle', 'mass'],
   ['profile', 'profil', 'sigma', 'tslot', 't-slot'],

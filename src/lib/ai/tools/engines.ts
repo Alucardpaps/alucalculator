@@ -15,6 +15,7 @@ import { PowerTorqueNode } from '@/flow/nodes/Mechanical/mech-power-torque';
 import { publish } from '@/system/parameterBus';
 import { publishShaft } from '@/modules/mechanical/ShaftDesign/busAdapter';
 import { publishCylinder } from '@/modules/mechanical/CylinderDesign/busAdapter';
+import { MORE_ENGINE_TOOLS } from './engines2';
 
 type Args = Record<string, unknown>;
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
@@ -218,6 +219,7 @@ function runCylinder(args: Args): ToolResult {
 export const ENGINE_TOOLS: Record<string, EngineTool> = {
   shaft: { capability: SHAFT_CAP, run: runShaft },
   cylinder: { capability: CYL_CAP, run: runCylinder },
+  ...MORE_ENGINE_TOOLS,
 };
 
 // ── Generators (LLM plans, engine draws) ──────────────────────────────────────

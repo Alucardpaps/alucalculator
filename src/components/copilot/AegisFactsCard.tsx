@@ -16,7 +16,7 @@ import { t12 } from '@/locales/t12';
 export interface AegisFactsPayload {
   facts: Fact[];
   assumptions: string[];
-  planSource: 'llm' | 'llm-repaired' | 'router';
+  planSource: 'llm' | 'llm-repaired' | 'router' | 'page';
   tools: string[];
   /** follow-up actions the user can apply (e.g. send a massing to 3D) */
   offers?: ToolAction[];
@@ -59,7 +59,9 @@ export function AegisFactsCard({ data, language }: { data: AegisFactsPayload; la
   const inputs = data.facts.filter((f) => f.input);
   if (!outputs.length) return null;
   const src =
-    data.planSource === 'router'
+    data.planSource === 'page'
+      ? t12(language, 'live page values', 'sayfadaki canlı değerler')
+      : data.planSource === 'router'
       ? t12(language, 'deterministic router', 'deterministik yönlendirici')
       : data.planSource === 'llm-repaired'
         ? t12(language, 'AI plan (repaired)', 'AI planı (onarıldı)')

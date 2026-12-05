@@ -35,6 +35,8 @@ import {
   type DisclosureLevelSection,
   type UnitOption,
 } from '@/components/calculator-kit';
+import { usePageAdapter } from '@/lib/ai/pageAdapter';
+import { beamReading, type BeamState } from '@/lib/ai/pageAdapters';
 
 interface MaterialPreset {
   id: string;
@@ -223,6 +225,19 @@ export default function BeamDeflectionModule() {
       safetyFactor,
     };
   }, [inputs, precision, language]);
+
+  // live values → parameter bus, AeGiS page context and the Bağla bar; the load may follow a linked force
+  const liveReading = useMemo(
+    () =>
+      beamReading({
+        type: inputs.type, length: inputs.length, loadKN: inputs.load, modulusGPa: inputs.modulus, inertia1e6: inputs.inertia,
+        height: inputs.height, yieldStrength: inputs.yieldStrength, results: results as unknown as BeamState['results'],
+      }),
+    [inputs, results],
+  );
+  usePageAdapter(liveReading, (key, value) => {
+    if (key === 'F') setInputs((prev) => ({ ...prev, load: value / 1000 })); // N → kN (page unit), explicit
+  });
 
   const activeColor = results.verdict === 'PASS'
     ? 'var(--ok)'

@@ -21,6 +21,8 @@ import type { DynamicBlockDef } from '@/cad/blocks/dynamic/types';
 import { getRetriever } from './planner/agent';
 import type { Capability } from './capabilities/types';
 import { tokenize } from './capabilities/text';
+import { ENGINE_TOOLS } from './tools/engines';
+import { PAGE_ADAPTERS } from './pageAdapters';
 import { CANONICAL_TOOLS } from '@/data/canonicalInventory';
 
 export interface ModuleAdapter {
@@ -39,6 +41,12 @@ const norm = (r: string) => `/${r.replace(/^\/+|\/+$/g, '')}/`;
 
 /** Pages with a dedicated bus adapter (live values). */
 export const DEDICATED_BUS_ROUTES = new Set(['/shafts/', '/cylinders/']);
+
+/** Pages whose AeGiS tool is a first-class engine (the capability's own route). */
+const ENGINE_ROUTES: Record<string, string> = Object.fromEntries(Object.values(ENGINE_TOOLS).filter((t) => t.capability.route).map((t) => [norm(t.capability.route!), t.capability.id]));
+
+/** Live values: a dedicated bus adapter or a registered page adapter (src/lib/ai/pageAdapters). */
+export const hasLiveValues = (route: string) => DEDICATED_BUS_ROUTES.has(norm(route)) || !!PAGE_ADAPTERS[norm(route)];
 
 function linkForRoute(route: string) {
   const r = norm(route);
@@ -89,7 +97,7 @@ export async function resolveRouteAdapter(route: string, title: string): Promise
   const block = blockForRoute(r, link?.dynamicBlockId);
   const solver = isSolverRoute(r);
   const flowCap = link || !solver ? null : await bestCapability(title, ['flow-node']);
-  const special = r === '/shafts/' ? 'engine:shaft' : r === '/cylinders/' ? 'engine:cylinder' : null;
+  const special = ENGINE_ROUTES[r] ?? null;
   const aiCap = special ?? (link ? `flow:${link.schemaId}` : solver ? (await bestCapability(title, ['engine', 'calculator', 'flow-node']))?.id ?? null : null);
   return {
     key: r,
@@ -97,7 +105,7 @@ export async function resolveRouteAdapter(route: string, title: string): Promise
     flowNodeId: link?.schemaId ?? flowCap?.sourceKey ?? null,
     blockId: block?.id ?? null,
     aiCapabilityId: aiCap,
-    publishesBus: DEDICATED_BUS_ROUTES.has(r),
+    publishesBus: hasLiveValues(r),
   };
 }
 
@@ -120,29 +128,62 @@ export async function resolveCalculatorAdapter(calcId: string, title: string): P
 export { publishCalculatorValues } from './calcBus';
 
 // ── send-to actions ───────────────────────────────────────────────────────────
-/** Flow graph: the module's node (inputs prefilled where names match) + a PDF report node. */
-export function flowFileFor(nodeId: string, values: Record<string, unknown> = {}, name?: string): AluFlowFile | null {
-  const schema = getSchema(nodeId);
-  if (!schema) return null;
-  const data: Record<string, unknown> = { type: 'engineering', schemaId: nodeId, nodeVersion: schema.version };
-  for (const p of schema.inputs) {
-    const v = values[p.id];
-    data[p.id] = v !== undefined ? v : p.defaultValue;
-  }
-  const nodes = [{ id: 'aegis-n1', type: 'engineering', position: { x: 80, y: 80 }, data }];
-  const edges: Array<{ source: string; target: string; sourceHandle: string; targetHandle: string }> = [];
-  const report = getSchema('export-pdf-report');
-  if (report && schema.outputs.some((o) => o.id === 'validation_report')) {
-    const rd: Record<string, unknown> = { type: 'engineering', schemaId: report.id, nodeVersion: report.version, title: `${schema.title} — report`, standard: schema.isoStandard ?? '' };
-    nodes.push({ id: 'aegis-n2', type: 'engineering', position: { x: 520, y: 80 }, data: rd });
-    edges.push({ source: 'aegis-n1', target: 'aegis-n2', sourceHandle: 'validation_report', targetHandle: 'validation_report' });
-    if (schema.outputs.some((o) => o.id === 'report_payload')) edges.push({ source: 'aegis-n1', target: 'aegis-n2', sourceHandle: 'report_payload', targetHandle: 'report_payload' });
-  }
-  return serializeGraph(nodes, edges, name ?? schema.title);
+/** A result the page judged itself: carried into Flow through the bus, checked by val-sf-check. */
+export interface FlowPageCheck {
+  busKey: string;
+  value: number;
+  required: number;
+  label: string;
 }
 
-export function flowHrefFor(nodeId: string, values?: Record<string, unknown>, name?: string): string | null {
-  const file = flowFileFor(nodeId, values, name);
+/**
+ * Flow graph for a module:
+ *  - the engine node (same engine as the page) prefilled with the page's live inputs;
+ *  - for every result the page judges: bus-read (page value, with the value as fallback)
+ *    → val-sf-check (page requirement) — so PASS/FAIL in Flow is the page's own verdict;
+ *  - a PDF report node fed by the first page check, else by the engine node's own report.
+ */
+export function flowFileFor(nodeId: string | null, values: Record<string, unknown> = {}, name?: string, checks: FlowPageCheck[] = []): AluFlowFile | null {
+  const schema = nodeId ? getSchema(nodeId) : undefined;
+  if (nodeId && !schema) return null;
+  const nodes: Array<{ id: string; type: string; position: { x: number; y: number }; data: Record<string, unknown> }> = [];
+  const edges: Array<{ source: string; target: string; sourceHandle: string; targetHandle: string }> = [];
+  if (schema) {
+    const data: Record<string, unknown> = { type: 'engineering', schemaId: schema.id, nodeVersion: schema.version };
+    for (const p of schema.inputs) {
+      const v = values[p.id];
+      data[p.id] = v !== undefined ? v : p.defaultValue;
+    }
+    nodes.push({ id: 'aegis-n1', type: 'engineering', position: { x: 80, y: 80 }, data });
+  }
+  const read = getSchema('bus-read-safety-factor');
+  const check = getSchema('val-sf-check');
+  checks.forEach((c, i) => {
+    if (!read || !check) return;
+    const y = 80 + (schema ? 420 : 0) + i * 200;
+    nodes.push({ id: `aegis-r${i}`, type: 'engineering', position: { x: 80, y }, data: { type: 'engineering', schemaId: read.id, nodeVersion: read.version, key: c.busKey, fallback: c.value, title: c.label } });
+    nodes.push({ id: `aegis-c${i}`, type: 'engineering', position: { x: 420, y }, data: { type: 'engineering', schemaId: check.id, nodeVersion: check.version, sf: c.value, required: c.required, title: c.label } });
+    edges.push({ source: `aegis-r${i}`, target: `aegis-c${i}`, sourceHandle: 'value', targetHandle: 'sf' });
+  });
+  const report = getSchema('export-pdf-report');
+  const title = name ?? schema?.title ?? 'Page results';
+  if (report) {
+    const rd: Record<string, unknown> = { type: 'engineering', schemaId: report.id, nodeVersion: report.version, title: `${title} — report`, standard: schema?.isoStandard ?? '' };
+    if (checks.length && check) {
+      nodes.push({ id: 'aegis-rep', type: 'engineering', position: { x: 780, y: 80 }, data: rd });
+      edges.push({ source: 'aegis-c0', target: 'aegis-rep', sourceHandle: 'validation_report', targetHandle: 'validation_report' });
+      if (schema?.outputs.some((o) => o.id === 'report_payload')) edges.push({ source: 'aegis-n1', target: 'aegis-rep', sourceHandle: 'report_payload', targetHandle: 'report_payload' });
+    } else if (schema?.outputs.some((o) => o.id === 'validation_report')) {
+      nodes.push({ id: 'aegis-rep', type: 'engineering', position: { x: 520, y: 80 }, data: rd });
+      edges.push({ source: 'aegis-n1', target: 'aegis-rep', sourceHandle: 'validation_report', targetHandle: 'validation_report' });
+      if (schema.outputs.some((o) => o.id === 'report_payload')) edges.push({ source: 'aegis-n1', target: 'aegis-rep', sourceHandle: 'report_payload', targetHandle: 'report_payload' });
+    }
+  }
+  return nodes.length ? serializeGraph(nodes, edges, title) : null;
+}
+
+export function flowHrefFor(nodeId: string | null, values?: Record<string, unknown>, name?: string, checks?: FlowPageCheck[]): string | null {
+  const file = flowFileFor(nodeId, values, name, checks);
   if (!file) return null;
   const enc = encodeShareHash(file);
   if (!enc) return null;
@@ -165,6 +206,8 @@ export interface AdapterRow {
   key: string;
   kind: 'tool' | 'calculator' | 'uda';
   bus: boolean;
+  /** Send-to actions carry the values on screen (page adapter, bus adapter or calculator renderer) */
+  live: boolean;
   ai: boolean;
   d3: boolean;
   d2: boolean;
@@ -178,17 +221,17 @@ export async function adapterMatrix(): Promise<AdapterRow[]> {
   for (const c of caps.filter((x) => x.domain === 'tool' && x.route)) {
     const a = await resolveRouteAdapter(c.route!, c.title.en);
     const b = a.blockId ? blockById(a.blockId) : null;
-    rows.push({ key: c.route!, kind: 'tool', bus: a.publishesBus, ai: !!a.aiCapabilityId, d3: !!b || !!linkForRoute(c.route!)?.executeExport3D, d2: !!b, flow: !!a.flowNodeId });
+    rows.push({ key: c.route!, kind: 'tool', bus: a.publishesBus, live: hasLiveValues(c.route!), ai: !!a.aiCapabilityId, d3: !!b || !!linkForRoute(c.route!)?.executeExport3D, d2: !!b, flow: !!a.flowNodeId || !!PAGE_ADAPTERS[norm(c.route!)] });
   }
   for (const c of caps.filter((x) => x.domain === 'calculator')) {
     const a = await resolveCalculatorAdapter(c.sourceKey, c.title.en);
-    rows.push({ key: `calc:${c.sourceKey}`, kind: 'calculator', bus: c.computes, ai: !!a.aiCapabilityId, d3: !!a.blockId, d2: !!a.blockId, flow: !!a.flowNodeId });
+    rows.push({ key: `calc:${c.sourceKey}`, kind: 'calculator', bus: c.computes, live: c.computes, ai: !!a.aiCapabilityId, d3: !!a.blockId, d2: !!a.blockId, flow: !!a.flowNodeId });
   }
   for (const c of caps.filter((x) => x.source === 'uda:manifest.json')) {
     const route = c.route ?? '';
     const a = await resolveRouteAdapter(route, c.title.en);
     const b = a.blockId ? blockById(a.blockId) : null;
-    rows.push({ key: `uda:${c.sourceKey}`, kind: 'uda', bus: a.publishesBus, ai: !!a.aiCapabilityId, d3: !!b || route === '/shafts/' || route === '/cylinders/', d2: !!b || route === '/shafts/', flow: !!a.flowNodeId });
+    rows.push({ key: `uda:${c.sourceKey}`, kind: 'uda', bus: a.publishesBus, live: hasLiveValues(route), ai: !!a.aiCapabilityId, d3: !!b || route === '/shafts/' || route === '/cylinders/', d2: !!b || route === '/shafts/', flow: !!a.flowNodeId || !!PAGE_ADAPTERS[norm(route)] });
   }
   return rows;
 }

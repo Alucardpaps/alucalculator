@@ -79,7 +79,7 @@ export const GROUNDING_EXAMPLES: GroundingExample[] = [
   // ── navigation ──
   { id: 'nav-tr-1', domain: 'nav', lang: 'tr', request: 'kama hesabı sayfasını aç', plan: [{ tool: 'tool:keyway-connection', args: {} }] },
   { id: 'nav-en-1', domain: 'nav', lang: 'en', request: 'open the o-ring groove designer', plan: [{ tool: 'tool:o-ring', args: {} }] },
-  { id: 'nav-tr-2', domain: 'nav', lang: 'tr', request: 'tel halat seçimi', plan: [{ tool: 'tool:wire-rope', args: {} }] },
+  { id: 'nav-tr-2', domain: 'nav', lang: 'tr', request: 'tel halat seçimi', plan: [{ tool: 'tool:wire-rope', args: {} }], alts: [{ tool: 'engine:wire-rope' }] },
   { id: 'fea-en-1', domain: 'fea', lang: 'en', request: 'run a transient thermal FEA on my part', plan: [{ tool: 'fea:thermal-transient', args: {} }] },
 ];
 

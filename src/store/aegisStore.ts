@@ -36,12 +36,13 @@ async function tryEngineAgent(
   pathname: string,
   push: (m: AegisMessage) => void,
   navigate?: (href: string) => void,
+  plan?: import('@/lib/ai/tools/executor').PlanStep[],
 ): Promise<boolean> {
   const agent = await import('@/lib/ai/planner/agent');
   const quick = await agent.quickRoute(userText);
   // computing requests, and building floor plans (the plan engine draws, the AI only reads the brief)
   const isArch = quick.plan[0]?.tool === 'generator:arch-plan';
-  if (!quick.computeLike && !isArch) return false;
+  if (!plan && !quick.computeLike && !isArch) return false;
   const conn = getActiveConnection();
   const llm = conn.ready
     ? (messages: Parameters<typeof streamChat>[0]['messages'], o: { maxTokens: number; temperature: number }) =>
@@ -53,6 +54,7 @@ async function tryEngineAgent(
     pathname,
     pageContext: collectPageContext(),
     llm,
+    plan,
     // small local models get fewer, shorter capability cards
     cardBudget: conn.provider === 'ollama' ? 1800 : 3600,
   });
@@ -130,6 +132,8 @@ interface AegisState {
   send: (text: string, opts: AegisSendOptions) => Promise<void>;
   reset: () => void;
   requestCad: (target: AegisCadTarget, prompt: string) => void;
+  /** run an explicit engine plan a page built from its live values (facts card, no planning) */
+  runPlan: (text: string, plan: import('@/lib/ai/tools/executor').PlanStep[], opts: { language: string; pathname: string }) => Promise<void>;
   clearCadRequest: (id: number) => void;
 }
 
@@ -166,6 +170,18 @@ export const useAegisStore = create<AegisState>((set, get) => ({
   },
 
   requestCad: (target, prompt) => set({ cadRequest: { id: Date.now(), target, prompt } }),
+
+  runPlan: async (text, plan, { language, pathname }) => {
+    if (get().isThinking) return;
+    const push = (m: AegisMessage) => set((s) => ({ messages: [...s.messages, m] }));
+    push({ id: uid('user'), sender: 'user', text, timestamp: now() });
+    set({ isThinking: true, thinkingSteps: [] });
+    try {
+      await tryEngineAgent(text, language, pathname, push, undefined, plan);
+    } finally {
+      set({ isThinking: false });
+    }
+  },
   clearCadRequest: (id) => set((s) => (s.cadRequest?.id === id ? { cadRequest: null } : s)),
 
   send: async (text, { language, pathname, thinkingSteps = [], navigate }) => {

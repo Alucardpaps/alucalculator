@@ -33,6 +33,9 @@ import { useI18nStore } from '@/store/i18nStore';
 import { getFitsModuleStrings } from '@/locales/fitsModuleTranslations';
 import { t12 } from '@/locales/t12';
 import { useGlobalPrecision, formatEngineeringValue } from '@/components/calculator-kit/precisionUtils';
+import { usePathname } from 'next/navigation';
+import { usePageAdapter } from '@/lib/ai/pageAdapter';
+import { fitsReading, pressFitReading, type PressFitState } from '@/lib/ai/pageAdapters';
 
 const PRESET_FITS = {
     Clearance: [
@@ -214,6 +217,32 @@ ${t12(language, 'Standards', 'Standartlar')}: ISO 286-1:2010 · ISO 286-2 · DIN
         pfTolerancePair, pfCustomInterferenceUm, pfCustomInterferenceMaxUm, pfHubMaterialId, pfShaftMaterialId,
         pfAssemblyMethod, pfOperatingTorque, pfOperatingAxialForce
     ]);
+
+    // live values → parameter bus, AeGiS page context and the Bağla bar. One module serves /fits
+    // and /press-fit: the reading follows the active tab and is filed under the page's route.
+    const pagePath = usePathname() || '/fits/';
+    const pageRoute = pagePath.startsWith('/press-fit') ? '/press-fit/' : '/fits/';
+    const liveReading = useMemo(
+        () =>
+            mainTab === 'press-fit'
+                ? pressFitReading({
+                      route: pageRoute, contactDia: pfContactDia, contactLength: pfContactLength, hubOuterDia: pfHubOuterDia,
+                      tolerancePair: pfTolerancePair, torque: pfOperatingTorque, axialForce: pfOperatingAxialForce,
+                      r: pressFitResults as unknown as PressFitState['r'],
+                  })
+                : mainTab === 'fits'
+                  ? fitsReading({
+                        route: pageRoute, nominal: fitResults.nominalDia, holeStr: fitResults.holeStr, shaftStr: fitResults.shaftStr,
+                        fitType: String(fitResults.fitType), maxClearance: fitResults.maxClearance, minClearance: fitResults.minClearance,
+                    })
+                  : null,
+        [mainTab, pageRoute, pfContactDia, pfContactLength, pfHubOuterDia, pfTolerancePair, pfOperatingTorque, pfOperatingAxialForce, pressFitResults, fitResults],
+    );
+    usePageAdapter(liveReading, (key, value) => {
+        if (key === 'T') setPfOperatingTorque(Math.round(value));
+        if (key === 'd') setPfContactDia(value);
+        if (key === 'nominal') setNominalDia(value);
+    });
 
     const pfHubMat = PRESS_FIT_MATERIALS[pfHubMaterialId] || PRESS_FIT_MATERIALS.steel;
 

@@ -12,6 +12,8 @@ import {
     SpringKind,
     SpringHookType,
 } from '@/data/mechanical/springStandards';
+import { usePageAdapter } from '@/lib/ai/pageAdapter';
+import { springReading, type SpringState } from '@/lib/ai/pageAdapters';
 import { SpringBlueprint } from '@/components/visualizers/SpringBlueprint';
 import { useI18nStore } from '@/store/i18nStore';
 import { getSpringModuleStrings, SpringModuleStrings } from '@/locales/springModuleTranslations';
@@ -113,6 +115,19 @@ export default function AdvancedSpringModule() {
 
     const spring = useMemo(() => calculateHelicalSpring(inputs), [inputs]);
     const isExtension = springKind === 'extension';
+
+    // live values → parameter bus, AeGiS page context and the Bağla bar; F2 may follow a linked force
+    const liveReading = useMemo(
+        () =>
+            springReading({
+                springKind, d: wireDiameter, Dm: meanDiameter, L0: freeLength, n: activeCoils, F1: appliedForce1, F2: appliedForce2,
+                materialId, endType, spring: spring as unknown as SpringState['spring'],
+            }),
+        [springKind, wireDiameter, meanDiameter, freeLength, activeCoils, appliedForce1, appliedForce2, materialId, endType, spring],
+    );
+    usePageAdapter(liveReading, (key, value) => {
+        if (key === 'F2') setAppliedForce2(value);
+    });
 
     // Handle interactive drag force update from visualizer
     const handleForceChange = useCallback((newForce: number) => {
