@@ -19,12 +19,17 @@ import { robustParseAiJson, type AiJsonParseError } from './AegisGenerativeEngin
 import {
   BRIEF_SYSTEM_PROMPT,
   briefFromAi,
-  drawPlan,
   archLayers,
-  generateFloorPlan,
+  drawBuildingSet,
+  generateBuilding,
   parseBriefFromText,
+  programLines,
+  sheetLayers,
+  TYPOLOGY_NAMES,
   validateAiBrief,
   type DrawingBrief,
+  type PlanCheck,
+  type SheetInfo,
 } from './archPlan';
 import { generatePartDrawing } from './parts/partGenerators';
 import { traceImage, type TraceResult } from './trace/lineTracer';
@@ -47,6 +52,10 @@ export interface Generated2DCadDrawing {
   /** what the generator assumed (shown before / after drawing) */
   assumptions?: { tr: string; en: string }[];
   warnings?: { tr: string; en: string }[];
+  /** pre-drawing checks of a building (pass / fail / info, with tier + source) */
+  checks?: PlanCheck[];
+  /** sheets of a building drawing set (plans, sections, elevations, schedules) */
+  sheets?: SheetInfo[];
   /** methodology trace (AGENTS.md §6) */
   metadata?: { methodologyType: 'normative' | 'scientific' | 'heuristic'; standardReference: string; calculationHash?: string };
 }
@@ -365,26 +374,34 @@ export function generateDrawingFromBrief(brief: DrawingBrief, opts: { lang?: 'tr
   const lang = opts.lang ?? 'tr';
   const idPrefix = opts.idPrefix ?? `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   if (brief.kind === 'building' && brief.building) {
-    const model = generateFloorPlan(brief.building);
-    const entities = drawPlan(model, { lang, idPrefix });
-    const p = model.program;
+    const bm = generateBuilding(brief.building);
+    const set = drawBuildingSet(bm, { lang, idPrefix });
+    const p = bm.program;
+    const typ = TYPOLOGY_NAMES[p.typology ?? 'residential'];
+    const sheetList = set.sheets.map((s) => s.title).join(', ');
+    const failed = bm.checks.filter((c) => c.status === 'fail');
+    const progTr = programLines(p, true).join('; ');
+    const progEn = programLines(p, false).join('; ');
     return {
       name: brief.title,
-      entities,
-      layers: archLayers(),
-      standards: model.standards.map((s) => s.split(' — ')[0]),
+      entities: set.entities,
+      layers: [...archLayers(), ...sheetLayers()],
+      standards: bm.standards.map((s) => s.split(' — ')[0]),
       explanation: {
-        tr: `${p.floors} katlı yapı, kat başına ${p.unitsPerFloor} daire (${p.unitAreaM2} m² brüt, ${p.bedrooms}+1, ${p.bathrooms} banyo, ${p.wcs} WC, ${p.balconies} balkon). Çekirdek: ${p.lifts} asansör, ${p.mainStairs} ana merdiven, ${Math.min(2, p.fireStairs)} yangın merdiveni. Duvarlar, kapılar, pencereler, akslar, ölçüler ve antet düzenlenebilir CAD nesneleridir.`,
-        en: `${p.floors}-storey block, ${p.unitsPerFloor} flats per floor (${p.unitAreaM2} m² gross, ${p.bedrooms} bed, ${p.bathrooms} bath, ${p.wcs} WC, ${p.balconies} balcony). Core: ${p.lifts} lift, ${p.mainStairs} stair, ${Math.min(2, p.fireStairs)} fire stair. Walls, doors, windows, grid, dimensions and title block are editable CAD objects.`,
+        tr: `${p.floors} katlı ${typ.tr.toLocaleLowerCase('tr')} yapısı (${p.basements} bodrum). ${progTr}. Paftalar: ${sheetList}. Duvarlar (dış / iç / betonarme), kolonlar, akslar, kapı-pencere kodları, ölçüler ve tablolar düzenlenebilir CAD nesneleridir.`,
+        en: `${p.floors}-storey ${typ.en.toLowerCase()} building (${p.basements} basement(s)). ${progEn}. Sheets: ${sheetList}. Walls (ext / int / RC), columns, grid, door / window codes, dimensions and schedules are editable CAD objects.`,
       },
       features: [
-        `${p.floors} kat`, `${p.unitsPerFloor} daire/kat`, `${p.unitAreaM2} m²`, `${p.bedrooms}+1`,
+        typ.tr, `${p.floors} kat`, ...(p.basements ? [`${p.basements} bodrum`] : []),
+        ...(p.typology === 'residential' || p.typology === 'mixed' ? [`${p.unitsPerFloor} daire/kat`, `${p.unitAreaM2} m²`, `${p.bedrooms}+1`] : []),
         ...(p.lifts ? [`${p.lifts} asansör`] : []), ...(p.fireStairs ? [`${Math.min(2, p.fireStairs)} yangın merd.`] : []),
-        p.sheets === 'perFloor' ? `${p.floors} pafta` : 'Tipik kat',
+        `${set.sheets.length} pafta`,
       ],
-      assumptions: model.assumptions,
-      warnings: model.warnings,
-      metadata: { methodologyType: 'heuristic', standardReference: model.metadata.standardReference, calculationHash: model.metadata.calculationHash },
+      assumptions: bm.assumptions,
+      warnings: [...failed.map((c) => ({ tr: `${c.title.tr}: ${c.detail.tr}`, en: `${c.title.en}: ${c.detail.en}` })), ...bm.warnings],
+      checks: bm.checks,
+      sheets: set.sheets,
+      metadata: { methodologyType: 'heuristic', standardReference: bm.metadata.standardReference, calculationHash: bm.metadata.calculationHash },
     };
   }
   const part = generatePartDrawing(brief.part ?? { type: 'other', dims: {} }, idPrefix);
