@@ -14,6 +14,7 @@
 
 import type { BearingType } from '@/data/skfBearings';
 import { SKF_MASTER_CATALOG, SKFBearingRecord } from '@/data/mechanical/skfCatalogDatabase';
+import { DIN_471, DIN_472 } from '@/data/machiningStandards';
 
 export type MountingArrangementType =
     | 'locating'
@@ -176,9 +177,13 @@ function getLocknutData(d: number): {
  * Standard Circlip (Segman) lookup
  */
 function getCirclipData(d: number, D: number): { shaft: string; housing: string } {
+    // Ring thickness s from the DIN 471 / DIN 472 tables (was a three-step guess,
+    // wrong e.g. for d = 40, 70 and D = 30, 52).
+    const s471 = DIN_471.find((r) => r.d1 === d)?.s;
+    const s472 = DIN_472.find((r) => r.d1 === D)?.s;
     return {
-        shaft: `DIN 471 ${d}x${d <= 25 ? '1.2' : d <= 50 ? '1.5' : '2.0'}`,
-        housing: `DIN 472 ${D}x${D <= 35 ? '1.5' : D <= 62 ? '1.75' : '2.5'}`,
+        shaft: s471 != null ? `DIN 471 ${d}x${s471}` : `DIN 471 ${d} (non-standard size)`,
+        housing: s472 != null ? `DIN 472 ${D}x${s472}` : `DIN 472 ${D} (non-standard size)`,
     };
 }
 

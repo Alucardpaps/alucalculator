@@ -17,6 +17,7 @@
 import { EngineMetadata } from '@/engine/project/ProjectSchema';
 import { getStandardKeywayDimensions } from '@/lib/calculations/keywayConnection';
 import { keywayTolerances, formatZone } from '@/lib/calculations/keywayTolerances';
+import { DIN_471 } from '@/data/machiningStandards';
 import { betaFactors, din743Check, roughnessForGrade, type Din743Material, type NotchKind, type SteelClass } from './din743';
 
 // ============================================================================
@@ -337,7 +338,7 @@ const DIN6885_KEY_LENGTH_RANGE: Record<number, [number, number]> = {
  * Standard DIN 471 External Circlip groove dimensions based on shaft diameter
  */
 export function getStandardCirclipDIN471(diameter: number): { grooveDia: number; grooveWidth: number; thickness: number; maxAxialForceKN: number } {
-    const d = Math.round(Math.max(10, diameter));
+    const d = Math.round(Math.max(3, diameter));
     // Standard table mappings
     const table: Record<number, { d2: number; m: number; s: number; fn: number }> = {
         10: { d2: 9.6, m: 1.1, s: 1.0, fn: 2.5 },
@@ -366,16 +367,20 @@ export function getStandardCirclipDIN471(diameter: number): { grooveDia: number;
         100: { d2: 96.5, m: 3.15, s: 3.0, fn: 135.0 },
     };
 
-    if (table[d]) {
+    // Geometry (d2, m, s) always comes from the verified DIN 471:2011 table in
+    // machiningStandards (fasten.it / hc-maschinentechnik). fn (groove load capacity)
+    // is tabulated only for the rows above; other sizes get a Heuristic-tier 0.9·d kN.
+    const row = DIN_471.find((r) => r.d1 === d);
+    if (row) {
         return {
-            grooveDia: table[d].d2,
-            grooveWidth: table[d].m,
-            thickness: table[d].s,
-            maxAxialForceKN: table[d].fn
+            grooveDia: row.d2,
+            grooveWidth: row.m,
+            thickness: row.s,
+            maxAxialForceKN: table[d]?.fn ?? Number((d * 0.9).toFixed(1)),
         };
     }
 
-    // Fallback formula per DIN 471
+    // Not a DIN 471 size: Heuristic-tier estimate only (no standard groove exists).
     const grooveDepth = d <= 30 ? 0.05 * d : 0.04 * d;
     const s = d <= 25 ? 1.2 : (d <= 50 ? 1.75 : 2.5);
     return {
