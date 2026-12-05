@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseBriefFromText, generateBuilding, overlapArea, briefFromAi, validateAiBrief, summarizeBrief,
-  type BuildingModel, type PlanModel,
+  Builder, drawLevelSheet, type BuildingModel, type PlanModel,
 } from '@/engines/cad/archPlan';
 
 const area = (r: { x0: number; y0: number; x1: number; y1: number }) => (r.x1 - r.x0) * (r.y1 - r.y0);
@@ -168,4 +168,35 @@ describe('typologies — layouts', () => {
     expect(bm.levels.map((l) => l.level)).toEqual(['commercial', 'typical']);
     expect(kinds(bm.levels[0].model).filter((k) => k === 'shop')).toHaveLength(3);
   });
+});
+
+describe('typologies — construction-drawing layers', () => {
+  const briefs = {
+    residential: '5 katlı apartman, bodrum, her katta 4 daire, 110 m2, asansör, 2 yangın merdiveni',
+    school: '3 katlı okul, 24 derslik, 4 laboratuvar',
+    hospital: '4 katlı hastane, 12 poliklinik, 4 ameliyathane, 2 yatak asansörü',
+    mall: '2 katlı AVM, 24 mağaza, atrium, 2 yürüyen merdiven',
+  };
+  for (const [name, text] of Object.entries(briefs)) {
+    it(`${name}: wall classes, columns, shafts, furniture, codes, 3-tier dims, level marks`, () => {
+      const bm = generateBuilding(parseBriefFromText(text).building!);
+      for (const l of bm.levels) {
+        const b = new Builder(`t-${l.key}`);
+        drawLevelSheet(b, l.model, { lang: 'tr', title: l.title.tr, floors: l.floors, floorNames: l.floors.map(String), flatFloorNo: Math.max(1, l.floors[0]), storeyMm: bm.storeyMm });
+        const ents = b.out;
+        const on = (key: string) => ents.filter((e) => e.layerId === `layer-arch-${key}`);
+        for (const key of ['wall-ext', 'wall-int', 'rc-wall', 'rc-patt', 'cols', 'shaft', 'door-iden', 'levl', 'grid', 'dims', ...(l.model.openings.some((o) => o.kind === 'window') ? ['glaz-iden'] : [])]) expect(on(key).length, `${name}/${l.level}: ${key}`).toBeGreaterThan(0);
+        expect(on('furn').length + on('san').length, `${name}/${l.level}: furniture`).toBeGreaterThan(5);
+        expect(on('cols').filter((e) => e.geometry.type === 'HATCH')).toHaveLength(l.model.columns.length + 1); // + legend swatch
+        // three dimension tiers on every facade + interior room dims
+        expect(ents.filter((e) => e.geometry.type === 'DIMENSION').length).toBeGreaterThan(4 * 3);
+        // every coded opening has its tag
+        const tags = new Set(ents.filter((e) => e.geometry.type === 'TEXT' && (e.layerId.endsWith('-iden'))).map((e) => (e.geometry as { content: string }).content));
+        for (const o of l.model.openings) if (o.code) expect(tags.has(o.code)).toBe(true);
+        // light enough for the editor (≈ 7k entities for the whole sheet set)
+        expect(ents.length).toBeLessThan(3500);
+        expect(new Set(ents.map((e) => e.id)).size).toBe(ents.length);
+      }
+    });
+  }
 });

@@ -6,5 +6,5 @@ export { generateBarPlan, barModules, barLevels, barDims } from './layoutBar';
 export { generateBuilding, levelTitle, type BuildingModel, type BuildingLevel, type OpeningType } from './building';
 export { structuralGrid, applyStructure } from './structure';
 export { runChecks } from './checks';
-export { drawPlan, archLayers, ARCH_LAYERS, openingCut } from './draw';
+export { drawPlan, drawLevelSheet, drawTitleBlock, programLines, levelText, Builder, archLayers, ARCH_LAYERS, openingCut, TB_W, TB_H, type LevelSheetOptions } from './draw';
 export { wallOutline, overlapArea, type Rect } from './geometry';

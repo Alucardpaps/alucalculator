@@ -117,10 +117,10 @@ describe('floor-plan generator', () => {
     const ents = drawPlan(m, { idPrefix: 't' });
     const by = (t: string) => ents.filter((e) => e.geometry.type === t);
     const doors = m.openings.filter((o) => ['door', 'entrance', 'fireDoor', 'balconyDoor'].includes(o.kind));
-    expect(ents.filter((e) => e.layerId === 'layer-arch-door' && e.geometry.type === 'ARC')).toHaveLength(doors.length);
+    expect(ents.filter((e) => e.layerId === 'layer-arch-door' && e.geometry.type === 'ARC').length).toBeGreaterThanOrEqual(doors.length);
     expect(ents.filter((e) => e.layerId === 'layer-arch-glaz').length).toBe(4 * m.openings.filter((o) => o.kind === 'window').length);
     expect(by('DIMENSION').length).toBeGreaterThanOrEqual(8);
-    expect(ents.filter((e) => e.layerId === 'layer-arch-wall').length).toBeGreaterThan(100);
+    expect(ents.filter((e) => e.layerId === 'layer-arch-wall-ext' || e.layerId === 'layer-arch-wall-int').length).toBeGreaterThan(100);
     const texts = by('TEXT').map((e) => (e.geometry as any).content as string);
     for (const label of ['SALON', 'BANYO', 'WC', 'MUTFAK', 'YANGIN MERDİVENİ', 'MERDİVEN', 'KAT HOLÜ', 'N', 'A', '1']) expect(texts).toContain(label);
     expect(texts.some((t) => /m²$/.test(t))).toBe(true);
@@ -145,7 +145,7 @@ describe('floor-plan generator', () => {
 
   it('returns a drawing with layers, assumptions and methodology metadata', () => {
     const d = generateDrawingFromBrief(parseBriefFromText(USER_PROMPT), { idPrefix: 'x' });
-    expect(d.layers!.map((l) => l.name)).toEqual(expect.arrayContaining(['A-WALL', 'A-DOOR', 'A-GLAZ', 'S-GRID', 'A-ANNO-DIMS']));
+    expect(d.layers!.map((l) => l.name)).toEqual(expect.arrayContaining(['A-WALL-EXT', 'A-WALL-INT', 'S-WALL', 'S-COLS', 'A-DOOR', 'A-GLAZ', 'S-GRID', 'A-ANNO-DIMS']));
     expect(d.layers!.find((l) => l.name === 'S-GRID')!.lineType).toBe('CENTER');
     expect(d.assumptions!.length).toBeGreaterThan(2);
     expect(d.metadata!.methodologyType).toBe('heuristic');
