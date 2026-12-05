@@ -1,6 +1,10 @@
 export * from './brief';
 export * from './rules';
+export * from './model';
 export { generateFloorPlan, buildWalls, unitDimensions } from './layout';
-export type { PlanModel, PlanRoom, PlanOpening, PlanStair, PlanUnit, PlanBalcony, RoomKind } from './layout';
+export { generateBarPlan, barModules, barLevels, barDims } from './layoutBar';
+export { generateBuilding, levelTitle, type BuildingModel, type BuildingLevel, type OpeningType } from './building';
+export { structuralGrid, applyStructure } from './structure';
+export { runChecks } from './checks';
 export { drawPlan, archLayers, ARCH_LAYERS, openingCut } from './draw';
 export { wallOutline, overlapArea, type Rect } from './geometry';
