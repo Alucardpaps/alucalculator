@@ -103,3 +103,73 @@ describe('building model → 3D solids', () => {
     for (let i = 0; i < 30; i += 3) expect(Math.hypot(m.normals[i], m.normals[i + 1], m.normals[i + 2])).toBeCloseTo(1, 5);
   });
 });
+
+/** Pairwise overlap volume (mm³) of boxes from different members, ignoring touching faces. */
+function overlaps(items: Array<{ who: string; b: Box3 }>, tol = 0.5): Array<[string, string, number]> {
+  const s = [...items].sort((p, q) => p.b.x0 - q.b.x0);
+  const out: Array<[string, string, number]> = [];
+  for (let i = 0; i < s.length; i++) {
+    const a = s[i].b;
+    for (let j = i + 1; j < s.length && s[j].b.x0 < a.x1 - tol; j++) {
+      const b = s[j].b;
+      const dx = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+      const dy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+      const dz = Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0);
+      if (dx > tol && dy > tol && dz > tol && s[i].who !== s[j].who) out.push([s[i].who, s[j].who, dx * dy * dz]);
+    }
+  }
+  return out;
+}
+
+describe('3D members never overlap (columns and walls separate, trimmed at faces)', () => {
+  const cases = {
+    residential: '7 katlı apartman, her katta 4 daire, 110 m2, asansör, 2 yangın merdiveni, balkon',
+    uSchool: 'u şeklinde bir okul olsun onun ortası da bahçe olsun onun arkası ise spor salonu olsun. onun üstü de boş bahçe olsun sınıf sayısı 80 ve sınıflar 100 m2 olsun',
+    hospital: '4 katlı hastane, 12 poliklinik, 4 ameliyathane, 2 yatak asansörü',
+  };
+  for (const [name, text] of Object.entries(cases)) {
+    it(`${name}: zero overlap volume between any two members of a storey (incl. the slabs above / below)`, () => {
+      const bm = generateBuilding(parseBriefFromText(text).building!);
+      const groups = buildingSolids(bm);
+      const floors = [...new Set(groups.map((g) => g.floor))];
+      for (const f of floors) {
+        // this storey's members + the slab / roofs that bound it from above
+        const gs = groups.filter((g) => g.floor === f || (g.floor === f + 1 && (g.cls === 'slab' || g.cls === 'roof')));
+        const items = gs.flatMap((g) => g.boxes.map((b) => ({ who: g.key, b })));
+        const bad = overlaps(items);
+        expect(bad.slice(0, 5), `floor ${f}`).toEqual([]);
+      }
+    });
+  }
+
+  it('columns and walls on a level: zero plan intersection area (bbox and rectangle polygons)', () => {
+    const bm = generateBuilding(parseBriefFromText(cases.uSchool).building!);
+    const groups = buildingSolids(bm);
+    const cols = groups.find((g) => g.floor === 1 && g.cls === 'columns')!.boxes;
+    const walls = groups.filter((g) => g.floor === 1 && ['wallExt', 'wallInt', 'core', 'lift'].includes(g.cls)).flatMap((g) => g.boxes);
+    expect(cols.length).toBeGreaterThan(20);
+    let area = 0;
+    for (const c of cols) for (const w of walls) {
+      const dx = Math.min(c.x1, w.x1) - Math.max(c.x0, w.x0), dy = Math.min(c.y1, w.y1) - Math.max(c.y0, w.y0);
+      if (dx > 0 && dy > 0) area += dx * dy;
+    }
+    expect(area).toBe(0);
+    // …but they touch: most columns have a wall against a face
+    const touching = cols.filter((c) => walls.some((w) => (Math.abs(w.x1 - c.x0) < 1 || Math.abs(w.x0 - c.x1) < 1 || Math.abs(w.y1 - c.y0) < 1 || Math.abs(w.y0 - c.y1) < 1)
+      && Math.min(c.x1, w.x1) >= Math.max(c.x0, w.x0) && Math.min(c.y1, w.y1) >= Math.max(c.y0, w.y0)));
+    expect(touching.length / cols.length).toBeGreaterThan(0.5);
+  });
+
+  it('U school: no slab over the courtyard, the sports hall gets its own roof', () => {
+    const bm = generateBuilding(parseBriefFromText(cases.uSchool).building!);
+    const groups = buildingSolids(bm);
+    const court = bm.levels[0].model.site!.courtyard!;
+    const mid = { x: (court.x0 + court.x1) / 2, y: (court.y0 + court.y1) / 2 };
+    for (const g of groups) for (const b of g.boxes) expect(mid.x > b.x0 && mid.x < b.x1 && mid.y > b.y0 && mid.y < b.y1, g.key).toBe(false);
+    const hall = bm.levels[0].model.site!.annexes[0].hall;
+    const low = groups.find((g) => g.key === '0-roof-low');
+    expect(low).toBeTruthy();
+    const hx = (hall.x0 + hall.x1) / 2, hy = (hall.y0 + hall.y1) / 2;
+    expect(low!.boxes.some((b) => hx > b.x0 && hx < b.x1 && hy > b.y0 && hy < b.y1 && b.z1 === bm.storeyMm)).toBe(true);
+  });
+});

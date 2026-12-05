@@ -151599,5 +151599,70 @@
     "ja": "プログラムが収まるよう配置が決めます。固定するには値を入力",
     "ko": "프로그램이 들어가도록 배치가 결정합니다. 고정하려면 값을 입력하세요",
     "ar": "يختاره التخطيط ليتسع البرنامج؛ اكتب قيمة لتثبيته"
+  },
+  "Merge all": {
+    "tr": "Tümünü birleştir",
+    "de": "Alles vereinigen",
+    "es": "Unir todo",
+    "fr": "Tout fusionner",
+    "it": "Unisci tutto",
+    "pt": "Unir tudo",
+    "ru": "Объединить всё",
+    "zh": "全部合并",
+    "ja": "すべて結合",
+    "ko": "모두 병합",
+    "ar": "دمج الكل"
+  },
+  "Split the merged building back into its members (walls, columns, slabs …)": {
+    "tr": "Birleşik binayı yeniden elemanlarına ayır (duvar, kolon, döşeme …)",
+    "de": "Das vereinigte Gebäude wieder in seine Bauteile trennen (Wände, Stützen, Decken …)",
+    "es": "Separar el edificio unido en sus elementos (muros, pilares, forjados …)",
+    "fr": "Séparer le bâtiment fusionné en ses éléments (murs, poteaux, dalles …)",
+    "it": "Separa l’edificio unito nei suoi elementi (muri, pilastri, solai …)",
+    "pt": "Separar o edifício unido nos seus elementos (paredes, pilares, lajes …)",
+    "ru": "Разделить объединённое здание на элементы (стены, колонны, плиты …)",
+    "zh": "将合并的建筑拆回构件（墙、柱、楼板……）",
+    "ja": "結合した建物を部材に戻す（壁・柱・スラブ…）",
+    "ko": "병합된 건물을 부재(벽, 기둥, 슬래브 …)로 다시 분리",
+    "ar": "فصل المبنى المدمج إلى عناصره (جدران، أعمدة، بلاطات …)"
+  },
+  "Merge all building members into one solid (undoable; members are kept hidden)": {
+    "tr": "Tüm bina elemanlarını tek katıda birleştir (geri alınabilir; elemanlar gizli olarak kalır)",
+    "de": "Alle Bauteile zu einem Körper vereinigen (rückgängig machbar; Bauteile bleiben verborgen erhalten)",
+    "es": "Unir todos los elementos en un sólido (se puede deshacer; los elementos se conservan ocultos)",
+    "fr": "Fusionner tous les éléments en un solide (annulable ; les éléments restent masqués)",
+    "it": "Unisci tutti gli elementi in un solido (annullabile; gli elementi restano nascosti)",
+    "pt": "Unir todos os elementos num sólido (pode desfazer; os elementos ficam ocultos)",
+    "ru": "Объединить все элементы здания в одно тело (можно отменить; элементы сохраняются скрытыми)",
+    "zh": "将所有建筑构件合并为一个实体（可撤销；构件隐藏保留）",
+    "ja": "建物の全部材を1つのソリッドに結合（元に戻せます。部材は非表示で残ります）",
+    "ko": "모든 건물 부재를 하나의 솔리드로 병합 (실행 취소 가능, 부재는 숨김 상태로 유지)",
+    "ar": "دمج جميع عناصر المبنى في مجسم واحد (قابل للتراجع؛ تبقى العناصر مخفية)"
+  },
+  "Split this level back into its members": {
+    "tr": "Bu katı yeniden elemanlarına ayır",
+    "de": "Dieses Geschoss wieder in seine Bauteile trennen",
+    "es": "Separar esta planta en sus elementos",
+    "fr": "Séparer ce niveau en ses éléments",
+    "it": "Separa questo piano nei suoi elementi",
+    "pt": "Separar este piso nos seus elementos",
+    "ru": "Разделить этот этаж на элементы",
+    "zh": "将此楼层拆回构件",
+    "ja": "この階を部材に戻す",
+    "ko": "이 층을 부재로 다시 분리",
+    "ar": "فصل هذا الطابق إلى عناصره"
+  },
+  "Merge this level into one solid (undoable)": {
+    "tr": "Bu katı tek katıda birleştir (geri alınabilir)",
+    "de": "Dieses Geschoss zu einem Körper vereinigen (rückgängig machbar)",
+    "es": "Unir esta planta en un sólido (se puede deshacer)",
+    "fr": "Fusionner ce niveau en un solide (annulable)",
+    "it": "Unisci questo piano in un solido (annullabile)",
+    "pt": "Unir este piso num sólido (pode desfazer)",
+    "ru": "Объединить этот этаж в одно тело (можно отменить)",
+    "zh": "将此楼层合并为一个实体（可撤销）",
+    "ja": "この階を1つのソリッドに結合（元に戻せます）",
+    "ko": "이 층을 하나의 솔리드로 병합 (실행 취소 가능)",
+    "ar": "دمج هذا الطابق في مجسم واحد (قابل للتراجع)"
   }
 }

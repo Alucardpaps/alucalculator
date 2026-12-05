@@ -283,7 +283,7 @@ class AutoSaveManager {
     /**
      * Checks if a previous unrecovered auto-save session exists in IndexedDB
      */
-    public async checkForRecoverySession(): Promise<{
+    public async checkForRecoverySession(opts: { include2d?: boolean } = {}): Promise<{
         hasSession: boolean;
         timestamp?: number;
         entityCount?: number;
@@ -299,8 +299,11 @@ class AutoSaveManager {
                 designPartCount = useDesignStore.getState().parts?.length || 0;
             } catch {}
 
-            const currentCount = (cad.entities?.length || 0) + designPartCount;
-            const savedCadCount = record.project.cad2d?.entities?.length || 0;
+            // pages without the 2D editor compare the 3D parts only (the 2D drawing is restored
+            // automatically when the 2D editor opens)
+            const with2d = opts.include2d !== false;
+            const currentCount = (with2d ? cad.entities?.length || 0 : 0) + designPartCount;
+            const savedCadCount = with2d ? record.project.cad2d?.entities?.length || 0 : 0;
             const saved3dCount = record.project.design3d?.parts?.length || 0;
             const totalSaved = savedCadCount + saved3dCount;
 

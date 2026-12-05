@@ -45,7 +45,7 @@ export function SaveStatusIndicator({ compact = false, restore2d = false }: { co
                 hide = setTimeout(() => setAutoRestored(null), 8000);
                 return { hasSession: false } as Awaited<ReturnType<typeof autoSaveManager.checkForRecoverySession>>;
             }
-            return autoSaveManager.checkForRecoverySession();
+            return autoSaveManager.checkForRecoverySession({ include2d: restore2d });
         }).then((res) => {
             if (res.hasSession && res.project && res.timestamp && res.entityCount) {
                 setRecoveryNotice({
