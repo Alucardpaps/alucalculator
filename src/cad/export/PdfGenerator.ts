@@ -12,7 +12,7 @@
  * ISO 128 line weights, and support for all geometric primitives.
  */
 
-import { PDFDocument, rgb, StandardFonts, RGB, degrees, type PDFFont, type PDFPage } from 'pdf-lib';
+import { PDFDocument, rgb, StandardFonts, RGB, degrees, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, type PDFFont, type PDFPage } from 'pdf-lib';
 import type { CadEntity, Layer, Point } from '../kernel/types';
 import type { Primitive } from '../kernel/primitiveTypes';
 import { geometryPrimitives, primitiveBounds } from '../kernel/primitives';
@@ -35,9 +35,12 @@ export interface TitleBlockData {
     scale?: string;
 }
 
+/** Cut sheets (DIN EN ISO 5457) and roll media for large-format plotters. */
+export type PdfPaperSize = 'A4' | 'A3' | 'A2' | 'A1' | 'A0' | 'Letter' | 'ROLL_A1' | 'ROLL_A0' | 'ROLL_914';
+
 export interface PdfPlotOptions {
     worldBounds?: { minX: number; minY: number; maxX: number; maxY: number };
-    paperSize?: 'A4' | 'A3' | 'A2' | 'A1' | 'Letter';
+    paperSize?: PdfPaperSize;
     orientation?: 'LANDSCAPE' | 'PORTRAIT';
     scale?: 'FIT' | '1:1' | '1:2' | '1:5' | '1:10' | '2:1' | '5:1' | string;
     showTitleBlock?: boolean;
@@ -46,6 +49,8 @@ export interface PdfPlotOptions {
     titleBlockData?: TitleBlockData;
     /** unit the canvas shows dimension values in */
     displayUnits?: string;
+    /** upper bound on generated pages when a fixed scale has to be tiled (default 64) */
+    maxPages?: number;
 }
 
 const PAPER_SIZES_PT: Record<string, [number, number]> = {
@@ -53,11 +58,181 @@ const PAPER_SIZES_PT: Record<string, [number, number]> = {
     'A3': [841.89, 1190.55],    // 297 x 420 mm
     'A2': [1190.55, 1683.78],   // 420 x 594 mm
     'A1': [1683.78, 2383.94],   // 594 x 841 mm
+    'A0': [2383.94, 3370.39],   // 841 x 1189 mm
     'Letter': [612, 792]        // 8.5 x 11 inch
 };
 
+/** roll widths in mm (A1 / A0 rolls and the common 36" plotter roll) */
+export const ROLL_WIDTH_MM: Record<string, number> = { ROLL_A1: 594, ROLL_A0: 841, ROLL_914: 914 };
+
 // 1 mm = 2.834645 points
 const MM_TO_PT = 2.834645;
+/** PDF implementation limit for a page side: 14 400 pt = 200 in ≈ 5080 mm (ISO 32000-1 Annex C) */
+export const MAX_PAGE_PT = 14400;
+/** overlap between neighbouring tiles / roll segments, on paper */
+const TILE_OVERLAP_MM = 10;
+
+/** preferred reduction scales (ISO 5455), used to pick a readable scale when a roll is fitted */
+const STANDARD_DENOMINATORS = [1, 2, 5, 10, 20, 25, 50, 75, 100, 125, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 50000];
+
+interface Rect { x: number; y: number; width: number; height: number }
+interface WorldBox { minX: number; minY: number; maxX: number; maxY: number }
+
+/** One output page: its size, frame, the drawing window in pt and the world window shown there. */
+export interface PlotTile {
+    pageW: number;
+    pageH: number;
+    plot: Rect;
+    /** where the world window lands on the page (pt) — content is clipped to it on tiled output */
+    draw: Rect;
+    win: WorldBox;
+    row: number;
+    col: number;
+    rows: number;
+    cols: number;
+    /** title-block rectangle (pt) */
+    tb: Rect;
+}
+
+export interface PlotPlan {
+    tiles: PlotTile[];
+    /** pt per world mm */
+    k: number;
+    scaleLabel: string;
+    /** true when more than one page is needed or roll media is used */
+    tiled: boolean;
+    roll: boolean;
+}
+
+function parseScale(s: string | undefined): number | null {
+    if (!s || s === 'FIT') return null;
+    const parts = s.split(':');
+    if (parts.length !== 2) return null;
+    const num = parseFloat(parts[0]);
+    const den = parseFloat(parts[1]);
+    return num > 0 && den > 0 ? num / den : null;
+}
+
+function ratioLabel(r: number): string {
+    if (r >= 1) return `${+r.toFixed(2)}:1`;
+    return `1:${+(1 / r).toFixed(r > 0.1 ? 1 : 0)}`;
+}
+
+/**
+ * Lays a drawing out on paper. Pure — no pdf-lib calls — so the page plan is unit-testable.
+ *  - Cut sheet + FIT, or a fixed scale that fits → one page, centred (unchanged behaviour).
+ *  - Cut sheet + fixed scale that does not fit → tiled pages with overlap and match marks.
+ *  - Roll media → page height = roll width, length grows with the drawing at the chosen scale;
+ *    FIT picks the largest standard scale that fits across the roll; anything over the
+ *    14 400 pt PDF page limit is split into consecutive roll segments.
+ */
+export function planPlot(world: WorldBox, options: PdfPlotOptions = {}): PlotPlan {
+    const paperKey = options.paperSize || 'A4';
+    const showTB = options.showTitleBlock ?? true;
+    const marginL = 20 * MM_TO_PT, marginR = 10 * MM_TO_PT, marginT = 10 * MM_TO_PT, marginB = 10 * MM_TO_PT;
+    const innerPad = 15 * MM_TO_PT;
+    const tbWFull = 180 * MM_TO_PT;
+    const tbH = 36 * MM_TO_PT;
+    const ov = TILE_OVERLAP_MM * MM_TO_PT;
+    const maxPages = Math.max(1, options.maxPages ?? 64);
+    const worldW = Math.max(10, world.maxX - world.minX);
+    const worldH = Math.max(10, world.maxY - world.minY);
+    const requested = parseScale(options.scale);
+
+    const rollMm = ROLL_WIDTH_MM[paperKey];
+    if (rollMm) {
+        const pageH = rollMm * MM_TO_PT;
+        const plotH = pageH - marginT - marginB;
+        const availH = plotH - innerPad * 2;
+        // FIT on a roll: the largest standard reduction that fits across the roll
+        let ratio = requested;
+        if (ratio == null) {
+            const fit = availH / (worldH * MM_TO_PT);
+            ratio = fit >= 1 ? 1 : 1 / (STANDARD_DENOMINATORS.find((d) => 1 / d <= fit) ?? Math.ceil(1 / fit));
+        }
+        const k = ratio * MM_TO_PT;
+        const contentH = worldH * k;
+        const rows = contentH <= availH ? 1 : Math.ceil((contentH - ov) / (availH - ov));
+        // title block sits at the right end of every segment, beside the drawing
+        const tbW = showTB ? tbWFull : 0;
+        const fixedLen = marginL + innerPad * 2 + (showTB ? tbW + innerPad : 0) + marginR;
+        const maxContent = MAX_PAGE_PT - fixedLen;
+        const contentW = worldW * k;
+        const cols = contentW <= maxContent ? 1 : Math.ceil((contentW - ov) / (maxContent - ov));
+        if (rows * cols > maxPages) throw new Error(`Plot needs ${rows * cols} roll segments at ${ratioLabel(ratio)} — choose a smaller scale.`);
+        const segW = cols === 1 ? contentW : (contentW - ov) / cols + ov;
+        const segH = rows === 1 ? contentH : (contentH - ov) / rows + ov;
+        const pageW = Math.max(pageH, fixedLen + segW);
+        const tiles: PlotTile[] = [];
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                const plot = { x: marginL, y: marginB, width: pageW - marginL - marginR, height: plotH };
+                const drawW = segW, drawH = rows === 1 ? contentH : segH;
+                const draw = {
+                    x: marginL + innerPad,
+                    y: marginB + innerPad + (rows === 1 ? (availH - contentH) / 2 : 0),
+                    width: drawW,
+                    height: drawH,
+                };
+                const wx0 = world.minX + (c * (segW - ov)) / k;
+                const wyTop = world.maxY - (r * (segH - ov)) / k;
+                const win = { minX: wx0, maxX: wx0 + drawW / k, minY: wyTop - drawH / k, maxY: wyTop };
+                const tb = { x: plot.x + plot.width - tbW, y: plot.y, width: tbW, height: tbH };
+                tiles.push({ pageW, pageH, plot, draw, win, row: r, col: c, rows, cols, tb });
+            }
+        }
+        return { tiles, k, scaleLabel: ratioLabel(ratio), tiled: true, roll: true };
+    }
+
+    // cut sheet
+    let [paperW, paperH] = PAPER_SIZES_PT[paperKey] || PAPER_SIZES_PT['A4'];
+    if ((options.orientation || 'LANDSCAPE') === 'LANDSCAPE') {
+        [paperW, paperH] = [Math.max(paperW, paperH), Math.min(paperW, paperH)];
+    } else {
+        [paperW, paperH] = [Math.min(paperW, paperH), Math.max(paperW, paperH)];
+    }
+    const tbW = Math.min(tbWFull, paperW - marginL - marginR);
+    const plot = { x: marginL, y: marginB, width: paperW - marginL - marginR, height: paperH - marginT - marginB };
+    const tb = { x: plot.x + plot.width - tbW, y: plot.y, width: tbW, height: tbH };
+    const availW = plot.width - innerPad * 2;
+    const availH = plot.height - innerPad * 2 - (showTB ? tbH * 0.5 : 0);
+
+    const k = requested == null ? Math.min(availW / worldW, availH / worldH) : requested * MM_TO_PT;
+    const scaleLabel = requested == null ? `1:${(MM_TO_PT / k).toFixed(1)}` : (options.scale as string);
+    const scaledW = worldW * k, scaledH = worldH * k;
+
+    if (scaledW <= availW + 1e-6 && scaledH <= availH + 1e-6) {
+        // single page, centred (original layout)
+        const ox = plot.x + (plot.width - scaledW) / 2;
+        const oy = plot.y + (plot.height + (showTB ? tbH * 0.4 : 0) - scaledH) / 2;
+        const draw = { x: ox, y: oy, width: scaledW, height: scaledH };
+        return {
+            tiles: [{ pageW: paperW, pageH: paperH, plot, draw, win: { minX: world.minX, minY: world.minY, maxX: world.minX + worldW, maxY: world.minY + worldH }, row: 0, col: 0, rows: 1, cols: 1, tb }],
+            k, scaleLabel, tiled: false, roll: false,
+        };
+    }
+
+    // fixed scale larger than the sheet → tile; the title-block band is kept free of drawing
+    const tileW = availW;
+    const tileH = plot.height - innerPad * 2 - (showTB ? tbH : 0);
+    const cols = Math.max(1, Math.ceil((scaledW - ov) / (tileW - ov)));
+    const rows = Math.max(1, Math.ceil((scaledH - ov) / (tileH - ov)));
+    if (rows * cols > maxPages) throw new Error(`Plot needs ${rows * cols} ${paperKey} sheets at ${scaleLabel} — choose a smaller scale, a larger sheet or roll paper.`);
+    // centre the tile grid over the drawing
+    const coverW = cols * (tileW - ov) + ov, coverH = rows * (tileH - ov) + ov;
+    const gx0 = world.minX - (coverW - scaledW) / 2 / k;
+    const gyTop = world.maxY + (coverH - scaledH) / 2 / k;
+    const tiles: PlotTile[] = [];
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+            const draw = { x: plot.x + innerPad, y: plot.y + innerPad + (showTB ? tbH : 0), width: tileW, height: tileH };
+            const wx0 = gx0 + (c * (tileW - ov)) / k;
+            const wyTop = gyTop - (r * (tileH - ov)) / k;
+            tiles.push({ pageW: paperW, pageH: paperH, plot, draw, win: { minX: wx0, maxX: wx0 + tileW / k, minY: wyTop - tileH / k, maxY: wyTop }, row: r, col: c, rows, cols, tb });
+        }
+    }
+    return { tiles, k, scaleLabel, tiled: true, roll: false };
+}
 
 export async function generatePDF(
     entities: CadEntity[],
@@ -66,248 +241,169 @@ export async function generatePDF(
     options: PdfPlotOptions = {}
 ): Promise<Uint8Array> {
     const pdfDoc = await PDFDocument.create();
-
-    // ─────────────────────────────────────────────────────────────
-    // 1. PAGE SETUP & ORIENTATION
-    // ─────────────────────────────────────────────────────────────
-    const paperKey = options.paperSize || 'A4';
-    let [paperW, paperH] = PAPER_SIZES_PT[paperKey] || PAPER_SIZES_PT['A4'];
-    const orientation = options.orientation || 'LANDSCAPE';
-    if (orientation === 'LANDSCAPE') {
-        [paperW, paperH] = [Math.max(paperW, paperH), Math.min(paperW, paperH)];
-    } else {
-        [paperW, paperH] = [Math.min(paperW, paperH), Math.max(paperW, paperH)];
-    }
-
-    const page = pdfDoc.addPage([paperW, paperH]);
     const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
     const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-
-    // Margin standard: 20mm left for binding, 10mm top/right/bottom
-    const marginL = 20 * MM_TO_PT;
-    const marginR = 10 * MM_TO_PT;
-    const marginT = 10 * MM_TO_PT;
-    const marginB = 10 * MM_TO_PT;
 
     const showTB = options.showTitleBlock ?? true;
     const showBorder = options.showGridBorder ?? true;
     const colorMode = options.colorMode || 'MONOCHROME';
 
-    // ISO 7200 Title Block dimensions: width 180mm, height 36mm
-    const tbW = Math.min(180 * MM_TO_PT, paperW - marginL - marginR);
-    const tbH = 36 * MM_TO_PT;
-
-    // Available drawing plot area
-    const plotArea = {
-        x: marginL,
-        y: marginB,
-        width: paperW - marginL - marginR,
-        height: paperH - marginT - marginB,
-    };
-
-    // ─────────────────────────────────────────────────────────────
-    // 2. WORLD BOUNDS & SCALE CALCULATION
-    // ─────────────────────────────────────────────────────────────
     // everything is plotted from the shared primitive decomposition (exactly as drawn)
     const layerMap = new Map<string, Layer>(layers.map((l) => [l.id, l]));
     const plotted = entities
         .filter((e) => e && e.isVisible !== false && e.geometry && isLayerShown(layerMap.get(e.layerId)))
-        .map((e) => ({ e, prims: geometryPrimitives(e.geometry, options.displayUnits ?? 'mm') }));
+        .map((e) => {
+            const prims = geometryPrimitives(e.geometry, options.displayUnits ?? 'mm');
+            return { e, prims, bb: primitiveBounds(prims) };
+        });
     const wb = options.worldBounds ?? primitiveBounds(plotted.flatMap((x) => x.prims));
     let minX = wb?.minX ?? Infinity, minY = wb?.minY ?? Infinity, maxX = wb?.maxX ?? -Infinity, maxY = wb?.maxY ?? -Infinity;
-
     if (!Number.isFinite(minX) || !Number.isFinite(maxX) || minX >= maxX || minY >= maxY) {
         minX = 0; maxX = 100; minY = 0; maxY = 100;
     }
 
-    const worldWidth = Math.max(10, maxX - minX);
-    const worldHeight = Math.max(10, maxY - minY);
-
-    // Padding inside drawing area (15mm)
-    const innerPad = 15 * MM_TO_PT;
-    const availW = plotArea.width - innerPad * 2;
-    // Reserved height considering title block at bottom-right
-    const availH = plotArea.height - innerPad * 2 - (showTB ? tbH * 0.5 : 0);
-
-    let scalePtPerMm = 1.0;
-    let actualScaleRatio = '1:1';
-
-    const reqScale = options.scale || 'FIT';
-    if (reqScale === 'FIT') {
-        const fitScale = Math.min(availW / worldWidth, availH / worldHeight);
-        scalePtPerMm = fitScale;
-        actualScaleRatio = `1:${(MM_TO_PT / fitScale).toFixed(1)}`;
-    } else {
-        const parts = reqScale.split(':');
-        if (parts.length === 2) {
-            const num = parseFloat(parts[0]);
-            const den = parseFloat(parts[1]);
-            if (num > 0 && den > 0) {
-                scalePtPerMm = (num / den) * MM_TO_PT;
-                actualScaleRatio = reqScale;
-            }
-        }
-    }
-
-    const scaledW = worldWidth * scalePtPerMm;
-    const scaledH = worldHeight * scalePtPerMm;
-
-    // Centered in drawing sheet
-    const originX = plotArea.x + (plotArea.width - scaledW) / 2;
-    const originY = plotArea.y + (plotArea.height + (showTB ? tbH * 0.4 : 0) - scaledH) / 2;
-
-    const toPdf = (p: Point): Point => ({
-        x: originX + (p.x - minX) * scalePtPerMm,
-        y: originY + (p.y - minY) * scalePtPerMm,
-    });
-
-    // ─────────────────────────────────────────────────────────────
-    // 3. DRAWING SHEET BORDER & GRID ZONES (DIN EN ISO 5457)
-    // ─────────────────────────────────────────────────────────────
-    if (showBorder) {
-        // Outer raw paper boundary
-        page.drawRectangle({
-            x: 5 * MM_TO_PT,
-            y: 5 * MM_TO_PT,
-            width: paperW - 10 * MM_TO_PT,
-            height: paperH - 10 * MM_TO_PT,
-            borderColor: rgb(0.7, 0.7, 0.7),
-            borderWidth: 0.3,
-        });
-
-        // Inner active drawing frame (0.7mm thick border)
-        page.drawRectangle({
-            x: plotArea.x,
-            y: plotArea.y,
-            width: plotArea.width,
-            height: plotArea.height,
-            borderColor: rgb(0, 0, 0),
-            borderWidth: 1.5,
-        });
-
-        // Grid zone reference letters and numbers (A, B, C, D / 1, 2, 3, 4, 5, 6)
-        const cols = 6;
-        const rows = 4;
-        const colW = plotArea.width / cols;
-        const rowH = plotArea.height / rows;
-
-        for (let i = 0; i < cols; i++) {
-            const numStr = (i + 1).toString();
-            const posX = plotArea.x + colW * i + colW / 2 - 3;
-            page.drawText(numStr, { x: posX, y: paperH - marginT + 3, size: 7, font: boldFont, color: rgb(0.3, 0.3, 0.3) });
-            page.drawText(numStr, { x: posX, y: marginB - 8, size: 7, font: boldFont, color: rgb(0.3, 0.3, 0.3) });
-        }
-
-        const letters = ['A', 'B', 'C', 'D'];
-        for (let j = 0; j < rows; j++) {
-            const letStr = letters[j] || '';
-            const posY = plotArea.y + plotArea.height - (rowH * j + rowH / 2 + 3);
-            page.drawText(letStr, { x: marginL - 10, y: posY, size: 7, font: boldFont, color: rgb(0.3, 0.3, 0.3) });
-            page.drawText(letStr, { x: paperW - marginR + 3, y: posY, size: 7, font: boldFont, color: rgb(0.3, 0.3, 0.3) });
-        }
-    }
-
-    // ─────────────────────────────────────────────────────────────
-    // 4. VECTOR ENTITY RENDERING (ISO 128 LINE WEIGHTS)
-    // ─────────────────────────────────────────────────────────────
+    const plan = planPlot({ minX, minY, maxX, maxY }, options);
+    const k = plan.k;
+    const total = plan.tiles.length;
     const contourColor = colorMode === 'COLOR' ? rgb(0.2, 0.4, 0.8) : rgb(0, 0, 0);
     const thinColor = colorMode === 'COLOR' ? rgb(0.4, 0.4, 0.4) : rgb(0.1, 0.1, 0.1);
     const thickWeight = 1.4; // ~0.50 mm (ISO 128 outline)
     const thinWeight = 0.7;  // ~0.25 mm (ISO 128 extension/hatch)
+    const grey = rgb(0.3, 0.3, 0.3);
 
-    const plotter = new PdfPlotter(page, toPdf, scalePtPerMm, font, boldFont);
-    for (const { e, prims } of plotted) {
-        const annotation = e.geometry.type === 'DIMENSION' || e.geometry.type === 'LEADER' || e.geometry.type === 'TEXT';
-        const color = colorMode === 'COLOR' ? hexToPdfRgb(e.color || '#000000') : annotation ? thinColor : contourColor;
-        const layerLt = layerMap.get(e.layerId)?.lineType;
-        for (const p of prims) plotter.draw(p, color, p.style === 'continuous' && !annotation ? thickWeight : thinWeight, layerLt);
-    }
+    plan.tiles.forEach((t, idx) => {
+        const page = pdfDoc.addPage([t.pageW, t.pageH]);
+        const { plot } = t;
+        const toPdf = (p: Point): Point => ({ x: t.draw.x + (p.x - t.win.minX) * k, y: t.draw.y + (p.y - t.win.minY) * k });
 
-    // ─────────────────────────────────────────────────────────────
-    // 5. ISO 7200 OFFICIAL TITLE BLOCK (ANTET)
-    // ─────────────────────────────────────────────────────────────
-    if (showTB) {
-        const d = options.titleBlockData || {};
-        const bx = plotArea.x + plotArea.width - tbW;
-        const by = plotArea.y;
+        // ── sheet border & grid zones (DIN EN ISO 5457) ──
+        if (showBorder) {
+            page.drawRectangle({ x: 5 * MM_TO_PT, y: 5 * MM_TO_PT, width: t.pageW - 10 * MM_TO_PT, height: t.pageH - 10 * MM_TO_PT, borderColor: rgb(0.7, 0.7, 0.7), borderWidth: 0.3 });
+            page.drawRectangle({ x: plot.x, y: plot.y, width: plot.width, height: plot.height, borderColor: rgb(0, 0, 0), borderWidth: 1.5 });
+            // zones of roughly 50 mm (A-sizes use 6×4 on the original layout; long rolls get more columns)
+            const cols = plan.roll ? Math.max(6, Math.round(plot.width / (100 * MM_TO_PT))) : 6;
+            const rows = plan.roll ? Math.max(4, Math.round(plot.height / (100 * MM_TO_PT))) : 4;
+            const colW = plot.width / cols, rowH = plot.height / rows;
+            for (let i = 0; i < cols; i++) {
+                const numStr = (i + 1).toString();
+                const posX = plot.x + colW * i + colW / 2 - 3;
+                page.drawText(numStr, { x: posX, y: plot.y + plot.height + 3, size: 7, font: boldFont, color: grey });
+                page.drawText(numStr, { x: posX, y: plot.y - 8, size: 7, font: boldFont, color: grey });
+            }
+            for (let j = 0; j < rows; j++) {
+                const letStr = String.fromCharCode(65 + (j % 26));
+                const posY = plot.y + plot.height - (rowH * j + rowH / 2 + 3);
+                page.drawText(letStr, { x: plot.x - 10, y: posY, size: 7, font: boldFont, color: grey });
+                page.drawText(letStr, { x: plot.x + plot.width + 3, y: posY, size: 7, font: boldFont, color: grey });
+            }
+        }
 
-        // Title block boundary box (1.5pt thick border)
-        page.drawRectangle({
-            x: bx,
-            y: by,
-            width: tbW,
-            height: tbH,
-            borderColor: rgb(0, 0, 0),
-            borderWidth: 1.5,
-            color: rgb(1, 1, 1), // Opaque white background
-        });
+        // ── vector entities (ISO 128 line weights), clipped to this page's window on tiled output ──
+        const pad = 2 / k; // text / line caps may stick out of a primitive box slightly
+        if (plan.tiled) page.pushOperators(pushGraphicsState(), rectangle(t.draw.x, t.draw.y, t.draw.width, t.draw.height), clip(), endPath());
+        const plotter = new PdfPlotter(page, toPdf, k, font, boldFont);
+        for (const { e, prims, bb } of plotted) {
+            if (plan.tiled && bb && (bb.maxX < t.win.minX - pad || bb.minX > t.win.maxX + pad || bb.maxY < t.win.minY - pad || bb.minY > t.win.maxY + pad)) continue;
+            const annotation = e.geometry.type === 'DIMENSION' || e.geometry.type === 'LEADER' || e.geometry.type === 'TEXT';
+            const color = colorMode === 'COLOR' ? hexToPdfRgb(e.color || '#000000') : annotation ? thinColor : contourColor;
+            const layerLt = layerMap.get(e.layerId)?.lineType;
+            for (const p of prims) plotter.draw(p, color, p.style === 'continuous' && !annotation ? thickWeight : thinWeight, layerLt);
+        }
+        if (plan.tiled) page.pushOperators(popGraphicsState());
 
-        // Horizontal dividers
-        page.drawLine({ start: { x: bx, y: by + tbH * 0.55 }, end: { x: bx + tbW, y: by + tbH * 0.55 }, color: rgb(0, 0, 0), thickness: 0.8 });
-        page.drawLine({ start: { x: bx, y: by + tbH * 0.28 }, end: { x: bx + tbW, y: by + tbH * 0.28 }, color: rgb(0, 0, 0), thickness: 0.5 });
+        // ── match marks between tiles / roll segments ──
+        if (total > 1) {
+            const dash = [6, 3];
+            const ovPt = TILE_OVERLAP_MM * MM_TO_PT;
+            const sheetNo = (r: number, c: number) => r * t.cols + c + 1;
+            const mark = (x1: number, y1: number, x2: number, y2: number) =>
+                page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: 0.6, color: grey, dashArray: dash });
+            const d = t.draw;
+            if (t.col < t.cols - 1) {
+                mark(d.x + d.width - ovPt, d.y, d.x + d.width - ovPt, d.y + d.height);
+                page.drawText(`MATCH LINE - SHEET ${sheetNo(t.row, t.col + 1)}`, { x: d.x + d.width - ovPt - 4, y: d.y + d.height / 2 - 60, size: 7, font: boldFont, color: grey, rotate: degrees(90) });
+            }
+            if (t.col > 0) {
+                mark(d.x + ovPt, d.y, d.x + ovPt, d.y + d.height);
+                page.drawText(`MATCH LINE - SHEET ${sheetNo(t.row, t.col - 1)}`, { x: d.x + ovPt + 10, y: d.y + d.height / 2 - 60, size: 7, font: boldFont, color: grey, rotate: degrees(90) });
+            }
+            if (t.row < t.rows - 1) {
+                mark(d.x, d.y + ovPt, d.x + d.width, d.y + ovPt);
+                page.drawText(`MATCH LINE - SHEET ${sheetNo(t.row + 1, t.col)}`, { x: d.x + d.width / 2 - 60, y: d.y + ovPt + 3, size: 7, font: boldFont, color: grey });
+            }
+            if (t.row > 0) {
+                mark(d.x, d.y + d.height - ovPt, d.x + d.width, d.y + d.height - ovPt);
+                page.drawText(`MATCH LINE - SHEET ${sheetNo(t.row - 1, t.col)}`, { x: d.x + d.width / 2 - 60, y: d.y + d.height - ovPt - 10, size: 7, font: boldFont, color: grey });
+            }
+        }
 
-        // Vertical dividers
-        page.drawLine({ start: { x: bx + tbW * 0.45, y: by }, end: { x: bx + tbW * 0.45, y: by + tbH * 0.55 }, color: rgb(0, 0, 0), thickness: 0.8 });
-        page.drawLine({ start: { x: bx + tbW * 0.72, y: by }, end: { x: bx + tbW * 0.72, y: by + tbH * 0.55 }, color: rgb(0, 0, 0), thickness: 0.5 });
-        page.drawLine({ start: { x: bx + tbW * 0.65, y: by + tbH * 0.55 }, end: { x: bx + tbW * 0.65, y: by + tbH }, color: rgb(0, 0, 0), thickness: 0.8 });
+        // ── graphic scale bar (stays valid if the sheet is printed reduced) ──
+        if (plan.tiled && showTB) drawScaleBar(page, k, t.tb.x, t.tb.y + t.tb.height + 8 * MM_TO_PT, font, boldFont);
 
-        // Top Row: Company Name & Part Title
-        page.drawText(cleanPdfText(d.company || 'ALUCAD OS ENGINEERING'), {
-            x: bx + 6,
-            y: by + tbH - 12,
-            size: 8,
-            font: boldFont,
-            color: rgb(0, 0, 0),
-        });
-        page.drawText(cleanPdfText(d.partName || 'ALUCAD 2D MECHANICAL DRAFT'), {
-            x: bx + 6,
-            y: by + tbH - 25,
-            size: 10,
-            font: boldFont,
-            color: rgb(0, 0.2, 0.5),
-        });
-
-        // Top Right: Drawing Number & Revision
-        page.drawText('DWG NO:', { x: bx + tbW * 0.65 + 6, y: by + tbH - 12, size: 6, font, color: rgb(0.3, 0.3, 0.3) });
-        page.drawText(cleanPdfText(d.drawingNumber || 'ALU-2026-001'), { x: bx + tbW * 0.65 + 6, y: by + tbH - 24, size: 8, font: boldFont });
-        page.drawText(cleanPdfText(`REV: ${d.revision || 'A.0'}`), { x: bx + tbW - 35, y: by + tbH - 12, size: 6, font: boldFont });
-
-        // Middle Row: Material & General Tolerance
-        page.drawText('MATERIAL:', { x: bx + 6, y: by + tbH * 0.55 - 8, size: 5.5, font, color: rgb(0.3, 0.3, 0.3) });
-        page.drawText(cleanPdfText(d.material || 'EN AW-6082-T6 (AlSi1MgMn)'), { x: bx + 6, y: by + tbH * 0.28 + 4, size: 7, font: boldFont });
-
-        page.drawText('TOLERANCE:', { x: bx + tbW * 0.45 + 6, y: by + tbH * 0.55 - 8, size: 5.5, font, color: rgb(0.3, 0.3, 0.3) });
-        page.drawText(cleanPdfText(d.generalTolerance || 'ISO 2768-mK'), { x: bx + tbW * 0.45 + 6, y: by + tbH * 0.28 + 4, size: 7, font: boldFont });
-
-        page.drawText('SCALE:', { x: bx + tbW * 0.72 + 6, y: by + tbH * 0.55 - 8, size: 5.5, font, color: rgb(0.3, 0.3, 0.3) });
-        page.drawText(cleanPdfText(d.scale || actualScaleRatio), { x: bx + tbW * 0.72 + 6, y: by + tbH * 0.28 + 4, size: 8, font: boldFont });
-
-        // Bottom Row: Designer, Date, Projection Symbol & Sheet
-        const dateStr = d.date || new Date().toISOString().split('T')[0];
-        page.drawText(cleanPdfText(`DESIGNED: ${d.designer || 'ALUCALC USER'}  |  DATE: ${dateStr}`), {
-            x: bx + 6,
-            y: by + 8,
-            size: 6,
-            font,
-            color: rgb(0.2, 0.2, 0.2),
-        });
-
-        // ISO 5456-2 First Angle Projection Symbol (Truncated Cone + Circles)
-        const projX = bx + tbW * 0.48;
-        const projY = by + 9;
-        page.drawRectangle({ x: projX, y: projY - 3, width: 8, height: 6, borderColor: rgb(0.2, 0.2, 0.2), borderWidth: 0.5 });
-        page.drawCircle({ x: projX + 13, y: projY, size: 3, borderColor: rgb(0.2, 0.2, 0.2), borderWidth: 0.5 });
-        page.drawCircle({ x: projX + 13, y: projY, size: 1.5, borderColor: rgb(0.2, 0.2, 0.2), borderWidth: 0.5 });
-
-        page.drawText(cleanPdfText(`SHEET: ${d.sheet || '1 / 1'}`), {
-            x: bx + tbW - 40,
-            y: by + 8,
-            size: 6,
-            font: boldFont,
-        });
-    }
+        // ── ISO 7200 title block ──
+        if (showTB) {
+            const d = options.titleBlockData || {};
+            const sheet = total > 1 ? `${idx + 1} / ${total}` : d.sheet || '1 / 1';
+            drawTitleBlock(page, t.tb, d, d.scale || plan.scaleLabel, sheet, font, boldFont);
+        }
+    });
 
     return await pdfDoc.save();
+}
+
+/** Graphic scale bar: alternating 5-part bar with a round world length ≈ 100 mm on paper. */
+function drawScaleBar(page: PDFPage, k: number, x: number, y: number, font: PDFFont, bold: PDFFont) {
+    const targetWorld = (100 * MM_TO_PT) / k; // world mm covered by ~100 mm of paper
+    const mag = Math.pow(10, Math.floor(Math.log10(targetWorld)));
+    const step = [1, 2, 5, 10].map((m) => m * mag).reverse().find((v) => v <= targetWorld) ?? mag;
+    const segs = 5;
+    const seg = (step / segs) * k;
+    for (let i = 0; i < segs; i++) {
+        page.drawRectangle({ x: x + i * seg, y, width: seg, height: 4, color: i % 2 ? rgb(1, 1, 1) : rgb(0, 0, 0), borderColor: rgb(0, 0, 0), borderWidth: 0.4 });
+    }
+    const label = (v: number) => (step >= 1000 ? `${+(v / 1000).toFixed(2)} m` : `${+v.toFixed(1)} mm`);
+    page.drawText('0', { x: x - 2, y: y + 7, size: 6, font });
+    page.drawText(label(step), { x: x + segs * seg - 8, y: y + 7, size: 6, font });
+    page.drawText('SCALE BAR', { x, y: y - 9, size: 5.5, font: bold, color: rgb(0.3, 0.3, 0.3) });
+}
+
+function drawTitleBlock(page: PDFPage, r: Rect, d: TitleBlockData, scaleText: string, sheet: string, font: PDFFont, boldFont: PDFFont) {
+    const { x: bx, y: by, width: tbW, height: tbH } = r;
+    page.drawRectangle({ x: bx, y: by, width: tbW, height: tbH, borderColor: rgb(0, 0, 0), borderWidth: 1.5, color: rgb(1, 1, 1) });
+
+    page.drawLine({ start: { x: bx, y: by + tbH * 0.55 }, end: { x: bx + tbW, y: by + tbH * 0.55 }, color: rgb(0, 0, 0), thickness: 0.8 });
+    page.drawLine({ start: { x: bx, y: by + tbH * 0.28 }, end: { x: bx + tbW, y: by + tbH * 0.28 }, color: rgb(0, 0, 0), thickness: 0.5 });
+    page.drawLine({ start: { x: bx + tbW * 0.45, y: by }, end: { x: bx + tbW * 0.45, y: by + tbH * 0.55 }, color: rgb(0, 0, 0), thickness: 0.8 });
+    page.drawLine({ start: { x: bx + tbW * 0.72, y: by }, end: { x: bx + tbW * 0.72, y: by + tbH * 0.55 }, color: rgb(0, 0, 0), thickness: 0.5 });
+    page.drawLine({ start: { x: bx + tbW * 0.65, y: by + tbH * 0.55 }, end: { x: bx + tbW * 0.65, y: by + tbH }, color: rgb(0, 0, 0), thickness: 0.8 });
+
+    page.drawText(cleanPdfText(d.company || 'ALUCAD OS ENGINEERING'), { x: bx + 6, y: by + tbH - 12, size: 8, font: boldFont, color: rgb(0, 0, 0) });
+    page.drawText(cleanPdfText(d.partName || 'ALUCAD 2D MECHANICAL DRAFT'), { x: bx + 6, y: by + tbH - 25, size: 10, font: boldFont, color: rgb(0, 0.2, 0.5) });
+
+    page.drawText('DWG NO:', { x: bx + tbW * 0.65 + 6, y: by + tbH - 12, size: 6, font, color: rgb(0.3, 0.3, 0.3) });
+    page.drawText(cleanPdfText(d.drawingNumber || 'ALU-2026-001'), { x: bx + tbW * 0.65 + 6, y: by + tbH - 24, size: 8, font: boldFont });
+    page.drawText(cleanPdfText(`REV: ${d.revision || 'A.0'}`), { x: bx + tbW - 35, y: by + tbH - 12, size: 6, font: boldFont });
+
+    page.drawText('MATERIAL:', { x: bx + 6, y: by + tbH * 0.55 - 8, size: 5.5, font, color: rgb(0.3, 0.3, 0.3) });
+    page.drawText(cleanPdfText(d.material || 'EN AW-6082-T6 (AlSi1MgMn)'), { x: bx + 6, y: by + tbH * 0.28 + 4, size: 7, font: boldFont });
+
+    page.drawText('TOLERANCE:', { x: bx + tbW * 0.45 + 6, y: by + tbH * 0.55 - 8, size: 5.5, font, color: rgb(0.3, 0.3, 0.3) });
+    page.drawText(cleanPdfText(d.generalTolerance || 'ISO 2768-mK'), { x: bx + tbW * 0.45 + 6, y: by + tbH * 0.28 + 4, size: 7, font: boldFont });
+
+    page.drawText('SCALE:', { x: bx + tbW * 0.72 + 6, y: by + tbH * 0.55 - 8, size: 5.5, font, color: rgb(0.3, 0.3, 0.3) });
+    page.drawText(cleanPdfText(scaleText), { x: bx + tbW * 0.72 + 6, y: by + tbH * 0.28 + 4, size: 8, font: boldFont });
+
+    const dateStr = d.date || new Date().toISOString().split('T')[0];
+    page.drawText(cleanPdfText(`DESIGNED: ${d.designer || 'ALUCALC USER'}  |  DATE: ${dateStr}`), { x: bx + 6, y: by + 8, size: 6, font, color: rgb(0.2, 0.2, 0.2) });
+
+    // ISO 5456-2 first-angle projection symbol
+    const projX = bx + tbW * 0.48;
+    const projY = by + 9;
+    page.drawRectangle({ x: projX, y: projY - 3, width: 8, height: 6, borderColor: rgb(0.2, 0.2, 0.2), borderWidth: 0.5 });
+    page.drawCircle({ x: projX + 13, y: projY, size: 3, borderColor: rgb(0.2, 0.2, 0.2), borderWidth: 0.5 });
+    page.drawCircle({ x: projX + 13, y: projY, size: 1.5, borderColor: rgb(0.2, 0.2, 0.2), borderWidth: 0.5 });
+
+    page.drawText(cleanPdfText(`SHEET: ${sheet}`), { x: bx + tbW - 48, y: by + 8, size: 6, font: boldFont });
 }
 
 function hexToPdfRgb(hex: string): RGB {

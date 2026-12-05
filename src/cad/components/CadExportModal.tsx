@@ -15,7 +15,7 @@ import { useCadStore } from '../store/cadStore';
 import { flattenPrimitive, geometryPrimitives, primitiveBounds } from '../kernel/primitives';
 import { isLayerShown } from '../kernel/layers';
 import { generateDXF } from '../dxf/DxfGenerator';
-import { generatePDF } from '../export/PdfGenerator';
+import { generatePDF, type PdfPaperSize } from '../export/PdfGenerator';
 import { generateSVG } from '../export/SvgGenerator';
 import { generateGcode } from '../export/GcodeGenerator';
 import { CrossModuleBridge } from '@/system/crossModuleBridge';
@@ -69,9 +69,10 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
     // FORMAT SPECIFIC CONFIG
     // ─────────────────────────────────────────────────────────────
     // PDF Config
-    const [paperSize, setPaperSize] = useState<'A4' | 'A3' | 'A2' | 'A1'>('A4');
+    const [paperSize, setPaperSize] = useState<PdfPaperSize>('A4');
     const [orientation, setOrientation] = useState<'LANDSCAPE' | 'PORTRAIT'>('LANDSCAPE');
-    const [scale, setScale] = useState<'FIT' | '1:1' | '1:2' | '1:5' | '1:10' | '2:1'>('FIT');
+    const [scale, setScale] = useState<string>('FIT');
+    const [svgScale, setSvgScale] = useState<string>('NONE');
     const [colorMode, setColorMode] = useState<'MONOCHROME' | 'COLOR'>('MONOCHROME');
     const [showTitleBlock, setShowTitleBlock] = useState(true);
 
@@ -158,7 +159,8 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
                         material,
                         designer,
                         company,
-                        scale,
+                        // FIT on a roll picks a standard scale itself; let the plotter write it
+                        scale: scale === 'FIT' ? undefined : scale,
                     }
                 });
                 downloadBlob(new Blob([pdfBytes as any], { type: 'application/pdf' }), `${safeName}_${drawingNumber}.pdf`);
@@ -185,6 +187,7 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
                     material,
                     author: designer,
                     company,
+                    scale: svgScale === 'NONE' ? undefined : svgScale,
                 });
                 downloadBlob(new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' }), `${safeName}_vector.svg`);
                 setExportSuccess('Scalable Vector Graphic (SVG) downloaded');
@@ -541,6 +544,10 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
                                             <option value="A3">A3 (297 × 420 mm)</option>
                                             <option value="A2">A2 (420 × 594 mm)</option>
                                             <option value="A1">A1 (594 × 841 mm)</option>
+                                            <option value="A0">A0 (841 × 1189 mm)</option>
+                                            <option value="ROLL_A1">{t12(language, 'A1 roll (594 mm wide, length to fit)', 'A1 rulo (594 mm en, boy çizime göre)')}</option>
+                                            <option value="ROLL_A0">{t12(language, 'A0 roll (841 mm wide, length to fit)', 'A0 rulo (841 mm en, boy çizime göre)')}</option>
+                                            <option value="ROLL_914">{t12(language, '36" roll (914 mm wide, length to fit)', '36" rulo (914 mm en, boy çizime göre)')}</option>
                                         </select>
                                     </div>
 
@@ -568,10 +575,21 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
                                             <option value="1:2">1:2 ({t12(language, 'Half Scale 50%', 'Yarı Boyut 50%')})</option>
                                             <option value="1:5">1:5 (20%)</option>
                                             <option value="1:10">1:10 (10%)</option>
+                                            <option value="1:20">1:20</option>
+                                            <option value="1:50">1:50</option>
+                                            <option value="1:100">1:100</option>
+                                            <option value="1:200">1:200</option>
+                                            <option value="1:500">1:500</option>
                                             <option value="2:1">2:1 ({t12(language, 'Enlarged 200%', 'Büyütme 200%')})</option>
                                         </select>
                                     </div>
                                 </div>
+
+                                <p className="text-[10px] leading-snug text-[var(--muted)]">
+                                    {paperSize.startsWith('ROLL')
+                                        ? t12(language, 'Roll plot: the sheet is as long as the drawing at the chosen scale (Fit picks the largest standard scale across the roll). Drawings longer than about 5 m are split into consecutive segments with match lines.', "Rulo çıktı: pafta boyu seçilen ölçekte çizim kadar uzar (Sığdır, rulo enine sığan en büyük standart ölçeği seçer). Yaklaşık 5 m'den uzun çizimler eşleşme çizgili ardışık parçalara bölünür.")
+                                        : t12(language, 'A fixed scale that does not fit the sheet is tiled over several pages with 10 mm overlap and match lines.', 'Paftaya sığmayan sabit ölçek, 10 mm bindirmeli ve eşleşme çizgili birden çok sayfaya bölünür.')}
+                                </p>
 
                                 <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-[var(--line)] text-xs">
                                     <label className="flex items-center gap-2 cursor-pointer">
@@ -684,6 +702,20 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
                                         >
                                             <option value="dark">{t12(language, 'Dark Chassis (#07090e)', 'Koyu Şase (#07090e)')}</option>
                                             <option value="light">{t12(language, 'White Blueprint Sheet (#ffffff)', 'Beyaz Teknik Resim Kağıdı (#ffffff)')}</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-[10px] text-[var(--alu-dim)] mb-1">{t12(language, 'PRINT SCALE', 'BASKI ÖLÇEĞİ')}</label>
+                                        <select
+                                            value={svgScale}
+                                            onChange={(e) => setSvgScale(e.target.value)}
+                                            className="w-full px-2.5 py-1.5 rounded bg-[var(--bg-0)] border border-[var(--line)] text-[var(--ink)] focus:border-[var(--cyan)] focus:outline-none"
+                                        >
+                                            <option value="NONE">{t12(language, 'Drawing units (1 unit = 1 mm)', 'Çizim birimi (1 birim = 1 mm)')}</option>
+                                            {['1:1', '1:2', '1:5', '1:10', '1:20', '1:50', '1:100', '1:200', '1:500'].map((v) => (
+                                                <option key={v} value={v}>{v} {t12(language, '(true paper size)', '(gerçek kağıt boyu)')}</option>
+                                            ))}
                                         </select>
                                     </div>
 
