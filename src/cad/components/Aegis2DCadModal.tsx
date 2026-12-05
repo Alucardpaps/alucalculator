@@ -47,6 +47,7 @@ import { useAISettings, useAIReady } from '@/lib/ai/aiSettingsStore';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12, t12f } from '@/locales/t12';
 import { useCadStore } from '@/cad/store/cadStore';
+import { ArchSitePanel } from './ArchSitePanel';
 import { modalScrimClass, modalPanelClass, modalHeaderClass, modalIconTileClass, modalTitleClass, modalBadgeClass, modalSubtitleClass, iconButtonClass } from '@/components/ui/ModalShell';
 
 interface Aegis2DCadModalProps {
@@ -971,6 +972,10 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
                       </select>
                     </label>
                   </div>
+                )}
+                {brief.kind === 'building' && brief.building && (
+                  <ArchSitePanel site={brief.building.site} language={language}
+                    onChange={(site) => setBrief({ ...brief, building: { ...brief.building!, site }, sources: { ...brief.sources, site: 'text' } })} />
                 )}
 
                 {brief.kind === 'part' && brief.part && (

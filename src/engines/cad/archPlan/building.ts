@@ -15,6 +15,7 @@ import { composeLevel, planWings } from './layoutWings';
 import { LEVEL_NAMES, type LevelKind, type PlanCheck, type PlanModel, type PlanOpening, type Structure } from './model';
 import { ARCH_SOURCES_EXT, OPENING_HEIGHTS, STRUCT } from './rules';
 import { structuralGrid } from './structure';
+import { placeOnSite, siteChecks, type SiteResult } from './site';
 
 export interface BuildingLevel {
   key: string;
@@ -48,6 +49,8 @@ export interface BuildingModel {
   heightM: number;
   openingTypes: OpeningType[];
   checks: PlanCheck[];
+  /** placement on the site, TAKS / KAKS (site.ts) */
+  site: SiteResult;
   assumptions: { tr: string; en: string }[];
   warnings: { tr: string; en: string }[];
   standards: string[];
@@ -172,6 +175,7 @@ export function generateBuilding(program: BuildingProgram): BuildingModel {
     heightM,
     openingTypes,
     checks: [],
+    site: placeOnSite(levels, p.site),
     assumptions,
     warnings,
     standards,
@@ -182,7 +186,7 @@ export function generateBuilding(program: BuildingProgram): BuildingModel {
       calculationHash: '',
     },
   };
-  bm.checks = runChecks(bm);
+  bm.checks = [...runChecks(bm), ...siteChecks(bm.site)];
   bm.metadata.calculationHash = computeDeterministicHash({ program: p, levels: levels.map((l) => l.model.metadata.calculationHash), checks: bm.checks.map((c) => [c.id, c.status]) });
   return bm;
 }

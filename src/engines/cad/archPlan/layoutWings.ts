@@ -27,6 +27,7 @@ import {
 import type { LevelKind, PlanModel, PlanOpening, PlanRoom, Side, Structure } from './model';
 import { buildWalls, computeNetAreas, sealModel, WALL_T } from './planKit';
 import { BAR_RULES, TRAVEL_LIMITS } from './rules';
+import { siteMaxBox } from './site';
 import { applyStructure, structuralGrid } from './structure';
 
 const M = BAR_RULES.moduleM * 1000;
@@ -222,6 +223,7 @@ export function planWings(program: BuildingProgram, t: BarTypology): WingLayout 
   const floorsList = fixedFloors ? [program.floors] : Array.from({ length: maxF - program.floors + 1 }, (_, i) => program.floors + i);
   const shapes: Array<Exclude<PlanShape, 'auto'>> = requested === 'auto' ? ['bar', 'L', 'U', 'O'] : [requested];
   const maxLen = maxWingMm(program, t);
+  const box = siteMaxBox(program.site);
   const notes: { tr: string; en: string }[] = [];
   let chosen: WingLayout | null = null;
   outer: for (const f of floorsList) {
@@ -230,15 +232,17 @@ export function planWings(program: BuildingProgram, t: BarTypology): WingLayout 
       const nW = { bar: 1, L: 2, T: 2, U: 3, O: 4 }[s];
       const share = Math.ceil(quotaOf(program, t) / nW);
       for (let qb = share; qb >= (nW === 1 ? share : Math.ceil(share / 3)); qb--) {
-        const lay = layoutFor(program, t, s, f, maxLen, false, qb);
+        const lay = layoutFor(program, t, s, f, maxLen, false, qb, box);
         if (lay) { chosen = lay; break outer; }
       }
     }
   }
+  // nothing fits within the travel limit: the most floors (smallest footprint), wings split by extra stairs
+  const s0 = requested === 'auto' ? 'U' : requested;
+  if (!chosen) chosen = layoutFor(program, t, s0, floorsList[floorsList.length - 1], maxLen, true, undefined, box);
   if (!chosen) {
-    // nothing fits within the travel limit: the requested / simplest shape at the most floors, wings split by extra stairs
-    const s = requested === 'auto' ? 'U' : requested;
-    chosen = layoutFor(program, t, s, floorsList[floorsList.length - 1], maxLen, true)!;
+    chosen = layoutFor(program, t, s0, floorsList[floorsList.length - 1], maxLen, true)!;
+    if (box) notes.push({ tr: `Program arsaya (c konturu ${(box.w / 1000).toFixed(1)} × ${(box.h / 1000).toFixed(1)} m) ${chosen.floors} katta da sığmadı — arsa kontrolü başarısız gösterilir.`, en: `The programme does not fit the site (contour c ${(box.w / 1000).toFixed(1)} × ${(box.h / 1000).toFixed(1)} m) even at ${chosen.floors} storeys — the site check fails.` });
   }
   const lay = chosen;
   const wingsLen = lay.wings.map((w) => wingLength({ segments: w.segments, ends: w.ends }) / 1000);
@@ -266,7 +270,7 @@ export function planWings(program: BuildingProgram, t: BarTypology): WingLayout 
   return lay;
 }
 
-export function layoutFor(p: BuildingProgram, t: BarTypology, shape: Exclude<PlanShape, 'auto'>, floors: number, maxLen: number, allowSplit: boolean, baseQuota?: number): WingLayout | null {
+export function layoutFor(p: BuildingProgram, t: BarTypology, shape: Exclude<PlanShape, 'auto'>, floors: number, maxLen: number, allowSplit: boolean, baseQuota?: number, box?: { w: number; h: number }): WingLayout | null {
   const pf = { ...p, floors };
   const { Dy } = barDims(pf, t);
   const Q = quotaOf(p, t);
@@ -356,6 +360,11 @@ export function layoutFor(p: BuildingProgram, t: BarTypology, shape: Exclude<Pla
   if (!allowSplit && wings.some((w) => segmentRuns(w.segments, w.ends, Dy).some((r) => r > maxLen))) return null;
   const lay: WingLayout = { shape, typology: t, floors, wings, annexes: [], courtyard, footprint, maxWingMm: maxLen, notes: [] };
   placeAnnexes(lay, p.massing?.annexes ?? []);
+  // within the site (contour c's box)?
+  if (box) {
+    const bb = bbox([...footprint, ...lay.annexes.map((a) => a.rect)]);
+    if (bb.x1 - bb.x0 > box.w - WALL_T.tExt || bb.y1 - bb.y0 > box.h - WALL_T.tExt) return null;
+  }
   return lay;
 }
 

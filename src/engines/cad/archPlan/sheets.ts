@@ -69,7 +69,7 @@ const ROOF_NOTE: Record<Exclude<RoofType, 'flat'>, { tr: string; en: string }> =
 
 export interface SheetInfo {
   key: string;
-  kind: 'plan' | 'roof' | 'section' | 'elevation' | 'schedule';
+  kind: 'plan' | 'site' | 'roof' | 'section' | 'elevation' | 'schedule';
   title: string;
   /** sheet extents after placement (mm) */
   box: Rect;
@@ -91,6 +91,11 @@ export const SHEET_LAYERS = {
   roof: L('roof', 'A-ROOF', '#e7edf4'),
   roofFine: L('roof-fine', 'A-ROOF-FALL', '#7dd3fc'),
   sched: L('sched', 'A-ANNO-SCHD', '#e7edf4'),
+  siteA: L('site-parcel', 'C-PROP-LINE', '#a3e635', 'CONTINUOUS', 2),
+  siteB: L('site-balc', 'C-PROP-BALC', '#fbbf24', 'DASHED'),
+  siteC: L('site-setb', 'C-PROP-SETB', '#f87171', 'DASHDOT'),
+  siteBldg: L('site-bldg', 'C-BLDG-OTLN', '#e7edf4', 'CONTINUOUS', 2),
+  siteGarden: L('site-garden', 'C-SITE-GRDN', '#4ade80'),
 } as const;
 
 export function sheetLayers() {
@@ -584,6 +589,52 @@ export interface SheetSet {
 }
 
 /** Draws every sheet of the building and arranges them in rows (plans · sections · elevations · schedules). */
+/**
+ * Site plan: parcel (a), balcony line (b), setback line (c), the building footprint placed by
+ * site.ts, courtyard / garden, TAKS / KAKS. Without contours: footprint + "ARSA TANIMLANMADI".
+ */
+function drawSite(b: Builder, bm: BuildingModel, tr: boolean): Rect {
+  const S = bm.site;
+  const poly = (layer: ArchLayerDef, pts: Array<{ x: number; y: number }>) => b.poly(layer, pts, true);
+  for (const r of S.footprint) { b.rect(SHEET_LAYERS.siteBldg, r); b.hatch(SHEET_LAYERS.siteBldg, r, 'ANSI31', 60); }
+  const fb = bbox(S.footprint);
+  const ground = bm.levels.find((l) => l.floors.includes(0))?.model ?? bm.levels[0].model;
+  const court = ground.site?.courtyard;
+  if (court) {
+    const c = rect(court.x0 + S.offset.x, court.y0 + S.offset.y, court.x1 + S.offset.x, court.y1 + S.offset.y);
+    b.hatch(SHEET_LAYERS.siteGarden, c, 'CROSS', 400);
+    b.text(SHEET_LAYERS.siteGarden, { x: (c.x0 + c.x1) / 2, y: (c.y0 + c.y1) / 2 }, tr ? 'AVLU / BAHÇE' : 'COURTYARD / GARDEN', 900, 'center', true);
+  }
+  for (const a of ground.site?.annexes ?? []) {
+    const r = a.hall;
+    b.text(SHEET_LAYERS.siteBldg, { x: (r.x0 + r.x1) / 2 + S.offset.x, y: (r.y0 + r.y1) / 2 + S.offset.y }, a.kind === 'gym' ? (tr ? 'SPOR SALONU' : 'SPORTS HALL') : a.kind === 'cafeteria' ? (tr ? 'YEMEKHANE' : 'CAFETERIA') : tr ? 'KONFERANS S.' : 'AUDITORIUM', 700, 'center', true);
+  }
+  const lines: string[] = [];
+  let box = fb;
+  if (S.defined && S.parcel) {
+    poly(SHEET_LAYERS.siteA, S.parcel);
+    if (S.withBalconies) poly(SHEET_LAYERS.siteB, S.withBalconies);
+    if (S.noBalconies) poly(SHEET_LAYERS.siteC, S.noBalconies);
+    const pb = bbox([rect(Math.min(...S.parcel.map((p) => p.x)), Math.min(...S.parcel.map((p) => p.y)), Math.max(...S.parcel.map((p) => p.x)), Math.max(...S.parcel.map((p) => p.y))), fb]);
+    box = pb;
+    // garden label between the building and the rear of the parcel
+    if (pb.y1 - fb.y1 > 6000) b.text(SHEET_LAYERS.siteGarden, { x: (fb.x0 + fb.x1) / 2, y: (fb.y1 + pb.y1) / 2 }, tr ? 'BAHÇE' : 'GARDEN', 900, 'center', true);
+    lines.push(
+      tr ? `a  ARSA SINIRI   ${S.parcelM2.toFixed(1)} m²` : `a  PARCEL   ${S.parcelM2.toFixed(1)} m²`,
+      tr ? 'b  ÇIKMA SINIRI (balkon dahil)' : 'b  PROJECTION LINE (incl. balconies)',
+      tr ? 'c  YAPI YAKLAŞMA SINIRI (balkonsuz)' : 'c  SETBACK LINE (walls)',
+      `TAKS ${S.taks.toFixed(2)}   KAKS ${S.kaks.toFixed(2)}`,
+      tr ? `taban ${S.footprintM2.toFixed(1)} m² · toplam brüt ${S.grossM2.toFixed(1)} m²` : `footprint ${S.footprintM2.toFixed(1)} m² · gross ${S.grossM2.toFixed(1)} m²`,
+    );
+    if (!S.fits) lines.push(tr ? 'UYARI: yapı c konturuna sığmıyor' : 'WARNING: the building does not fit contour c');
+    if (!S.balconiesFit) lines.push(tr ? 'UYARI: balkon b konturunu aşıyor' : 'WARNING: a balcony crosses contour b');
+  } else {
+    lines.push(tr ? 'ARSA TANIMLANMADI' : 'NO SITE DEFINED', tr ? `taban ${S.footprintM2.toFixed(1)} m² · toplam brüt ${S.grossM2.toFixed(1)} m²` : `footprint ${S.footprintM2.toFixed(1)} m² · gross ${S.grossM2.toFixed(1)} m²`);
+  }
+  lines.forEach((t, i) => b.text(SHEET_LAYERS.sched, { x: box.x0, y: box.y0 - 2400 - i * 1100 }, t, 600, 'left', i === 0));
+  return bbox([box, rect(box.x0, box.y0 - 2400 - lines.length * 1100, box.x1, box.y0)]);
+}
+
 export function drawBuildingSet(bm: BuildingModel, opts: SheetSetOptions = {}): SheetSet {
   const lang = opts.lang ?? 'tr';
   const tr = lang === 'tr';
@@ -638,6 +689,7 @@ export function drawBuildingSet(bm: BuildingModel, opts: SheetSetOptions = {}): 
     }
   }
   add('roof', 'roof', tr ? 'ÇATI PLANI' : 'ROOF PLAN', (b) => drawRoof(b, bm, tr));
+  add('site', 'site', tr ? 'VAZİYET PLANI' : 'SITE PLAN', (b) => drawSite(b, bm, tr));
   flush();
   // row 2: sections
   add('sec-a', 'section', tr ? 'KESİT A-A' : 'SECTION A-A', (b) => drawSection(b, bm, cuts[0], tr));

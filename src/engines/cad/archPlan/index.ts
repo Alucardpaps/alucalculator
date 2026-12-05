@@ -11,3 +11,5 @@ export { wallOutline, overlapArea, type Rect } from './geometry';
 export { drawBuildingSet, sectionCuts, sheetLayers, SHEET_LAYERS, FACADE_NAMES, ROOF_PITCH, EAVE_MM, type SheetSet, type SheetInfo } from './sheets';
 export * from './photo';
 export * from './solids';
+export * from './site';
+export { planWings, type WingLayout } from './layoutWings';

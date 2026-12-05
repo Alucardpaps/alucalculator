@@ -11,6 +11,7 @@
  */
 
 import { UNIT_RULES } from './rules';
+import type { SiteInput } from './site';
 
 export type FieldSource = 'text' | 'ai' | 'default' | 'photo';
 
@@ -118,6 +119,8 @@ export interface BuildingProgram {
   envelope?: Envelope;
   /** plan shape, courtyard and extra blocks (bar typologies) */
   massing?: Massing;
+  /** site contours a / b / c (drawn or typed) — site.ts */
+  site?: SiteInput;
 }
 
 export type PartType = 'flange' | 'bracket' | 'nema' | 'keyed_shaft' | 'ibeam' | 'plate' | 'desk' | 'other';
@@ -141,7 +144,7 @@ export interface DrawingBrief {
   notes?: string[];
 }
 
-type NumericBuildingKey = Exclude<keyof BuildingProgram, 'envelope' | 'massing' | 'kitchen' | 'sheets' | 'typology' | 'sprinklers' | 'school' | 'hospital' | 'mall' | 'mixed'>;
+type NumericBuildingKey = Exclude<keyof BuildingProgram, 'envelope' | 'massing' | 'site' | 'kitchen' | 'sheets' | 'typology' | 'sprinklers' | 'school' | 'hospital' | 'mall' | 'mixed'>;
 
 export const BUILDING_LIMITS: Record<NumericBuildingKey, [number, number]> = {
   floors: [1, 40],
@@ -668,9 +671,21 @@ export function parseBriefFromText(text: string): DrawingBrief {
 }
 
 /** One-line summary, e.g. "3 kat × 4 daire × 120 m² · 3+1 · 2 banyo · 2 WC · 2 balkon · 1 asansör · 2 yangın merd." */
+/** " · arsa 40 × 30 m" / " · arsa çizimden (a, b, c)" / " · arsa tanımlanmadı" */
+export function siteSummary(p: BuildingProgram, lang: 'tr' | 'en' = 'tr'): string {
+  const st = p.site;
+  if (!st || st.parcel.length < 3) return lang === 'tr' ? ' · arsa tanımlanmadı' : ' · no site';
+  if (st.source === 'typed' && st.typed) return lang === 'tr' ? ` · arsa ${st.typed.widthM} × ${st.typed.depthM} m, çekme ${st.typed.frontM}/${st.typed.sideM}/${st.typed.rearM} m` : ` · site ${st.typed.widthM} × ${st.typed.depthM} m, setbacks ${st.typed.frontM}/${st.typed.sideM}/${st.typed.rearM} m`;
+  const k = ['a', st.withBalconies ? 'b' : '', st.noBalconies ? 'c' : ''].filter(Boolean).join(', ');
+  return lang === 'tr' ? ` · arsa çizimden (${k})` : ` · site from the drawing (${k})`;
+}
+
 export function summarizeBrief(b: DrawingBrief, lang: 'tr' | 'en' = 'tr'): string {
-  if (b.kind === 'building' && b.building) {
-    const p = b.building;
+  if (b.kind === 'building' && b.building) return summarizeBuilding(b.building, lang) + siteSummary(b.building, lang);
+  return summarizePart(b);
+}
+function summarizeBuilding(p: BuildingProgram, lang: 'tr' | 'en'): string {
+  {
     const bs = p.basements ? (lang === 'tr' ? ` · ${p.basements} bodrum` : ` · ${p.basements} basement`) : '';
     if (p.typology === 'school') return lang === 'tr'
       ? `Okul · ${p.floors} kat${bs} · ${p.school.classrooms} derslik${p.school.classroomAreaM2 ? ` × ${p.school.classroomAreaM2} m²` : ''} · ${p.school.labs} lab · koridor ${p.school.corridorWidthM} m · ${p.fireStairs} yangın merdiveni${massingSummary(p, lang)}`
@@ -689,6 +704,9 @@ export function summarizeBrief(b: DrawingBrief, lang: 'tr' | 'en' = 'tr'): strin
       ? `${p.floors} kat × ${p.unitsPerFloor} daire × ${p.unitAreaM2} m² · ${p.bedrooms}+1 · ${p.bathrooms} banyo · ${p.wcs} WC · ${p.balconies} balkon · ${p.lifts} asansör · ${p.fireStairs} yangın merdiveni`
       : `${p.floors} storeys × ${p.unitsPerFloor} flats × ${p.unitAreaM2} m² · ${p.bedrooms} bed · ${p.bathrooms} bath · ${p.wcs} WC · ${p.balconies} balcony · ${p.lifts} lift · ${p.fireStairs} fire stair`;
   }
+  return '';
+}
+function summarizePart(b: DrawingBrief): string {
   const part = b.part!;
   const dims = Object.entries(part.dims).map(([k, v]) => `${k}=${v}`).join(' ');
   return `${part.designation || part.type}${dims ? ` · ${dims}` : ''}`;
