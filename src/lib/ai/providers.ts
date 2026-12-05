@@ -151,7 +151,10 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   },
 };
 
-export const PROVIDER_ORDER: ProviderId[] = ['puter', 'openrouter', 'gemini', 'openai', 'anthropic', 'ollama'];
+/** Models tried in order when Puter is set to "Automatic" (Puter requires an explicit model). */
+export const PUTER_AUTO_MODELS = ['gpt-5-nano', 'gpt-4o-mini', 'gemini-2.5-flash'];
+
+export const PROVIDER_ORDER: ProviderId[] =['puter', 'openrouter', 'gemini', 'openai', 'anthropic', 'ollama'];
 
 export interface ChatRequest {
   provider: ProviderId;
@@ -540,8 +543,9 @@ export async function streamChat(req: ChatRequest): Promise<string> {
 
   if (provider === 'puter') {
     const puter = await loadPuter();
-    const opts: any = { stream: true, temperature };
-    if (model && model !== 'default') opts.model = model;
+    // Puter no longer picks a model itself: a request without one fails with
+    // "Model not found: undefined". "Automatic" therefore tries a fixed list in order.
+    const candidates = model && model !== 'default' ? [model] : PUTER_AUTO_MODELS;
     const formatted = messages.map((m) => {
       if (!m.attachments || m.attachments.length === 0) return { role: m.role, content: m.content };
       const contentParts: any[] = [{ type: 'text', text: m.content }];
@@ -557,7 +561,17 @@ export async function streamChat(req: ChatRequest): Promise<string> {
       }
       return { role: m.role, content: contentParts };
     });
-    const resp: any = await puter.ai.chat(formatted, opts);
+    let resp: any;
+    for (let i = 0; i < candidates.length; i++) {
+      try {
+        resp = await puter.ai.chat(formatted, { stream: true, temperature, model: candidates[i] });
+        break;
+      } catch (e: any) {
+        const msg = String(e?.message ?? e?.error?.message ?? e ?? '');
+        if (i < candidates.length - 1 && /model.*not (found|available|supported)|no such model|unknown model/i.test(msg)) continue;
+        throw e;
+      }
+    }
     if (resp && typeof resp[Symbol.asyncIterator] === 'function') {
       for await (const part of resp) {
         if (signal?.aborted) break;
