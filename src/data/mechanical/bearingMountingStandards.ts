@@ -12,6 +12,7 @@
  * Strictly deterministic and family-differentiated across all 8 bearing families.
  */
 
+import { findVerifiedBearingByDims } from '@/data/bearings/verifiedBearings';
 import type { BearingType } from '@/data/skfBearings';
 import { SKF_MASTER_CATALOG, SKFBearingRecord } from '@/data/mechanical/skfCatalogDatabase';
 
@@ -37,6 +38,8 @@ export interface AbutmentDimensions {
     DaMax: number;           // Max housing abutment shoulder diameter (mm)
     DaMin: number;           // Min housing abutment shoulder diameter (mm)
     raMax: number;           // Max shaft/housing fillet radius (mm) - prevents corner jamming
+    /** Where rMin / da / Da / ra come from. 'estimated' = proportional rule of thumb (Heuristic tier, do not machine to it). */
+    abutmentSource: 'skf-master' | 'nsk-catalogue' | 'estimated';
     d1Shoulder: number;      // Inner ring shoulder diameter (mm)
     D1Shoulder: number;      // Outer ring shoulder / counterbore diameter (mm)
     shaftFit: string;        // Recommended ISO shaft fit (e.g. k5, m5, j6)
@@ -197,10 +200,13 @@ export function calculateAbutmentDimensions(
     );
 
     const deltaD = D - d;
+    // Second source: NSK catalogue (verified abutment dimensions for ~790 bearings, d ≤ 150 mm)
+    const nsk = skfRecord ? undefined : findVerifiedBearingByDims(type, d, D, B);
+    const abutmentSource: AbutmentDimensions['abutmentSource'] = skfRecord ? 'skf-master' : nsk ? 'nsk-catalogue' : 'estimated';
 
     // Minimum bearing corner chamfer r_min (mm)
-    let rMin = skfRecord ? skfRecord.r12Min : 0.3;
-    if (!skfRecord) {
+    let rMin = skfRecord ? skfRecord.r12Min : nsk && Number.isFinite(nsk.rMin) ? nsk.rMin : 0.3;
+    if (!skfRecord && !nsk) {
         if (d >= 50 || D >= 90) rMin = 1.5;
         else if (d >= 30 || D >= 62) rMin = 1.1;
         else if (d >= 17 || D >= 42) rMin = 1.0;
@@ -208,7 +214,7 @@ export function calculateAbutmentDimensions(
     }
 
     // Fatura pah radyusu: ra_max KESİNLİKLE r_min'den küçük veya eşit olmalıdır!
-    const raMax = skfRecord ? skfRecord.raMax : Number((rMin * 0.8).toFixed(1));
+    const raMax = skfRecord ? skfRecord.raMax : nsk?.raMax ?? Number((rMin * 0.8).toFixed(1));
 
     // DIN 5418 Fatura Çapları
     let daMin = skfRecord ? skfRecord.daMin : 0;
@@ -216,7 +222,13 @@ export function calculateAbutmentDimensions(
     let DaMax = skfRecord ? skfRecord.DaMax : 0;
     let DaMin = 0;
 
-    if (!skfRecord) {
+    if (!skfRecord && nsk && nsk.daMin !== undefined && nsk.DaMax !== undefined) {
+        // NSK lists da min (and for most sizes da max) and Da max; Da min only for tapered / spherical.
+        daMin = nsk.daMin;
+        daMax = nsk.daMax ?? nsk.dbMax ?? nsk.daMin;
+        DaMax = nsk.DaMax;
+        DaMin = nsk.DaMin ?? nsk.DaMax;
+    } else if (!skfRecord) {
         let daMinFactor = 0.18;
         let daMaxFactor = 0.32;
         let DaMaxFactor = 0.18;
@@ -298,6 +310,7 @@ export function calculateAbutmentDimensions(
         d,
         D,
         B: effectiveWidth,
+        abutmentSource,
         rMin,
         daMin,
         daMax,

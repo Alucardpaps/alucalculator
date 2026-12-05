@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useKineticSpin } from '@/hooks/useKineticSpin';
 import { BearingType, getBearingTypeInfo } from '@/data/skfBearings';
 import { findSKFBearing } from '@/data/mechanical/skfCatalogDatabase';
+import { BearingMountingDrawing } from '@/components/visualizers/bearing/BearingMountingDrawing';
 import { calculateAbutmentDimensions, getSKFMaintenanceProtocol } from '@/data/mechanical/bearingMountingStandards';
 import { getBearingsModuleUiStrings } from '@/locales/bearingsModuleUiTranslations';
 import { Language } from '@/store/i18nStore';
@@ -944,7 +945,18 @@ export function BearingBlueprint({
                     {/* ═══════════════════════════════════════════════════════════ */}
                     {/* MODE 3: FATURA VE DAYANAK ŞEMASI (MOUNTING ABUTMENT VIEW)   */}
                     {/* ═══════════════════════════════════════════════════════════ */}
-                    {viewMode === 'mounting' && (
+                    {viewMode === 'mounting' && !isThrust && !isHK && (
+                        <BearingMountingDrawing
+                            x={0} y={0} width={780} height={440}
+                            code={skfRecord?.fullDesignation || code}
+                            source={skfRecord ? 'skf-master' : abutment.abutmentSource}
+                            d={d} D={D} B={effectiveWidth} rMin={rMinVal}
+                            daMin={daMinVal} daMax={daMaxVal} DaMax={DaMaxVal} raMax={raMaxVal}
+                            shaftFit={abutment.shaftFit} housingFit={abutment.housingFit}
+                            language={language}
+                        />
+                    )}
+                    {viewMode === 'mounting' && (isThrust || isHK) && (
                         <g>
                             <g transform="translate(28, 36)">
                                 <text x="0" y="0" fontSize="16" fontWeight="bold" fill="#f59e0b" fontFamily="monospace">

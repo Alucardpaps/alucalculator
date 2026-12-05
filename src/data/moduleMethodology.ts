@@ -122,7 +122,7 @@ const CARDS: Record<string, ModuleMethod> = {
     assumptions: [
       'Equivalent dynamic load P = X·Fr + Y·Fa computed per ISO 281 radial/axial factors',
       'Modified life Lnm = a1·aISO·L10h with aISO(eC·Cu/P, κ) per ISO 281 §9.3 (κ = ν/ν1)',
-      'Catalog dynamic capacity C and static capacity C0 sourced from verified bearing standards',
+      'Boundary dimensions per ISO 15 / ISO 355 / ISO 104; C, C0, e/Y, f0 and abutment da/Da/ra from the SKF master records or the NSK online catalogue (Scientific tier, manufacturer data). Sizes in neither source are not offered; shaft/housing fit suggestions are Heuristic',
     ],
     academyHref: '/academy/bearing-life-calculation-explained/',
     academyLabel: 'Bearing life guide',
