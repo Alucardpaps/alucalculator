@@ -150429,5 +150429,31 @@
     "ja": "DIN 6885-1 のはめあい。許容差は ISO 286-2 による。すきま (+) / しめしろ (−)、単位 mm。",
     "ko": "DIN 6885-1 끼워맞춤, 한계 편차는 ISO 286-2 기준. 틈새 (+) / 죔새 (−), 단위 mm.",
     "ar": "توافقات DIN 6885-1؛ الانحرافات الحدية من ISO 286-2. الخلوص (+) / التداخل (−) بالمم."
+  },
+  "GROOVE SECTION": {
+    "tr": "KANAL KESİTİ",
+    "de": "RILLENSCHNITT",
+    "es": "SECCIÓN DE LA RANURA",
+    "fr": "COUPE DE LA GORGE",
+    "it": "SEZIONE DELLA GOLA",
+    "pt": "SECÇÃO DO CANAL",
+    "ru": "СЕЧЕНИЕ КАНАВКИ",
+    "zh": "轮槽截面",
+    "ja": "溝断面",
+    "ko": "홈 단면",
+    "ar": "مقطع المجرى"
+  },
+  "GROOVE DATA · ISO 4183": {
+    "tr": "KANAL VERİSİ · ISO 4183",
+    "de": "RILLENDATEN · ISO 4183",
+    "es": "DATOS DE LA RANURA · ISO 4183",
+    "fr": "DONNÉES DE GORGE · ISO 4183",
+    "it": "DATI DELLA GOLA · ISO 4183",
+    "pt": "DADOS DO CANAL · ISO 4183",
+    "ru": "ДАННЫЕ КАНАВКИ · ISO 4183",
+    "zh": "轮槽数据 · ISO 4183",
+    "ja": "溝データ · ISO 4183",
+    "ko": "홈 데이터 · ISO 4183",
+    "ar": "بيانات المجرى · ISO 4183"
   }
 }

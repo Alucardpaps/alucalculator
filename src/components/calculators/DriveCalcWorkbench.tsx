@@ -189,6 +189,11 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
         if (!isTimingBelt) return null;
         return resolveBeltProfile(String(values.beltProfile ?? 'htd-8m'), 'timing');
     }, [isTimingBelt, values.beltProfile]);
+    // Selected V / ribbed / flat profile: its id ('spa', 'a', 'pk', …) picks the ISO 4183 / ISO 9982 groove.
+    const selectedBeltProfile = useMemo(
+        () => resolveBeltProfile(String(values.beltProfile ?? 'a'), (values.beltType ?? 'classical-v') as BeltDriveKind),
+        [values.beltProfile, values.beltType],
+    );
 
     const beltGeometry = useMemo(() => {
         if (!isTimingBelt) {
@@ -287,6 +292,7 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                 d1: beltGeometry.d1,
                 d2: beltGeometry.d2,
                 C: isTimingBelt && beltGeometry.C_actual != null ? beltGeometry.C_actual : num(values.centerDist, 500),
+                section: selectedBeltProfile.id,
             });
         const blob = new Blob([dxf], { type: 'application/dxf' });
         const url = URL.createObjectURL(blob);
@@ -297,7 +303,7 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
-    }, [isChain, isTimingBelt, values, beltGeometry, outputs]);
+    }, [isChain, isTimingBelt, values, beltGeometry, outputs, selectedBeltProfile.id]);
 
     const handleExportTo3D = useCallback(() => {
         if (isChain) {
@@ -534,9 +540,9 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                             flexHz={outputs.flexHz}
                             teethInMesh={outputs.teethInMesh}
                             pitch={selectedTimingProfile?.pitchMm}
-                            beltWidth={selectedTimingProfile?.topWidthMm}
-                            beltHeight={selectedTimingProfile?.heightMm}
-                            profileLabel={selectedTimingProfile?.label}
+                            beltWidth={selectedTimingProfile?.topWidthMm ?? selectedBeltProfile.topWidthMm}
+                            beltHeight={selectedTimingProfile?.heightMm ?? selectedBeltProfile.heightMm}
+                            profileLabel={selectedTimingProfile?.label ?? selectedBeltProfile.id}
                         />
                     )}
                 </main>

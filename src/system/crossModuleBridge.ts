@@ -3225,7 +3225,9 @@ export class CrossModuleBridge {
         : calculatePulleySpecs({
             type: 'v-belt',
             datumDiameter: d,
-            outsideDiameter: od || (d + Math.max(6, (options?.heightMm || 8) * 0.4)),
+            // ISO 4183 groove of the belt section: de = dd + 2·b min (was dd + max(6, 0.4·h), a guess).
+            beltSection: options?.beltProfile,
+            outsideDiameter: od || undefined,
             boreDiameter: bore,
           });
       const name = isTiming
@@ -3250,7 +3252,9 @@ export class CrossModuleBridge {
           diameter: specs.pitchDiameter,
           outsideDiameter: specs.outsideDiameter,
           innerDiameter: specs.boreDiameter,
-          depth: w,
+          // V-pulley rim width for one groove = 2·f min (ISO 4183); other belts: belt width.
+          depth: specs.vGroove && beltType !== 'flat' ? specs.vGroove.faceWidth : w,
+          grooves: specs.vGroove && beltType !== 'flat' ? 1 : undefined,
           teeth: isTiming ? specs.teeth : undefined,
           pitch: isTiming ? specs.pitch : undefined,
           topWidthMm: options?.topWidthMm,

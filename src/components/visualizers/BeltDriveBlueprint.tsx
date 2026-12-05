@@ -11,6 +11,7 @@ import {
 } from '@/engines/math/pulley-geometry-factory';
 import { createDriveLoop } from '@/engines/math/drive-loop-engine';
 import { BeltSectionView } from './BeltSectionView';
+import { resolveVGrooveSection, vGrooveGeometry } from '@/engines/belts/vGroove';
 import { Download } from 'lucide-react';
 
 export interface BeltDriveBlueprintProps {
@@ -252,8 +253,12 @@ export function BeltDriveBlueprint(props: BeltDriveBlueprintProps) {
     const isCogged = beltType === 'cogged-v';
     const D1 = Math.max(10, d1);
     const D2 = Math.max(10, d2);
-    const Do1 = od1 != null && od1 > 0 ? od1 : D1 * 0.94;
-    const Do2 = od2 != null && od2 > 0 ? od2 : D2 * 0.94;
+    // V-belt: ISO 4183 groove of the selected section (de = dd + 2·b min); other belts keep the schematic rim.
+    const vSection = isV ? resolveVGrooveSection(profileLabel) : null;
+    const vg1 = vSection ? vGrooveGeometry({ section: vSection, dd: D1 }) : null;
+    const vg2 = vSection ? vGrooveGeometry({ section: vSection, dd: D2 }) : null;
+    const Do1 = od1 != null && od1 > 0 ? od1 : vg1 ? vg1.de : D1 * 0.94;
+    const Do2 = od2 != null && od2 > 0 ? od2 : vg2 ? vg2.de : D2 * 0.94;
     const C = Math.max(centerDist, (D1 + D2) / 2);
 
     const W = showLegend ? 790 : 1040;
@@ -417,6 +422,7 @@ export function BeltDriveBlueprint(props: BeltDriveBlueprintProps) {
             teeth: isTiming ? z : undefined,
             pitch: isTiming ? pitch : undefined,
             datumDiameter: !isTiming ? dia : undefined,
+            beltSection: vSection ?? undefined,
             outsideDiameter: od,
             hasFlange: isTiming,
             hasKeyway: true,
@@ -433,6 +439,7 @@ export function BeltDriveBlueprint(props: BeltDriveBlueprintProps) {
             teeth: isTiming ? z : undefined,
             pitch: isTiming ? pitch : undefined,
             datumDiameter: !isTiming ? dia : undefined,
+            beltSection: vSection ?? undefined,
             outsideDiameter: od,
             hasFlange: isTiming,
             hasKeyway: true,
@@ -565,6 +572,7 @@ export function BeltDriveBlueprint(props: BeltDriveBlueprintProps) {
                     beltWidth={beltWidth}
                     beltHeight={beltHeight}
                     profileLabel={profileLabel}
+                    datumDiameter={D1}
                     width={W}
                     height={H}
                 />

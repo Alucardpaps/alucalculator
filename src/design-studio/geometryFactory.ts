@@ -18,6 +18,7 @@ import {
 } from '@/engines/math/gear-involute-factory';
 import { generateSprocketContour, calculateSprocketSpecs } from '@/engines/math/sprocket-geometry-factory';
 import { generateTimingPulleyContour, calculatePulleySpecs, type PulleyProfileType } from '@/engines/math/pulley-geometry-factory';
+import { ISO4183_GROOVES, resolveVGrooveSection, vGrooveGeometry, vGrooveRimContour } from '@/engines/belts/vGroove';
 import type { PulleyProfileId } from '@/engines/gears';
 import { createDriveLoop } from '@/engines/math/drive-loop-engine';
 import { SOCKET_CAP_DATA } from '@/data/boltHeadStandards';
@@ -1764,7 +1765,27 @@ export function createRawBaseShapeGeometry(part: DesignPart, isSculpt = false): 
       }
     }
 
-    const dd = p.diameter || 50;
+    // Datum diameter: blocks pass pitchDiameter (+ diameter = de), the belt bridge passes diameter = dd.
+    const dd = p.pitchDiameter > 0 ? p.pitchDiameter : (p.diameter || 50);
+    const vSection = p.form === 'flat' || p.beltType === 'flat' ? null : resolveVGrooveSection(p.beltProfile);
+    if (vSection) {
+      // Exact ISO 4183 grooves (trapezoid to h min, flat bottom) revolved about the axis.
+      const n = Math.max(1, Math.round(Number(p.grooves) || 1));
+      const e = ISO4183_GROOVES[vSection].e;
+      const fFromDepth = (depthMm - (n - 1) * e) / 2;
+      const g = vGrooveGeometry({ section: vSection, dd, grooves: n, f: Math.max(ISO4183_GROOVES[vSection].fMin, fFromDepth) });
+      const rB = Math.max(0.1, boreMm / 2) / CAD_MM;
+      const half = g.faceWidth / 2 / CAD_MM;
+      const pts = [
+        new THREE.Vector2(rB, -half),
+        ...vGrooveRimContour(g).map((q) => new THREE.Vector2(q.r / CAD_MM, q.z / CAD_MM)),
+        new THREE.Vector2(rB, half),
+        new THREE.Vector2(rB, -half), // bore surface: closed, watertight section
+      ];
+      const lathe = new THREE.LatheGeometry(pts, 96);
+      lathe.center();
+      return lathe;
+    }
     const specs = calculatePulleySpecs({
       type: 'v-belt',
       datumDiameter: dd,
