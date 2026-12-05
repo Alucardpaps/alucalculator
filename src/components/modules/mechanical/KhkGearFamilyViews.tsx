@@ -1882,7 +1882,7 @@ export function KhkWormView({ isTr, currentLang }: CommonViewProps) {
         const numThreads = Math.ceil(wormL / px) + 2;
         const tanGamma = Math.tan((gammaDeg * Math.PI) / 180);
         const ha1 = mx;
-        const hf1 = 1.2 * mx;
+        const hf1 = 1.25 * mx; // KHK Table 4.23: h = 2.25 mx
 
         // ACME thread teeth paths in true millimeters
         let threadSvg = '';
@@ -1922,7 +1922,7 @@ export function KhkWormView({ isTr, currentLang }: CommonViewProps) {
   <circle cx="${wheelX}" cy="${wheelY}" r="${(da2 / 2).toFixed(2)}" fill="none" stroke="#d97706" stroke-width="0.25" stroke-dasharray="3 1" />
   <circle cx="${wheelX}" cy="${wheelY}" r="${(d2 / 2).toFixed(2)}" fill="none" stroke="#dc2626" stroke-width="0.25" stroke-dasharray="8 2 1 2" />
   <circle cx="${wheelX}" cy="${wheelY}" r="${(df2 / 2).toFixed(2)}" fill="#f1f5f9" stroke="#000000" stroke-width="0.3" />
-  <path d="M ${(wheelX - d2 * 0.22).toFixed(2)} ${(wheelY - ri).toFixed(2)} A ${ri.toFixed(2)} ${ri.toFixed(2)} 0 0 1 ${(wheelX + d2 * 0.22).toFixed(2)} ${(wheelY - ri).toFixed(2)}" fill="none" stroke="#2563eb" stroke-width="0.4" stroke-dasharray="2 1" />
+  <!-- throat radius ri is centred on the worm axis (KHK Table 4.23); it is not visible in this view -->
 
   <!-- Wheel Hub, Bore & Keyway -->
   <circle cx="${wheelX}" cy="${wheelY}" r="${hubR2.toFixed(2)}" fill="#e2e8f0" stroke="#000000" stroke-width="0.3" />
