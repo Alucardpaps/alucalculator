@@ -8,6 +8,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import dynamic from 'next/dynamic';
 import { LayerManager } from './LayerManager';
 import { PropertiesPanel } from './PropertiesPanel';
@@ -100,6 +101,17 @@ export interface AluCADProps {
   onViewModeChange?: (mode: 'auto' | 'mobile' | 'desktop') => void;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
+}
+
+/** Cursor X/Y in the footer: its own subscriber, so mouse moves don't re-render the whole editor. */
+function CursorReadout({ units }: { units: string }) {
+  const cursorWorld = useCadStore((s) => s.cursorWorld);
+  return (
+    <>
+      <span>X: {units === 'in' ? (cursorWorld.x / 25.4).toFixed(3) + '"' : cursorWorld.x.toFixed(1) + 'mm'}</span>
+      <span>Y: {units === 'in' ? (cursorWorld.y / 25.4).toFixed(3) + '"' : cursorWorld.y.toFixed(1) + 'mm'}</span>
+    </>
+  );
 }
 
 export function AluCAD({
@@ -450,10 +462,9 @@ export function AluCAD({
     setPolarAngleIncrement,
     showGrid,
     toggleGrid,
-    cursorWorld,
     commandPrompt,
     clearEntities,
-  } = useCadStore();
+  } = useCadStore(useShallow((s) => ({ activeCommand: s.activeCommand, selectedIds: s.selectedIds, entities: s.entities, layers: s.layers, units: s.units, setUnits: s.setUnits, scaleAllEntities: s.scaleAllEntities, snapEnabled: s.snapEnabled, toggleSnap: s.toggleSnap, orthoEnabled: s.orthoEnabled, toggleOrtho: s.toggleOrtho, polarTrackingEnabled: s.polarTrackingEnabled, polarAngleIncrement: s.polarAngleIncrement, togglePolarTracking: s.togglePolarTracking, setPolarAngleIncrement: s.setPolarAngleIncrement, showGrid: s.showGrid, toggleGrid: s.toggleGrid, commandPrompt: s.commandPrompt, clearEntities: s.clearEntities })));
 
   const handleToggleUnit = (newUnit?: CadUnit) => {
     const target = newUnit || (units === 'mm' ? 'in' : 'mm');
@@ -1543,8 +1554,7 @@ export function AluCAD({
             <span className="underline uppercase">{units}</span>
           </button>
           <div data-testid="cad-coords" className="flex items-center gap-1.5 px-2 py-0.5 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-0)] text-[var(--ink)] tabular-nums">
-            <span>X: {units === 'in' ? (cursorWorld.x / 25.4).toFixed(3) + '"' : cursorWorld.x.toFixed(1) + 'mm'}</span>
-            <span>Y: {units === 'in' ? (cursorWorld.y / 25.4).toFixed(3) + '"' : cursorWorld.y.toFixed(1) + 'mm'}</span>
+            <CursorReadout units={units} />
           </div>
         </div>
       </footer>

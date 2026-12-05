@@ -8,6 +8,7 @@
  */
 
 import React, { useState, useCallback, useEffect } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useCadStore } from '../store/cadStore';
 import { commandProcessor } from '../commands/CommandProcessor';
 import { useI18nStore } from '@/store/i18nStore';
@@ -1030,7 +1031,7 @@ const TOOL_SCHEMAS: Record<string, ToolSchema> = {
 // ═══════════════════════════════════════════════════════════════
 
 export function ToolPropertyPanel() {
-    const { activeCommand, commandPrompt } = useCadStore();
+    const { activeCommand, commandPrompt } = useCadStore(useShallow((s) => ({ activeCommand: s.activeCommand, commandPrompt: s.commandPrompt })));
     const { language } = useI18nStore();
     const [values, setValues] = useState<Record<string, any>>({});
     const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});

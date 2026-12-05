@@ -6,6 +6,7 @@
  */
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { polygonVertices } from '../kernel/shapes';
 import { BlockDefinition, CadEntity, Point, BlockCategory } from '../kernel/types';
 import { BlockManager, STANDARD_BLOCKS } from '../blocks/BlockManager';
@@ -85,7 +86,7 @@ export function BlockLibraryModal({ isOpen, onClose }: BlockLibraryModalProps) {
     const [newBlockSubcategory, setNewBlockSubcategory] = useState('');
 
     const fileInputRef = useRef<HTMLInputElement>(null);
-    const { selectedIds, entities } = useCadStore();
+    const { selectedIds, entities } = useCadStore(useShallow((s) => ({ selectedIds: s.selectedIds, entities: s.entities })));
 
     const selectedEntities = useMemo(() => {
         return entities.filter(e => selectedIds.includes(e.id));

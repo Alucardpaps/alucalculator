@@ -99,6 +99,17 @@ class Builder {
       strokeBorder: false,
     });
   }
+  hatchRegion(layer: LayerDef, outer: Point[], holes: Point[][], pattern: 'SOLID' | 'CROSS' | 'ANSI31', scale = 1) {
+    this.add(layer, {
+      type: 'HATCH',
+      boundaryVertices: outer.map(this.p),
+      ...(holes.length ? { holes: holes.map((h) => h.map(this.p)) } : {}),
+      pattern,
+      scale,
+      angle: 45,
+      strokeBorder: false,
+    });
+  }
   dim(a: Point, b: Point, offset: number, valueMm: number) {
     // offset > 0 → left of a→b (kernel convention: normal = (−uy, ux))
     const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
@@ -141,8 +152,10 @@ function drawSheet(b: Builder, m: PlanModel, sheetTitle: string, lang: 'tr' | 'e
 
   // ── walls: exact outline + solid poché ─────────────────────────────────────
   const cuts = m.openings.map(openingCut);
-  const { segments, solids } = wallOutline(m.walls.map((w) => w.rect), cuts);
-  for (const s of solids) b.hatch(ARCH_LAYERS.wallFill, s, 'SOLID');
+  // one SOLID hatch per connected wall region (with holes), not one per grid strip: a 7-floor
+  // plan had 1 260 wall hatches, which made the 2D editor and its feature tree crawl
+  const { segments, regions } = wallOutline(m.walls.map((w) => w.rect), cuts);
+  for (const r of regions) b.hatchRegion(ARCH_LAYERS.wallFill, r.outer, r.holes, 'SOLID');
   for (const s of segments) b.line(ARCH_LAYERS.wall, s.a, s.b);
 
   // ── wet-room floor pattern ────────────────────────────────────────────────

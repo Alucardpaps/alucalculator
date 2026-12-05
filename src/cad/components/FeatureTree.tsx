@@ -7,7 +7,7 @@
  *   Sketches → Bodies → Constraints → Parameters
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
     ChevronRight, ChevronDown, Box, PenTool, Link2,
     Eye, EyeOff, Lock, Unlock, Plus, Trash2, Layers, Cog, FileText
@@ -83,6 +83,14 @@ function TreeNode({ label, icon, children, isActive, badge, onClick, actions, de
 // FEATURE TREE (MAIN EXPORT)
 // ────────────────────────────────────────────────────
 
+const SKETCH_TYPES = new Set(['LINE', 'CIRCLE', 'ARC', 'POLYLINE', 'RECTANGLE', 'HEXAGON', 'ELLIPSE', 'SPLINE', 'HATCH']);
+const MECH_TYPES = new Set(['GEAR', 'FASTENER', 'BELT_PULLEY', 'PLANETARY_GEAR', 'SPROCKET']);
+const ANNO_TYPES = new Set(['TEXT', 'LEADER', 'DIMENSION']);
+/** Rows mounted per group before a "show more" row. */
+const ROW_PAGE = 150;
+//
+// ────────────────────────────────────────────────────
+
 export function FeatureTree() {
     const entities = useCadStore(s => s.entities);
     const constraints = useCadStore(s => s.constraints);
@@ -96,11 +104,29 @@ export function FeatureTree() {
     const dof = useDOFCount();
     const sketchStatus = useConstraintStatus();
 
-    // Categorise all entities
-    const sketches = entities.filter(e => ['LINE', 'CIRCLE', 'ARC', 'POLYLINE', 'RECTANGLE', 'HEXAGON', 'ELLIPSE', 'SPLINE', 'HATCH'].includes(e.geometry.type));
-    const mechanical = entities.filter(e => ['GEAR', 'FASTENER', 'BELT_PULLEY', 'PLANETARY_GEAR', 'SPROCKET'].includes(e.geometry.type));
-    const annotations = entities.filter(e => ['TEXT', 'LEADER', 'DIMENSION'].includes(e.geometry.type));
-    const points = entities.filter(e => e.geometry.type === 'POINT');
+    // Categorise all entities (once per entity change, not on every render)
+    const { sketches, mechanical, annotations, points } = useMemo(() => ({
+        sketches: entities.filter(e => SKETCH_TYPES.has(e.geometry.type)),
+        mechanical: entities.filter(e => MECH_TYPES.has(e.geometry.type)),
+        annotations: entities.filter(e => ANNO_TYPES.has(e.geometry.type)),
+        points: entities.filter(e => e.geometry.type === 'POINT'),
+    }), [entities]);
+    // A generated floor plan has 10 000+ entities: mount only the first rows of each group
+    const [limits, setLimits] = useState<Record<string, number>>({});
+    const shown = <T,>(group: string, list: T[]) => list.slice(0, limits[group] ?? ROW_PAGE);
+    const moreRow = (group: string, total: number) => {
+        const n = limits[group] ?? ROW_PAGE;
+        if (total <= n) return null;
+        return (
+            <button
+                type="button"
+                onClick={() => setLimits(l => ({ ...l, [group]: n + ROW_PAGE * 4 }))}
+                className="w-full text-left px-5 py-1 text-[10px] text-[var(--muted)] hover:text-[var(--ink)]"
+            >
+                {t12(language, `+${total - n} more — show ${Math.min(ROW_PAGE * 4, total - n)}`, `+${total - n} öğe daha — ${Math.min(ROW_PAGE * 4, total - n)} tanesini göster`)}
+            </button>
+        );
+    };
 
     const getEntityLabel = (e: any) => {
         const g = e.geometry;
@@ -170,7 +196,7 @@ export function FeatureTree() {
                     badge={sketches.length}
                     defaultExpanded={true}
                 >
-                    {sketches.map(e => (
+                    {shown('sketches', sketches).map(e => (
                         <TreeNode
                             key={e.id}
                             label={getEntityLabel(e)}
@@ -187,6 +213,7 @@ export function FeatureTree() {
                             }
                         />
                     ))}
+                    {moreRow('sketches', sketches.length)}
                 </TreeNode>
 
                 {/* ANNOTATIONS & NOTES (Notlar ve Ölçüler) */}
@@ -199,7 +226,7 @@ export function FeatureTree() {
                     {annotations.length === 0 ? (
                         <div className="px-5 py-1 text-[10px] text-slate-600 italic">{t12(language, "No notes or dimensions added", "Not veya ölçü eklenmedi")}</div>
                     ) : (
-                        annotations.map(e => (
+                        [...shown('annotations', annotations).map(e => (
                             <TreeNode
                                 key={e.id}
                                 label={getEntityLabel(e)}
@@ -215,7 +242,7 @@ export function FeatureTree() {
                                     </button>
                                 }
                             />
-                        ))
+                        )), <React.Fragment key="__more">{moreRow('annotations', annotations.length)}</React.Fragment>]
                     )}
                 </TreeNode>
 
@@ -227,7 +254,7 @@ export function FeatureTree() {
                         badge={mechanical.length}
                         defaultExpanded={true}
                     >
-                        {mechanical.map(e => (
+                        {shown('mechanical', mechanical).map(e => (
                             <TreeNode
                                 key={e.id}
                                 label={getEntityLabel(e)}
@@ -244,6 +271,7 @@ export function FeatureTree() {
                                 }
                             />
                         ))}
+                        {moreRow('mechanical', mechanical.length)}
                     </TreeNode>
                 )}
 
@@ -302,7 +330,7 @@ export function FeatureTree() {
                         badge={points.length}
                         defaultExpanded={false}
                     >
-                        {points.map(p => (
+                        {shown('points', points).map(p => (
                             <TreeNode
                                 key={p.id}
                                 label={getEntityLabel(p)}
@@ -310,6 +338,7 @@ export function FeatureTree() {
                                 onClick={(ev) => selectEntity(p.id, ev.shiftKey || ev.ctrlKey || ev.metaKey)}
                             />
                         ))}
+                        {moreRow('points', points.length)}
                     </TreeNode>
                 )}
             </div>

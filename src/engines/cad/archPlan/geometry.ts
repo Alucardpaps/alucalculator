@@ -155,8 +155,107 @@ export function gridRects(g: CoverGrid): Rect[] {
   return out;
 }
 
+type Pt = { x: number; y: number };
+
+/** A connected covered region: outer ring (counter-clockwise) and its holes (clockwise). */
+export interface GridRegion {
+  outer: Pt[];
+  holes: Pt[][];
+}
+
+const ringArea = (r: Pt[]) => {
+  let s = 0;
+  for (let i = 0; i < r.length; i++) {
+    const a = r[i], b = r[(i + 1) % r.length];
+    s += a.x * b.y - b.x * a.y;
+  }
+  return s / 2;
+};
+
+function pointInRing(p: Pt, r: Pt[]): boolean {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const a = r[i], b = r[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * The covered cells as polygons with holes: one entry per connected region instead of one
+ * rectangle per grid strip. Boundary cell edges are directed with the covered cell on the
+ * left, chained into closed rings (outer rings come out counter-clockwise, holes clockwise),
+ * and collinear vertices are dropped. Exact for the same input as `gridBoundary`.
+ */
+export function gridRegions(g: CoverGrid): GridRegion[] {
+  const { xs, ys, covered } = g;
+  const nx = xs.length - 1, ny = ys.length - 1;
+  if (nx <= 0 || ny <= 0) return [];
+  const at = (i: number, j: number) => (i < 0 || j < 0 || i >= nx || j >= ny ? 0 : covered[j * nx + i]);
+  const W = nx + 1;
+  const key = (i: number, j: number) => j * W + i;
+  // directed edges keyed by start vertex; a vertex has at most two outgoing edges (checkerboard corner)
+  const out = new Map<number, number[]>();
+  const add = (i0: number, j0: number, i1: number, j1: number) => {
+    const k = key(i0, j0);
+    const list = out.get(k);
+    if (list) list.push(key(i1, j1));
+    else out.set(k, [key(i1, j1)]);
+  };
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    if (!at(i, j)) continue;
+    if (!at(i, j - 1)) add(i, j, i + 1, j);
+    if (!at(i + 1, j)) add(i + 1, j, i + 1, j + 1);
+    if (!at(i, j + 1)) add(i + 1, j + 1, i, j + 1);
+    if (!at(i - 1, j)) add(i, j + 1, i, j);
+  }
+  const vi = (k: number) => k % W, vj = (k: number) => Math.floor(k / W);
+  const rings: Pt[][] = [];
+  for (const [start, list] of out) {
+    while (list.length) {
+      const ring: number[] = [start];
+      let prev = start;
+      let cur = list.pop()!;
+      while (cur !== start) {
+        ring.push(cur);
+        const nexts = out.get(cur)!;
+        let pick = 0;
+        if (nexts.length > 1) {
+          // at a corner shared by two diagonal cells, turn right so the regions stay apart
+          const dx = vi(cur) - vi(prev), dy = vj(cur) - vj(prev);
+          pick = nexts.findIndex((n) => (vi(n) - vi(cur)) * dy - (vj(n) - vj(cur)) * dx > 0);
+          if (pick < 0) pick = 0;
+        }
+        const nxt = nexts.splice(pick, 1)[0];
+        prev = cur;
+        cur = nxt;
+      }
+      // drop collinear vertices
+      const pts: Pt[] = [];
+      for (let n = 0; n < ring.length; n++) {
+        const a = ring[(n + ring.length - 1) % ring.length], b = ring[n], c = ring[(n + 1) % ring.length];
+        const straight = (vi(a) === vi(b) && vi(b) === vi(c)) || (vj(a) === vj(b) && vj(b) === vj(c));
+        if (!straight) pts.push({ x: xs[vi(b)], y: ys[vj(b)] });
+      }
+      if (pts.length >= 3) rings.push(pts);
+    }
+  }
+  const outers = rings.filter((r) => ringArea(r) > 0).map((r) => ({ outer: r, holes: [] as Pt[][], a: ringArea(r) }));
+  outers.sort((p, q) => p.a - q.a);
+  for (const h of rings) {
+    if (ringArea(h) >= 0) continue;
+    // a point just inside the hole: right of its first edge (the uncovered side)
+    const a = h[0], b = h[1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const p = { x: (a.x + b.x) / 2 + ((b.y - a.y) / len) * 0.25, y: (a.y + b.y) / 2 - ((b.x - a.x) / len) * 0.25 };
+    const host = outers.find((o) => pointInRing(p, o.outer));
+    if (host) host.holes.push(h);
+  }
+  return outers.map(({ outer, holes }) => ({ outer, holes }));
+}
+
 /** Outline of (∪ walls) − (∪ openings). */
-export function wallOutline(walls: Rect[], openings: Rect[]): { segments: Seg[]; solids: Rect[] } {
+export function wallOutline(walls: Rect[], openings: Rect[]): { segments: Seg[]; solids: Rect[]; regions: GridRegion[] } {
   const g = coverGrid(walls, openings);
-  return { segments: gridBoundary(g), solids: gridRects(g) };
+  return { segments: gridBoundary(g), solids: gridRects(g), regions: gridRegions(g) };
 }

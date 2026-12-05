@@ -32,6 +32,9 @@ export class SpatialIndex {
     private cellSize: number;
     private grid = new Map<string, Set<string>>();
     private entityBBoxes = new Map<string, BBox>();
+    /** Entities spanning more than MAX_CELLS cells: checked directly instead of written to every cell. */
+    private large = new Set<string>();
+    private static readonly MAX_CELLS = 1024;
 
     constructor(cellSize = 100) {
         this.cellSize = cellSize;
@@ -60,6 +63,10 @@ export class SpatialIndex {
         this.entityBBoxes.set(id, bbox);
         const [minCX, minCY] = this.worldToCell(bbox.minX, bbox.minY);
         const [maxCX, maxCY] = this.worldToCell(bbox.maxX, bbox.maxY);
+        if ((maxCX - minCX + 1) * (maxCY - minCY + 1) > SpatialIndex.MAX_CELLS) {
+            this.large.add(id);
+            return;
+        }
 
         for (let cx = minCX; cx <= maxCX; cx++) {
             for (let cy = minCY; cy <= maxCY; cy++) {
@@ -75,6 +82,10 @@ export class SpatialIndex {
     remove(id: string): void {
         const bbox = this.entityBBoxes.get(id);
         if (!bbox) return;
+        if (this.large.delete(id)) {
+            this.entityBBoxes.delete(id);
+            return;
+        }
 
         const [minCX, minCY] = this.worldToCell(bbox.minX, bbox.minY);
         const [maxCX, maxCY] = this.worldToCell(bbox.maxX, bbox.maxY);
@@ -105,6 +116,15 @@ export class SpatialIndex {
         const result = new Set<string>();
         const [minCX, minCY] = this.worldToCell(bbox.minX, bbox.minY);
         const [maxCX, maxCY] = this.worldToCell(bbox.maxX, bbox.maxY);
+        // a query wider than the index itself (zoomed out): a linear scan beats walking empty cells
+        if ((maxCX - minCX + 1) * (maxCY - minCY + 1) > Math.max(this.grid.size, 64)) {
+            this.entityBBoxes.forEach((eBBox, id) => { if (bboxOverlap(eBBox, bbox)) result.add(id); });
+            return Array.from(result);
+        }
+        this.large.forEach((id) => {
+            const eBBox = this.entityBBoxes.get(id);
+            if (eBBox && bboxOverlap(eBBox, bbox)) result.add(id);
+        });
 
         for (let cx = minCX; cx <= maxCX; cx++) {
             for (let cy = minCY; cy <= maxCY; cy++) {
@@ -147,13 +167,23 @@ export class SpatialIndex {
      */
     rebuild(entities: CadEntity[]): void {
         this.clear();
+        const boxes: [string, BBox][] = [];
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         for (const entity of entities) {
             if (!entity.isVisible) continue;
             const bbox = computeEntityBBox(entity);
-            if (bbox) {
-                this.insert(entity.id, bbox);
-            }
+            if (!bbox) continue;
+            boxes.push([entity.id, bbox]);
+            if (bbox.minX < minX) minX = bbox.minX;
+            if (bbox.minY < minY) minY = bbox.minY;
+            if (bbox.maxX > maxX) maxX = bbox.maxX;
+            if (bbox.maxY > maxY) maxY = bbox.maxY;
         }
+        // Cell size follows the drawing: 100 mm suits a part, but a 30 m floor plan needs coarser
+        // cells or one wall is written to tens of thousands of them. Aim for ≤ 256 cells per side.
+        const extent = boxes.length ? Math.max(maxX - minX, maxY - minY) : 0;
+        this.cellSize = Math.max(100, Math.ceil(extent / 256));
+        for (const [id, bbox] of boxes) this.insert(id, bbox);
     }
 
     /**
@@ -162,6 +192,7 @@ export class SpatialIndex {
     clear(): void {
         this.grid.clear();
         this.entityBBoxes.clear();
+        this.large.clear();
     }
 
     /**

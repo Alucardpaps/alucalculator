@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useCadStore } from '../store/cadStore';
 import { commandProcessor } from '../commands/CommandProcessor';
 import {
@@ -118,7 +119,7 @@ export function CadCanvas({ className, onContextMenuOpen }: CadCanvasProps) {
         updateDynamicBlock,
         moveEntities,
         layers
-    } = useCadStore();
+    } = useCadStore(useShallow((s) => ({ entities: s.entities, viewport: s.viewport, setViewport: s.setViewport, updateViewport: s.updateViewport, showGrid: s.showGrid, gridSpacing: s.gridSpacing, activeCommand: s.activeCommand, snapEnabled: s.snapEnabled, activeSnaps: s.activeSnaps, currentSnap: s.currentSnap, setCurrentSnap: s.setCurrentSnap, orthoEnabled: s.orthoEnabled, previewEntity: s.previewEntity, cursorScreen: s.cursorScreen, setCursor: s.setCursor, selectedIds: s.selectedIds, selectEntity: s.selectEntity, deselectAll: s.deselectAll, selectEntitiesInRect: s.selectEntitiesInRect, constraints: s.constraints, sketchReport: s.sketchReport, selectedConstraintIds: s.selectedConstraintIds, units: s.units, updateDynamicBlock: s.updateDynamicBlock, moveEntities: s.moveEntities, layers: s.layers })));
 
     // Selection Box State
     const [selectionBox, setSelectionBoxState] = React.useState<{ start: Point; current: Point } | null>(null);
@@ -177,28 +178,39 @@ export function CadCanvas({ className, onContextMenuOpen }: CadCanvasProps) {
     // SPATIAL INDEX & RENDER CONTEXT SYNC
     // ─────────────────────────────────────────────────────────────
 
-    // Memoize render context to prevent unnecessary pipeline updates
+    // Memoize render context to prevent unnecessary pipeline updates. The entity map and the
+    // selection set follow the drawing, not the view: a pan or zoom must not rebuild them.
+    const entityMap = useMemo(() => new Map(entities.map(e => [e.id, e])), [entities]);
+    const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
     const renderContext = useMemo((): RenderContext => ({
         viewport,
         zoom: viewport.zoom,
         entities,
-        entityMap: new Map(entities.map(e => [e.id, e])),
-        selectedIds: new Set(selectedIds),
+        entityMap,
+        selectedIds: selectedSet,
         spatialIndex,
         units,
         layers,
         worldToScreen: (p: Point) => worldToScreen(p, viewport),
         screenToWorld: (p: Point) => screenToWorld(p, viewport),
-    }), [viewport, entities, selectedIds, units, layers]);
+    }), [viewport, entities, entityMap, selectedSet, units, layers]);
 
     useEffect(() => {
-        if (!pipelineRef.current) return;
-        pipelineRef.current.setRenderContext(renderContext);
+        pipelineRef.current?.setRenderContext(renderContext);
+    }, [renderContext]);
 
-        // Rebuild spatial index on entity change
+    // Rebuild the spatial index only when the drawing itself changes. (It ran on every pan,
+    // zoom and selection too: a 7 000-entity floor plan froze for ~2.5 s per wheel tick.)
+    useEffect(() => {
+        if (!pipelineRef.current) return;
         spatialIndex.rebuild(entities);
         pipelineRef.current.onEntitiesChanged();
-    }, [renderContext, entities]);
+    }, [entities]);
+
+    // Selection, units and layer flags change how geometry is drawn, not where it is.
+    useEffect(() => {
+        pipelineRef.current?.onEntitiesChanged();
+    }, [selectedSet, units, layers]);
 
     useEffect(() => {
         if (!pipelineRef.current) return;

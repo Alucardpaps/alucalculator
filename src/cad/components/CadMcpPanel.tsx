@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Bot, Zap, X, Activity, Cpu, Hammer, ShieldCheck } from 'lucide-react';
 import { useCadStore } from '../store/cadStore';
@@ -11,7 +12,7 @@ export function CadMcpPanel() {
         setActiveMcpTool,
         selectedIds,
         entities 
-    } = useCadStore();
+    } = useCadStore(useShallow((s) => ({ isMcpPanelOpen: s.isMcpPanelOpen, activeMcpTool: s.activeMcpTool, setMcpPanelOpen: s.setMcpPanelOpen, setActiveMcpTool: s.setActiveMcpTool, selectedIds: s.selectedIds, entities: s.entities })));
 
     const [isProcessing, setIsProcessing] = useState(false);
     const [result, setResult] = useState<string | null>(null);

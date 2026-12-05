@@ -10,6 +10,7 @@
  */
 
 import React, { useState, useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useCadStore } from '../store/cadStore';
 import { flattenPrimitive, geometryPrimitives, primitiveBounds } from '../kernel/primitives';
 import { isLayerShown } from '../kernel/layers';
@@ -47,7 +48,7 @@ interface CadExportModalProps {
 type ExportFormat = 'PDF' | 'DXF' | 'SVG' | 'GCODE' | 'JSON' | 'IMAGE';
 
 export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadExportModalProps) {
-    const { entities, layers, units: cadUnits } = useCadStore();
+    const { entities, layers, units: cadUnits } = useCadStore(useShallow((s) => ({ entities: s.entities, layers: s.layers, units: s.units })));
     const language = useI18nStore((s) => s.language);
     const tCad = useMemo(() => getCadTranslations(language), [language]);
     const [format, setFormat] = useState<ExportFormat>(initialFormat);

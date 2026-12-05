@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { ThemeGrid } from '@/components/settings/ThemePicker';
 import { useCadStore } from '@/cad/store/cadStore';
 import { useI18nStore } from '@/store/i18nStore';
@@ -178,7 +179,7 @@ export function CADRibbon({ dock }: { dock?: boolean }) {
         undoStack,
         redoStack,
         addEntity
-    } = useCadStore();
+    } = useCadStore(useShallow((s) => ({ activeCommand: s.activeCommand, cancelCommand: s.cancelCommand, snapEnabled: s.snapEnabled, toggleSnap: s.toggleSnap, showGrid: s.showGrid, toggleGrid: s.toggleGrid, viewport: s.viewport, setViewport: s.setViewport, undo: s.undo, redo: s.redo, entities: s.entities, undoStack: s.undoStack, redoStack: s.redoStack, addEntity: s.addEntity })));
 
     const { t } = useI18nStore();
 

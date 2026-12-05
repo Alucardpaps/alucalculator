@@ -2,6 +2,7 @@
 'use client';
 
 import React, { useCallback } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useCadStore } from '../store/cadStore';
 import { distance } from '../kernel/GeometryKernel';
 import { 
@@ -38,7 +39,7 @@ export function PropertiesPanel() {
         updateModifier,
         updateDynamicBlock,
         explodeSelectedEntities
-    } = useCadStore();
+    } = useCadStore(useShallow((s) => ({ entities: s.entities, updateEntity: s.updateEntity, layers: s.layers, removeEntity: s.removeEntity, constraints: s.constraints, addModifier: s.addModifier, removeModifier: s.removeModifier, updateModifier: s.updateModifier, updateDynamicBlock: s.updateDynamicBlock, explodeSelectedEntities: s.explodeSelectedEntities })));
     const [isConfiguratorOpen, setIsConfiguratorOpen] = React.useState(false);
     const selectedEntities = entities.filter(e => e.isSelected);
 
