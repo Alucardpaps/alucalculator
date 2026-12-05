@@ -945,7 +945,9 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
                     </label>
                     {BUILDING_FIELDS.filter((f) => !f.flats || brief.building!.typology === 'residential' || brief.building!.typology === 'mixed').map((f) => (
                       <label key={f.key} className="space-y-1">
-                        <span className="flex items-center justify-between gap-1 text-[10px] text-[var(--alu-dim)]">{t12(language, f.en, f.tr)}{sourceChip(brief.sources[f.key])}</span>
+                        <span className="flex items-center justify-between gap-1 text-[10px] text-[var(--alu-dim)]">{t12(language, f.en, f.tr)}{f.key === 'floors' && brief.building!.massing?.floorsFixed === false
+                          ? <span className={`${chipClass} border-[var(--accent-line)] text-[var(--cyan)]`} title={T('Chosen by the layout so the programme fits; type a value to fix it', 'Programın sığması için yerleşim seçer; sabitlemek için değer yazın')}>{T('automatic', 'otomatik')}</span>
+                          : sourceChip(brief.sources[f.key])}</span>
                         <input type="number" step={f.step ?? 1} min={BUILDING_LIMITS[f.key][0]} max={BUILDING_LIMITS[f.key][1]} className={fieldClass}
                           value={brief.building![f.key] as number} onChange={(e) => setBuildingField(f.key, e.target.value)} />
                       </label>

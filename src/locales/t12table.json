@@ -151547,5 +151547,57 @@
     "ja": "— なし —",
     "ko": "— 없음 —",
     "ar": "— لا شيء —"
+  },
+  "Last work restored automatically: {n} objects ({time})": {
+    "tr": "Son çalışma otomatik geri yüklendi: {n} nesne ({time})",
+    "de": "Letzte Arbeit automatisch wiederhergestellt: {n} Objekte ({time})",
+    "es": "Último trabajo restaurado automáticamente: {n} objetos ({time})",
+    "fr": "Dernier travail restauré automatiquement : {n} objets ({time})",
+    "it": "Ultimo lavoro ripristinato automaticamente: {n} oggetti ({time})",
+    "pt": "Último trabalho restaurado automaticamente: {n} objetos ({time})",
+    "ru": "Последняя работа восстановлена автоматически: {n} объектов ({time})",
+    "zh": "已自动恢复上次的工作：{n} 个对象（{time}）",
+    "ja": "前回の作業を自動復元しました：{n} 個（{time}）",
+    "ko": "마지막 작업을 자동으로 복원했습니다: 개체 {n}개 ({time})",
+    "ar": "تمت استعادة آخر عمل تلقائيًا: {n} عنصر ({time})"
+  },
+  "OK": {
+    "tr": "Tamam",
+    "de": "OK",
+    "es": "Aceptar",
+    "fr": "OK",
+    "it": "OK",
+    "pt": "OK",
+    "ru": "ОК",
+    "zh": "确定",
+    "ja": "OK",
+    "ko": "확인",
+    "ar": "موافق"
+  },
+  "automatic": {
+    "tr": "otomatik",
+    "de": "automatisch",
+    "es": "automático",
+    "fr": "automatique",
+    "it": "automatico",
+    "pt": "automático",
+    "ru": "автоматически",
+    "zh": "自动",
+    "ja": "自動",
+    "ko": "자동",
+    "ar": "تلقائي"
+  },
+  "Chosen by the layout so the programme fits; type a value to fix it": {
+    "tr": "Programın sığması için yerleşim seçer; sabitlemek için değer yazın",
+    "de": "Vom Entwurf gewählt, damit das Raumprogramm passt; zum Festlegen einen Wert eingeben",
+    "es": "Lo elige la distribución para que quepa el programa; escriba un valor para fijarlo",
+    "fr": "Choisi par l’implantation pour que le programme tienne ; saisissez une valeur pour le fixer",
+    "it": "Scelto dalla distribuzione perché il programma ci stia; inserisci un valore per fissarlo",
+    "pt": "Escolhido pela implantação para o programa caber; digite um valor para fixá-lo",
+    "ru": "Выбирается планировкой, чтобы программа поместилась; введите значение, чтобы зафиксировать",
+    "zh": "由布局选择以容纳功能需求；输入数值可固定",
+    "ja": "プログラムが収まるよう配置が決めます。固定するには値を入力",
+    "ko": "프로그램이 들어가도록 배치가 결정합니다. 고정하려면 값을 입력하세요",
+    "ar": "يختاره التخطيط ليتسع البرنامج؛ اكتب قيمة لتثبيته"
   }
 }

@@ -317,6 +317,13 @@ export function addGenerated2DCadToStore(drawing: Generated2DCadDrawing) {
     setTimeout(() => {
       useCadStore.getState().zoomExtents();
     }, 100);
+    // write the drawing (and its building programme) to IndexedDB now, not after the debounce:
+    // a reload right after drawing restores it
+    void import('@/cad/persistence/autoSaveManager').then(({ autoSaveManager }) => {
+      autoSaveManager.markCadTouched();
+      autoSaveManager.triggerChange();
+      return autoSaveManager.performAutoSave();
+    }).catch(() => {});
   }
 }
 

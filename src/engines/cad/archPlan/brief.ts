@@ -643,7 +643,6 @@ export function massingSummary(p: BuildingProgram, lang: 'tr' | 'en' = 'tr'): st
   bits.push(m.shape === 'auto' ? (lang === 'tr' ? 'plan şekli otomatik' : 'shape automatic') : SHAPE_WORD[m.shape][lang].toLowerCase());
   if (m.courtyard) bits.push(lang === 'tr' ? 'avlu bahçesi' : 'courtyard garden');
   for (const a of m.annexes) bits.push(ANNEX_WORD[a][lang]);
-  if (!m.floorsFixed) bits.push(lang === 'tr' ? 'kat sayısı programa göre' : 'storeys fitted to the programme');
   return ' · ' + bits.join(' · ');
 }
 
@@ -684,18 +683,23 @@ export function summarizeBrief(b: DrawingBrief, lang: 'tr' | 'en' = 'tr'): strin
   if (b.kind === 'building' && b.building) return summarizeBuilding(b.building, lang) + siteSummary(b.building, lang);
   return summarizePart(b);
 }
+/** "4 kat" — or "kat sayısı otomatik" when the wing fit picks the floors */
+function floorsTxt(p: BuildingProgram, lang: 'tr' | 'en'): string {
+  if (p.massing && p.massing.floorsFixed === false) return lang === 'tr' ? 'kat sayısı otomatik' : 'storeys automatic';
+  return lang === 'tr' ? `${p.floors} kat` : `${p.floors} storeys`;
+}
 function summarizeBuilding(p: BuildingProgram, lang: 'tr' | 'en'): string {
   {
     const bs = p.basements ? (lang === 'tr' ? ` · ${p.basements} bodrum` : ` · ${p.basements} basement`) : '';
     if (p.typology === 'school') return lang === 'tr'
-      ? `Okul · ${p.floors} kat${bs} · ${p.school.classrooms} derslik${p.school.classroomAreaM2 ? ` × ${p.school.classroomAreaM2} m²` : ''} · ${p.school.labs} lab · koridor ${p.school.corridorWidthM} m · ${p.fireStairs} yangın merdiveni${massingSummary(p, lang)}`
-      : `School · ${p.floors} storeys${bs} · ${p.school.classrooms} classrooms${p.school.classroomAreaM2 ? ` × ${p.school.classroomAreaM2} m²` : ''} · ${p.school.labs} labs · corridor ${p.school.corridorWidthM} m · ${p.fireStairs} fire stairs${massingSummary(p, lang)}`;
+      ? `Okul · ${floorsTxt(p, 'tr')}${bs} · ${p.school.classrooms} derslik${p.school.classroomAreaM2 ? ` × ${p.school.classroomAreaM2} m²` : ''} · ${p.school.labs} lab · koridor ${p.school.corridorWidthM} m · ${p.fireStairs} yangın merdiveni${massingSummary(p, lang)}`
+      : `School · ${floorsTxt(p, 'en')}${bs} · ${p.school.classrooms} classrooms${p.school.classroomAreaM2 ? ` × ${p.school.classroomAreaM2} m²` : ''} · ${p.school.labs} labs · corridor ${p.school.corridorWidthM} m · ${p.fireStairs} fire stairs${massingSummary(p, lang)}`;
     if (p.typology === 'hospital') return lang === 'tr'
-      ? `Hastane · ${p.floors} kat${bs} · ${p.hospital.clinics} poliklinik · ${p.hospital.operatingTheatres} ameliyathane · ${p.hospital.bedLifts} yatak asansörü${massingSummary(p, lang)}`
-      : `Hospital · ${p.floors} storeys${bs} · ${p.hospital.clinics} clinics · ${p.hospital.operatingTheatres} theatres · ${p.hospital.bedLifts} bed lifts${massingSummary(p, lang)}`;
+      ? `Hastane · ${floorsTxt(p, 'tr')}${bs} · ${p.hospital.clinics} poliklinik · ${p.hospital.operatingTheatres} ameliyathane · ${p.hospital.bedLifts} yatak asansörü${massingSummary(p, lang)}`
+      : `Hospital · ${floorsTxt(p, 'en')}${bs} · ${p.hospital.clinics} clinics · ${p.hospital.operatingTheatres} theatres · ${p.hospital.bedLifts} bed lifts${massingSummary(p, lang)}`;
     if (p.typology === 'mall') return lang === 'tr'
-      ? `AVM · ${p.floors} kat${bs} · ${p.mall.shops} mağaza · ${p.mall.atrium ? 'atrium' : 'atriumsuz'} · ${p.mall.escalators} yürüyen merdiven${massingSummary(p, lang)}`
-      : `Mall · ${p.floors} storeys${bs} · ${p.mall.shops} shops · ${p.mall.atrium ? 'atrium' : 'no atrium'} · ${p.mall.escalators} escalators${massingSummary(p, lang)}`;
+      ? `AVM · ${floorsTxt(p, 'tr')}${bs} · ${p.mall.shops} mağaza · ${p.mall.atrium ? 'atrium' : 'atriumsuz'} · ${p.mall.escalators} yürüyen merdiven${massingSummary(p, lang)}`
+      : `Mall · ${floorsTxt(p, 'en')}${bs} · ${p.mall.shops} shops · ${p.mall.atrium ? 'atrium' : 'no atrium'} · ${p.mall.escalators} escalators${massingSummary(p, lang)}`;
     const mix = p.typology === 'mixed' ? (lang === 'tr' ? `Karma (${p.mixed.commercialFloors} ticari kat) · ` : `Mixed (${p.mixed.commercialFloors} retail floor) · `) : '';
     if (mix || bs) return mix + (lang === 'tr'
       ? `${p.floors} kat${bs} × ${p.unitsPerFloor} daire × ${p.unitAreaM2} m² · ${p.bedrooms}+1 · ${p.bathrooms} banyo · ${p.wcs} WC · ${p.balconies} balkon · ${p.lifts} asansör · ${p.fireStairs} yangın merdiveni`
