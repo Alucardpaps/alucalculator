@@ -33,6 +33,27 @@ export interface Envelope {
 
 export type KitchenMode = 'open' | 'closed';
 
+/** Plan shape of a bar building (school / hospital / mall): wings around a courtyard. */
+export type PlanShape = 'auto' | 'bar' | 'L' | 'U' | 'O' | 'T';
+export const PLAN_SHAPES: PlanShape[] = ['auto', 'bar', 'L', 'U', 'O', 'T'];
+/** Extra single-storey blocks on the site. */
+export type AnnexKind = 'gym' | 'cafeteria' | 'auditorium';
+export const ANNEX_KINDS: AnnexKind[] = ['gym', 'cafeteria', 'auditorium'];
+
+/** Massing of the building: plan shape, courtyard garden, extra blocks (behind the courtyard). */
+export interface Massing {
+  shape: PlanShape;
+  /** landscaped courtyard between the wings (U / O / L) */
+  courtyard: boolean;
+  annexes: AnnexKind[];
+  /** longest wing (m); 0 = from the escape travel limits */
+  maxWingM: number;
+  /** the number of floors was given (text / AI / user): the fit may not change it */
+  floorsFixed?: boolean;
+}
+
+export const defaultMassing = (): Massing => ({ shape: 'auto', courtyard: false, annexes: [], maxWingM: 0 });
+
 /** Building use. Residential = point block of flats; the others use a double-loaded bar. */
 export type Typology = 'residential' | 'school' | 'hospital' | 'mall' | 'mixed';
 export const TYPOLOGIES: Typology[] = ['residential', 'school', 'hospital', 'mall', 'mixed'];
@@ -44,6 +65,8 @@ export interface SchoolProgram {
   labs: number;
   /** clear corridor width (m), MEB ≥ 3.00 m double-loaded */
   corridorWidthM: number;
+  /** requested net classroom area (m²); 0 = MEB 7.20 × 7.20 module */
+  classroomAreaM2: number;
 }
 
 export interface HospitalProgram {
@@ -93,6 +116,8 @@ export interface BuildingProgram {
   sheets: 'typical' | 'perFloor';
   /** roof form + street facade (undefined = flat terrace roof) */
   envelope?: Envelope;
+  /** plan shape, courtyard and extra blocks (bar typologies) */
+  massing?: Massing;
 }
 
 export type PartType = 'flange' | 'bracket' | 'nema' | 'keyed_shaft' | 'ibeam' | 'plate' | 'desk' | 'other';
@@ -116,7 +141,7 @@ export interface DrawingBrief {
   notes?: string[];
 }
 
-type NumericBuildingKey = Exclude<keyof BuildingProgram, 'envelope' | 'kitchen' | 'sheets' | 'typology' | 'sprinklers' | 'school' | 'hospital' | 'mall' | 'mixed'>;
+type NumericBuildingKey = Exclude<keyof BuildingProgram, 'envelope' | 'massing' | 'kitchen' | 'sheets' | 'typology' | 'sprinklers' | 'school' | 'hospital' | 'mall' | 'mixed'>;
 
 export const BUILDING_LIMITS: Record<NumericBuildingKey, [number, number]> = {
   floors: [1, 40],
@@ -138,6 +163,7 @@ export const TYPOLOGY_LIMITS: Record<string, [number, number]> = {
   'school.classrooms': [2, 80],
   'school.labs': [0, 16],
   'school.corridorWidthM': [2.5, 5],
+  'school.classroomAreaM2': [0, 150],
   'hospital.clinics': [2, 80],
   'hospital.operatingTheatres': [0, 16],
   'hospital.bedLifts': [1, 6],
@@ -154,7 +180,7 @@ export function defaultBuilding(): BuildingProgram {
     typology: 'residential',
     basements: 0,
     sprinklers: false,
-    school: { classrooms: 12, labs: 2, corridorWidthM: 3.0 },
+    school: { classrooms: 12, labs: 2, corridorWidthM: 3.0, classroomAreaM2: 0 },
     hospital: { clinics: 12, operatingTheatres: 4, bedLifts: 2 },
     mall: { shops: 24, atrium: true, escalators: 2 },
     mixed: { commercialFloors: 1 },
@@ -171,6 +197,7 @@ export function defaultBuilding(): BuildingProgram {
     storeyHeightM: 3.0,
     kitchen: 'closed',
     sheets: 'typical',
+    massing: defaultMassing(),
   };
 }
 
@@ -309,6 +336,8 @@ export function parseBuildingFields(text: string): Partial<BuildingProgram> {
   if (basements !== undefined) out.basements = basements;
   else if (/bodrum|basement|sığınak|siginak/.test(s)) out.basements = 1;
   if (/yağmurlama|yagmurlama|sprinkler/.test(s) && !/(yağmurlama|sprinkler)\s*(yok|olmasın)|no sprinkler|without sprinkler/.test(s)) out.sprinklers = true;
+  const massing = parseMassing(text);
+  if (Object.keys(massing).length) out.massing = massing as Massing;
   return out;
 }
 
@@ -327,7 +356,15 @@ export function parseTypologyFields(text: string): Record<string, number | boole
   const s = normalizeText(text);
   const out: Record<string, number | boolean> = {};
   const set = (k: string, v: number | undefined) => { if (v !== undefined) out[k] = v; };
-  set('school.classrooms', firstNumber(s, [/(\d+)\s*(?:derslik|sınıf|sinif|classrooms?)/]));
+  set('school.classrooms', firstNumber(s, [
+    /(\d+)\s*(?:derslik|sınıf|sinif|classrooms?)/,
+    /(?:derslik|sınıf|sinif)\s*sayısı\s*(?:da |de )?(\d+)/,
+    /(?:number of classrooms|classroom count)\s*[:=]?\s*(\d+)/,
+  ]));
+  set('school.classroomAreaM2', firstNumber(s, [
+    /(?:derslik|sınıf|sinif|classroom)[^.;]{0,30}?(\d+(?:\.\d+)?)\s*(?:m2|m²|metrekare|sqm)/,
+    /(\d+(?:\.\d+)?)\s*(?:m2|m²|metrekare|sqm)\s*(?:lik|lık|luk|lük)?\s*(?:derslik|sınıf|sinif|classroom)/,
+  ]));
   set('school.labs', firstNumber(s, [/(\d+)\s*(?:laboratuvar|laboratuar|lab(?:s|oratory|oratories)?\b)/]));
   set('school.corridorWidthM', firstNumber(s, [/koridor(?: genişliği| genisligi)?\s*(\d+(?:\.\d+)?)\s*m/, /corridor(?: width)?\s*(?:of\s*)?(\d+(?:\.\d+)?)\s*m/, /(\d+(?:\.\d+)?)\s*m\s*(?:koridor|corridor)/]));
   set('hospital.clinics', firstNumber(s, [/(\d+)\s*(?:poliklinik|muayene odas|clinics?|consulting rooms?|examination rooms?)/]));
@@ -338,6 +375,49 @@ export function parseTypologyFields(text: string): Record<string, number | boole
   if (out['mall.escalators'] === undefined && /yürüyen merdiven|yuruyen merdiven|escalator/.test(s)) out['mall.escalators'] = 2;
   if (/atrium|atriyum|galeri boşluğu|galeri boslugu/.test(s)) out['mall.atrium'] = !/(atrium|atriyum)\s*(yok|olmasın)|no atrium|without (an )?atrium/.test(s);
   set('mixed.commercialFloors', firstNumber(s, [/(\d+)\s*(?:ticari kat|commercial (?:floors?|storeys?))/]));
+  return out;
+}
+
+/**
+ * Plan shape, courtyard and extra blocks stated in the text (Turkish / English):
+ * "U şeklinde okul, ortası bahçe, arkası spor salonu" → { shape: 'U', courtyard: true, annexes: ['gym'] }.
+ */
+export function parseMassing(text: string): Partial<Massing> {
+  const s = normalizeText(text);
+  const out: Partial<Massing> = {};
+  const shapeWord = '(?:şeklinde|seklinde|şekilli|biçiminde|biciminde|formunda|formlu|tipi|planlı|planli|plan|blok|kütle|kutle)';
+  const shapeOf = (letter: string) => new RegExp(`(?:^|[^a-zçğıöşü])${letter}\\s*-?\\s*${shapeWord}|\\b${letter}[- ]shaped?\\b|\\b${letter}[- ]plan\\b`).test(s);
+  if (shapeOf('u')) out.shape = 'U';
+  else if (shapeOf('l')) out.shape = 'L';
+  else if (shapeOf('t')) out.shape = 'T';
+  else if (shapeOf('o') || /kapalı avlu|kapali avlu|iç avlulu|ic avlulu|avlulu|closed courtyard|courtyard (block|building)|perimeter block/.test(s)) out.shape = 'O';
+  else if (/(düz|duz|doğrusal|dogrusal|lineer|tek) (blok|kütle|kutle|bina)|linear (block|building|bar)|single bar/.test(s)) out.shape = 'bar';
+  if (/(orta(sı|si)?|iç(i|inde)?|ic(i|inde)?)\s*(da |de )?(bahçe|bahce|avlu)|avlu|courtyard|inner garden|central garden/.test(s)) out.courtyard = true;
+  const annexes: AnnexKind[] = [];
+  if (/spor salon|kapalı spor|kapali spor|jimnastik salon|beden eğitimi salon|sports? hall|\bgym(nasium)?\b/.test(s)) annexes.push('gym');
+  if (/yemekhane|kantin|cafeteria|canteen|dining hall/.test(s)) annexes.push('cafeteria');
+  if (/konferans salon|çok amaçlı salon|cok amacli salon|amfi|auditorium|assembly hall/.test(s)) annexes.push('auditorium');
+  if (annexes.length) out.annexes = annexes;
+  const wing = firstNumber(s, [/kanat (?:boyu|uzunluğu|uzunlugu)\s*(?:en fazla|max(?:imum)?)?\s*(\d+(?:\.\d+)?)\s*m/, /(?:max(?:imum)?\s*)?wing length\s*(?:of\s*)?(\d+(?:\.\d+)?)\s*m/]);
+  if (wing !== undefined) out.maxWingM = wing;
+  return out;
+}
+
+/** Validated massing from an AI answer (unknown values dropped). */
+export function massingFromAi(raw: unknown): Partial<Massing> {
+  const v = raw as Record<string, unknown> | null;
+  if (!v || typeof v !== 'object') return {};
+  const out: Partial<Massing> = {};
+  const shape = typeof v.shape === 'string' ? v.shape.toUpperCase() : '';
+  const map: Record<string, PlanShape> = { BAR: 'bar', LINEAR: 'bar', L: 'L', U: 'U', O: 'O', COURTYARD: 'O', T: 'T', AUTO: 'auto' };
+  if (map[shape]) out.shape = map[shape];
+  if (typeof v.courtyard === 'boolean') out.courtyard = v.courtyard;
+  if (Array.isArray(v.annexes)) {
+    const a = v.annexes.map((x) => String(x).toLowerCase()).filter((x): x is AnnexKind => (ANNEX_KINDS as string[]).includes(x));
+    if (a.length) out.annexes = Array.from(new Set(a));
+  }
+  const w = Number(v.maxWingM);
+  if (v.maxWingM !== null && v.maxWingM !== undefined && Number.isFinite(w) && w >= 20 && w <= 200) out.maxWingM = w;
   return out;
 }
 
@@ -404,7 +484,7 @@ export function mergeBuilding(
   const keys = Object.keys(base) as (keyof BuildingProgram)[];
   const program = { ...base } as BuildingProgram;
   for (const k of keys) {
-    if (k === 'school' || k === 'hospital' || k === 'mall' || k === 'mixed') continue;
+    if (k === 'school' || k === 'hospital' || k === 'mall' || k === 'mixed' || k === 'massing') continue;
     if (textFields[k] !== undefined) {
       (program as any)[k] = textFields[k];
       sources[k] = 'text';
@@ -415,6 +495,10 @@ export function mergeBuilding(
       sources[k] = 'default';
     }
   }
+  // massing: field by field, AI first, explicit text wins
+  const tm = (textFields.massing ?? {}) as Partial<Massing>, am = (aiFields.massing ?? {}) as Partial<Massing>;
+  program.massing = { ...defaultMassing(), ...am, ...tm };
+  for (const f of ['shape', 'courtyard', 'annexes', 'maxWingM'] as const) sources[`massing.${f}`] = f in tm ? 'text' : f in am ? 'ai' : 'default';
   // typology sub-programmes: AI first, explicit text wins
   let merged = applyTypologyFields(program, aiTypo);
   merged = applyTypologyFields(merged, textTypo);
@@ -433,6 +517,7 @@ export function mergeBuilding(
   if (sources.lifts === 'default' && program.typology === 'mall') program.lifts = program.floors > 1 ? 1 : 0;
   // hospitals and shopping centres are sprinklered (BYKHY Md. 96(1)) unless the brief says otherwise
   if (sources.sprinklers === 'default' && (program.typology === 'hospital' || program.typology === 'mall')) program.sprinklers = true;
+  program.massing.floorsFixed = sources.floors !== 'default';
   const { program: clean } = validateBuilding(program as unknown as Record<keyof BuildingProgram, unknown>);
   return { program: { ...program, ...clean } as BuildingProgram, sources };
 }
@@ -532,11 +617,40 @@ export const TYPOLOGY_NAMES: Record<Typology, { tr: string; en: string }> = {
   mixed: { tr: 'Karma Kullanım (Ticaret + Konut)', en: 'Mixed Use (Retail + Flats)' },
 };
 
+const SHAPE_WORD: Record<PlanShape, { tr: string; en: string }> = {
+  auto: { tr: '', en: '' }, bar: { tr: 'Tek Bloklu', en: 'Single-Bar' }, L: { tr: 'L Planlı', en: 'L-Plan' },
+  U: { tr: 'U Planlı', en: 'U-Plan' }, O: { tr: 'Avlulu', en: 'Courtyard' }, T: { tr: 'T Planlı', en: 'T-Plan' },
+};
+const ANNEX_WORD: Record<AnnexKind, { tr: string; en: string }> = {
+  gym: { tr: 'spor salonu', en: 'sports hall' }, cafeteria: { tr: 'yemekhane', en: 'cafeteria' }, auditorium: { tr: 'konferans salonu', en: 'auditorium' },
+};
+/** "U Planlı" / "3 Katlı U Planlı" prefix of a bar-typology title (floors only when fixed: otherwise the wing fit picks them). */
+function massingPrefix(p: BuildingProgram, lang: 'tr' | 'en'): string {
+  const m = p.massing;
+  const shape = m ? SHAPE_WORD[m.shape][lang] : '';
+  const fixed = !m || m.floorsFixed !== false;
+  const floors = fixed ? (lang === 'tr' ? `${p.floors} Katlı` : `${p.floors}-Storey`) : '';
+  return [floors, shape].filter(Boolean).join(' ');
+}
+/** " · U plan · avlu · spor salonu" for summaries. */
+export function massingSummary(p: BuildingProgram, lang: 'tr' | 'en' = 'tr'): string {
+  const m = p.massing;
+  if (!m) return '';
+  const bits: string[] = [];
+  bits.push(m.shape === 'auto' ? (lang === 'tr' ? 'plan şekli otomatik' : 'shape automatic') : SHAPE_WORD[m.shape][lang].toLowerCase());
+  if (m.courtyard) bits.push(lang === 'tr' ? 'avlu bahçesi' : 'courtyard garden');
+  for (const a of m.annexes) bits.push(ANNEX_WORD[a][lang]);
+  if (!m.floorsFixed) bits.push(lang === 'tr' ? 'kat sayısı programa göre' : 'storeys fitted to the programme');
+  return ' · ' + bits.join(' · ');
+}
+
 export function titleForBuilding(p: BuildingProgram, lang: 'tr' | 'en' = 'tr'): string {
   const t = p.typology ?? 'residential';
-  if (t === 'school') return lang === 'tr' ? `${p.floors} Katlı Okul — ${p.school.classrooms} Derslik, ${p.school.labs} Laboratuvar` : `${p.floors}-Storey School — ${p.school.classrooms} Classrooms, ${p.school.labs} Labs`;
-  if (t === 'hospital') return lang === 'tr' ? `${p.floors} Katlı Hastane — ${p.hospital.clinics} Poliklinik, ${p.hospital.operatingTheatres} Ameliyathane` : `${p.floors}-Storey Hospital — ${p.hospital.clinics} Clinics, ${p.hospital.operatingTheatres} Operating Theatres`;
-  if (t === 'mall') return lang === 'tr' ? `${p.floors} Katlı AVM — ${p.mall.shops} Mağaza${p.mall.atrium ? ', Atriumlu' : ''}` : `${p.floors}-Storey Mall — ${p.mall.shops} Shops${p.mall.atrium ? ', Atrium' : ''}`;
+  const mp = massingPrefix(p, lang);
+  const cls = p.school.classroomAreaM2 && p.school.classroomAreaM2 >= 40 ? (lang === 'tr' ? ` (${p.school.classroomAreaM2} m²)` : ` (${p.school.classroomAreaM2} m²)`) : '';
+  if (t === 'school') return lang === 'tr' ? `${mp} Okul — ${p.school.classrooms} Derslik${cls}, ${p.school.labs} Laboratuvar`.trim() : `${mp} School — ${p.school.classrooms} Classrooms${cls}, ${p.school.labs} Labs`.trim();
+  if (t === 'hospital') return lang === 'tr' ? `${mp} Hastane — ${p.hospital.clinics} Poliklinik, ${p.hospital.operatingTheatres} Ameliyathane`.trim() : `${mp} Hospital — ${p.hospital.clinics} Clinics, ${p.hospital.operatingTheatres} Operating Theatres`.trim();
+  if (t === 'mall') return lang === 'tr' ? `${mp} AVM — ${p.mall.shops} Mağaza${p.mall.atrium ? ', Atriumlu' : ''}`.trim() : `${mp} Mall — ${p.mall.shops} Shops${p.mall.atrium ? ', Atrium' : ''}`.trim();
   if (t === 'mixed') return lang === 'tr' ? `${p.floors} Katlı Karma Yapı — ${p.mixed.commercialFloors} Ticari Kat + ${p.unitsPerFloor} Daire/Kat` : `${p.floors}-Storey Mixed Use — ${p.mixed.commercialFloors} Retail Floor(s) + ${p.unitsPerFloor} Flats/Floor`;
   return lang === 'tr'
     ? `${p.floors} Katlı Konut — Kat Başına ${p.unitsPerFloor} Daire × ${p.unitAreaM2} m²`
@@ -559,14 +673,14 @@ export function summarizeBrief(b: DrawingBrief, lang: 'tr' | 'en' = 'tr'): strin
     const p = b.building;
     const bs = p.basements ? (lang === 'tr' ? ` · ${p.basements} bodrum` : ` · ${p.basements} basement`) : '';
     if (p.typology === 'school') return lang === 'tr'
-      ? `Okul · ${p.floors} kat${bs} · ${p.school.classrooms} derslik · ${p.school.labs} lab · koridor ${p.school.corridorWidthM} m · ${p.fireStairs} yangın merdiveni`
-      : `School · ${p.floors} storeys${bs} · ${p.school.classrooms} classrooms · ${p.school.labs} labs · corridor ${p.school.corridorWidthM} m · ${p.fireStairs} fire stairs`;
+      ? `Okul · ${p.floors} kat${bs} · ${p.school.classrooms} derslik${p.school.classroomAreaM2 ? ` × ${p.school.classroomAreaM2} m²` : ''} · ${p.school.labs} lab · koridor ${p.school.corridorWidthM} m · ${p.fireStairs} yangın merdiveni${massingSummary(p, lang)}`
+      : `School · ${p.floors} storeys${bs} · ${p.school.classrooms} classrooms${p.school.classroomAreaM2 ? ` × ${p.school.classroomAreaM2} m²` : ''} · ${p.school.labs} labs · corridor ${p.school.corridorWidthM} m · ${p.fireStairs} fire stairs${massingSummary(p, lang)}`;
     if (p.typology === 'hospital') return lang === 'tr'
-      ? `Hastane · ${p.floors} kat${bs} · ${p.hospital.clinics} poliklinik · ${p.hospital.operatingTheatres} ameliyathane · ${p.hospital.bedLifts} yatak asansörü`
-      : `Hospital · ${p.floors} storeys${bs} · ${p.hospital.clinics} clinics · ${p.hospital.operatingTheatres} theatres · ${p.hospital.bedLifts} bed lifts`;
+      ? `Hastane · ${p.floors} kat${bs} · ${p.hospital.clinics} poliklinik · ${p.hospital.operatingTheatres} ameliyathane · ${p.hospital.bedLifts} yatak asansörü${massingSummary(p, lang)}`
+      : `Hospital · ${p.floors} storeys${bs} · ${p.hospital.clinics} clinics · ${p.hospital.operatingTheatres} theatres · ${p.hospital.bedLifts} bed lifts${massingSummary(p, lang)}`;
     if (p.typology === 'mall') return lang === 'tr'
-      ? `AVM · ${p.floors} kat${bs} · ${p.mall.shops} mağaza · ${p.mall.atrium ? 'atrium' : 'atriumsuz'} · ${p.mall.escalators} yürüyen merdiven`
-      : `Mall · ${p.floors} storeys${bs} · ${p.mall.shops} shops · ${p.mall.atrium ? 'atrium' : 'no atrium'} · ${p.mall.escalators} escalators`;
+      ? `AVM · ${p.floors} kat${bs} · ${p.mall.shops} mağaza · ${p.mall.atrium ? 'atrium' : 'atriumsuz'} · ${p.mall.escalators} yürüyen merdiven${massingSummary(p, lang)}`
+      : `Mall · ${p.floors} storeys${bs} · ${p.mall.shops} shops · ${p.mall.atrium ? 'atrium' : 'no atrium'} · ${p.mall.escalators} escalators${massingSummary(p, lang)}`;
     const mix = p.typology === 'mixed' ? (lang === 'tr' ? `Karma (${p.mixed.commercialFloors} ticari kat) · ` : `Mixed (${p.mixed.commercialFloors} retail floor) · `) : '';
     if (mix || bs) return mix + (lang === 'tr'
       ? `${p.floors} kat${bs} × ${p.unitsPerFloor} daire × ${p.unitAreaM2} m² · ${p.bedrooms}+1 · ${p.bathrooms} banyo · ${p.wcs} WC · ${p.balconies} balkon · ${p.lifts} asansör · ${p.fireStairs} yangın merdiveni`
@@ -588,15 +702,18 @@ Return ONLY one JSON object:
 {"kind":"building"|"part",
  "title":"short title",
  "building":{"typology":"residential"|"school"|"hospital"|"mall"|"mixed","floors":int,"basements":int|null,"sprinklers":bool|null,"unitsPerFloor":int,"unitAreaM2":number,"bedrooms":int|null,"bathrooms":int|null,"wcs":int|null,"balconies":int|null,"lifts":int|null,"mainStairs":int|null,"fireStairs":int|null,"storeyHeightM":number|null,"kitchen":"open"|"closed"|null,
-   "school":{"classrooms":int|null,"labs":int|null,"corridorWidthM":number|null}|null,
+   "school":{"classrooms":int|null,"labs":int|null,"corridorWidthM":number|null,"classroomAreaM2":number|null}|null,
    "hospital":{"clinics":int|null,"operatingTheatres":int|null,"bedLifts":int|null}|null,
    "mall":{"shops":int|null,"atrium":bool|null,"escalators":int|null}|null,
-   "mixed":{"commercialFloors":int|null}|null},
+   "mixed":{"commercialFloors":int|null}|null,
+   "massing":{"shape":"bar"|"L"|"U"|"O"|"T"|null,"courtyard":bool|null,"annexes":["gym"|"cafeteria"|"auditorium"]|null}|null},
  "part":{"type":"flange"|"bracket"|"nema"|"keyed_shaft"|"ibeam"|"plate"|"desk"|"other","designation":string|null,"dims":{"name":number}}}
 Counts of classrooms, clinics, shops are for the whole building. Fill only the sub-object of the chosen typology.
+"massing.shape" is the plan form the user names (U-shaped, L, courtyard = "O", T); "annexes" are extra halls (spor salonu = gym, yemekhane = cafeteria, konferans salonu = auditorium). Room sizes the user asks for (e.g. classrooms 100 m²) go to classroomAreaM2.
 Use null for anything the user did not say. Omit "building" for parts and "part" for buildings.
 Example: "3 katlı, her katta 4 daire, 120m2, 2 banyo" -> {"kind":"building","title":"3 katlı konut","building":{"typology":"residential","floors":3,"unitsPerFloor":4,"unitAreaM2":120,"bedrooms":null,"bathrooms":2,"wcs":null,"balconies":null,"lifts":null,"mainStairs":null,"fireStairs":null,"storeyHeightM":null,"kitchen":null}}
 Example: "24 derslikli 3 katlı okul, 4 laboratuvar" -> {"kind":"building","title":"24 derslikli okul","building":{"typology":"school","floors":3,"school":{"classrooms":24,"labs":4,"corridorWidthM":null}}}
+Example: "U şeklinde okul, ortası bahçe, arkası spor salonu, 40 sınıf, sınıflar 90 m2" -> {"kind":"building","title":"U planlı okul","building":{"typology":"school","floors":null,"school":{"classrooms":40,"labs":null,"corridorWidthM":null,"classroomAreaM2":90},"massing":{"shape":"U","courtyard":true,"annexes":["gym"]}}}
 Example: "DN80 PN16 flange" -> {"kind":"part","title":"DN80 PN16 flange","part":{"type":"flange","designation":"DN80 PN16","dims":{}}}`;
 
 /** Checks the AI brief JSON; returns issues for the repair round (empty = usable). */
@@ -628,7 +745,9 @@ export function briefFromAi(text: string, ai: any): DrawingBrief {
   const textKind = classifyIntent(text);
   const kind: 'building' | 'part' = ai?.kind === 'building' || ai?.kind === 'part' ? ai.kind : textKind;
   if (kind === 'building') {
-    const aiFields = ai?.building ? validateBuilding(ai.building).program : {};
+    const aiFields: Partial<BuildingProgram> = ai?.building ? validateBuilding(ai.building).program : {};
+    const aiMassing = massingFromAi(ai?.building?.massing);
+    if (Object.keys(aiMassing).length) aiFields.massing = aiMassing as Massing;
     const aiTypo: Record<string, unknown> = {};
     for (const g of ['school', 'hospital', 'mall', 'mixed']) {
       const sub = ai?.building?.[g];

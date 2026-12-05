@@ -49,17 +49,45 @@ const M = BAR_RULES.moduleM * 1000;
 
 const L = (tr: string, en: string) => ({ tr, en });
 
+/**
+ * Classroom size: the MEB 7.20 × 7.20 m module unless the brief asks for an area; then the
+ * room is n planning modules wide (n = 2…4) and as deep as needed for that NET area (inside
+ * the walls), the proportion closest to 1.2 : 1 (MEB / Neufert classroom proportions), wing
+ * depth ≤ 10.2 m so the room is still daylit from one facade. Heuristic tier.
+ */
+export function classroomFit(p: BuildingProgram): { mods: number; depthMm: number; netM2: number } {
+  const A = p.school?.classroomAreaM2 ?? 0;
+  const base = BAR_RULES.school;
+  if (!(A >= 40)) return { mods: base.classroomModules, depthMm: base.depthM * 1000, netM2: 0 };
+  let best: { n: number; d: number; score: number } | null = null;
+  for (const n of [2, 3, 4]) {
+    const w = n * M - WALL_T.tParty;
+    const d = Math.max(base.depthM * 1000, Math.ceil((A * 1e6 / w + (WALL_T.tExt + WALL_T.tParty) / 2) / 100) * 100);
+    if (d > 10200) continue;
+    const score = Math.abs((n * M) / d - 1.2);
+    if (!best || score < best.score) best = { n, d, score };
+  }
+  const b = best ?? { n: 4, d: 10200 };
+  return { mods: b.n, depthMm: b.d, netM2: Math.round(((b.n * M - WALL_T.tParty) * (b.d - (WALL_T.tExt + WALL_T.tParty) / 2)) / 1e4) / 100 };
+}
+
 /** Bar geometry constants for a typology. */
 export function barDims(p: BuildingProgram, t: BarTypology) {
   const r = BAR_RULES[t];
   const cwClear = t === 'school' ? Math.max(r.corridorM, p.school.corridorWidthM) * 1000 : r.corridorM * 1000;
-  const cw = R10(cwClear + WALL_T.tParty); // centre-line width
-  const d = r.depthM * 1000;
+  // centre-line width: the clear width holds next to the RC core walls too (half party + half core wall)
+  const cw = Math.ceil((cwClear + (WALL_T.tParty + WALL_T.tCore) / 2) / 50) * 50;
+  const d = t === 'school' ? classroomFit(p).depthMm : r.depthM * 1000;
   return { d, cw, cwClear, Dy: 2 * d + cw };
 }
 
+/** How a bar ends: an end block with an escape stair, a plain end block, or no end block (a wing junction). */
+export type BarEnd = 'stair' | 'plain' | 'none';
+/** A secondary wing of a multi-wing building carries no entrance hall / administration. */
+export type BarRole = 'main' | 'wing';
+
 /** Core block: main stair module + lift modules. */
-function coreSpec(p: BuildingProgram, t: BarTypology) {
+export function coreSpec(p: BuildingProgram, t: BarTypology) {
   const lifts: Array<{ bed: boolean; w: number; dep: number }> = [];
   const nPass = Math.min(p.lifts, 3);
   const nBed = t === 'hospital' ? Math.min(p.hospital.bedLifts, 4) : 0;
@@ -71,7 +99,7 @@ function coreSpec(p: BuildingProgram, t: BarTypology) {
 }
 
 /** Room programme of one level (rooms for the S band, N band, and an S-band centre room). */
-function levelSpecs(p: BuildingProgram, t: BarTypology, level: LevelKind, quota: number): { list: Spec[]; centre?: Spec; filler: Spec; placedKey: RoomKind } {
+function levelSpecs(p: BuildingProgram, t: BarTypology, level: LevelKind, quota: number, role: BarRole = 'main'): { list: Spec[]; centre?: Spec; filler: Spec; placedKey: RoomKind } {
   const list: Spec[] = [];
   if (level === 'basement') {
     return {
@@ -86,12 +114,14 @@ function levelSpecs(p: BuildingProgram, t: BarTypology, level: LevelKind, quota:
     };
   }
   if (t === 'school') {
-    const cls: Spec = { kind: 'classroom', mods: BAR_RULES.school.classroomModules, door: 1000, doors: 2 };
+    const fit = classroomFit(p);
+    const cls: Spec = { kind: 'classroom', mods: fit.mods, door: 1000, doors: 2 };
+    const labMods = Math.max(BAR_RULES.school.labModules, fit.mods);
     const wcs: Spec[] = [
       { kind: 'wcBlock', mods: 1, label: L('KIZ WC', 'GIRLS WC'), door: 900 },
       { kind: 'wcBlock', mods: 1, label: L('ERKEK WC', 'BOYS WC'), door: 900 },
     ];
-    if (level === 'ground') {
+    if (level === 'ground' && role === 'main') {
       list.push(
         { kind: 'office', mods: 1, label: L('MÜDÜR', 'HEAD TEACHER'), door: 900 },
         { kind: 'office', mods: 1, label: L('MÜDÜR YRD.', 'DEPUTY HEAD'), door: 900 },
@@ -99,16 +129,16 @@ function levelSpecs(p: BuildingProgram, t: BarTypology, level: LevelKind, quota:
         { kind: 'office', mods: 1, label: L('REHBERLİK', 'COUNSELLING'), door: 900 },
         ...wcs,
       );
-      if (p.floors === 1) for (let i = 0; i < p.school.labs; i++) list.push({ kind: 'lab', mods: BAR_RULES.school.labModules, door: 1000, doors: 2, label: L('FEN LABORATUVARI', 'SCIENCE LAB') });
+      if (p.floors === 1) for (let i = 0; i < p.school.labs; i++) list.push({ kind: 'lab', mods: labMods, door: 1000, doors: 2, label: L('FEN LABORATUVARI', 'SCIENCE LAB') });
     } else {
       list.push(...wcs);
-      const labsHere = Math.ceil(p.school.labs / Math.max(1, p.floors - 1));
-      for (let i = 0; i < labsHere; i++) list.push({ kind: 'lab', mods: BAR_RULES.school.labModules, door: 1000, doors: 2, label: i % 2 ? L('BT SINIFI', 'IT LAB') : L('FEN LABORATUVARI', 'SCIENCE LAB') });
+      const labsHere = level === 'ground' ? 0 : Math.ceil(p.school.labs / Math.max(1, p.floors - 1));
+      for (let i = 0; i < labsHere; i++) list.push({ kind: 'lab', mods: labMods, door: 1000, doors: 2, label: i % 2 ? L('BT SINIFI', 'IT LAB') : L('FEN LABORATUVARI', 'SCIENCE LAB') });
     }
     for (let i = 0; i < quota; i++) list.push(cls);
     return {
       list, filler: { kind: 'storage', mods: 1, label: L('DEPO / ARŞİV', 'STORE / ARCHIVE'), door: 900 },
-      placedKey: 'classroom', centre: level === 'ground' ? { kind: 'lobby', mods: 2, label: L('GİRİŞ HOLÜ', 'ENTRANCE HALL') } : undefined,
+      placedKey: 'classroom', centre: level === 'ground' && role === 'main' ? { kind: 'lobby', mods: 2, label: L('GİRİŞ HOLÜ', 'ENTRANCE HALL') } : undefined,
     };
   }
   if (t === 'hospital') {
@@ -140,7 +170,7 @@ function levelSpecs(p: BuildingProgram, t: BarTypology, level: LevelKind, quota:
   // mall
   list.push({ kind: 'wcBlock', mods: 1, label: L('WC / BEBEK BAKIM', 'WC / BABY CARE'), door: 1000 });
   for (let i = 0; i < quota; i++) list.push({ kind: 'shop', mods: BAR_RULES.mall.shopModules, door: 1600 });
-  return { list, filler: { kind: 'shop', mods: 1, door: 1200 }, placedKey: 'shop', centre: level === 'ground' ? { kind: 'lobby', mods: 2, label: L('AVM GİRİŞİ', 'MALL ENTRANCE') } : undefined };
+  return { list, filler: { kind: 'shop', mods: 1, door: 1200 }, placedKey: 'shop', centre: level === 'ground' && role === 'main' ? { kind: 'lobby', mods: 2, label: L('AVM GİRİŞİ', 'MALL ENTRANCE') } : undefined };
 }
 
 /** Levels of a bar building (bottom → top) with the floor indices each one serves. */
@@ -178,9 +208,20 @@ function quotas(p: BuildingProgram, t: BarTypology, levels: Array<{ level: Level
 
 interface Placed { spec: Spec; band: 'S' | 'N'; m0: number }
 
-/** Packs specs into the S / N bands of nMod modules around the fixed core and centre room. */
-function pack(specs: Spec[], centre: Spec | undefined, nMod: number, coreMods: number) {
-  const cIdx = Math.floor((nMod - coreMods) / 2);
+/** N-band module intervals [start, count) kept free for wing junctions. */
+export type Reserve = Array<[number, number]>;
+
+/** Core module index: the middle of the N band, moved off reserved modules. */
+export function coreIndex(nMod: number, coreMods: number, reserve: Reserve = []): number {
+  const hit = (c: number) => reserve.some(([a, n]) => c < a + n && c + coreMods > a);
+  const mid = Math.floor((nMod - coreMods) / 2);
+  for (let d = 0; d <= nMod; d++) for (const c of [mid - d, mid + d]) if (c >= 0 && c + coreMods <= nMod && !hit(c)) return c;
+  return mid;
+}
+
+/** Packs specs into the S / N bands of nMod modules around the fixed core and centre room (reserve: N-band modules kept free). */
+function pack(specs: Spec[], centre: Spec | undefined, nMod: number, coreMods: number, reserve: Reserve = []) {
+  const cIdx = coreIndex(nMod, coreMods, reserve);
   const segs: Array<{ band: 'S' | 'N'; a: number; b: number; used: number }> = [];
   const placed: Placed[] = [];
   if (centre) {
@@ -188,7 +229,11 @@ function pack(specs: Spec[], centre: Spec | undefined, nMod: number, coreMods: n
     placed.push({ spec: centre, band: 'S', m0: s0 });
     segs.push({ band: 'S', a: 0, b: s0, used: 0 }, { band: 'S', a: s0 + centre.mods, b: nMod, used: 0 });
   } else segs.push({ band: 'S', a: 0, b: nMod, used: 0 });
-  segs.push({ band: 'N', a: 0, b: cIdx, used: 0 }, { band: 'N', a: cIdx + coreMods, b: nMod, used: 0 });
+  // N band: [0, nMod) minus the core and the reserved intervals
+  const cuts = [[cIdx, cIdx + coreMods], ...reserve.map(([a, n]) => [a, a + n])].sort((x, y) => x[0] - y[0]);
+  let from = 0;
+  for (const [a, b] of cuts) { if (a > from) segs.push({ band: 'N', a: from, b: Math.min(a, nMod), used: 0 }); from = Math.max(from, b); }
+  if (from < nMod) segs.push({ band: 'N', a: from, b: nMod, used: 0 });
   const overflow: Spec[] = [];
   // big rooms first so they find room, smaller ones fill the gaps
   const order = specs.map((s, i) => ({ s, i })).sort((x, y) => y.s.mods - x.s.mods || x.i - y.i);
@@ -202,25 +247,34 @@ function pack(specs: Spec[], centre: Spec | undefined, nMod: number, coreMods: n
 }
 
 /** Smallest module count that holds every level's programme. */
-export function barModules(p: BuildingProgram, t: BarTypology): number {
+export function barModules(p: BuildingProgram, t: BarTypology, o: { role?: BarRole; reserveN?: (nMod: number) => Reserve } = {}): number {
   const levels = barLevels(p, t);
   const q = quotas(p, t, levels);
   const core = coreSpec(p, t);
-  for (let n = Math.max(6, core.mods + 4); n <= 80; n++) {
+  for (let n = Math.max(6, core.mods + 4); n <= 200; n++) {
     let ok = true;
+    const res = o.reserveN?.(n) ?? [];
+    if (res.reduce((s, r) => s + r[1], 0) + core.mods + 2 > n) continue;
     for (const l of levels) {
-      const sp = levelSpecs(p, t, l.level, q.get(l.level) ?? 0);
-      if (pack(sp.list, sp.centre, n, core.mods).overflow.length) { ok = false; break; }
+      const sp = levelSpecs(p, t, l.level, q.get(l.level) ?? 0, o.role);
+      if (pack(sp.list, sp.centre, n, core.mods, res).overflow.length) { ok = false; break; }
     }
     if (ok) return n;
   }
-  return 80;
+  return 200;
 }
 
 export interface BarPlanOptions {
   level?: LevelKind;
   nMod?: number;
   structure?: Structure;
+  /** end blocks (default: escape stairs at both ends when fireStairs ≥ 2) */
+  ends?: { L: BarEnd; R: BarEnd };
+  /** N-band modules kept free at each end (filled by the wing composer: links to other wings) */
+  reserveN?: Reserve;
+  role?: BarRole;
+  /** skip the structural grid and sealing (the wing composer does it for the whole building) */
+  raw?: boolean;
 }
 
 /** One floor plan of a school / hospital / mall bar. */
@@ -246,8 +300,10 @@ export function generateBarPlan(program: BuildingProgram, opts: BarPlanOptions =
   const sg = stairGeometry(p.storeyHeightM);
   const fw = (t === 'school' || t === 'hospital' || t === 'mall' ? Math.max(WIDTHS.stairFlightM, 1.2) : WIDTHS.stairFlightM) * 1000;
 
-  const Lx = (nMod + 2) * M;
-  const xb0 = M, xb1 = M + nMod * M; // bar between the end blocks
+  const nFireDefault = Math.min(2, p.fireStairs);
+  const ends = opts.ends ?? { L: nFireDefault >= 1 ? 'stair' : 'plain', R: nFireDefault >= 2 ? 'stair' : 'plain' };
+  const xb0 = ends.L === 'none' ? 0 : M, xb1 = xb0 + nMod * M; // bar between the end blocks
+  const Lx = xb1 + (ends.R === 'none' ? 0 : M);
   const yS1 = d, yC1 = d + cw;
   const addRoom = (r: Omit<PlanRoom, 'id' | 'netAreaM2' | 'labelled'> & { labelled?: boolean }): PlanRoom => {
     const room: PlanRoom = { ...r, id: nid('r'), netAreaM2: 0, labelled: r.labelled ?? true };
@@ -292,7 +348,6 @@ export function generateBarPlan(program: BuildingProgram, opts: BarPlanOptions =
   const corridorAt = (x: number, y: number) => corridorRooms.find((c) => x > c.rect.x0 && x < c.rect.x1 && y >= c.rect.y0 - 1 && y <= c.rect.y1 + 1);
 
   // ── end blocks: fire stair + lobby + pressurisation shaft ─────────────────────
-  const nFire = Math.min(2, p.fireStairs);
   // the lobby takes the whole corridor depth when the strip beside it would be narrower than an
   // escape passage (1.30 m gross ≈ 1.10 m clear, BYKHY Md. 33); its width then keeps it ≤ 6 m² net
   const fullLobby = cw - Math.min(cw, 2600) < 1300;
@@ -300,8 +355,9 @@ export function generateBarPlan(program: BuildingProgram, opts: BarPlanOptions =
   const lobbyW = fullLobby ? Math.min(2400, Math.floor(((FIRE_LOBBY.maxAreaM2 - 0.1) / ((cw - tCore) / 1000) + tCore / 1000) * 10) * 100) : 2400;
   const stairNeed = R10((Math.ceil(sg.risers / 2) - 1) * sg.goingMm + 2 * fw + tCore);
   for (const end of ['L', 'R'] as const) {
+    if (ends[end] === 'none') continue;
     const ex0 = end === 'L' ? 0 : xb1, ex1 = end === 'L' ? xb0 : Lx;
-    const hasStair = end === 'L' ? nFire >= 1 : nFire >= 2;
+    const hasStair = ends[end] === 'stair';
     const outerX = end === 'L' ? ex0 : ex1;
     const lob = end === 'L' ? rect(ex0, yS1, ex0 + lobbyW, yS1 + lobbyH) : rect(ex1 - lobbyW, yS1, ex1, yS1 + lobbyH);
     // corridor band of the end block
@@ -364,8 +420,8 @@ export function generateBarPlan(program: BuildingProgram, opts: BarPlanOptions =
 
   // ── core: main stair + lifts in the middle of the N band ─────────────────────
   const core = coreSpec(p, t);
-  const sp = levelSpecs(p, t, level, q.get(level) ?? 0);
-  const pk = pack(sp.list, sp.centre, nMod, core.mods);
+  const sp = levelSpecs(p, t, level, q.get(level) ?? 0, opts.role);
+  const pk = pack(sp.list, sp.centre, nMod, core.mods, opts.reserveN);
   if (pk.overflow.length) warnings.push({ tr: `${pk.overflow.length} mahal bu kata sığmadı.`, en: `${pk.overflow.length} rooms did not fit on this level.` });
   const coreX0 = xb0 + pk.cIdx * M;
   let cx = coreX0;
@@ -499,6 +555,7 @@ export function generateBarPlan(program: BuildingProgram, opts: BarPlanOptions =
     },
   };
   void area;
+  if (opts.raw) return model;
   applyStructure(model, opts.structure ?? structuralGrid(model));
   return sealModel(model);
 }
