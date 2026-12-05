@@ -137,6 +137,13 @@ function materialForGrade(grade: string, family?: string) {
   }
 }
 
+/** External (0) / internal (1) tolerance class from e.g. "ISO 965-1 (6g / 6H)" → "6g" / "6H". */
+function tolClass(label: string, side: 0 | 1): string {
+  const m = label.match(/(\d+[a-hA-H])\s*\/\s*(\d+[A-H])/);
+  if (m) return m[side + 1];
+  return label.split('/')[side]?.trim() || (side === 0 ? '6g' : '6H');
+}
+
 function filletR(d: number) {
   if (d <= 6) return 0.25;
   if (d <= 10) return 0.4;
@@ -678,14 +685,16 @@ export function FastenerTechnicalDrawing({ results, size, length, lang = 'en', h
                       ['form', t12(lang, 'Form', 'Diş formu'), '55° Whitworth · r=0.137P'],
                     ]
                   : [
-                      [`Ød ${spec.toleranceClass.split('/')[0]?.trim() || ''}`, t12(lang, 'Major min…max', 'Dış çap min…max'), `${formatEngineeringValue(shop.lim.dMin, precision, false)} … ${formatEngineeringValue(shop.lim.dMax, precision, false)}`],
-                      [`Ød₂ ${spec.toleranceClass.split('/')[0]?.trim() || ''}`, t12(lang, 'Pitch min…max', 'Hatve min…max'), `${formatEngineeringValue(shop.lim.d2Min, precision, false)} … ${formatEngineeringValue(shop.lim.d2Max, precision, false)}`],
+                      [`Ød ${tolClass(spec.toleranceClass, 0)}`, t12(lang, 'Major min…max', 'Dış çap min…max'), `${formatEngineeringValue(shop.lim.dMin, precision, false)} … ${formatEngineeringValue(shop.lim.dMax, precision, false)}`],
+                      [`Ød₂ ${tolClass(spec.toleranceClass, 0)}`, t12(lang, 'Pitch min…max', 'Hatve min…max'), `${formatEngineeringValue(shop.lim.d2Min, precision, false)} … ${formatEngineeringValue(shop.lim.d2Max, precision, false)}`],
                       ['Ød₃', t12(lang, 'Root (ref)', 'Diş dibi (ref)'), `${formatEngineeringValue(shop.d3, precision, false)}`],
-                      [`ØD₂ ${spec.toleranceClass.split('/')[1]?.trim() || ''}`, t12(lang, 'Internal pitch', 'İç hatve min…max'), `${formatEngineeringValue(shop.lim.D2Min, precision, false)} … ${formatEngineeringValue(shop.lim.D2Max, precision, false)}`],
-                      [`ØD₁ ${spec.toleranceClass.split('/')[1]?.trim() || ''}`, t12(lang, 'Internal minor', 'İç dip min…max'), `${formatEngineeringValue(shop.lim.D1Min, precision, false)} … ${formatEngineeringValue(shop.lim.D1Max, precision, false)}`],
+                      [`ØD₂ ${tolClass(spec.toleranceClass, 1)}`, t12(lang, 'Internal pitch', 'İç hatve min…max'), `${formatEngineeringValue(shop.lim.D2Min, precision, false)} … ${formatEngineeringValue(shop.lim.D2Max, precision, false)}`],
+                      [`ØD₁ ${tolClass(spec.toleranceClass, 1)}`, t12(lang, 'Internal minor', 'İç dip min…max'), `${formatEngineeringValue(shop.lim.D1Min, precision, false)} … ${formatEngineeringValue(shop.lim.D1Max, precision, false)}`],
                       ['tap', t12(lang, 'Tap drill', 'Kılavuz matkap'), `Ø${formatEngineeringValue(shop.tap, precision, false)} mm`],
                       ['dh N', spec.clearanceHole, shop.iso273 ? `F ${shop.iso273.fine} / N ${formatEngineeringValue(shop.dh, precision, false)} / C ${shop.iso273.coarse}` : `Ø${formatEngineeringValue(shop.dh, precision, false)} mm`],
                       ['m', t12(lang, `Nut ${spec.nutStandard}`, `Somun ${spec.nutStandard}`), `${formatEngineeringValue(shop.m, precision, false)} mm`],
+                      ...(shop.lim.verified ? [] : [['!', t12(lang, 'Thread tolerance', 'Diş toleransı'), t12(lang, 'ISO 965-1 formula estimate — check against ISO 965-2', 'ISO 965-1 formül tahmini — ISO 965-2 ile kontrol edin')] as [string, string, string]]),
+                      ...(shop.headDim?.estimated ? [['!', t12(lang, 'Head dimensions', 'Kafa ölçüleri'), t12(lang, 'Size not in the standard table — proportional estimate', 'Boyut standart tabloda yok — oransal tahmin')] as [string, string, string]] : []),
                     ]
               }
             />
@@ -915,9 +924,9 @@ function ThreadProfileSheet({
         [t12(lang, 'Crest flat', 'Tepe düzü'), `P/8 = ${formatEngineeringValue(pr.crestFlatMale, precision, false)}`, `P/4 = ${formatEngineeringValue(pr.crestFlatFemale, precision, false)}`],
         [t12(lang, 'Root', 'Kök'), `R = H/6 = ${formatEngineeringValue(pr.rootR, precision, false)}`, `H/8 = ${formatEngineeringValue(pr.truncMajorFemale, precision, false)}`],
         [t12(lang, 'Engagement', 'Kavrama yüksekliği'), `5H/8 = ${formatEngineeringValue(pr.engagement, precision, false)}`, `5H/8 = ${formatEngineeringValue(pr.engagement, precision, false)}`],
-        ['Ø major', `d = ${formatEngineeringValue(pr.d, precision, false)}  (${shop.spec.toleranceClass.split('/')[0]?.trim() || '6g'} ${formatEngineeringValue(shop.lim.dMin, precision, false)}…${formatEngineeringValue(shop.lim.dMax, precision, false)})`, `D = ${formatEngineeringValue(pr.D, precision, false)}`],
-        ['Ø pitch', `d₂ = ${formatEngineeringValue(pr.d2, precision, false)}  (${shop.spec.toleranceClass.split('/')[0]?.trim() || '6g'} ${formatEngineeringValue(shop.lim.d2Min, precision, false)}…${formatEngineeringValue(shop.lim.d2Max, precision, false)})`, `D₂ = ${formatEngineeringValue(pr.D2, precision, false)}  (${shop.spec.toleranceClass.split('/')[1]?.trim() || '6H'} …${formatEngineeringValue(shop.lim.D2Max, precision, false)})`],
-        ['Ø minor', `d₃ = ${formatEngineeringValue(pr.d3, precision, false)}`, `D₁ = ${formatEngineeringValue(pr.D1, precision, false)}  (${shop.spec.toleranceClass.split('/')[1]?.trim() || '6H'} …${formatEngineeringValue(shop.lim.D1Max, precision, false)})`],
+        ['Ø major', `d = ${formatEngineeringValue(pr.d, precision, false)}  (${tolClass(shop.spec.toleranceClass, 0)} ${formatEngineeringValue(shop.lim.dMin, precision, false)}…${formatEngineeringValue(shop.lim.dMax, precision, false)})`, `D = ${formatEngineeringValue(pr.D, precision, false)}`],
+        ['Ø pitch', `d₂ = ${formatEngineeringValue(pr.d2, precision, false)}  (${tolClass(shop.spec.toleranceClass, 0)} ${formatEngineeringValue(shop.lim.d2Min, precision, false)}…${formatEngineeringValue(shop.lim.d2Max, precision, false)})`, `D₂ = ${formatEngineeringValue(pr.D2, precision, false)}  (${tolClass(shop.spec.toleranceClass, 1)} …${formatEngineeringValue(shop.lim.D2Max, precision, false)})`],
+        ['Ø minor', `d₃ = ${formatEngineeringValue(pr.d3, precision, false)}`, `D₁ = ${formatEngineeringValue(pr.D1, precision, false)}  (${tolClass(shop.spec.toleranceClass, 1)} …${formatEngineeringValue(shop.lim.D1Max, precision, false)})`],
       ];
 
   return (

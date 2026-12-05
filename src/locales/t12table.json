@@ -70887,5 +70887,57 @@
     "ja": "開く →",
     "ko": "열기 →",
     "ar": "فتح ←"
+  },
+  "Thread tolerance": {
+    "tr": "Diş toleransı",
+    "de": "Gewindetoleranz",
+    "es": "Tolerancia de rosca",
+    "fr": "Tolérance de filetage",
+    "it": "Tolleranza filettatura",
+    "pt": "Tolerância de rosca",
+    "ru": "Допуск резьбы",
+    "zh": "螺纹公差",
+    "ja": "ねじ公差",
+    "ko": "나사 공차",
+    "ar": "تفاوت السن"
+  },
+  "ISO 965-1 formula estimate — check against ISO 965-2": {
+    "tr": "ISO 965-1 formül tahmini — ISO 965-2 ile kontrol edin",
+    "de": "Schätzung nach ISO-965-1-Formel — mit ISO 965-2 prüfen",
+    "es": "Estimación por fórmula ISO 965-1 — verificar con ISO 965-2",
+    "fr": "Estimation par formule ISO 965-1 — vérifier avec ISO 965-2",
+    "it": "Stima da formula ISO 965-1 — verificare con ISO 965-2",
+    "pt": "Estimativa pela fórmula ISO 965-1 — verificar com ISO 965-2",
+    "ru": "Оценка по формуле ISO 965-1 — сверить с ISO 965-2",
+    "zh": "ISO 965-1 公式估算 — 请按 ISO 965-2 核对",
+    "ja": "ISO 965-1 式による推定 — ISO 965-2 で確認",
+    "ko": "ISO 965-1 공식 추정 — ISO 965-2로 확인",
+    "ar": "تقدير بصيغة ISO 965-1 — تحقق وفق ISO 965-2"
+  },
+  "Head dimensions": {
+    "tr": "Kafa ölçüleri",
+    "de": "Kopfmaße",
+    "es": "Dimensiones de cabeza",
+    "fr": "Dimensions de tête",
+    "it": "Dimensioni testa",
+    "pt": "Dimensões da cabeça",
+    "ru": "Размеры головки",
+    "zh": "头部尺寸",
+    "ja": "頭部寸法",
+    "ko": "머리 치수",
+    "ar": "أبعاد الرأس"
+  },
+  "Size not in the standard table — proportional estimate": {
+    "tr": "Boyut standart tabloda yok — oransal tahmin",
+    "de": "Größe nicht in der Normtabelle — proportionale Schätzung",
+    "es": "Tamaño fuera de la tabla normativa — estimación proporcional",
+    "fr": "Taille absente du tableau normatif — estimation proportionnelle",
+    "it": "Misura non presente nella tabella normativa — stima proporzionale",
+    "pt": "Tamanho fora da tabela normativa — estimativa proporcional",
+    "ru": "Размера нет в таблице стандарта — пропорциональная оценка",
+    "zh": "规格不在标准表中 — 按比例估算",
+    "ja": "規格表にないサイズ — 比例推定",
+    "ko": "표준 표에 없는 크기 — 비례 추정",
+    "ar": "المقاس غير موجود في جدول المعيار — تقدير تناسبي"
   }
 }

@@ -68,6 +68,8 @@ export interface BoltHeadDimensions {
     h_eye?: number; // Total eye bolt height (for DIN 580 eye bolt)
     cbDia?: number; // Counterbore diameter per DIN 974-1 (mm)
     cbDepth?: number; // Counterbore depth per DIN 974-1 (mm)
+    /** true when the size is not in the standard table and values are proportional estimates. */
+    estimated?: boolean;
 }
 
 export const BOLT_TYPES_CATALOG: BoltTypeMeta[] = [
@@ -311,8 +313,8 @@ export const SOCKET_CAP_DATA: Record<string, BoltHeadDimensions> = {
     M22: { size: 'M22', d_nom: 22, k: 22.0, dk: 33.0, dw: 33.0, s: 17.0, t: 11.0, r: 1.0, cbDia: 36.0, cbDepth: 22.6 },
     M24: { size: 'M24', d_nom: 24, k: 24.0, dk: 36.0, dw: 34.81, s: 19.0, t: 12.0, r: 1.2, cbDia: 40.0, cbDepth: 24.6 },
     M27: { size: 'M27', d_nom: 27, k: 27.0, dk: 40.0, dw: 40.0, s: 19.0, t: 13.5, r: 1.2, cbDia: 44.0, cbDepth: 27.6 },
-    M30: { size: 'M30', d_nom: 30, k: 30.0, dk: 45.0, dw: 43.61, s: 22.0, t: 15.0, r: 1.4, cbDia: 48.0, cbDepth: 30.6 },
-    M36: { size: 'M36', d_nom: 36, k: 36.0, dk: 54.0, dw: 52.54, s: 27.0, t: 18.0, r: 1.6, cbDia: 58.0, cbDepth: 36.6 },
+    M30: { size: 'M30', d_nom: 30, k: 30.0, dk: 45.0, dw: 43.61, s: 22.0, t: 15.5, r: 1.4, cbDia: 48.0, cbDepth: 30.6 },
+    M36: { size: 'M36', d_nom: 36, k: 36.0, dk: 54.0, dw: 52.54, s: 27.0, t: 19.0, r: 1.6, cbDia: 58.0, cbDepth: 36.6 },
 };
 
 // 3. COUNTERSUNK SOCKET SCREW (DIN 7991 / ISO 10642)
@@ -374,11 +376,14 @@ export const HEAVY_HEX_DATA: Record<string, BoltHeadDimensions> = {
     '1-8': { size: '1-8', d_nom: 25.4, k: 15.48, s: 41.28, e: 47.66, dw: 39.0, r: 1.5 },
     '1 1/8-7': { size: '1 1/8-7', d_nom: 28.58, k: 17.86, s: 46.04, e: 53.16, dw: 43.5, r: 1.8 },
     '1 1/4-7': { size: '1 1/4-7', d_nom: 31.75, k: 19.84, s: 50.80, e: 58.66, dw: 48.0, r: 2.0 },
-    // Metric equivalents for EN 14399-4
-    M16: { size: 'M16', d_nom: 16, k: 10.0, s: 27.0, e: 31.16, dw: 25.5, r: 1.0 },
-    M20: { size: 'M20', d_nom: 20, k: 12.5, s: 34.0, e: 39.26, dw: 32.0, r: 1.2 },
+    // EN 14399-4 HV (large s). M16/M20/M24 s, e min, dw min checked against supplier
+    // tables (fasten.it / nssfasteners EN 14399-3-4 sheet, 2026-12-05); M20 had s = 34
+    // (HR/other series) instead of 32. M22/M27/M30/M36 e = theoretical s/cos30° and k, dw
+    // are unverified (Heuristic) — listed in the source audit.
+    M16: { size: 'M16', d_nom: 16, k: 10.0, s: 27.0, e: 29.56, dw: 24.9, r: 1.0 },
+    M20: { size: 'M20', d_nom: 20, k: 12.5, s: 32.0, e: 35.03, dw: 29.5, r: 1.2 },
     M22: { size: 'M22', d_nom: 22, k: 14.0, s: 36.0, e: 41.57, dw: 34.0, r: 1.4 },
-    M24: { size: 'M24', d_nom: 24, k: 15.0, s: 41.0, e: 47.34, dw: 39.0, r: 1.5 },
+    M24: { size: 'M24', d_nom: 24, k: 15.0, s: 41.0, e: 45.2, dw: 38.0, r: 1.5 },
     M27: { size: 'M27', d_nom: 27, k: 17.0, s: 46.0, e: 53.12, dw: 44.0, r: 1.6 },
     M30: { size: 'M30', d_nom: 30, k: 18.7, s: 50.0, e: 57.74, dw: 48.0, r: 1.8 },
     M36: { size: 'M36', d_nom: 36, k: 22.5, s: 60.0, e: 69.28, dw: 57.5, r: 2.0 },
@@ -490,13 +495,15 @@ export function getBoltHeadDimensions(
     const found = table[rawKey] || table[metricKey];
     if (found) return found;
 
-    // Fallback scaling based on nominal diameter d
+    // Fallback scaling based on nominal diameter d — Heuristic tier: proportional
+    // estimates, NOT standard values. Callers must label these as estimated.
     const d = overrideNominalDia || (metricMatch ? parseFloat(metricMatch[1]) : 10);
 
     switch (boltType) {
         case 'socket_cap':
             return {
                 size,
+                estimated: true,
                 d_nom: d,
                 k: d,
                 dk: Math.round(d * 1.5 * 10) / 10,
@@ -510,6 +517,7 @@ export function getBoltHeadDimensions(
         case 'countersunk':
             return {
                 size,
+                estimated: true,
                 d_nom: d,
                 k: Math.round(d * 0.45 * 10) / 10,
                 dk: Math.round(d * 2.0 * 10) / 10,
@@ -522,6 +530,7 @@ export function getBoltHeadDimensions(
         case 'button_head':
             return {
                 size,
+                estimated: true,
                 d_nom: d,
                 k: Math.round(d * 0.55 * 10) / 10,
                 dk: Math.round(d * 1.75 * 10) / 10,
@@ -533,6 +542,7 @@ export function getBoltHeadDimensions(
         case 'flange_hex':
             return {
                 size,
+                estimated: true,
                 d_nom: d,
                 k: Math.round(d * 0.9 * 10) / 10,
                 s: Math.round(d * 1.4 * 10) / 10,
@@ -545,6 +555,7 @@ export function getBoltHeadDimensions(
         case 'low_head_socket':
             return {
                 size,
+                estimated: true,
                 d_nom: d,
                 k: Math.round(d * 0.6 * 10) / 10,
                 dk: Math.round(d * 1.5 * 10) / 10,
@@ -556,6 +567,7 @@ export function getBoltHeadDimensions(
         case 'heavy_hex':
             return {
                 size,
+                estimated: true,
                 d_nom: d,
                 k: Math.round(d * 0.65 * 10) / 10,
                 s: Math.round(d * 1.7 * 10) / 10,
@@ -566,6 +578,7 @@ export function getBoltHeadDimensions(
         case 'stud_bolt':
             return {
                 size,
+                estimated: true,
                 d_nom: d,
                 k: 0,
                 bm: Math.round(d * 1.25 * 10) / 10,
@@ -575,6 +588,7 @@ export function getBoltHeadDimensions(
         case 'set_screw':
             return {
                 size,
+                estimated: true,
                 d_nom: d,
                 k: 0,
                 s: Math.max(1.5, Math.round(d * 0.5)),
@@ -584,6 +598,7 @@ export function getBoltHeadDimensions(
         case 'carriage_bolt':
             return {
                 size,
+                estimated: true,
                 d_nom: d,
                 k: Math.round(d * 0.55 * 10) / 10,
                 dk: Math.round(d * 2.4 * 10) / 10,
@@ -595,6 +610,7 @@ export function getBoltHeadDimensions(
         case 'eye_bolt':
             return {
                 size,
+                estimated: true,
                 d_nom: d,
                 k: Math.round(d * 3.5),
                 dw: Math.round(d * 2.5),
@@ -607,6 +623,7 @@ export function getBoltHeadDimensions(
         default:
             return {
                 size,
+                estimated: true,
                 d_nom: d,
                 k: Math.round(d * 0.7 * 10) / 10,
                 s: Math.round(d * 1.6 * 10) / 10,

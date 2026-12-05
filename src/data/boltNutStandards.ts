@@ -399,6 +399,9 @@ export interface NutDimension {
     widthCorners?: number; // e
 }
 
+// ISO 4032: product grade A up to M16, grade B above (scope text, fasten.it ISO 4032).
+// e min = 1.13·s min, so grade-B rows (M18+) use the grade-B e: M20/M22/M24 previously
+// carried the ISO 4017 grade-A bolt values (33.53/37.72/39.98), M30/M42 had 51.28/72.61.
 export const NUT_DIMENSIONS: NutDimension[] = [
     { type: 'Hex Nut', standard: 'ISO 4032', size: 'M2', pitch: 0.4, width: 4, height: 1.6, widthCorners: 4.32 },
     { type: 'Hex Nut', standard: 'ISO 4032', size: 'M2.5', pitch: 0.45, width: 5, height: 2.0, widthCorners: 5.45 },
@@ -412,14 +415,14 @@ export const NUT_DIMENSIONS: NutDimension[] = [
     { type: 'Hex Nut', standard: 'ISO 4032', size: 'M14', pitch: 2.0, width: 21, height: 12.8, widthCorners: 23.36 },
     { type: 'Hex Nut', standard: 'ISO 4032', size: 'M16', pitch: 2.0, width: 24, height: 14.8, widthCorners: 26.75 },
     { type: 'Hex Nut', standard: 'ISO 4032', size: 'M18', pitch: 2.5, width: 27, height: 15.8, widthCorners: 29.56 },
-    { type: 'Hex Nut', standard: 'ISO 4032', size: 'M20', pitch: 2.5, width: 30, height: 18, widthCorners: 33.53 },
-    { type: 'Hex Nut', standard: 'ISO 4032', size: 'M22', pitch: 2.5, width: 34, height: 19.4, widthCorners: 37.72 },
-    { type: 'Hex Nut', standard: 'ISO 4032', size: 'M24', pitch: 3.0, width: 36, height: 21.5, widthCorners: 39.98 },
+    { type: 'Hex Nut', standard: 'ISO 4032', size: 'M20', pitch: 2.5, width: 30, height: 18, widthCorners: 32.95 },
+    { type: 'Hex Nut', standard: 'ISO 4032', size: 'M22', pitch: 2.5, width: 34, height: 19.4, widthCorners: 37.29 },
+    { type: 'Hex Nut', standard: 'ISO 4032', size: 'M24', pitch: 3.0, width: 36, height: 21.5, widthCorners: 39.55 },
     { type: 'Hex Nut', standard: 'ISO 4032', size: 'M27', pitch: 3.0, width: 41, height: 23.8, widthCorners: 45.20 },
-    { type: 'Hex Nut', standard: 'ISO 4032', size: 'M30', pitch: 3.5, width: 46, height: 25.6, widthCorners: 51.28 },
+    { type: 'Hex Nut', standard: 'ISO 4032', size: 'M30', pitch: 3.5, width: 46, height: 25.6, widthCorners: 50.85 },
     { type: 'Hex Nut', standard: 'ISO 4032', size: 'M33', pitch: 3.5, width: 50, height: 28.7, widthCorners: 55.37 },
     { type: 'Hex Nut', standard: 'ISO 4032', size: 'M36', pitch: 4.0, width: 55, height: 31, widthCorners: 60.79 },
-    { type: 'Hex Nut', standard: 'ISO 4032', size: 'M42', pitch: 4.5, width: 65, height: 34, widthCorners: 72.61 },
+    { type: 'Hex Nut', standard: 'ISO 4032', size: 'M42', pitch: 4.5, width: 65, height: 34, widthCorners: 71.3 },
     { type: 'Hex Nut', standard: 'ISO 4032', size: 'M48', pitch: 5.0, width: 75, height: 38, widthCorners: 82.60 },
 ];
 
