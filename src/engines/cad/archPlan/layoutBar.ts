@@ -293,7 +293,11 @@ export function generateBarPlan(program: BuildingProgram, opts: BarPlanOptions =
 
   // ── end blocks: fire stair + lobby + pressurisation shaft ─────────────────────
   const nFire = Math.min(2, p.fireStairs);
-  const lobbyW = 2400, lobbyH = Math.min(cw, 2600);
+  // the lobby takes the whole corridor depth when the strip beside it would be narrower than an
+  // escape passage (1.30 m gross ≈ 1.10 m clear, BYKHY Md. 33); its width then keeps it ≤ 6 m² net
+  const fullLobby = cw - Math.min(cw, 2600) < 1300;
+  const lobbyH = fullLobby ? cw : 2600;
+  const lobbyW = fullLobby ? Math.min(2400, Math.floor(((FIRE_LOBBY.maxAreaM2 - 0.1) / ((cw - tCore) / 1000) + tCore / 1000) * 10) * 100) : 2400;
   const stairNeed = R10((Math.ceil(sg.risers / 2) - 1) * sg.goingMm + 2 * fw + tCore);
   for (const end of ['L', 'R'] as const) {
     const ex0 = end === 'L' ? 0 : xb1, ex1 = end === 'L' ? xb0 : Lx;
@@ -314,7 +318,11 @@ export function generateBarPlan(program: BuildingProgram, opts: BarPlanOptions =
       const sy0 = level !== 'basement' && d - stairNeed >= 2400 + tCore ?R10(d - Math.max(stairNeed, 6000)) : 0;
       const st = addRoom({ unitId: null, kind: 'fireStair', label: ROOM_LABELS.fireStair, rect: rect(ex0, sy0, ex1, yS1), spaceId: nid('s') });
       stairs.push({ id: nid('st'), roomId: st.id, kind: 'fire', run: 'y', landingAt: 'high', clear: rect(ex0 + tCore / 2, sy0 + tCore / 2, ex1 - tCore / 2, yS1 - tCore / 2), risers: sg.risers, riserMm: sg.riserMm, goingMm: sg.goingMm, flightWidthMm: fw });
-      if (sy0 > 0) {
+      if (sy0 > 0 && level !== 'ground') {
+        // upper floors: the plant room below continues as a service / ventilation riser
+        const sh = addRoom({ unitId: null, kind: 'shaft', label: L('TESİSAT / HAVALANDIRMA ŞAFTI', 'SERVICE / VENT RISER'), rect: rect(ex0, 0, ex1, sy0), spaceId: nid('s') });
+        shafts.push({ id: nid('sh'), kind: 'service', rect: rect(sh.rect.x0 + 150, sh.rect.y0 + 150, sh.rect.x1 - 150, sh.rect.y1 - 150), roomId: sh.id });
+      } else if (sy0 > 0) {
         const pr = addRoom({ unitId: nid('u'), kind: 'plant', label: L('TEKNİK HACİM', 'PLANT ROOM'), rect: rect(ex0, 0, ex1, sy0), spaceId: nid('s'), facing: end === 'L' ? 'x0' : 'x1' });
         openings.push({ id: nid('o'), kind: 'door', axis: 'v', at: outerX, from: 600, to: 1600, thickness: tExt, rooms: [pr.id, 'outside'], swingInto: 'outside', hinge: 'from' });
         openings.push({ id: nid('o'), kind: 'window', axis: 'h', at: 0, from: R10((ex0 + ex1) / 2 - 500), to: R10((ex0 + ex1) / 2 + 500), thickness: tExt, rooms: [pr.id, 'outside'] });

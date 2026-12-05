@@ -410,6 +410,8 @@ export function mergeBuilding(
   // lifts default to 0 for low-rise when not asked (TR practice: lift from 4 storeys)
   if (sources.lifts === 'default' && program.floors < 4 && program.typology !== 'hospital' && program.typology !== 'mall') program.lifts = 0;
   if (sources.lifts === 'default' && program.typology === 'mall') program.lifts = program.floors > 1 ? 1 : 0;
+  // hospitals and shopping centres are sprinklered (BYKHY Md. 96(1)) unless the brief says otherwise
+  if (sources.sprinklers === 'default' && (program.typology === 'hospital' || program.typology === 'mall')) program.sprinklers = true;
   const { program: clean } = validateBuilding(program as unknown as Record<keyof BuildingProgram, unknown>);
   return { program: { ...program, ...clean } as BuildingProgram, sources };
 }

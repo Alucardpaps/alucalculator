@@ -152,6 +152,9 @@ export function generateBuilding(program: BuildingProgram): BuildingModel {
   for (const l of levels) for (const a of l.model.assumptions) if (!assumptions.some((x) => x.tr === a.tr)) assumptions.push(a);
   assumptions.push(
     { tr: `Taşıyıcı sistem: betonarme çerçeve + perde çekirdek; aks aralığı ≤ ${STRUCT.maxSpanM} m, kolon ${STRUCT.columnM[0] * 100}×${STRUCT.columnM[1] * 100} cm (ön boyut, statik hesap değildir).`, en: `Structure: RC frame + shear-wall cores; spans ≤ ${STRUCT.maxSpanM} m, columns ${STRUCT.columnM[0] * 1000}×${STRUCT.columnM[1] * 1000} mm (preliminary, not a structural design).` },
+    p.sprinklers
+      ? { tr: 'Otomatik sprinkler sistemi var kabul edildi (hastane / AVM: BYKHY Md. 96); kaçış uzaklıkları Ek-5/B sprinklerli sütunundan.', en: 'Automatic sprinklers assumed (hospital / mall: BYKHY Art. 96); travel limits from the sprinklered column of Ek-5/B.' }
+      : { tr: 'Sprinkler yok kabul edildi; kaçış uzaklıkları Ek-5/B sprinklersiz sütunundan.', en: 'No sprinklers assumed; travel limits from the unsprinklered column of Ek-5/B.' },
     { tr: `Döşeme ${STRUCT.slabM * 100} cm, parapet ${STRUCT.parapetM} m; yapı yüksekliği ≈ ${heightM.toFixed(2)} m (zeminden son kat döşemesine).`, en: `Slab ${STRUCT.slabM * 1000} mm, parapet ${STRUCT.parapetM} m; building height ≈ ${heightM.toFixed(2)} m (ground to top floor slab).` },
   );
   const warnings: { tr: string; en: string }[] = [];

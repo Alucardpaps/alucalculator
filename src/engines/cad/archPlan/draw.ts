@@ -16,7 +16,7 @@
 import type { CadEntity, GeometryType, Layer, Point } from '@/cad/kernel/types';
 import { TYPOLOGY_NAMES, type BuildingProgram } from './brief';
 import { wallOutline, type Rect, rect, center, bbox } from './geometry';
-import { CORE_KINDS, type PlanLift, type PlanModel, type PlanOpening, type PlanRoom, type PlanStair, type Side } from './model';
+import { CORE_KINDS, type PlanCheck, type PlanLift, type PlanModel, type PlanOpening, type PlanRoom, type PlanStair, type Side } from './model';
 import { clearRect } from './planKit';
 
 export interface ArchLayerDef {
@@ -57,6 +57,7 @@ export const ARCH_LAYERS = {
   grid: L('grid', 'S-GRID', '#ef4444', 'CENTER'),
   gridTag: L('grid-tag', 'S-GRID-IDEN', '#ef4444'),
   sect: L('sect', 'A-SECT-MARK', '#ef4444'),
+  chk: L('chk', 'A-ANNO-CHCK', '#f97316', 'CONTINUOUS', 2),
   ttlb: L('ttlb', 'A-ANNO-TTLB', '#e7edf4'),
 } as const;
 
@@ -161,6 +162,8 @@ export interface LevelSheetOptions {
   storeyMm: number;
   /** section cut lines to mark on the plan */
   sections?: Array<{ label: string; axis: 'h' | 'v'; at: number }>;
+  /** failed checks to mark on this plan (cloud + id) */
+  checks?: PlanCheck[];
 }
 
 /** All sheets for a plan model: one typical floor, or one sheet per floor (legacy single-level API). */
@@ -314,6 +317,14 @@ export function drawLevelSheet(b: Builder, m: PlanModel, o: LevelSheetOptions): 
         b.text(S, { x: s.at + 1100, y: y - 150 }, s.label, 380, 'center', true);
       }
     }
+  }
+
+  // ── failed pre-drawing checks: marker + short id ───────────────────────────
+  for (const c of o.checks ?? []) {
+    if (!c.at) continue;
+    b.circle(ARCH_LAYERS.chk, c.at, 700);
+    b.text(ARCH_LAYERS.chk, { x: c.at.x, y: c.at.y - 160 }, '!', 450, 'center', true);
+    b.text(ARCH_LAYERS.chk, { x: c.at.x + 850, y: c.at.y + 200 }, tr ? c.title.tr : c.title.en, 180, 'left', true);
   }
 
   // ── north arrow ─────────────────────────────────────────────────────────────

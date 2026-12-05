@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseBriefFromText, generateBuilding, overlapArea, briefFromAi, validateAiBrief, summarizeBrief,
-  Builder, drawLevelSheet, drawBuildingSet, type BuildingModel, type PlanModel,
+  Builder, drawLevelSheet, drawBuildingSet, runChecks, type BuildingModel, type PlanModel,
 } from '@/engines/cad/archPlan';
 
 import { generateDrawingFromBrief } from '@/engines/cad/Aegis2DCadEngine';
@@ -239,5 +239,63 @@ describe('typologies — sheet set', () => {
     expect(d.layers!.map((l) => l.name)).toEqual(expect.arrayContaining(['A-WALL-EXT', 'A-WALL-INT', 'S-WALL', 'S-COLS', 'S-GRID', 'A-SHFT', 'A-FURN', 'A-SAN', 'A-SECT-MCUT', 'A-ELEV-OTLN']));
     expect(Array.isArray(d.checks)).toBe(true);
     expect(d.explanation.tr).toContain('hastane');
+  });
+});
+
+describe('pre-drawing checks', () => {
+  const ids = ['wall-overlap', 'opening-overlap', 'column-door', 'corridor-width', 'reachability', 'travel-distance', 'fire-lobby', 'stair-geometry', 'stair-count', 'door-width'];
+  const gen = (t: string, patch: Record<string, unknown> = {}) => generateBuilding({ ...parseBriefFromText(t).building!, ...patch });
+  const failed = (bm: BuildingModel) => bm.checks.filter((c) => c.status === 'fail').map((c) => c.id);
+
+  it('every check reports with its tier and source; generated layouts pass the geometric / fire checks', () => {
+    for (const t of [
+      '6 katlı apartman, bodrum, her katta 4 daire, 110 m2, asansör, 2 yangın merdiveni',
+      '3 katlı okul, 24 derslik, 4 laboratuvar',
+      '4 katlı hastane, 12 poliklinik, 4 ameliyathane, 2 yatak asansörü',
+      '2 katlı AVM, 24 mağaza, atrium, 2 yürüyen merdiven',
+      '5 katlı karma kullanım, zeminde dükkan, her katta 4 daire 100 m2, asansör, 2 yangın merdiveni',
+    ]) {
+      const bm = gen(t);
+      for (const id of ids) expect(bm.checks.some((c) => c.id === id), `${t}: ${id}`).toBe(true);
+      for (const c of bm.checks) { expect(['normative', 'scientific', 'heuristic']).toContain(c.tier); expect(c.source.length).toBeGreaterThan(5); }
+      expect(failed(bm), t).toEqual([]);
+    }
+  });
+
+  it('hospitals and malls default to sprinklers (BYKHY Md. 96); without them the mall fails travel distance', () => {
+    expect(parseBriefFromText('2 katlı AVM, 24 mağaza').building!.sprinklers).toBe(true);
+    expect(parseBriefFromText('3 katlı okul, 12 derslik').building!.sprinklers).toBe(false);
+    const bm = gen('2 katlı AVM, 24 mağaza, atrium, 2 yürüyen merdiven', { sprinklers: false });
+    const f = bm.checks.find((c) => c.id === 'travel-distance' && c.status === 'fail')!;
+    expect(f.detail.tr).toMatch(/> 45 m/);
+    expect(f.at).toBeDefined();
+  });
+
+  it('detects a narrow corridor, a missing second stair and corrupted geometry', () => {
+    // the layout never goes below the MEB corridor even when asked to …
+    expect(failed(gen('3 katlı okul, 24 derslik', { school: { classrooms: 24, labs: 2, corridorWidthM: 2.5 } }))).not.toContain('corridor-width');
+    // … and the check catches a 2.4 m hospital corridor judged by the school rule (3.00 m)
+    const h = gen('4 katlı hastane, 12 poliklinik, 4 ameliyathane');
+    h.program = { ...h.program, typology: 'school' };
+    expect(runChecks(h).filter((c) => c.status === 'fail').map((c) => c.id)).toContain('corridor-width');
+    expect(failed(gen('10 katlı apartman, her katta 4 daire 100 m2', { fireStairs: 1 }))).toContain('stair-count');
+    const bm = gen('4 katlı hastane, 12 poliklinik, 4 ameliyathane');
+    const m = bm.levels[0].model;
+    m.walls.push({ ...m.walls[0], rect: { ...m.walls[0].rect } });
+    const door = m.openings.find((o) => o.kind === 'door')!;
+    m.columns.push(door.axis === 'h' ? { x0: door.from + 100, y0: door.at - 150, x1: door.from + 400, y1: door.at + 150 } : { x0: door.at - 150, y0: door.from + 100, x1: door.at + 150, y1: door.from + 400 });
+    const corrupted = runChecks(bm).filter((c) => c.status === 'fail').map((c) => c.id);
+    expect(corrupted).toContain('wall-overlap');
+    expect(corrupted).toContain('column-door');
+  });
+});
+
+describe('check markers', () => {
+  it('failed checks are marked on the plan of their level', () => {
+    const bm = generateBuilding({ ...parseBriefFromText('2 katlı AVM, 24 mağaza, atrium, 2 yürüyen merdiven').building!, sprinklers: false });
+    const fails = bm.checks.filter((c) => c.status === 'fail' && c.at);
+    expect(fails.length).toBeGreaterThan(0);
+    const set = drawBuildingSet(bm, { idPrefix: 'm' });
+    expect(set.entities.filter((e) => e.layerId === 'layer-arch-chk' && e.geometry.type === 'CIRCLE')).toHaveLength(fails.length);
   });
 });

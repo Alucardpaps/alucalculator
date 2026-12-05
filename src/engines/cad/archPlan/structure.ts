@@ -83,6 +83,20 @@ export function structuralGrid(model: PlanModel): Structure {
     // keep the column inside the building outline (corner / edge columns flush with the facade)
     const t = 125;
     c = rect(Math.max(c.x0, b.x0 - t), Math.max(c.y0, b.y0 - t), Math.min(c.x1, b.x1 + t), Math.min(c.y1, b.y1 + t));
+    // a column in a door of the reference plan slides along its wall (≤ 800 mm off the axis)
+    const doors = model.openings.filter((o) => o.kind !== 'window');
+    const hitsDoor = (r: Rect) => doors.some((o) => overlapArea(r, openingRect(o, 40)) > 0);
+    if (hitsDoor(c)) {
+      const base: Rect = c;
+      const moves: Array<[number, number]> = [];
+      for (let d = 50; d <= 800; d += 50) {
+        if (h) moves.push([d, 0], [-d, 0]);
+        if (v) moves.push([0, d], [0, -d]);
+      }
+      const ok = moves.map(([dx, dy]) => rect(base.x0 + dx, base.y0 + dy, base.x1 + dx, base.y1 + dy))
+        .find((r) => !hitsDoor(r) && r.x0 >= b.x0 - t && r.x1 <= b.x1 + t && r.y0 >= b.y0 - t && r.y1 <= b.y1 + t && model.walls.some((w) => contains(w.rect, { x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 }, 1)));
+      if (ok) c = ok;
+    }
     columns.push(c);
   }
   return { grid, columns };
@@ -122,15 +136,30 @@ export function applyStructure(m: PlanModel, s: Structure) {
     const tries: Array<[number, number]> = [[cMax + 60, cMax + 60 + w], [cMin - 60 - w, cMin - 60]];
     // windows may also shrink to the free part
     if (o.kind === 'window') tries.push([cMax + 60, o.to], [o.from, cMin - 60]);
+    // then any position along the wall (50 mm steps), nearest first — clears a second column
+    for (let f = Math.ceil(lo / 50) * 50; f + w <= hi; f += 50) tries.push([f, f + w]);
     tries.sort((a, b) => Math.abs(a[0] - o.from) - Math.abs(b[0] - o.from));
     for (const [f, t] of tries) {
       if (f < lo || t > hi || t - f < (o.kind === 'window' ? 600 : w)) continue;
       const cand = { ...o, from: f, to: t };
       if (clash(cand)) continue;
-      if (sameLine(o).some((x) => x.from < t + 100 && x.to > f - 100)) continue;
+      if (sameLine(o).some((x) => (o.kind === 'window' || x.kind !== 'window') && x.from < t + 100 && x.to > f - 100)) continue;
       o.from = f;
       o.to = t;
       break;
     }
   }
+  // windows give way to doors that slid onto them: keep the larger free part (≥ 600) or drop
+  const drop = new Set<PlanOpening>();
+  for (const w of m.openings) {
+    if (w.kind !== 'window') continue;
+    for (const d of sameLine(w)) {
+      if (d.kind === 'window' || d.from >= w.to + 100 || d.to <= w.from - 100) continue;
+      const left: [number, number] = [w.from, d.from - 100], right: [number, number] = [d.to + 100, w.to];
+      const best = left[1] - left[0] >= right[1] - right[0] ? left : right;
+      if (best[1] - best[0] < 600) { drop.add(w); break; }
+      [w.from, w.to] = best;
+    }
+  }
+  if (drop.size) m.openings = m.openings.filter((o) => !drop.has(o));
 }

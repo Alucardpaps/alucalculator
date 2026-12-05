@@ -31,7 +31,8 @@ import {
 } from '@/engines/cad/Aegis2DCadEngine';
 import {
   BUILDING_LIMITS, summarizeBrief, titleForBuilding, parsePartFields, mergeBuilding, parseBuildingFields,
-  type BuildingProgram, type DrawingBrief, type FieldSource, type PartType,
+  TYPOLOGIES, TYPOLOGY_LIMITS, TYPOLOGY_NAMES, STOREY_DEFAULT,
+  type BuildingProgram, type Typology, type DrawingBrief, type FieldSource, type PartType,
 } from '@/engines/cad/archPlan';
 import { pdfVectorSegments, extractEmbeddedJpeg } from '@/engines/cad/trace/pdfVector';
 import type { TraceResult } from '@/engines/cad/trace/lineTracer';
@@ -71,19 +72,40 @@ const CAD_2D_PRESETS: Cad2DPreset[] = [
   { labelTr: 'IPE 200 Kiriş Kesiti', labelEn: 'IPE 200 Beam Cross-Section', icon: '🏗️', tag: 'EN 10365', prompt: 'IPE 200 çelik profil kesiti' },
 ];
 
-const BUILDING_FIELDS: Array<{ key: keyof typeof BUILDING_LIMITS; en: string; tr: string; step?: number }> = [
+const BUILDING_FIELDS: Array<{ key: keyof typeof BUILDING_LIMITS; en: string; tr: string; step?: number; flats?: true }> = [
   { key: 'floors', en: 'Storeys', tr: 'Kat sayısı' },
-  { key: 'unitsPerFloor', en: 'Flats / floor', tr: 'Daire / kat' },
-  { key: 'unitAreaM2', en: 'Flat area m² (gross)', tr: 'Daire alanı m² (brüt)', step: 5 },
-  { key: 'bedrooms', en: 'Bedrooms', tr: 'Yatak odası' },
-  { key: 'bathrooms', en: 'Bathrooms', tr: 'Banyo' },
-  { key: 'wcs', en: 'WCs', tr: 'WC' },
-  { key: 'balconies', en: 'Balconies', tr: 'Balkon' },
+  { key: 'basements', en: 'Basements', tr: 'Bodrum kat' },
+  { key: 'unitsPerFloor', en: 'Flats / floor', tr: 'Daire / kat', flats: true },
+  { key: 'unitAreaM2', en: 'Flat area m² (gross)', tr: 'Daire alanı m² (brüt)', step: 5, flats: true },
+  { key: 'bedrooms', en: 'Bedrooms', tr: 'Yatak odası', flats: true },
+  { key: 'bathrooms', en: 'Bathrooms', tr: 'Banyo', flats: true },
+  { key: 'wcs', en: 'WCs', tr: 'WC', flats: true },
+  { key: 'balconies', en: 'Balconies', tr: 'Balkon', flats: true },
   { key: 'lifts', en: 'Lifts', tr: 'Asansör' },
   { key: 'mainStairs', en: 'Main stairs', tr: 'Ana merdiven' },
   { key: 'fireStairs', en: 'Fire stairs', tr: 'Yangın merdiveni' },
   { key: 'storeyHeightM', en: 'Storey height m', tr: 'Kat yüksekliği m', step: 0.05 },
 ];
+
+/** Programme fields of the non-residential typologies (dotted keys → TYPOLOGY_LIMITS). */
+const TYPOLOGY_FIELDS: Record<Typology, Array<{ key: string; en: string; tr: string; step?: number }>> = {
+  residential: [],
+  mixed: [{ key: 'mixed.commercialFloors', en: 'Retail floors', tr: 'Ticari kat' }],
+  school: [
+    { key: 'school.classrooms', en: 'Classrooms', tr: 'Derslik' },
+    { key: 'school.labs', en: 'Labs', tr: 'Laboratuvar' },
+    { key: 'school.corridorWidthM', en: 'Corridor width m', tr: 'Koridor genişliği m', step: 0.1 },
+  ],
+  hospital: [
+    { key: 'hospital.clinics', en: 'Outpatient clinics', tr: 'Poliklinik' },
+    { key: 'hospital.operatingTheatres', en: 'Operating theatres', tr: 'Ameliyathane' },
+    { key: 'hospital.bedLifts', en: 'Bed lifts', tr: 'Yatak asansörü' },
+  ],
+  mall: [
+    { key: 'mall.shops', en: 'Shops', tr: 'Mağaza' },
+    { key: 'mall.escalators', en: 'Escalators', tr: 'Yürüyen merdiven' },
+  ],
+};
 
 const PART_TYPES: PartType[] = ['flange', 'bracket', 'nema', 'keyed_shaft', 'ibeam', 'plate', 'desk', 'other'];
 
@@ -327,6 +349,27 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
     const building = { ...brief.building, [key]: v };
     setBrief({ ...brief, building, title: titleForBuilding(building, lang), sources: { ...brief.sources, [key]: 'text' } });
   };
+  const setTypology = (typology: Typology) => {
+    if (!brief?.building) return;
+    const b = brief.building;
+    const building = { ...b, typology, storeyHeightM: brief.sources.storeyHeightM === 'text' ? b.storeyHeightM : STOREY_DEFAULT[typology],
+      fireStairs: brief.sources.fireStairs === 'text' ? b.fireStairs : typology === 'residential' || typology === 'mixed' ? b.fireStairs : Math.max(2, b.fireStairs),
+      sprinklers: brief.sources.sprinklers === 'text' ? b.sprinklers : typology === 'hospital' || typology === 'mall' };
+    setBrief({ ...brief, building, title: titleForBuilding(building, lang), sources: { ...brief.sources, typology: 'text' } });
+  };
+  const setTypologyField = (key: string, raw: string | boolean) => {
+    if (!brief?.building) return;
+    const [group, field] = key.split('.') as ['school' | 'hospital' | 'mall' | 'mixed', string];
+    let v: number | boolean = raw as boolean;
+    if (typeof raw === 'string') {
+      const n = Number(raw);
+      if (!Number.isFinite(n)) return;
+      const [lo, hi] = TYPOLOGY_LIMITS[key] ?? [0, 1e9];
+      v = Math.min(hi, Math.max(lo, key.endsWith('M') ? n : Math.round(n)));
+    }
+    const building = { ...brief.building, [group]: { ...brief.building[group], [field]: v } };
+    setBrief({ ...brief, building, title: titleForBuilding(building, lang), sources: { ...brief.sources, [key]: 'text' } });
+  };
   const switchKind = (kind: 'building' | 'part') => {
     if (!brief || brief.kind === kind) return;
     if (kind === 'building') {
@@ -568,25 +611,49 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
 
                 {brief.kind === 'building' && brief.building && (
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {BUILDING_FIELDS.map((f) => (
+                    <label className="space-y-1 col-span-2">
+                      <span className="flex items-center justify-between gap-1 text-[10px] text-[var(--alu-dim)]">{T('Building type', 'Yapı türü')}{sourceChip(brief.sources.typology)}</span>
+                      <select className={fieldClass} value={brief.building.typology} onChange={(e) => setTypology(e.target.value as Typology)} data-testid="aegis-typology">
+                        {TYPOLOGIES.map((t) => <option key={t} value={t}>{lang === 'tr' ? TYPOLOGY_NAMES[t].tr : TYPOLOGY_NAMES[t].en}</option>)}
+                      </select>
+                    </label>
+                    {TYPOLOGY_FIELDS[brief.building.typology].map((f) => {
+                      const [group, field] = f.key.split('.') as ['school' | 'hospital' | 'mall' | 'mixed', string];
+                      return (
+                        <label key={f.key} className="space-y-1">
+                          <span className="flex items-center justify-between gap-1 text-[10px] text-[var(--alu-dim)]">{t12(language, f.en, f.tr)}{sourceChip(brief.sources[f.key])}</span>
+                          <input type="number" step={f.step ?? 1} min={TYPOLOGY_LIMITS[f.key][0]} max={TYPOLOGY_LIMITS[f.key][1]} className={fieldClass}
+                            value={(brief.building![group] as unknown as Record<string, number>)[field]} onChange={(e) => setTypologyField(f.key, e.target.value)} />
+                        </label>
+                      );
+                    })}
+                    {brief.building.typology === 'mall' && (
+                      <label className="flex items-center gap-2 text-[10.5px] text-[var(--alu)] self-end pb-1.5">
+                        <input type="checkbox" checked={brief.building.mall.atrium} onChange={(e) => setTypologyField('mall.atrium', e.target.checked)} />{T('Atrium', 'Atrium')}
+                      </label>
+                    )}
+                    <label className="flex items-center gap-2 text-[10.5px] text-[var(--alu)] self-end pb-1.5">
+                      <input type="checkbox" checked={brief.building.sprinklers} onChange={(e) => setBrief({ ...brief, building: { ...brief.building!, sprinklers: e.target.checked }, sources: { ...brief.sources, sprinklers: 'text' } })} />{T('Sprinklers', 'Sprinkler')}
+                    </label>
+                    {BUILDING_FIELDS.filter((f) => !f.flats || brief.building!.typology === 'residential' || brief.building!.typology === 'mixed').map((f) => (
                       <label key={f.key} className="space-y-1">
                         <span className="flex items-center justify-between gap-1 text-[10px] text-[var(--alu-dim)]">{t12(language, f.en, f.tr)}{sourceChip(brief.sources[f.key])}</span>
                         <input type="number" step={f.step ?? 1} min={BUILDING_LIMITS[f.key][0]} max={BUILDING_LIMITS[f.key][1]} className={fieldClass}
                           value={brief.building![f.key] as number} onChange={(e) => setBuildingField(f.key, e.target.value)} />
                       </label>
                     ))}
-                    <label className="space-y-1">
+                    {(brief.building.typology === 'residential' || brief.building.typology === 'mixed') && <label className="space-y-1">
                       <span className="flex items-center justify-between gap-1 text-[10px] text-[var(--alu-dim)]">{T('Kitchen', 'Mutfak')}{sourceChip(brief.sources.kitchen)}</span>
                       <select className={fieldClass} value={brief.building.kitchen} onChange={(e) => setBrief({ ...brief, building: { ...brief.building!, kitchen: e.target.value as 'open' | 'closed' }, sources: { ...brief.sources, kitchen: 'text' } })}>
                         <option value="closed">{T('closed', 'kapalı')}</option>
                         <option value="open">{T('open-plan', 'açık (Amerikan)')}</option>
                       </select>
-                    </label>
+                    </label>}
                     <label className="space-y-1 col-span-2 sm:col-span-1">
                       <span className="text-[10px] text-[var(--alu-dim)]">{T('Sheets', 'Paftalar')}</span>
                       <select className={fieldClass} value={brief.building.sheets} onChange={(e) => setBrief({ ...brief, building: { ...brief.building!, sheets: e.target.value as 'typical' | 'perFloor' } })}>
-                        <option value="typical">{T('typical floor + floor list', 'tipik kat + kat listesi')}</option>
-                        <option value="perFloor">{T('one sheet per floor', 'her kat ayrı pafta')}</option>
+                        <option value="typical">{T('one plan per level + full set', 'her seviye bir plan + tam set')}</option>
+                        <option value="perFloor">{T('one plan per floor + full set', 'her kat ayrı plan + tam set')}</option>
                       </select>
                     </label>
                   </div>
@@ -651,6 +718,33 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
                       {lastGenerated.assumptions?.map((a, i) => <li key={`a${i}`}>{lang === 'tr' ? a.tr : a.en}</li>)}
                       {lastGenerated.warnings?.map((a, i) => <li key={`w${i}`} className="text-[var(--warn)]">{lang === 'tr' ? a.tr : a.en}</li>)}
                     </ul>
+                  </div>
+                ) : null}
+                {lastGenerated.checks?.length ? (
+                  <div className="space-y-1" data-testid="aegis-checks">
+                    <div className="flex items-center justify-between text-[10px] uppercase font-bold text-[var(--muted)]">
+                      <span>{T('Pre-drawing checks', 'Çizim öncesi kontroller')}</span>
+                      <span className={`${chipClass} tabular-nums ${lastGenerated.checks.some((c) => c.status === 'fail') ? 'border-[var(--warn)] text-[var(--warn)]' : 'border-[var(--ok)] text-[var(--ok)]'}`}>
+                        {t12f(language, '{n} passed · {f} warnings', '{n} uygun · {f} uyarı', { n: lastGenerated.checks.filter((c) => c.status === 'pass').length, f: lastGenerated.checks.filter((c) => c.status === 'fail').length })}
+                      </span>
+                    </div>
+                    <ul className="space-y-0.5 text-[10.5px]">
+                      {[...lastGenerated.checks].sort((a, b) => (a.status === 'fail' ? 0 : 1) - (b.status === 'fail' ? 0 : 1)).map((c, i) => (
+                        <li key={`${c.id}-${i}`} className="flex items-start gap-1.5" title={c.source}>
+                          {c.status === 'fail' ? <AlertTriangle size={11} className="mt-0.5 shrink-0 text-[var(--warn)]" /> : <CheckCircle2 size={11} className="mt-0.5 shrink-0 text-[var(--ok)]" />}
+                          <span className={c.status === 'fail' ? 'text-[var(--warn)]' : 'text-[var(--alu)]'}>
+                            <b>{lang === 'tr' ? c.title.tr : c.title.en}</b>{c.level ? ` — ${c.level}` : ''}: {lang === 'tr' ? c.detail.tr : c.detail.en}
+                          </span>
+                          <span className={`${chipClass} ml-auto shrink-0 border-[var(--line)] text-[var(--muted)]`}>{c.tier}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+                {lastGenerated.sheets?.length ? (
+                  <div className="flex flex-wrap gap-1 text-[10px]" data-testid="aegis-sheets">
+                    <span className="text-[var(--muted)] uppercase font-bold mr-1">{T('Sheets', 'Paftalar')}</span>
+                    {lastGenerated.sheets.map((s) => <span key={s.key} className={`${chipClass} border-[var(--line)] text-[var(--alu)]`}>{s.title}</span>)}
                   </div>
                 ) : null}
                 <div className="flex flex-wrap gap-1.5 text-[10px]">

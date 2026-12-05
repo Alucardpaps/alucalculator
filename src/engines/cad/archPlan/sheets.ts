@@ -490,6 +490,7 @@ export function drawBuildingSet(bm: BuildingModel, opts: SheetSetOptions = {}): 
       add(`${l.key}-${fl[0]}`, 'plan', title, (b) => drawLevelSheet(b, l.model, {
         lang, title, floors: fl, floorNames: fl.map((f) => floorName(f, tr)), flatFloorNo: Math.max(1, fl[0]), storeyMm: bm.storeyMm,
         sections: [{ label: cuts[0].label, axis: 'h', at: cuts[0].at }, { label: cuts[1].label, axis: 'v', at: cuts[1].at }],
+        checks: bm.checks.filter((c) => c.status === 'fail' && c.at && c.level === l.title.tr),
       }), false);
     }
   }
