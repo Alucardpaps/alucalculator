@@ -64,6 +64,11 @@ async function tryEngineAgent(
   if (draw2d && draw2d.kind === 'cad2d-entities') {
     const { appendCadEntities } = await import('@/lib/ai/applyActions');
     await appendCadEntities(draw2d.entities);
+    const arch = out.actions.find((a) => a.kind === 'arch-3d');
+    if (arch && arch.kind === 'arch-3d') {
+      const { rememberArchSet } = await import('@/cad/archSets');
+      rememberArchSet(arch.idPrefix, arch.program as never, arch.title);
+    }
     if (!pathname.startsWith('/cad-editor')) navigate?.('/cad-editor/');
   }
   const nav = out.actions.find((a) => a.kind === 'navigate');
@@ -78,7 +83,7 @@ async function tryEngineAgent(
       assumptions: out.assumptions,
       planSource: out.planSource,
       tools: out.plan.map((s) => s.tool),
-      offers: out.actions.filter((a) => a.kind === 'design-parts'),
+      offers: out.actions.filter((a) => a.kind === 'design-parts' || a.kind === 'arch-3d'),
     },
     intent: (nav && nav.kind === 'navigate' && !pathname.startsWith(nav.route.replace(/\/$/, ''))
       ? { actionUrl: nav.route, actionLabel: nav.label[isTr ? 'tr' : 'en'], assumptionsMade: [] }

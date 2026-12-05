@@ -12,7 +12,24 @@
 
 import { UNIT_RULES } from './rules';
 
-export type FieldSource = 'text' | 'ai' | 'default';
+export type FieldSource = 'text' | 'ai' | 'default' | 'photo';
+
+/** Roof form (flat = terrace with parapet; the pitched forms are tiled, see sheets.ts ROOF_PITCH). */
+export type RoofType = 'flat' | 'gable' | 'hip' | 'shed';
+/** Facade of the footprint: y0 = south, y1 = north, x0 = west, x1 = east. */
+export type FacadeSide = 'y0' | 'y1' | 'x0' | 'x1';
+
+/** Envelope hints (roof, street facade) — set by the photo path, optional everywhere else. */
+export interface Envelope {
+  roof: RoofType;
+  /** facade the photo shows (titled FRONT on the elevation) */
+  front?: FacadeSide;
+  facadeWidthM?: number;
+  bays?: number;
+  fromPhoto?: boolean;
+  /** what the generator achieved for the front facade */
+  fit?: { lengthM: number; windows: number; widthOffM: number };
+}
 
 export type KitchenMode = 'open' | 'closed';
 
@@ -74,6 +91,8 @@ export interface BuildingProgram {
   kitchen: KitchenMode;
   /** 'typical' = one typical floor + floor list; 'perFloor' = one sheet per floor. */
   sheets: 'typical' | 'perFloor';
+  /** roof form + street facade (undefined = flat terrace roof) */
+  envelope?: Envelope;
 }
 
 export type PartType = 'flange' | 'bracket' | 'nema' | 'keyed_shaft' | 'ibeam' | 'plate' | 'desk' | 'other';
@@ -93,9 +112,11 @@ export interface DrawingBrief {
   part?: PartProgram;
   /** Where each building field came from (for the "assumed" list in the UI). */
   sources: Record<string, FieldSource>;
+  /** extra lines for the assumptions list (e.g. how a photo was read) */
+  notes?: string[];
 }
 
-type NumericBuildingKey = Exclude<keyof BuildingProgram, 'kitchen' | 'sheets' | 'typology' | 'sprinklers' | 'school' | 'hospital' | 'mall' | 'mixed'>;
+type NumericBuildingKey = Exclude<keyof BuildingProgram, 'envelope' | 'kitchen' | 'sheets' | 'typology' | 'sprinklers' | 'school' | 'hospital' | 'mall' | 'mixed'>;
 
 export const BUILDING_LIMITS: Record<NumericBuildingKey, [number, number]> = {
   floors: [1, 40],

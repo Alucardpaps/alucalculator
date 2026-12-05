@@ -28,8 +28,9 @@ import {
   Download, Upload, FileText, Printer, Magnet, Keyboard, Box,
   Grid3X3, Layers as LayersIcon, Sliders, Type, Cog, Nut,
   ChevronDown, Check, Columns3, Smartphone, Monitor, Maximize2, Minimize2,
-  Cpu, Code, FilePlus, Save, FolderOpen, Globe, Wand2, Undo2, Redo2, PanelLeft, PanelRight
+  Cpu, Code, FilePlus, Save, FolderOpen, Globe, Wand2, Undo2, Redo2, PanelLeft, PanelRight, Loader2
 } from 'lucide-react';
+import { findArchSet } from '../archSets';
 import {
   StudioCrumbBar, StudioRibbon, RibbonGroup, RibbonButton, RibbonOverflow, OverflowSection,
   StudioSidePanel, PanelTabs, usePersistentPanel, statusToggleClass,
@@ -69,7 +70,7 @@ import { generateSVG } from '../export/SvgGenerator';
 import { useLicenseStore } from '@/store/licenseStore';
 import { useI18nStore } from '@/store/i18nStore';
 import { getCadTranslations, CAD_LANGUAGES } from '@/locales/cadTranslations';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { CrossModuleBridge, consumeCadImport } from '@/system/crossModuleBridge';
 import { insertTSlotAtOrigin } from '../commands/tools/TSlotInsertTool';
 import { TSLOT_CATALOG } from '../catalog/tSlotProfiles';
@@ -409,6 +410,14 @@ export function AluCAD({
     setAegisHandover({ prompt, key: Date.now() });
     setShowAiCadModal(true);
   });
+  // building drawing set in the canvas → one-click "Send to 3D" (same BuildingModel, not the 2D lines)
+  const [archTick, setArchTick] = useState(0);
+  const [sendingArch, setSendingArch] = useState(false);
+  useEffect(() => {
+    const on = () => setArchTick((n) => n + 1);
+    window.addEventListener('alucalc-arch-sets', on);
+    return () => window.removeEventListener('alucalc-arch-sets', on);
+  }, []);
   const [commandInput, setCommandInput] = useState('');
   const commandInputRef = useRef<HTMLInputElement>(null);
   /** typed command-line history (newest last) and the position while browsing it */
@@ -465,6 +474,19 @@ export function AluCAD({
     commandPrompt,
     clearEntities,
   } = useCadStore(useShallow((s) => ({ activeCommand: s.activeCommand, selectedIds: s.selectedIds, entities: s.entities, layers: s.layers, units: s.units, setUnits: s.setUnits, scaleAllEntities: s.scaleAllEntities, snapEnabled: s.snapEnabled, toggleSnap: s.toggleSnap, orthoEnabled: s.orthoEnabled, toggleOrtho: s.toggleOrtho, polarTrackingEnabled: s.polarTrackingEnabled, polarAngleIncrement: s.polarAngleIncrement, togglePolarTracking: s.togglePolarTracking, setPolarAngleIncrement: s.setPolarAngleIncrement, showGrid: s.showGrid, toggleGrid: s.toggleGrid, commandPrompt: s.commandPrompt, clearEntities: s.clearEntities })));
+  const archSet = useMemo(() => findArchSet(entities.map((e) => e.id)), [entities, archTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sendArchTo3D = async () => {
+    if (!archSet || sendingArch) return;
+    setSendingArch(true);
+    try {
+      const { sendProgramTo3D } = await import('@/design-studio/archImport');
+      await sendProgramTo3D(archSet.program, { tr: language === 'tr', title: archSet.title });
+    } catch (err: any) {
+      useCadStore.setState({ commandPrompt: String(err?.message || err) });
+    } finally {
+      setSendingArch(false);
+    }
+  };
 
   const handleToggleUnit = (newUnit?: CadUnit) => {
     const target = newUnit || (units === 'mm' ? 'in' : 'mm');
@@ -905,6 +927,19 @@ export function AluCAD({
             <Wand2 size={12} />
             <span className="hidden sm:inline">{t12(language, 'AI DRAW', 'AI ÇİZ')}</span>
           </button>
+          {archSet && (
+            <button
+              type="button"
+              data-testid="cad-arch-3d"
+              onClick={sendArchTo3D}
+              disabled={sendingArch}
+              className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-[var(--radius-s)] bg-[var(--bg-3)] hover:bg-[var(--hover)] border border-[var(--line)] text-[var(--ink)] font-bold text-[10px] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)]"
+              title={t12f(language, 'Open {name} as 3D solids in the Design Studio (walls, slabs, stairs, roof per level)', '{name} projesini 3B katılar olarak Tasarım Stüdyosu’nda aç (kat kat duvar, döşeme, merdiven, çatı)', { name: archSet.title })}
+            >
+              {sendingArch ? <Loader2 size={12} className="animate-spin" /> : <Box size={12} />}
+              <span className="hidden sm:inline">{t12(language, 'SEND TO 3D', '3D’YE AKTAR')}</span>
+            </button>
+          )}
 
           <div className="hidden lg:flex items-center gap-0.5 border-x border-[var(--line)] px-1.5 mx-0.5">
             <button type="button" onClick={() => useCadStore.getState().undo()} className={iconButtonClass} title={t12(language, 'Undo (Ctrl+Z)', 'Geri Al (Ctrl+Z)')} aria-label={t12(language, 'Undo', 'Geri Al')}>

@@ -14,7 +14,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle, ArrowRight, CheckCircle2, FileText, GraduationCap, Image as ImageIcon, KeyRound,
-  Loader2, ScanLine, Sparkles, Trash2, Upload, Wand2, X, ListChecks, Ruler, Bot,
+  Loader2, ScanLine, Sparkles, Trash2, Upload, Wand2, X, ListChecks, Ruler, Bot, Building2, Camera, Box,
 } from 'lucide-react';
 import { AegisCadTrainingModal } from '@/design-studio/v2/AegisCadTrainingModal';
 import {
@@ -23,6 +23,7 @@ import {
   generate2DCadWithAI,
   generateDrawingFromBrief,
   pdfSegmentsToDrawing,
+  readBuildingPhoto,
   readDrawingLabels,
   traceResultToDrawing,
   traceRgba,
@@ -32,9 +33,12 @@ import {
 import {
   BUILDING_LIMITS, summarizeBrief, titleForBuilding, parsePartFields, mergeBuilding, parseBuildingFields,
   TYPOLOGIES, TYPOLOGY_LIMITS, TYPOLOGY_NAMES, STOREY_DEFAULT,
+  classifyRaster, routeImage, photoInputsFromReading, photoToBrief, PHOTO_LIMITS, ROOF_TYPES,
   type BuildingProgram, type Typology, type DrawingBrief, type FieldSource, type PartType,
+  type PhotoInputs, type PhotoInputKey, type PhotoInputSource, type RasterClass, type RoofType,
 } from '@/engines/cad/archPlan';
 import { pdfVectorSegments, extractEmbeddedJpeg } from '@/engines/cad/trace/pdfVector';
+import { readJpegOrientation, orientationSwapsAxes, isHeic, fitWithin, needsReencode, MAX_IMAGE_SIDE } from '@/engines/cad/trace/imagePrep';
 import type { TraceResult } from '@/engines/cad/trace/lineTracer';
 import type { TraceLabel, TraceScale } from '@/engines/cad/trace/traceToEntities';
 import { entitiesToSvg } from '@/engines/cad/preview/entitiesToSvg';
@@ -107,7 +111,23 @@ const TYPOLOGY_FIELDS: Record<Typology, Array<{ key: string; en: string; tr: str
   ],
 };
 
-const PART_TYPES: PartType[] = ['flange', 'bracket', 'nema', 'keyed_shaft', 'ibeam', 'plate', 'desk', 'other'];
+const ROOF_LABELS: Record<RoofType, { en: string; tr: string }> = {
+  flat: { en: 'flat (terrace)', tr: 'teras (düz)' },
+  gable: { en: 'gable', tr: 'beşik' },
+  hip: { en: 'hip', tr: 'kırma' },
+  shed: { en: 'mono-pitch', tr: 'tek eğimli' },
+};
+
+/** Numeric fields of the building-photo form (PHOTO_LIMITS). */
+const PHOTO_FIELDS: Array<{ key: keyof typeof PHOTO_LIMITS; en: string; tr: string; step?: number }> = [
+  { key: 'floors', en: 'Storeys above ground', tr: 'Zemin üstü kat' },
+  { key: 'basements', en: 'Basements', tr: 'Bodrum kat' },
+  { key: 'facadeWidthM', en: 'Front facade width m', tr: 'Ön cephe genişliği m', step: 0.5 },
+  { key: 'bays', en: 'Windows per floor (front)', tr: 'Katta pencere (ön cephe)' },
+  { key: 'balconiesPerFloor', en: 'Balconies per floor (front)', tr: 'Katta balkon (ön cephe)' },
+];
+
+const PART_TYPES: PartType[] =['flange', 'bracket', 'nema', 'keyed_shaft', 'ibeam', 'plate', 'desk', 'other'];
 
 const fieldClass = 'w-full px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] text-[var(--ink)] tabular-nums focus:outline-none focus-visible:[box-shadow:var(--focus-ring)] focus:border-[var(--cyan)]';
 const chipClass = 'px-1.5 py-0.5 rounded-[var(--radius-s)] border text-[10px]';
@@ -138,6 +158,58 @@ async function decodeRaster(blob: Blob, maxSide = 1800): Promise<{ rgba: Uint8Cl
   return { rgba: ctx.getImageData(0, 0, width, height).data, width, height, scaleFromSource: k };
 }
 
+/** Thrown for HEIC files the browser cannot decode (the UI shows a JPEG hint). */
+class HeicUnsupportedError extends Error {}
+
+/**
+ * Camera photos → upright, ≤ 2048 px JPEG (EXIF orientation applied by the decoder, HEIC
+ * converted where the browser can decode it). Small, upright PNG / JPEG / WebP pass unchanged.
+ * Returns the attachment and a short "4032×3024 → 2048×1536" note when it was changed.
+ */
+async function prepareImageAttachment(att: AIFileAttachment): Promise<{ att: AIFileAttachment; note?: string }> {
+  const bytes = base64ToBytes(att.base64);
+  const heic = isHeic(att.mimeType, att.name, bytes);
+  const orientation = /jpe?g/i.test(att.mimeType) ? readJpegOrientation(bytes) : 1;
+  let bmp: ImageBitmap;
+  try {
+    bmp = await createImageBitmap(new Blob([bytes as BlobPart], { type: heic ? 'image/heic' : att.mimeType }), { imageOrientation: 'from-image' });
+  } catch {
+    if (heic) throw new HeicUnsupportedError(att.name);
+    throw new Error(att.name);
+  }
+  // the decoder applies EXIF; a decoder that does not would leave a sideways bitmap: swap here
+  const sideways = orientationSwapsAxes(orientation) && bmp.width > bmp.height;
+  const srcW = bmp.width, srcH = bmp.height;
+  if (!needsReencode({ mimeType: att.mimeType, orientation, width: srcW, height: srcH, bytes: bytes.length, heic })) { bmp.close?.(); return { att }; }
+  const fit = fitWithin(srcW, srcH, MAX_IMAGE_SIDE);
+  const canvas = document.createElement('canvas');
+  canvas.width = sideways ? fit.height : fit.width;
+  canvas.height = sideways ? fit.width : fit.height;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = 'white';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (sideways) {
+    // orientation 6 = rotate 90° clockwise, 8 = 90° counter-clockwise (5 / 7 also mirror; rare from cameras)
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate(orientation === 8 || orientation === 7 ? -Math.PI / 2 : Math.PI / 2);
+    ctx.drawImage(bmp, -fit.width / 2, -fit.height / 2, fit.width, fit.height);
+  } else ctx.drawImage(bmp, 0, 0, fit.width, fit.height);
+  bmp.close?.();
+  const keepPng = att.mimeType === 'image/png' && !heic;
+  const type = keepPng ? 'image/png' : 'image/jpeg';
+  const blob: Blob = await new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error(att.name))), type, 0.88));
+  const out = new Uint8Array(await blob.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < out.length; i += 0x8000) bin += String.fromCharCode(...out.subarray(i, i + 0x8000));
+  const base64 = btoa(bin);
+  const name = heic ? att.name.replace(/\.(heic|heif)$/i, '.jpg') : att.name;
+  const mb = (n: number) => (n / 1e6).toFixed(1);
+  return {
+    att: { ...att, name, mimeType: type, base64, dataUrl: `data:${type};base64,${base64}` },
+    note: `${srcW}×${srcH} → ${canvas.width}×${canvas.height}${orientation !== 1 ? ' ↻' : ''} · ${mb(bytes.length)} → ${mb(out.length)} MB`,
+  };
+}
+
 type ScaleMode = 'overallWidth' | 'twoPoints' | 'pdfFactor' | 'none';
 
 export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt, autoRunKey }: Aegis2DCadModalProps) {
@@ -150,11 +222,12 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
 
   const [prompt, setPrompt] = useState('');
   const [attachments, setAttachments] = useState<AIFileAttachment[]>([]);
-  const [busy, setBusy] = useState<null | 'brief' | 'draw' | 'trace' | 'freeform'>(null);
+  const [busy, setBusy] = useState<null | 'brief' | 'draw' | 'trace' | 'freeform' | 'photo'>(null);
   const [streamingText, setStreamingText] = useState('');
   const [brief, setBrief] = useState<DrawingBrief | null>(null);
-  const [briefInfo, setBriefInfo] = useState<{ aiUsed: boolean; aiError?: string; providerLabel?: string } | null>(null);
+  const [briefInfo, setBriefInfo] = useState<{ aiUsed: boolean; aiError?: string; providerLabel?: string; fromPhoto?: boolean } | null>(null);
   const [lastGenerated, setLastGenerated] = useState<Generated2DCadDrawing | null>(null);
+  const [sending3D, setSending3D] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showTrainingModal, setShowTrainingModal] = useState(false);
   // tracing
@@ -166,12 +239,39 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
   const [useVisionLabels, setUseVisionLabels] = useState(true);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const [prepNotes, setPrepNotes] = useState<Record<string, string>>({});
   const abortRef = useRef<AbortController | null>(null);
   const currentEntCount = useCadStore((s) => s.entities.length);
 
   const imageAtt = attachments.find((a) => a.mimeType.startsWith('image/'));
   const pdfAtt = attachments.find((a) => a.mimeType.includes('pdf'));
-  const traceAtt = imageAtt ?? pdfAtt;
+  // building photo (exterior) → project instead of tracing
+  const [raster, setRaster] = useState<RasterClass | null>(null);
+  const [routeOverride, setRouteOverride] = useState<'trace' | 'photo' | null>(null);
+  const [visionKind, setVisionKind] = useState<{ kind: 'exterior' | 'plan' | 'sketch' | 'other'; kindConfidence: number } | null>(null);
+  const [photoForm, setPhotoForm] = useState<{ inputs: PhotoInputs; sources: Record<PhotoInputKey, PhotoInputSource>; confidence: Partial<Record<PhotoInputKey, number>> }>(() => photoInputsFromReading());
+  const [photoInfo, setPhotoInfo] = useState<{ aiUsed: boolean; error?: string; notes?: string } | null>(null);
+  const imageRoute: 'trace' | 'photo' | null = !imageAtt ? null : routeOverride ?? (raster || visionKind ? routeImage(raster ?? undefined, visionKind ?? undefined) : null);
+  const photoAtt = imageRoute === 'photo' ? imageAtt : undefined;
+  const traceAtt = photoAtt ? pdfAtt : imageAtt ?? pdfAtt;
+
+  // classify a new image offline (pixel statistics) — drawings are traced, photos become a project form
+  const imageKey = imageAtt ? `${imageAtt.name}:${imageAtt.base64.length}` : '';
+  useEffect(() => {
+    setRaster(null);
+    setRouteOverride(null);
+    setVisionKind(null);
+    setPhotoInfo(null);
+    setPhotoForm(photoInputsFromReading());
+    if (!imageAtt) return;
+    let cancelled = false;
+    decodeRaster(new Blob([base64ToBytes(imageAtt.base64) as BlobPart], { type: imageAtt.mimeType }), 320)
+      .then((img) => { if (!cancelled) setRaster(classifyRaster(img.rgba, img.width, img.height)); })
+      .catch(() => { if (!cancelled) setRaster({ kind: 'drawing', confidence: 0.5, features: { paper: 0, ink: 0, colourful: 0, midtone: 0 } }); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imageKey]);
 
   const previewSvg = useMemo(
     () => (lastGenerated && lastGenerated.entities.length ? entitiesToSvg(lastGenerated.entities, { width: 860, height: 420 }) : ''),
@@ -196,13 +296,26 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
     if (!files || files.length === 0) return;
     setErrorMessage(null);
     const added: AIFileAttachment[] = [];
+    const notes: Record<string, string> = {};
     for (let i = 0; i < files.length; i++) {
       try {
-        added.push(await readAttachmentFile(files[i]));
+        let att = await readAttachmentFile(files[i]);
+        if (att.mimeType.startsWith('image/') || isHeic(att.mimeType, att.name)) {
+          if (isHeic(att.mimeType, att.name) && !att.mimeType.startsWith('image/')) att = { ...att, mimeType: 'image/heic' };
+          const prep = await prepareImageAttachment(att);
+          att = prep.att;
+          if (prep.note) notes[att.name] = prep.note;
+        }
+        added.push(att);
       } catch (err: any) {
-        setErrorMessage(t12f(language, 'File read error: {message}', 'Dosya okuma hatası: {message}', { message: err?.message || files[i].name }));
+        if (err instanceof HeicUnsupportedError) {
+          setErrorMessage(t12f(language,
+            '{name}: this browser cannot open HEIC photos. On the iPhone choose Settings → Camera → Formats → "Most Compatible" (JPEG), or share / export the photo as JPEG, and attach it again.',
+            '{name}: bu tarayıcı HEIC fotoğrafı açamıyor. iPhone’da Ayarlar → Kamera → Formatlar → “En Uyumlu” (JPEG) seçin ya da fotoğrafı JPEG olarak paylaşıp / dışa aktarıp yeniden ekleyin.', { name: err.message }));
+        } else setErrorMessage(t12f(language, 'File read error: {message}', 'Dosya okuma hatası: {message}', { message: err?.message || files[i].name }));
       }
     }
+    setPrepNotes((p) => ({ ...p, ...notes }));
     setAttachments((prev) => [...prev, ...added]);
     setPicks([]);
   };
@@ -319,7 +432,43 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
     }
   };
 
+  /** Exterior photo → vision reading (typed JSON) → prefilled form. */
+  const readPhoto = async () => {
+    if (!photoAtt) return;
+    const res = await runWith('photo', (signal) => readBuildingPhoto(photoAtt, signal));
+    if (!res) return;
+    if (res.error || !res.reading) { setPhotoInfo({ aiUsed: false, error: res.error ?? 'no answer' }); return; }
+    const r = res.reading;
+    setVisionKind({ kind: r.kind, kindConfidence: r.kindConfidence });
+    if (r.kind !== 'exterior' && r.kindConfidence >= 0.6 && r.kind !== 'other') {
+      setPhotoInfo({ aiUsed: true, notes: T('The vision model sees a drawing, not a building photo — switched to tracing.', 'Görsel model bunu bina fotoğrafı değil çizim olarak gördü — izlemeye geçildi.') });
+      return;
+    }
+    setPhotoForm(photoInputsFromReading(r));
+    setPhotoInfo({ aiUsed: true, notes: r.notes });
+  };
+
+  const setPhotoInput = <K extends PhotoInputKey>(key: K, value: PhotoInputs[K]) =>
+    setPhotoForm((f) => ({ ...f, inputs: { ...f.inputs, [key]: value }, sources: { ...f.sources, [key]: 'user' } }));
+  const setPhotoNumber = (key: keyof typeof PHOTO_LIMITS, raw: string) => {
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return;
+    const [lo, hi] = PHOTO_LIMITS[key];
+    setPhotoInput(key, Math.min(hi, Math.max(lo, key === 'facadeWidthM' ? n : Math.round(n))));
+  };
+
+  /** Photo form → brief (sources 'photo' / assumed) → full sheet set. */
+  const projectFromPhoto = () => {
+    setLastGenerated(null);
+    setErrorMessage(null);
+    const b = photoToBrief(photoForm.inputs, photoForm.sources, lang);
+    setBrief(b);
+    setBriefInfo({ fromPhoto: true, aiUsed: !!photoInfo?.aiUsed, providerLabel: photoInfo?.aiUsed ? `${providerMeta?.name} · ${activeModel}` : undefined });
+    draw(b);
+  };
+
   const handleMain = async () => {
+    if (photoAtt && !prompt.trim()) return projectFromPhoto();
     if (traceAtt && !prompt.trim()) return trace();
     const b = await analyze(prompt);
     if (b && !traceAtt) {
@@ -337,6 +486,24 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
     addGenerated2DCadToStore(lastGenerated);
     onNotification?.(t12f(language, '✓ {n} entities inserted into canvas and zoomed to fit.', '✓ {n} varlık çizim alanına aktarıldı ve ekrana sığdırıldı.', { n: lastGenerated.entities.length }));
     onClose();
+  };
+
+  /** One click: the set goes to the 2D canvas and the same building model to the 3D studio. */
+  const handleSendTo3D = async () => {
+    if (!lastGenerated?.building || sending3D) return;
+    setSending3D(true);
+    setErrorMessage(null);
+    try {
+      addGenerated2DCadToStore(lastGenerated);
+      const { sendProgramTo3D } = await import('@/design-studio/archImport');
+      const r = await sendProgramTo3D(lastGenerated.building, { tr: lang === 'tr', title: lastGenerated.name });
+      onNotification?.(t12f(language, '✓ Building sent to 3D: {n} solids on {f} levels.', '✓ Bina 3D’ye aktarıldı: {f} seviyede {n} katı.', { n: r.parts, f: r.floors }));
+      onClose();
+    } catch (err: any) {
+      setErrorMessage(err?.message || String(err));
+    } finally {
+      setSending3D(false);
+    }
   };
 
   // ── brief editing ──────────────────────────────────────────────────────────
@@ -383,10 +550,18 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
   const sourceChip = (s: FieldSource | undefined) => {
     if (s === 'text') return <span className={`${chipClass} border-[var(--line)] text-[var(--muted)]`}>{T('text', 'metin')}</span>;
     if (s === 'ai') return <span className={`${chipClass} border-[var(--accent-line)] text-[var(--cyan)]`}>AI</span>;
+    if (s === 'photo') return <span className={`${chipClass} border-[var(--std)] text-[var(--std)]`} title={T('Assumed from the photo — check it', 'Fotoğraftan varsayıldı — kontrol edin')}>{T('from photo', 'fotoğraftan')}</span>;
     return <span className={`${chipClass} border-[var(--warn)] text-[var(--warn)]`}>{T('assumed', 'varsayım')}</span>;
   };
 
-  const pickOnImage = (e: React.MouseEvent<HTMLImageElement>) => {
+  const photoChip = (k: PhotoInputKey) => {
+    const s = photoForm.sources[k];
+    const chip = sourceChip(s === 'photo' ? 'photo' : s === 'user' ? 'text' : 'default');
+    const c = photoForm.confidence[k];
+    return s === 'photo' && c !== undefined ? <span className="flex items-center gap-1">{chip}<span className="text-[9px] text-[var(--muted)] tabular-nums">{Math.round(c * 100)}%</span></span> : chip;
+  };
+
+  const pickOnImage =(e: React.MouseEvent<HTMLImageElement>) => {
     if (scaleMode !== 'twoPoints') return;
     const img = e.currentTarget;
     const r = img.getBoundingClientRect();
@@ -399,6 +574,7 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
     busy === 'brief' ? T('Reading the request…', 'İstek okunuyor…')
       : busy === 'draw' ? T('Generating geometry…', 'Geometri üretiliyor…')
         : busy === 'trace' ? T('Tracing the image…', 'Görüntü izleniyor…')
+          : busy === 'photo' ? T('Reading the building photo…', 'Bina fotoğrafı okunuyor…')
           : T('AI free-form drawing…', 'AI serbest çizim…');
 
   return (
@@ -492,21 +668,31 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
                 </span>
                 <span className="text-[10px] text-[var(--muted)]">{attachments.length} {T('files attached', 'dosya yüklendi')}</span>
               </div>
+              <div className="flex gap-2 items-stretch">
               <button type="button" onClick={() => fileInputRef.current?.click()}
-                className="w-full border-2 border-dashed border-[var(--line)] hover:border-[var(--accent-line)] rounded-[var(--radius-s)] p-3 text-center bg-[var(--bg-0)] focus-visible:[box-shadow:var(--focus-ring)] transition-colors">
-                <input ref={fileInputRef} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf" onChange={(e) => handleFileUpload(e.target.files)} className="hidden" />
+                className="flex-1 min-w-0 border-2 border-dashed border-[var(--line)] hover:border-[var(--accent-line)] rounded-[var(--radius-s)] p-3 text-center bg-[var(--bg-0)] focus-visible:[box-shadow:var(--focus-ring)] transition-colors">
+                <input ref={fileInputRef} type="file" multiple accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif,application/pdf" onChange={(e) => { void handleFileUpload(e.target.files); e.target.value = ''; }} className="hidden" />
                 <div className="flex flex-col items-center gap-1 text-[var(--muted)]">
                   <div className="flex items-center gap-2 text-[var(--cyan)]"><ImageIcon size={16} /><FileText size={16} /></div>
                   <span className="text-[11px] text-[var(--alu)]">{T('Drop a sketch photo (PNG, JPG) or a 2D drawing PDF, or click to browse', 'Eskiz fotoğrafı (PNG, JPG) veya 2B teknik resim PDF sürükleyin ya da tıklayın')}</span>
                   <span className="text-[9px]">{T('Lines, walls, arcs and holes are traced from the pixels; vector PDFs are read directly; AI only reads labels', 'Çizgiler, duvarlar, yaylar ve delikler piksellerden izlenir; vektör PDF doğrudan okunur; AI yalnızca etiketleri okur')}</span>
                 </div>
               </button>
+              {/* phone camera: opens the rear camera on mobile, a file picker on desktop */}
+              <button type="button" onClick={() => cameraInputRef.current?.click()} data-testid="aegis-camera"
+                className="shrink-0 w-24 flex flex-col items-center justify-center gap-1 border-2 border-dashed border-[var(--line)] hover:border-[var(--accent-line)] rounded-[var(--radius-s)] p-2 bg-[var(--bg-0)] text-[var(--cyan)] focus-visible:[box-shadow:var(--focus-ring)] transition-colors">
+                <Camera size={18} />
+                <span className="text-[10.5px] text-[var(--alu)] text-center leading-tight">{T('Take a photo', 'Fotoğraf çek')}</span>
+                <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" onChange={(e) => { void handleFileUpload(e.target.files); e.target.value = ''; }} className="hidden" />
+              </button>
+              </div>
               {attachments.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {attachments.map((att, idx) => (
                     <div key={idx} className="flex items-center gap-1.5 px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] text-[11px]">
                       {att.mimeType.includes('pdf') ? <FileText size={12} className="text-[var(--bad)]" /> : <ImageIcon size={12} className="text-[var(--cyan)]" />}
                       <span className="text-[var(--alu)] max-w-[150px] truncate">{att.name}</span>
+                      {prepNotes[att.name] && <span className="text-[9.5px] text-[var(--muted)] tabular-nums" title={T('Turned upright and reduced for tracing / the vision model', 'İzleme / görsel model için düzeltildi ve küçültüldü')}>{prepNotes[att.name]}</span>}
                       <button type="button" onClick={() => { setAttachments((prev) => prev.filter((_, i) => i !== idx)); setPicks([]); }} className="text-[var(--muted)] hover:text-[var(--bad)] ml-1" aria-label={T('Remove', 'Kaldır')}><Trash2 size={11} /></button>
                     </div>
                   ))}
@@ -514,10 +700,79 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
               )}
             </div>
 
+            {/* Building photo → project */}
+            {imageAtt && !imageRoute && (
+              <div className="p-3 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] text-[11px] text-[var(--muted)] flex items-center gap-2"><Loader2 size={12} className="animate-spin" />{T('Checking the image…', 'Görsel inceleniyor…')}</div>
+            )}
+            {photoAtt && (
+              <div className="p-3 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] space-y-2" data-testid="aegis-photo">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-[11px] font-bold text-[var(--ink)]"><Building2 size={13} className="text-[var(--cyan)]" />{T('Building photo → project', 'Bina fotoğrafı → proje')}</div>
+                  <button type="button" onClick={() => setRouteOverride('trace')} className="text-[10.5px] text-[var(--muted)] underline hover:text-[var(--ink)]">{T('It is a drawing — trace it instead', 'Bu bir çizim — izle')}</button>
+                </div>
+                <p className="text-[10.5px] text-[var(--alu)]">
+                  {T('A photo of a building’s outside is not traced. Its storeys, roof, facade width and windows are read (or entered below), and a full project is generated from them: plans, roof, sections, elevations and schedules. The interior is assumed from the building type.',
+                    'Binanın dışından çekilmiş bir fotoğraf izlenmez. Kat sayısı, çatı, cephe genişliği ve pencereler okunur (veya aşağıya girilir) ve bunlardan tam proje üretilir: planlar, çatı, kesitler, görünüşler ve tablolar. İç bölümler yapı türüne göre varsayılır.')}
+                </p>
+                <div className="flex flex-wrap gap-3 items-start">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={imageAtt!.dataUrl} alt={imageAtt!.name} className="max-h-40 max-w-[220px] rounded-[var(--radius-s)] border border-[var(--line)]" />
+                  <div className="flex-1 min-w-[240px] space-y-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      <label className="space-y-1">
+                        <span className="flex items-center justify-between gap-1 text-[10px] text-[var(--alu-dim)]">{T('Building type', 'Yapı türü')}{photoChip('typology')}</span>
+                        <select className={fieldClass} value={photoForm.inputs.typology} onChange={(e) => setPhotoInput('typology', e.target.value as Typology)} data-testid="aegis-photo-typology">
+                          {TYPOLOGIES.map((t) => <option key={t} value={t}>{lang === 'tr' ? TYPOLOGY_NAMES[t].tr : TYPOLOGY_NAMES[t].en}</option>)}
+                        </select>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="flex items-center justify-between gap-1 text-[10px] text-[var(--alu-dim)]">{T('Roof', 'Çatı')}{photoChip('roof')}</span>
+                        <select className={fieldClass} value={photoForm.inputs.roof} onChange={(e) => setPhotoInput('roof', e.target.value as RoofType)} data-testid="aegis-photo-roof">
+                          {ROOF_TYPES.map((r) => <option key={r} value={r}>{t12(language, ROOF_LABELS[r].en, ROOF_LABELS[r].tr)}</option>)}
+                        </select>
+                      </label>
+                      {PHOTO_FIELDS.map((f) => (
+                        <label key={f.key} className="space-y-1">
+                          <span className="flex items-center justify-between gap-1 text-[10px] text-[var(--alu-dim)]">{t12(language, f.en, f.tr)}{photoChip(f.key)}</span>
+                          <input type="number" step={f.step ?? 1} min={PHOTO_LIMITS[f.key][0]} max={PHOTO_LIMITS[f.key][1]} className={fieldClass}
+                            value={photoForm.inputs[f.key]} onChange={(e) => setPhotoNumber(f.key, e.target.value)} data-testid={`aegis-photo-${f.key}`} />
+                        </label>
+                      ))}
+                      <label className="flex items-center gap-2 text-[10.5px] text-[var(--alu)] self-end pb-1.5">
+                        <input type="checkbox" checked={photoForm.inputs.groundCommercial} onChange={(e) => setPhotoInput('groundCommercial', e.target.checked)} />{T('Shops on the ground floor', 'Zemin katta dükkân')}{photoChip('groundCommercial')}
+                      </label>
+                    </div>
+                    {photoInfo?.notes && <p className="text-[10.5px] text-[var(--alu)]">{photoInfo.notes}</p>}
+                    {photoInfo?.error && <p className="text-[10.5px] text-[var(--warn)]">{t12f(language, 'Vision answer not usable ({e}) — enter the values above.', 'Görsel model cevabı kullanılamadı ({e}) — değerleri yukarıya girin.', { e: photoInfo.error.slice(0, 120) })}</p>}
+                    <p className="text-[10px] text-[var(--muted)]">
+                      {photoInfo?.aiUsed ? T('Values marked “from photo” were read by the vision model — check them.', '“fotoğraftan” işaretli değerleri görsel model okudu — kontrol edin.')
+                        : aiReady ? T('Not read yet: the fields hold defaults. Read the photo with AI or type the values.', 'Henüz okunmadı: alanlarda varsayılanlar var. Fotoğrafı AI ile okutun veya değerleri yazın.')
+                          : T('No AI connected: type what you see (count the rows of windows for storeys). With a vision model connected the form fills itself.', 'AI bağlı değil: gördüğünüzü yazın (kat sayısı için pencere sıralarını sayın). Görsel model bağlıysa form kendiliğinden dolar.')}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {aiReady && (
+                        <button type="button" onClick={readPhoto} disabled={busy !== null} className={secondaryBtn} data-testid="aegis-photo-read">
+                          <Bot size={13} />{T('Read the photo with AI', 'Fotoğrafı AI ile oku')}
+                        </button>
+                      )}
+                      <button type="button" onClick={projectFromPhoto} disabled={busy !== null} className={secondaryBtn} data-testid="aegis-photo-project">
+                        <Building2 size={13} />{T('Generate the project', 'Projeyi üret')}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Trace panel */}
             {traceAtt && (
               <div className="p-3 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] space-y-2">
-                <div className="flex items-center gap-2 text-[11px] font-bold text-[var(--ink)]"><ScanLine size={13} className="text-[var(--cyan)]" />{T('Trace to CAD', 'CAD’e izle')}</div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-[11px] font-bold text-[var(--ink)]"><ScanLine size={13} className="text-[var(--cyan)]" />{T('Trace to CAD', 'CAD’e izle')}</div>
+                  {imageAtt && traceAtt === imageAtt && (
+                    <button type="button" onClick={() => setRouteOverride('photo')} className="text-[10.5px] text-[var(--muted)] underline hover:text-[var(--ink)]">{T('It is a photo of a building — make its project', 'Bu bir bina fotoğrafı — projesini çıkar')}</button>
+                  )}
+                </div>
                 <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--alu)]">
                   <span className="flex items-center gap-1"><Ruler size={12} />{T('Scale:', 'Ölçek:')}</span>
                   {(['overallWidth', 'twoPoints', ...(pdfAtt && !imageAtt ? ['pdfFactor'] : []), 'none'] as ScaleMode[]).map((m) => (
@@ -596,7 +851,9 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
                     <div className="flex items-center gap-2 text-[var(--ink)] font-bold text-[12px]"><ListChecks size={14} className="text-[var(--cyan)]" />{T('Drawing brief — check and edit, then draw', 'Çizim özeti — kontrol edin, düzenleyin, sonra çizin')}</div>
                     <p className="mt-1 text-[11px] text-[var(--alu)] tabular-nums" data-testid="aegis-brief-summary">{summarizeBrief(brief, lang)}</p>
                     <p className="mt-0.5 text-[10px] text-[var(--muted)]">
-                      {briefInfo?.aiUsed
+                      {briefInfo?.fromPhoto
+                        ? T('Built from the building photo: values marked “from photo” were read from it, “assumed” ones are defaults — check them, then draw again.', 'Bina fotoğrafından kuruldu: “fotoğraftan” işaretliler fotoğraftan okundu, “varsayım” olanlar varsayılan — kontrol edip yeniden çizin.')
+                        : briefInfo?.aiUsed
                         ? t12f(language, 'Read by {p}; numbers written in the text always win.', '{p} okudu; metinde yazan sayılar her zaman önceliklidir.', { p: briefInfo.providerLabel ?? 'AI' })
                         : briefInfo?.aiError
                           ? t12f(language, 'AI answer not usable ({e}) — local parser used.', 'AI cevabı kullanılamadı ({e}) — yerel ayrıştırıcı kullanıldı.', { e: briefInfo.aiError.slice(0, 120) })
@@ -649,6 +906,13 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
                         <option value="open">{T('open-plan', 'açık (Amerikan)')}</option>
                       </select>
                     </label>}
+                    <label className="space-y-1">
+                      <span className="flex items-center justify-between gap-1 text-[10px] text-[var(--alu-dim)]">{T('Roof', 'Çatı')}{sourceChip(brief.sources.roof)}</span>
+                      <select className={fieldClass} value={brief.building.envelope?.roof ?? 'flat'} data-testid="aegis-roof"
+                        onChange={(e) => setBrief({ ...brief, building: { ...brief.building!, envelope: { ...(brief.building!.envelope ?? {}), roof: e.target.value as RoofType } }, sources: { ...brief.sources, roof: 'text' } })}>
+                        {ROOF_TYPES.map((r) => <option key={r} value={r}>{t12(language, ROOF_LABELS[r].en, ROOF_LABELS[r].tr)}</option>)}
+                      </select>
+                    </label>
                     <label className="space-y-1 col-span-2 sm:col-span-1">
                       <span className="text-[10px] text-[var(--alu-dim)]">{T('Sheets', 'Paftalar')}</span>
                       <select className={fieldClass} value={brief.building.sheets} onChange={(e) => setBrief({ ...brief, building: { ...brief.building!, sheets: e.target.value as 'typical' | 'perFloor' } })}>
@@ -754,10 +1018,19 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
                 </div>
                 <div className="pt-2 border-t border-[var(--line)] flex items-center justify-between">
                   <span className="text-[10px] text-[var(--muted)]">{t12f(language, 'Current Canvas: {currentEntCount} entities', 'Mevcut Çizim Alanı: {currentEntCount} varlık', { currentEntCount })}</span>
+                  <div className="flex items-center gap-2">
+                  {lastGenerated.building && (
+                    <button type="button" onClick={handleSendTo3D} disabled={sending3D} className={secondaryBtn} data-testid="aegis-send-3d"
+                      title={T('Insert the set and open the same building as 3D solids in the Design Studio', 'Paftaları çizime ekler ve aynı binayı 3B katılar olarak Tasarım Stüdyosu’nda açar')}>
+                      {sending3D ? <Loader2 size={13} className="animate-spin" /> : <Box size={13} />}
+                      <span className="text-xs font-bold">{T('Send to 3D', '3D’ye aktar')}</span>
+                    </button>
+                  )}
                   <button type="button" onClick={handleInsertToCanvas} className={primaryBtn} data-testid="aegis-insert">
                     <span>{T('Insert to Canvas & Zoom Extents', 'Çizimi AluCAD’e Aktar & Odakla')}</span>
                     <ArrowRight size={13} />
                   </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -774,7 +1047,7 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
               )}
               <button type="button" onClick={handleMain} disabled={busy !== null} className={primaryBtn} data-testid="aegis-analyze">
                 {busy ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />}
-                <span>{traceAtt && !prompt.trim() ? T('Trace to CAD', 'CAD’e izle') : T('Analyze request', 'İsteği çözümle')}</span>
+                <span>{photoAtt && !prompt.trim() ? T('Generate the project', 'Projeyi üret') : traceAtt && !prompt.trim() ? T('Trace to CAD', 'CAD’e izle') : T('Analyze request', 'İsteği çözümle')}</span>
               </button>
             </div>
           </div>

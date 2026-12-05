@@ -31,7 +31,9 @@ export type ToolAction =
   /** engine-drawn 2D entities to append to the 2D editor */
   | { kind: 'cad2d-entities'; entities: unknown[]; title: string; summary?: string }
   /** engine-built parts to append to the 3D design studio (offered, not auto-applied) */
-  | { kind: 'design-parts'; parts: unknown[]; label: { en: string; tr: string } };
+  | { kind: 'design-parts'; parts: unknown[]; label: { en: string; tr: string } }
+  /** a building drawing set's programme: rebuilt as per-level 3D solids on click (archImport) */
+  | { kind: 'arch-3d'; program: unknown; title: string; idPrefix: string; levels: number; label: { en: string; tr: string } };
 
 export interface ToolResult {
   ok: boolean;

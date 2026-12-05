@@ -4230,7 +4230,7 @@ export function DesignViewport() {
         shadows={parts.length > 250 ? false : { type: THREE.PCFShadowMap }}
         // the Render view owns the GPU while open: stop redrawing the interactive viewport behind it
         frameloop={renderViewOpen ? 'never' : 'always'}
-        camera={{ position: isSketchMode ? [0, 22, 0.001] : [12, 10, 14], fov: 40, near: 0.1, far: 12000 }}
+        camera={{ position: isSketchMode ? [0, 22, 0.001] : [12, 10, 14], fov: 40, near: 0.1, far: 40000 }}
         gl={{
           powerPreference: 'high-performance',
           localClippingEnabled: true,
@@ -4344,7 +4344,7 @@ export function DesignViewport() {
         )}
 
         <AssemblyToolsOverlay />
-        <OrbitControls makeDefault enableDamping dampingFactor={0.05} enableRotate={true} enablePan={true} enableZoom={true} minDistance={0.1} maxDistance={3500} />
+        <OrbitControls makeDefault enableDamping dampingFactor={0.05} enableRotate={true} enablePan={true} enableZoom={true} minDistance={0.1} maxDistance={15000} />
       </Canvas>
       </ViewportGuard>
 
