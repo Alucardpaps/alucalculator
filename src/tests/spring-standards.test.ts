@@ -8,7 +8,7 @@ import {
 import { getSpringModuleStrings } from '../locales/springModuleTranslations';
 
 describe('DIN EN 13906-1 / DIN 2089 Helical Spring Standards', () => {
-    it('calculates spring index C and Wahl stress factor Kw correctly', () => {
+    it('calculates spring index C and the EN 13906-1 stress factor k correctly', () => {
         const inputs: SpringInputs = {
             wireDiameter: 5.0,
             meanDiameter: 40.0, // C = 8.0
@@ -24,8 +24,8 @@ describe('DIN EN 13906-1 / DIN 2089 Helical Spring Standards', () => {
         expect(res.C).toBe(8.0);
         expect(res.isIndexRecommended).toBe(true);
 
-        // kw formula for C=8: (31/28) + 0.615/8 = 1.10714 + 0.076875 = 1.1840
-        expect(res.kw).toBeCloseTo(1.184, 3);
+        // EN 13906-1 eq. (8), Bergsträsser: k = (w + 0.5)/(w − 0.75) = 8.5/7.25 = 1.17241 (Wahl would be 1.1840)
+        expect(res.kw).toBeCloseTo(8.5 / 7.25, 6);
     });
 
     it('calculates spring rate R accurately matching DIN EN 13906-1', () => {
@@ -68,10 +68,10 @@ describe('DIN EN 13906-1 / DIN 2089 Helical Spring Standards', () => {
         expect(resGround.Lc).toBe(50);
         expect(resGround.sc).toBe(50); // 100 - 50 = 50 mm
 
-        // Squared unground: nt = n + 1.5 = 9.5; Lc = (nt + 1.5) * d = 11 * 5 = 55 mm
+        // Closed, unground (EN 13906-1 §9.2): nt = n + 2 = 10; Lc = (nt + 1.5) * d = 11.5 * 5 = 57.5 mm
         const resUnground = calculateHelicalSpring({ ...base, endType: 'squared_unground' });
-        expect(resUnground.nt).toBe(9.5);
-        expect(resUnground.Lc).toBe(55);
+        expect(resUnground.nt).toBe(10);
+        expect(resUnground.Lc).toBe(57.5);
 
         // Plain open: nt = n = 8; Lc = (8 + 1) * 5 = 45 mm
         const resOpen = calculateHelicalSpring({ ...base, endType: 'plain_open' });

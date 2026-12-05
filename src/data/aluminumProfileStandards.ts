@@ -3,6 +3,10 @@
  * EN 755, ASTM B221, JIS H4100 - ALL VALUES IN SI UNITS
  */
 
+import {
+    sharpBoxProperties, sharpChannelProperties, sharpAngleProperties, sharpIProperties, tubeProperties,
+} from '@/lib/structural/rolledSectionProperties';
+
 // ============================================
 // ALUMINUM ALLOY GRADES
 // ============================================
@@ -62,56 +66,79 @@ export interface AluminumProfile {
     mass: number; // kg/m (based on 2.70 g/cm³)
 }
 
+/**
+ * Nominal geometric sections (sharp corners, no fillets). These sizes are a generic
+ * size range, NOT a standard series: EN 755-9 only sets shape tolerances for extruded
+ * profiles, it does not define sizes. A, I and mass are therefore COMPUTED here from
+ * h, b, t (Heuristic tier — nominal geometry, density 2.70 g/cm³). Before 2026-12 they
+ * were hand-typed and wrong by up to 2× (e.g. Box 40×40×3 Iy 49.2 instead of 102 ×10³ mm⁴).
+ */
+function aluSection(name: string, type: AluminumProfile['type'], h: number, b: number, t: number): AluminumProfile {
+    const g = type === 'Box' ? sharpBoxProperties(h, b, t)
+        : type === 'Tube' ? tubeProperties(h, t)
+        : type === 'U' ? sharpChannelProperties(h, b, t)
+        : type === 'L' ? sharpAngleProperties(h, b, t)
+        : sharpIProperties(h, b, t);
+    const r1 = (x: number) => Math.round(x * 10) / 10;
+    return {
+        name, type, h, b, t,
+        A: Math.round(g.A),
+        Iy: r1(g.Iy / 1000),
+        Iz: r1(g.Iz / 1000),
+        mass: Math.round(g.A * 2.70e-3 * 100) / 100,
+    };
+}
+
 export const ALU_I_PROFILES: AluminumProfile[] = [
-    { name: 'I 25×15', type: 'I', h: 25, b: 15, t: 2, A: 86, Iy: 4.5, Iz: 0.8, mass: 0.23 },
-    { name: 'I 30×20', type: 'I', h: 30, b: 20, t: 2.5, A: 135, Iy: 10.1, Iz: 2.1, mass: 0.36 },
-    { name: 'I 40×25', type: 'I', h: 40, b: 25, t: 3, A: 213, Iy: 27.5, Iz: 5.2, mass: 0.58 },
-    { name: 'I 50×30', type: 'I', h: 50, b: 30, t: 3, A: 270, Iy: 53.1, Iz: 9.0, mass: 0.73 },
-    { name: 'I 60×40', type: 'I', h: 60, b: 40, t: 4, A: 456, Iy: 130, Iz: 28.5, mass: 1.23 },
-    { name: 'I 80×50', type: 'I', h: 80, b: 50, t: 5, A: 725, Iy: 350, Iz: 62.5, mass: 1.96 },
-    { name: 'I 100×60', type: 'I', h: 100, b: 60, t: 6, A: 1068, Iy: 750, Iz: 130, mass: 2.88 },
+    aluSection('I 25×15', 'I', 25, 15, 2),
+    aluSection('I 30×20', 'I', 30, 20, 2.5),
+    aluSection('I 40×25', 'I', 40, 25, 3),
+    aluSection('I 50×30', 'I', 50, 30, 3),
+    aluSection('I 60×40', 'I', 60, 40, 4),
+    aluSection('I 80×50', 'I', 80, 50, 5),
+    aluSection('I 100×60', 'I', 100, 60, 6),
 ];
 
 export const ALU_U_PROFILES: AluminumProfile[] = [
-    { name: 'U 20×15', type: 'U', h: 20, b: 15, t: 2, A: 95, Iy: 2.8, Iz: 1.2, mass: 0.26 },
-    { name: 'U 25×20', type: 'U', h: 25, b: 20, t: 2.5, A: 155, Iy: 6.8, Iz: 3.2, mass: 0.42 },
-    { name: 'U 30×25', type: 'U', h: 30, b: 25, t: 3, A: 225, Iy: 14.2, Iz: 6.5, mass: 0.61 },
-    { name: 'U 40×30', type: 'U', h: 40, b: 30, t: 3, A: 294, Iy: 29.5, Iz: 11.2, mass: 0.79 },
-    { name: 'U 50×40', type: 'U', h: 50, b: 40, t: 4, A: 504, Iy: 72, Iz: 32, mass: 1.36 },
-    { name: 'U 60×50', type: 'U', h: 60, b: 50, t: 5, A: 775, Iy: 152, Iz: 68, mass: 2.09 },
-    { name: 'U 80×60', type: 'U', h: 80, b: 60, t: 6, A: 1140, Iy: 362, Iz: 145, mass: 3.08 },
+    aluSection('U 20×15', 'U', 20, 15, 2),
+    aluSection('U 25×20', 'U', 25, 20, 2.5),
+    aluSection('U 30×25', 'U', 30, 25, 3),
+    aluSection('U 40×30', 'U', 40, 30, 3),
+    aluSection('U 50×40', 'U', 50, 40, 4),
+    aluSection('U 60×50', 'U', 60, 50, 5),
+    aluSection('U 80×60', 'U', 80, 60, 6),
 ];
 
 export const ALU_L_ANGLES: AluminumProfile[] = [
-    { name: 'L 15×15×2', type: 'L', h: 15, b: 15, t: 2, A: 56, Iy: 0.9, Iz: 0.9, mass: 0.15 },
-    { name: 'L 20×20×2', type: 'L', h: 20, b: 20, t: 2, A: 76, Iy: 2.2, Iz: 2.2, mass: 0.21 },
-    { name: 'L 25×25×3', type: 'L', h: 25, b: 25, t: 3, A: 141, Iy: 6.5, Iz: 6.5, mass: 0.38 },
-    { name: 'L 30×30×3', type: 'L', h: 30, b: 30, t: 3, A: 171, Iy: 11.4, Iz: 11.4, mass: 0.46 },
-    { name: 'L 40×40×4', type: 'L', h: 40, b: 40, t: 4, A: 304, Iy: 36.5, Iz: 36.5, mass: 0.82 },
-    { name: 'L 50×50×5', type: 'L', h: 50, b: 50, t: 5, A: 475, Iy: 89, Iz: 89, mass: 1.28 },
-    { name: 'L 60×60×6', type: 'L', h: 60, b: 60, t: 6, A: 684, Iy: 185, Iz: 185, mass: 1.85 },
-    { name: 'L 80×80×8', type: 'L', h: 80, b: 80, t: 8, A: 1216, Iy: 582, Iz: 582, mass: 3.28 },
+    aluSection('L 15×15×2', 'L', 15, 15, 2),
+    aluSection('L 20×20×2', 'L', 20, 20, 2),
+    aluSection('L 25×25×3', 'L', 25, 25, 3),
+    aluSection('L 30×30×3', 'L', 30, 30, 3),
+    aluSection('L 40×40×4', 'L', 40, 40, 4),
+    aluSection('L 50×50×5', 'L', 50, 50, 5),
+    aluSection('L 60×60×6', 'L', 60, 60, 6),
+    aluSection('L 80×80×8', 'L', 80, 80, 8),
 ];
 
 export const ALU_BOX_PROFILES: AluminumProfile[] = [
-    { name: 'Box 20×20×2', type: 'Box', h: 20, b: 20, t: 2, A: 144, Iy: 3.9, Iz: 3.9, mass: 0.39 },
-    { name: 'Box 25×25×2', type: 'Box', h: 25, b: 25, t: 2, A: 184, Iy: 8.0, Iz: 8.0, mass: 0.50 },
-    { name: 'Box 30×30×2', type: 'Box', h: 30, b: 30, t: 2, A: 224, Iy: 14.2, Iz: 14.2, mass: 0.60 },
-    { name: 'Box 40×40×3', type: 'Box', h: 40, b: 40, t: 3, A: 444, Iy: 49.2, Iz: 49.2, mass: 1.20 },
-    { name: 'Box 50×50×3', type: 'Box', h: 50, b: 50, t: 3, A: 564, Iy: 97.5, Iz: 97.5, mass: 1.52 },
-    { name: 'Box 60×60×4', type: 'Box', h: 60, b: 60, t: 4, A: 896, Iy: 212, Iz: 212, mass: 2.42 },
-    { name: 'Box 80×80×5', type: 'Box', h: 80, b: 80, t: 5, A: 1500, Iy: 530, Iz: 530, mass: 4.05 },
-    { name: 'Box 100×100×6', type: 'Box', h: 100, b: 100, t: 6, A: 2256, Iy: 1190, Iz: 1190, mass: 6.09 },
+    aluSection('Box 20×20×2', 'Box', 20, 20, 2),
+    aluSection('Box 25×25×2', 'Box', 25, 25, 2),
+    aluSection('Box 30×30×2', 'Box', 30, 30, 2),
+    aluSection('Box 40×40×3', 'Box', 40, 40, 3),
+    aluSection('Box 50×50×3', 'Box', 50, 50, 3),
+    aluSection('Box 60×60×4', 'Box', 60, 60, 4),
+    aluSection('Box 80×80×5', 'Box', 80, 80, 5),
+    aluSection('Box 100×100×6', 'Box', 100, 100, 6),
 ];
 
 export const ALU_TUBES: AluminumProfile[] = [
-    { name: 'Tube Ø20×2', type: 'Tube', h: 20, b: 20, t: 2, A: 113, Iy: 3.3, Iz: 3.3, mass: 0.31 },
-    { name: 'Tube Ø25×2', type: 'Tube', h: 25, b: 25, t: 2, A: 144, Iy: 6.7, Iz: 6.7, mass: 0.39 },
-    { name: 'Tube Ø30×3', type: 'Tube', h: 30, b: 30, t: 3, A: 254, Iy: 16.5, Iz: 16.5, mass: 0.69 },
-    { name: 'Tube Ø40×3', type: 'Tube', h: 40, b: 40, t: 3, A: 349, Iy: 40.8, Iz: 40.8, mass: 0.94 },
-    { name: 'Tube Ø50×4', type: 'Tube', h: 50, b: 50, t: 4, A: 578, Iy: 104, Iz: 104, mass: 1.56 },
-    { name: 'Tube Ø60×5', type: 'Tube', h: 60, b: 60, t: 5, A: 864, Iy: 223, Iz: 223, mass: 2.33 },
-    { name: 'Tube Ø80×6', type: 'Tube', h: 80, b: 80, t: 6, A: 1394, Iy: 530, Iz: 530, mass: 3.76 },
+    aluSection('Tube Ø20×2', 'Tube', 20, 20, 2),
+    aluSection('Tube Ø25×2', 'Tube', 25, 25, 2),
+    aluSection('Tube Ø30×3', 'Tube', 30, 30, 3),
+    aluSection('Tube Ø40×3', 'Tube', 40, 40, 3),
+    aluSection('Tube Ø50×4', 'Tube', 50, 50, 4),
+    aluSection('Tube Ø60×5', 'Tube', 60, 60, 5),
+    aluSection('Tube Ø80×6', 'Tube', 80, 80, 6),
 ];
 
 // ============================================
@@ -136,6 +163,8 @@ export function calculateProfileArea(type: string, h: number, b: number, t: numb
         case 'Box': return 2 * t * (h + b - 2 * t);
         case 'Tube': return Math.PI * ((h / 2) ** 2 - ((h / 2) - t) ** 2);
         case 'L': return t * (h + b - t);
-        default: return h * b * 0.3; // Approximate
+        case 'I': case 'H': return sharpIProperties(h, b, t).A;
+        case 'U': return sharpChannelProperties(h, b, t).A;
+        default: return NaN; // no geometry model for this type — do not guess
     }
 }
