@@ -18,6 +18,7 @@ import { EngineMetadata } from '@/engine/project/ProjectSchema';
 import { getStandardKeywayDimensions } from '@/lib/calculations/keywayConnection';
 import { keywayTolerances, formatZone } from '@/lib/calculations/keywayTolerances';
 import { betaFactors, din743Check, roughnessForGrade, type Din743Material, type NotchKind, type SteelClass } from './din743';
+import { din5480Geometry } from '@/engines/splines/din5480';
 
 // ============================================================================
 // 1. DATA TYPES & INTERFACES
@@ -730,10 +731,8 @@ export class ShaftDesignEngine {
                 } else if (f.type === 'thread' && local >= f.offsetFromStart && local <= f.offsetFromStart + f.length) {
                     cands.push({ notch: { kind: 'thread', d: seg.diameter }, dRoot: seg.diameter - 1.226869 * f.pitch, label: f.designation });
                 } else if (f.type === 'spline' && local >= f.offsetFromStart && local <= f.offsetFromStart + f.length) {
-                    // Heuristic tier (not checked against a DIN 5480-1 copy): theoretical shaft root
-                    // df1 = dB - 2.2m assumes x·m = (dB - m·z - 1.1m)/2 and hfP = 0.55m; DIN 5480 lets the
-                    // dedendum vary with the manufacturing process, so the real root may be lower.
-                    cands.push({ notch: { kind: 'spline', d: seg.diameter }, dRoot: seg.diameter - 2.2 * f.module, label: 'DIN 5480' });
+                    // DIN 5480-1:2006 Table 3 / 7.1 theoretical shaft root (hfP = 0.55m) = dB − 2.2m (Normative).
+                    cands.push({ notch: { kind: 'spline', d: seg.diameter }, dRoot: din5480Geometry({ dB: seg.diameter, m: f.module, z: f.numTeeth }).df1, label: 'DIN 5480' });
                 } else if (f.type === 'gear' && f.mounting === 'mounted' && local >= f.offsetFromStart && local <= f.offsetFromStart + f.faceWidth) {
                     cands.push({ notch: { kind: 'press-fit', d: seg.diameter }, dRoot: seg.diameter, label: 'hub fit' });
                 } else if (f.type === 'undercut' && Math.abs(local - f.offsetFromStart) <= (f.grooveWidth ?? 2) + 2) {
