@@ -89,11 +89,17 @@ function outlineOf(g: { type: string; vertices?: Pt[]; closed?: boolean; center?
 }
 
 /** Zones of the drawing: closed outlines on the zone layers. One pass, O(n). */
+/** ids drawEstateSet gives its own entities (Builder prefix `<idPrefix>-estate`). */
+export const GENERATED_ID = /-estate-\d+$/;
+
 export function zonesFromEntities(entities: ReadonlyArray<{ id: string; layerId: string; geometry: unknown }>): Zone[] {
   const out: Zone[] = [];
   for (const e of entities) {
     const kind = KIND_BY_LAYER[e.layerId];
     if (!kind) continue;
+    // the site sheet's own fills and legend swatches sit on the zone layers too; they are
+    // output, not input, so a second run must not count them (ids `<prefix>-estate-<n>`)
+    if (GENERATED_ID.test(e.id)) continue;
     const pts = outlineOf(e.geometry as Parameters<typeof outlineOf>[0]);
     if (pts && pts.length >= 3 && polygonArea(pts) > 1e4) out.push({ id: e.id, kind, pts });
   }

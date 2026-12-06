@@ -428,7 +428,9 @@ export function generateDrawingFromBrief(brief: DrawingBrief, opts: { lang?: 'tr
     const bm = estIn ? estateBlockType(brief.building) : generateBuilding(brief.building);
     const est = estIn ? planEstate(brief.building, estIn, bm) : undefined;
     const set = est && estIn ? drawEstateSet(bm, est, estIn.zones, { lang, idPrefix }) : drawBuildingSet(bm, { lang, idPrefix });
-    const allChecks = est ? [...bm.checks, ...estateChecks(est)] : bm.checks;
+    // in an estate the type block has no single-building site: drop its "no site defined" note,
+    // placement and TAKS / KAKS are checked per estate by estateChecks
+    const allChecks = est ? [...bm.checks.filter((c) => c.id !== 'site'), ...estateChecks(est)] : bm.checks;
     const estTr = est ? ` Site: ${est.blocks.length} blok, arsa ${est.parcelM2.toFixed(0)} m², TAKS ${est.taks.toFixed(2)} / ${est.taksMax.toFixed(2)}, KAKS ${est.kaks.toFixed(2)} / ${est.kaksMax.toFixed(2)}, bloklar arası ≥ ${(est.spacingMm / 1000).toFixed(2)} m; ${estIn!.zones.length} bölge.` : '';
     const estEn = est ? ` Estate: ${est.blocks.length} blocks, parcel ${est.parcelM2.toFixed(0)} m², TAKS ${est.taks.toFixed(2)} / ${est.taksMax.toFixed(2)}, KAKS ${est.kaks.toFixed(2)} / ${est.kaksMax.toFixed(2)}, blocks ≥ ${(est.spacingMm / 1000).toFixed(2)} m apart; ${estIn!.zones.length} zones.` : '';
     const p = bm.program;

@@ -8,6 +8,7 @@ import {
   drawEstateSet, estateBlockType, estateChecks, parseBriefFromText, planEstate, polygonArea, rectInPolygon,
   rectHitsPolygon, sideYardMm, zoneLayerId, zoneLayers, zonesFromEntities, zoneTotals, ZONE_KINDS, type Zone, type ZoneKind,
 } from '@/engines/cad/archPlan';
+import { generateDrawingFromBrief } from '@/engines/cad/Aegis2DCadEngine';
 
 const box = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
 const M = 1000;
@@ -108,6 +109,17 @@ describe('estate — placement', () => {
     const texts = set.entities.filter((e) => e.geometry.type === 'TEXT').map((e) => (e.geometry as { content: string }).content);
     expect(texts).toContain('A BLOK');
     expect(texts.some((t) => /^TAKS 0\.\d\d \/ 0\.25/.test(t))).toBe(true);
+  });
+  it('a second run counts only the user zones, not the site sheet fills and legend swatches', () => {
+    const set = drawEstateSet(type, est, zones, { idPrefix: 'e' });
+    const user = zones.map((z) => ({ id: z.id, layerId: zoneLayerId(z.kind), geometry: { type: 'POLYLINE', vertices: z.pts, closed: true } }));
+    const again = zonesFromEntities([...user, ...set.entities]);
+    expect(again.length).toBe(zones.length);
+    expect(zoneTotals(again)).toEqual(zoneTotals(zones));
+  });
+  it('estate drawing drops the type block "no site defined" note', () => {
+    const d = generateDrawingFromBrief({ ...parseBriefFromText(PROMPT), building: { ...p, estate: { ...p.estate!, zones } } }, { idPrefix: 'g' });
+    expect(d.checks?.some((c) => c.id === 'site')).toBe(false);
   });
   it('no parcel zone: not defined, a failing check says how to fix it', () => {
     const e = planEstate(p, { zones: zones.filter((z) => z.kind !== 'parcel') }, type);

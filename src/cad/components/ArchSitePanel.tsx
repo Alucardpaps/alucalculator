@@ -48,13 +48,15 @@ export function ArchSitePanel({ site, onChange, language, estate, onEstate }: {
   const zones = useMemo(() => (mode === 'estate' ? zonesFromEntities(entities) : []), [entities, mode]);
   const totals = useMemo(() => zoneTotals(zones), [zones]);
   const zoneSig = useMemo(() => zones.map((z) => `${z.id}:${z.kind}:${z.pts.length}:${Math.round(z.pts[0].x)},${Math.round(z.pts[0].y)}`).join('|'), [zones]);
-  // keep the brief's zones in step with the drawing (only when they really changed)
+  // keep the brief's zones in step with the drawing (only when they really changed).
+  // estate.zones is a dependency too: re-parsing the text replaces the brief with an
+  // empty zone list while the drawing (zoneSig) stays the same.
+  const briefSig = useMemo(() => (estate?.zones ?? []).map((z) => `${z.id}:${z.kind}:${z.pts.length}:${Math.round(z.pts[0].x)},${Math.round(z.pts[0].y)}`).join('|'), [estate?.zones]);
   useEffect(() => {
     if (mode !== 'estate' || !estate || !onEstate) return;
-    const cur = estate.zones.map((z) => `${z.id}:${z.kind}:${z.pts.length}:${Math.round(z.pts[0].x)},${Math.round(z.pts[0].y)}`).join('|');
-    if (cur !== zoneSig) onEstate({ ...estate, zones: slimZones(zones) });
+    if (briefSig !== zoneSig) onEstate({ ...estate, zones: slimZones(zones) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zoneSig, mode]);
+  }, [zoneSig, briefSig, mode]);
   const haveLayers = layers.some((l) => l.id === zoneLayerId('parcel'));
   const addZoneLayers = () => {
     const st = useCadStore.getState();
