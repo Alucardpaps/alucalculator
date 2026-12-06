@@ -7,7 +7,7 @@
  * Runs in the browser on the user's own AI connection (no /api route).
  */
 
-import { DIAGRAM_TEMPLATES, getTemplate } from './registry';
+import { DIAGRAM_TEMPLATES, getTemplate, solveDiagram } from './registry';
 import { autoLayout } from './geometry';
 import type { DiagramDoc, DiagramEdge, DiagramNode, DiagramTemplate, ParamDef, ParamValue } from './schema';
 import { UNIT_LABEL } from './schema';
@@ -205,28 +205,60 @@ export interface GenerateDiagramOptions {
   onDelta?: (chunk: string) => void;
 }
 
+/** Check ids that mean the drawing itself is wrong (not the engineering design). */
+const TOPOLOGY_CHECK = /^(isolated-|path-|suction$|relief-series-|topology$|terminals$|cycle$|top$|root$|start$|end$|pump$|relief$|fan$|(r|d|o|ev|g|mp)-)/;
+
+/**
+ * Topology errors the deterministic engine finds in a diagram. These are
+ * fed back to the model once so it can repair connections; engineering
+ * failures (undersized motor, overloaded cable) are left for the user.
+ */
+export function topologyProblems(doc: DiagramDoc): string[] {
+  const sol = solveDiagram(doc);
+  if (!sol) return [];
+  return sol.checks.filter((c) => c.ok === false && TOPOLOGY_CHECK.test(c.id)).map((c) => c.message.en);
+}
+
 export async function generateDiagramWithAI(opts: GenerateDiagramOptions): Promise<ParsedDiagram> {
   const { streamChat, PROVIDERS } = await import('@/lib/ai/providers');
   const { getActiveConnection } = await import('@/lib/ai/aiSettingsStore');
   const conn = getActiveConnection();
   if (!conn.ready) throw new Error('not_connected');
   if (PROVIDERS[conn.provider].needsKey && !conn.apiKey) throw new Error('not_connected');
+  const templateId = opts.current?.templateId ?? opts.templateId;
+  const ask = (user: string, tplId: string | undefined) =>
+    streamChat({
+      provider: conn.provider,
+      model: conn.model,
+      apiKey: conn.apiKey,
+      baseUrl: conn.baseUrl,
+      temperature: 0.1,
+      maxTokens: 4000,
+      signal: opts.signal,
+      onDelta: opts.onDelta,
+      messages: [
+        { role: 'system', content: buildDiagramSystemPrompt(tplId, opts.lang) },
+        { role: 'user', content: user },
+      ],
+    });
   const user = opts.current
     ? `Current diagram:\n${docForPrompt(opts.current)}\n\nChange request: ${opts.prompt}`
     : opts.prompt;
-  const raw = await streamChat({
-    provider: conn.provider,
-    model: conn.model,
-    apiKey: conn.apiKey,
-    baseUrl: conn.baseUrl,
-    temperature: 0.1,
-    maxTokens: 4000,
-    signal: opts.signal,
-    onDelta: opts.onDelta,
-    messages: [
-      { role: 'system', content: buildDiagramSystemPrompt(opts.current?.templateId ?? opts.templateId, opts.lang) },
-      { role: 'user', content: user },
-    ],
-  });
-  return parseDiagramJson(raw, opts.current?.templateId ?? opts.templateId, opts.current ?? undefined);
+  const first = parseDiagramJson(await ask(user, templateId), templateId, opts.current ?? undefined);
+
+  // one repair round for drawing (connection) errors found by the engine
+  const problems = topologyProblems(first.doc);
+  if (problems.length === 0 || opts.signal?.aborted) return first;
+  try {
+    const fix =
+      `Original request: ${opts.prompt}\n\nCurrent diagram:\n${docForPrompt(first.doc)}\n\n` +
+      `The engine found these connection errors. Return the full corrected diagram JSON, keeping every component and value the request asked for:\n- ${problems.join('\n- ')}`;
+    const repaired = parseDiagramJson(await ask(fix, first.doc.templateId), first.doc.templateId, first.doc);
+    if (topologyProblems(repaired.doc).length < problems.length) {
+      return { doc: repaired.doc, warnings: [...first.warnings, ...repaired.warnings, `auto-repaired ${problems.length} connection error(s)`] };
+    }
+  } catch (err) {
+    if (opts.signal?.aborted) throw err;
+  }
+  return { doc: first.doc, warnings: [...first.warnings, ...problems] };
 }

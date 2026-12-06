@@ -16,7 +16,7 @@ import type {
   ShapePrim,
   SymbolDef,
 } from '../schema';
-import { num, paramOf } from '../schema';
+import { num, paramOf, tx } from '../schema';
 
 export const ENGINE_VERSION = '1.0.0';
 
@@ -57,6 +57,25 @@ export function finish(
   assumptions: string[] = [],
   warnings: string[] = [],
 ): DiagramSolution {
+  // Topology guard for every template: a symbol with no connection is almost
+  // always a drafting (or AI) mistake and must not pass silently.
+  if (doc.nodes.length > 1) {
+    const linked = new Set<string>();
+    for (const e of doc.edges) {
+      linked.add(e.from);
+      linked.add(e.to);
+    }
+    for (const n of doc.nodes) {
+      if (!linked.has(n.id) && !sol.checks.some((c) => c.id === `isolated-${n.id}`)) {
+        sol.checks.push({
+          id: `isolated-${n.id}`,
+          target: n.id,
+          ok: false,
+          message: tx(`${n.label || n.id} is not connected to anything.`, `${n.label || n.id} hiçbir şeye bağlı değil.`),
+        });
+      }
+    }
+  }
   const failed = sol.checks.some((c) => c.ok === false);
   const unknown = sol.checks.some((c) => c.ok === null) || sol.needsData.length > 0;
   const status: EngineMetadata['validationStatus'] = warnings.some((w) => w.startsWith('ERROR')) ? 'error' : failed || unknown || warnings.length ? 'warning' : 'success';

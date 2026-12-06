@@ -95,7 +95,7 @@ export const hydraulicTemplate: DiagramTemplate = {
     p('mu', 'Oil dynamic viscosity μ', 'Yağ dinamik viskozitesi μ', 'viscosity_pa_s', vg46.mu, 1e-4, 5),
   ],
   aiHint:
-    'Pump fed from a reservoir, driven by a motor through a "shaft" edge. Pressure line: pump → filter/check → relief valve branch → 4/3 valve → cylinder, using "line" edges. Each cylinder needs bore_mm, rod_mm, stroke_mm and load_kn.',
+    'Every node must be connected. Required topology: reservoir → pump "line" edge (suction); motor → pump "shaft" edge. Pressure line with "line" edges: pump → filter → check → 4/3 valve → cylinder. The relief valve is NOT in series: connect it as a branch with a "pilot" edge from the filter (pressure line) to the relief valve. Each cylinder needs bore_mm, rod_mm, stroke_mm and load_kn.',
   related: [{ href: '/cylinders', label: tx('Cylinder design (ISO 6020)', 'Silindir tasarımı (ISO 6020)') }],
   example(): DiagramDoc {
     return {
@@ -143,6 +143,21 @@ export const hydraulicTemplate: DiagramTemplate = {
     const lineGraph = { ...doc, edges: lines };
     const nodeById = new Map(doc.nodes.map((n) => [n.id, n]));
 
+    // Topology (ISO 1219-2 circuit conventions): suction from a reservoir,
+    // relief valve as a branch off the pressure line — never in series.
+    const suction = lines.some((e) => {
+      const other = e.to === pump.id ? e.from : e.from === pump.id ? e.to : undefined;
+      return other !== undefined && nodeById.get(other)?.symbol === 'reservoir';
+    });
+    sol.checks.push({
+      id: 'suction',
+      target: pump.id,
+      ok: suction,
+      message: suction
+        ? tx('Pump suction line from reservoir', 'Pompa emişi tanktan')
+        : tx('Pump suction is not connected to a reservoir.', 'Pompa emişi bir tanka bağlı değil.'),
+    });
+
     // line results at pump flow
     for (const e of lines) {
       const r = pipeSegment({ q: qLmin / 60000, d: edgeNum(tpl, e, 'd_mm') / 1000, length: edgeNum(tpl, e, 'length_m'), roughness: 0, sumK: 0, rho, mu });
@@ -167,6 +182,18 @@ export const hydraulicTemplate: DiagramTemplate = {
       if (!path) {
         sol.checks.push({ id: `path-${cyl.id}`, target: cyl.id, ok: false, message: tx(`${cyl.label}: no working line from the pump.`, `${cyl.label}: pompadan çalışma hattı yok.`) });
         continue;
+      }
+      const seriesRelief = path.map((e) => nodeById.get(e.to)!).find((n) => n.symbol === 'relief');
+      if (seriesRelief) {
+        sol.checks.push({
+          id: `relief-series-${seriesRelief.id}`,
+          target: seriesRelief.id,
+          ok: false,
+          message: tx(
+            `${seriesRelief.label}: relief valve is in series with the working line; it must branch off the pressure line to tank.`,
+            `${seriesRelief.label}: emniyet valfi çalışma hattına seri bağlı; basınç hattından tanka branşman olmalı.`,
+          ),
+        });
       }
       let lossBar = 0;
       for (const e of path) {

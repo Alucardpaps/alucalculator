@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DIAGRAM_TEMPLATES, getTemplate, solveDiagram } from '@/engines/diagram/registry';
-import { DiagramParseError, buildDiagramSystemPrompt, docForPrompt, parseDiagramJson } from '@/engines/diagram/ai';
+import { DiagramParseError, buildDiagramSystemPrompt, docForPrompt, parseDiagramJson, topologyProblems } from '@/engines/diagram/ai';
 import { diagramToCad } from '@/engines/diagram/toCadEntities';
 import { generateSVG } from '@/cad/export/SvgGenerator';
 import { generateDXF } from '@/cad/dxf/DxfGenerator';
@@ -23,6 +23,7 @@ describe('every template', () => {
       expect(a.metadata.methodologyType).toBeTruthy();
       expect(a.metadata.standardReference).toBeTruthy();
       expect(a.metadata.validationStatus).not.toBe('error');
+      expect(a.checks.filter((c) => c.id.startsWith('isolated-'))).toEqual([]);
     });
   }
 });
@@ -55,6 +56,25 @@ describe('hydraulic template', () => {
     expect(pav).toBeGreaterThan(150);
     expect(s.checks.find((c) => c.id === 'force-cy')!.ok).toBe(true);
     expect(s.checks.find((c) => c.id === 'motor')!.ok).toBe(true);
+    expect(s.checks.find((c) => c.id === 'suction')!.ok).toBe(true);
+    expect(s.checks.some((c) => c.id.startsWith('relief-series'))).toBe(false);
+  });
+  it('flags a disconnected tank and a relief valve in series (real AI output)', () => {
+    const doc = getTemplate('hydraulic-circuit')!.example();
+    // topology AeGiS once produced: tank floating, relief valve inline
+    doc.edges = [
+      { id: 'sh', from: 'm', to: 'pu', kind: 'shaft', params: {} },
+      { id: 'a', from: 'pu', to: 'f', kind: 'line', params: {} },
+      { id: 'b', from: 'f', to: 'cv', kind: 'line', params: {} },
+      { id: 'c', from: 'cv', to: 'rv', kind: 'line', params: {} },
+      { id: 'd', from: 'rv', to: 'dv', kind: 'line', params: {} },
+      { id: 'e', from: 'dv', to: 'cy', kind: 'line', params: {} },
+    ];
+    const s = solveDiagram(doc)!;
+    expect(s.checks.find((c) => c.id === 'suction')!.ok).toBe(false);
+    expect(s.checks.find((c) => c.id === 'relief-series-rv')!.ok).toBe(false);
+    expect(s.checks.find((c) => c.id === 'isolated-tk')!.ok).toBe(false);
+    expect(s.metadata.validationStatus).toBe('warning');
   });
 });
 
@@ -119,6 +139,14 @@ describe('fault tree / FMEA / CPM / power train templates', () => {
 });
 
 describe('AI bridge', () => {
+  it('topologyProblems feeds only drawing errors back to the model', () => {
+    for (const tpl of DIAGRAM_TEMPLATES) expect(topologyProblems(tpl.example())).toEqual([]);
+    const doc = getTemplate('hydraulic-circuit')!.example();
+    doc.nodes.find((n) => n.id === 'm')!.params.power_kw = 1; // undersized: design failure, not a drawing error
+    doc.edges = doc.edges.filter((e) => e.id !== 'l0');
+    const probs = topologyProblems(doc);
+    expect(probs).toEqual(['Pump suction is not connected to a reservoir.', 'TK-1 is not connected to anything.']);
+  });
   it('system prompt lists every template and forbids AI-computed results', () => {
     const sp = buildDiagramSystemPrompt();
     for (const t of DIAGRAM_TEMPLATES) expect(sp).toContain(`"${t.id}"`);
