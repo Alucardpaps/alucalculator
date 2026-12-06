@@ -12,6 +12,7 @@
 
 import { UNIT_RULES } from './rules';
 import type { SiteInput } from './site';
+import type { EstateInput } from './estate';
 
 export type FieldSource = 'text' | 'ai' | 'default' | 'photo';
 
@@ -121,6 +122,8 @@ export interface BuildingProgram {
   massing?: Massing;
   /** site contours a / b / c (drawn or typed) — site.ts */
   site?: SiteInput;
+  /** estate: several blocks of this programme on one parcel with zones — estate.ts */
+  estate?: EstateInput;
 }
 
 export type PartType = 'flange' | 'bracket' | 'nema' | 'keyed_shaft' | 'ibeam' | 'plate' | 'desk' | 'other';
@@ -144,7 +147,7 @@ export interface DrawingBrief {
   notes?: string[];
 }
 
-type NumericBuildingKey = Exclude<keyof BuildingProgram, 'envelope' | 'massing' | 'site' | 'kitchen' | 'sheets' | 'typology' | 'sprinklers' | 'school' | 'hospital' | 'mall' | 'mixed'>;
+type NumericBuildingKey = Exclude<keyof BuildingProgram, 'envelope' | 'massing' | 'site' | 'estate' | 'kitchen' | 'sheets' | 'typology' | 'sprinklers' | 'school' | 'hospital' | 'mall' | 'mixed'>;
 
 export const BUILDING_LIMITS: Record<NumericBuildingKey, [number, number]> = {
   floors: [1, 40],
@@ -341,6 +344,29 @@ export function parseBuildingFields(text: string): Partial<BuildingProgram> {
   if (/yağmurlama|yagmurlama|sprinkler/.test(s) && !/(yağmurlama|sprinkler)\s*(yok|olmasın)|no sprinkler|without sprinkler/.test(s)) out.sprinklers = true;
   const massing = parseMassing(text);
   if (Object.keys(massing).length) out.massing = massing as Massing;
+  const estate = parseEstate(s);
+  if (estate) out.estate = estate;
+  return out;
+}
+
+/**
+ * Estate (site with several blocks): "konut sitesi", "site", "toplu konut", "5 blok",
+ * "housing estate", "TAKS 0.25", "KAKS 1.2" / "emsal 1.2", "blok arası 12 m". Zones come from
+ * the drawing, not from the text.
+ */
+export function parseEstate(s: string): EstateInput | undefined {
+  const blocksM = s.match(/(\d+)\s*(?:blok|blocks?\b)/);
+  const isEstate = /\bsite(?:si|ler|lerde)?\b|toplu konut|konut sitesi|housing estate|\bestate\b|yerleşke|yerleske/.test(s) || !!blocksM;
+  if (!isEstate) return undefined;
+  const num = (m: RegExpMatchArray | null) => (m ? Number(m[1].replace(',', '.')) : undefined);
+  const out: EstateInput = { zones: [] };
+  if (blocksM) out.blocks = Number(blocksM[1]);
+  const taks = num(s.match(/taks\s*[:=]?\s*(\d*[.,]?\d+)/));
+  const kaks = num(s.match(/(?:kaks|emsal|far)\s*[:=]?\s*(\d*[.,]?\d+)/));
+  const gap = num(s.match(/blok(?:lar)?\s*aras[ıi]\s*(\d+(?:[.,]\d+)?)\s*m/));
+  if (taks !== undefined && taks > 0 && taks <= 1) out.taksMax = taks;
+  if (kaks !== undefined && kaks > 0 && kaks <= 10) out.kaksMax = kaks;
+  if (gap !== undefined) out.spacingM = gap;
   return out;
 }
 
@@ -521,6 +547,9 @@ export function mergeBuilding(
   // hospitals and shopping centres are sprinklered (BYKHY Md. 96(1)) unless the brief says otherwise
   if (sources.sprinklers === 'default' && (program.typology === 'hospital' || program.typology === 'mall')) program.sprinklers = true;
   program.massing.floorsFixed = sources.floors !== 'default';
+  // estate (site with several blocks): explicit text wins
+  const est = textFields.estate ?? aiFields.estate;
+  if (est) { program.estate = { zones: [], ...(aiFields.estate ?? {}), ...(textFields.estate ?? {}) }; sources.estate = textFields.estate ? 'text' : 'ai'; }
   const { program: clean } = validateBuilding(program as unknown as Record<keyof BuildingProgram, unknown>);
   return { program: { ...program, ...clean } as BuildingProgram, sources };
 }
@@ -647,6 +676,11 @@ export function massingSummary(p: BuildingProgram, lang: 'tr' | 'en' = 'tr'): st
 }
 
 export function titleForBuilding(p: BuildingProgram, lang: 'tr' | 'en' = 'tr'): string {
+  if (p.estate) {
+    const n = p.estate.blocks;
+    const head = lang === 'tr' ? `Site${n ? ` (${n} Blok)` : ''} — Tip Blok: ` : `Estate${n ? ` (${n} Blocks)` : ''} — Type Block: `;
+    return head + titleForBuilding({ ...p, estate: undefined }, lang);
+  }
   const t = p.typology ?? 'residential';
   const mp = massingPrefix(p, lang);
   const cls = p.school.classroomAreaM2 && p.school.classroomAreaM2 >= 40 ? (lang === 'tr' ? ` (${p.school.classroomAreaM2} m²)` : ` (${p.school.classroomAreaM2} m²)`) : '';
@@ -672,6 +706,12 @@ export function parseBriefFromText(text: string): DrawingBrief {
 /** One-line summary, e.g. "3 kat × 4 daire × 120 m² · 3+1 · 2 banyo · 2 WC · 2 balkon · 1 asansör · 2 yangın merd." */
 /** " · arsa 40 × 30 m" / " · arsa çizimden (a, b, c)" / " · arsa tanımlanmadı" */
 export function siteSummary(p: BuildingProgram, lang: 'tr' | 'en' = 'tr'): string {
+  const es = p.estate;
+  if (es) {
+    const nb = es.blocks !== undefined ? String(es.blocks) : lang === 'tr' ? 'en çok' : 'max.';
+    const lim = `${es.taksMax !== undefined ? ` · TAKS ≤ ${es.taksMax}` : ''}${es.kaksMax !== undefined ? ` · KAKS ≤ ${es.kaksMax}` : ''}`;
+    return lang === 'tr' ? ` · site: ${nb} blok, ${es.zones.length} bölge${lim}` : ` · estate: ${nb} blocks, ${es.zones.length} zones${lim}`;
+  }
   const st = p.site;
   if (!st || st.parcel.length < 3) return lang === 'tr' ? ' · arsa tanımlanmadı' : ' · no site';
   if (st.source === 'typed' && st.typed) return lang === 'tr' ? ` · arsa ${st.typed.widthM} × ${st.typed.depthM} m, çekme ${st.typed.frontM}/${st.typed.sideM}/${st.typed.rearM} m` : ` · site ${st.typed.widthM} × ${st.typed.depthM} m, setbacks ${st.typed.frontM}/${st.typed.sideM}/${st.typed.rearM} m`;

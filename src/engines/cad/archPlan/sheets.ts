@@ -17,6 +17,7 @@ import { floorName, type BuildingModel } from './building';
 import { Builder, ARCH_LAYERS, drawLevelSheet, drawTitleBlock, levelText, type ArchLayerDef } from './draw';
 import { bbox, parapetRing, rect, wallOutline, type Rect } from './geometry';
 import { levelFootprint } from './site';
+import { ZONE_DEFS, ZONE_KINDS, zoneLayerId, type EstateResult, type Zone, type ZoneKind } from './estate';
 import type { PlanModel, PlanOpening, PlanStair } from './model';
 import { OPENING_HEIGHTS, STRUCT } from './rules';
 import type { RoofType } from './brief';
@@ -110,6 +111,10 @@ export function sheetScale(w: number, h: number): { scale: number; paper: SheetF
 export interface SheetSetOptions {
   lang?: 'tr' | 'en';
   idPrefix?: string;
+  /** prefix of every sheet title, e.g. "TİP BLOK — " */
+  titlePrefix?: string;
+  /** leave out the single-building site plan (an estate draws its own) */
+  noSite?: boolean;
 }
 
 const L = (key: string, name: string, color: string, lineType = 'CONTINUOUS', lineWeight = 1): ArchLayerDef => ({ key, id: `layer-arch-${key}`, name, color, lineType, lineWeight });
@@ -890,6 +895,34 @@ function drawSite(b: Builder, bm: BuildingModel, tr: boolean): Rect {
   return bbox([box, rect(box.x0, box.y0 - 2400 - lines.length * 1100, box.x1, box.y0)]);
 }
 
+/**
+ * Frame of one sheet: paper × scale (sheetScale) centred on the content, ISO 5457 inner border,
+ * scale note; the "1:100" in the sheet's title texts follows the chosen scale. The frame is a
+ * closed POLYLINE with id '<prefix>-<key>-frame' and CadEntity.sheet = { key, name, kind,
+ * scale, paper, paperMm } — the field an exporter reads to print one page per sheet.
+ */
+function frameSheet(b: Builder, prefix: string, key: string, kind: string, name: string, content: Rect) {
+  const sc = sheetScale(content.x1 - content.x0, content.y1 - content.y0);
+  if (sc.scale !== 100) {
+    for (const ent of b.out) {
+      const g = ent.geometry as { type: string; content?: string };
+      if (g.type === 'TEXT' && ent.layerId === ARCH_LAYERS.ttlb.id && g.content) g.content = g.content.replace(/1:100/g, `1:${sc.scale}`);
+    }
+  }
+  const fw = sc.paperMm.w * sc.scale, fh = sc.paperMm.h * sc.scale;
+  // the usable area is offset 5 mm to the right by the 20 mm filing margin
+  const cx = (content.x0 + content.x1) / 2 - 5 * sc.scale, cy = (content.y0 + content.y1) / 2;
+  const box = rect(cx - fw / 2, cy - fh / 2, cx + fw / 2, cy + fh / 2);
+  const meta: SheetFrameMeta = { key, name, kind, scale: sc.scale, paper: sc.paper, paperMm: sc.paperMm };
+  b.rect(SHEET_LAYERS.frame, box);
+  const frame = b.out[b.out.length - 1];
+  frame.id = `${prefix}-${key}-frame`;
+  frame.sheet = meta;
+  b.rect(SHEET_LAYERS.frame, rect(box.x0 + 20 * sc.scale, box.y0 + 10 * sc.scale, box.x1 - 10 * sc.scale, box.y1 - 10 * sc.scale));
+  b.text(SHEET_LAYERS.frame, { x: box.x1 - 14 * sc.scale, y: box.y0 + 14 * sc.scale }, `${name} · 1:${sc.scale} · ${sc.paper}`, 3.5 * sc.scale, 'right', true);
+  return { box, sc };
+}
+
 export function drawBuildingSet(bm: BuildingModel, opts: SheetSetOptions = {}): SheetSet {
   const lang = opts.lang ?? 'tr';
   const tr = lang === 'tr';
@@ -915,7 +948,8 @@ export function drawBuildingSet(bm: BuildingModel, opts: SheetSetOptions = {}): 
     rowY -= h + GAP * 1.5;
     row = [];
   };
-  const add = (key: string, kind: SheetInfo['kind'], title: string, draw: (b: Builder) => Rect | void, caption = true) => {
+  const add = (key: string, kind: SheetInfo['kind'], title0: string, draw: (b: Builder) => Rect | void, caption = true) => {
+    const title = title0 === 'title' ? title0 : (opts.titlePrefix ?? '') + title0;
     const b = new Builder(`${prefix}-${key}`);
     const box0 = draw(b);
     if (caption) {
@@ -925,26 +959,7 @@ export function drawBuildingSet(bm: BuildingModel, opts: SheetSetOptions = {}): 
     }
     const e = extents(b.out);
     const content = box0 ? bbox([box0, e]) : e;
-    // scale + paper for this sheet, then the frame (paper × scale) centred on the content
-    const sc = sheetScale(content.x1 - content.x0, content.y1 - content.y0);
-    if (sc.scale !== 100) {
-      for (const ent of b.out) {
-        const g = ent.geometry as { type: string; content?: string };
-        if (g.type === 'TEXT' && ent.layerId === ARCH_LAYERS.ttlb.id && g.content) g.content = g.content.replace(/1:100/g, `1:${sc.scale}`);
-      }
-    }
-    const fw = sc.paperMm.w * sc.scale, fh = sc.paperMm.h * sc.scale;
-    // the usable area is offset 5 mm to the right by the 20 mm filing margin
-    const cx = (content.x0 + content.x1) / 2 - 5 * sc.scale, cy = (content.y0 + content.y1) / 2;
-    const box = rect(cx - fw / 2, cy - fh / 2, cx + fw / 2, cy + fh / 2);
-    const meta: SheetFrameMeta = { key, name: title === 'title' ? (tr ? 'PAFTA LİSTESİ' : 'SHEET LIST') : title, kind, scale: sc.scale, paper: sc.paper, paperMm: sc.paperMm };
-    b.rect(SHEET_LAYERS.frame, box);
-    const frame = b.out[b.out.length - 1];
-    frame.id = `${prefix}-${key}-frame`;
-    frame.sheet = meta;
-    // inner border (ISO 5457 margins) + scale / paper note in the lower right corner
-    b.rect(SHEET_LAYERS.frame, rect(box.x0 + 20 * sc.scale, box.y0 + 10 * sc.scale, box.x1 - 10 * sc.scale, box.y1 - 10 * sc.scale));
-    b.text(SHEET_LAYERS.frame, { x: box.x1 - 14 * sc.scale, y: box.y0 + 14 * sc.scale }, `${meta.name} · 1:${sc.scale} · ${sc.paper}`, 3.5 * sc.scale, 'right', true);
+    const { box, sc } = frameSheet(b, prefix, key, kind, title === 'title' ? (tr ? 'PAFTA LİSTESİ' : 'SHEET LIST') : title, content);
     row.push({ ents: b.out, box, content, info: { key, kind, title, scale: sc.scale, paper: sc.paper } });
   };
 
@@ -964,7 +979,7 @@ export function drawBuildingSet(bm: BuildingModel, opts: SheetSetOptions = {}): 
     }
   }
   add('roof', 'roof', tr ? 'ÇATI PLANI' : 'ROOF PLAN', (b) => drawRoof(b, bm, tr));
-  add('site', 'site', tr ? 'VAZİYET PLANI' : 'SITE PLAN', (b) => drawSite(b, bm, tr));
+  if (!opts.noSite) add('site', 'site', tr ? 'VAZİYET PLANI' : 'SITE PLAN', (b) => drawSite(b, bm, tr));
   flush();
   // row 2: sections
   add('sec-a', 'section', tr ? 'KESİT A-A (ENKESİT)' : 'SECTION A-A (CROSS)', (b) => drawSection(b, bm, cuts[0], tr));
@@ -997,3 +1012,79 @@ export function drawBuildingSet(bm: BuildingModel, opts: SheetSetOptions = {}): 
   return { entities, sheets: sheets.filter((s) => s.key !== 'set-title'), cuts };
 }
 
+
+// ─── estate (several blocks on one parcel) ──────────────────────────────────
+
+const zoneLayer = (k: ZoneKind): ArchLayerDef => ({ key: k, id: zoneLayerId(k), name: ZONE_DEFS[k].layer, color: ZONE_DEFS[k].color, lineType: ZONE_DEFS[k].lineType ?? 'CONTINUOUS', lineWeight: 1 });
+
+export interface EstateSheetSet extends SheetSet { estate: EstateResult }
+
+/**
+ * Estate set: the site plan drawn in site coordinates over the user's zones (zone fills on the
+ * zone layers, blocks with balconies and labels, legend with the area table, TAKS / KAKS, the
+ * spacing rule), framed; below it the block type's full sheet set ("TİP BLOK — …").
+ */
+export function drawEstateSet(bm: BuildingModel, est: EstateResult, zones: ReadonlyArray<Zone>, opts: SheetSetOptions = {}): EstateSheetSet {
+  const lang = opts.lang ?? 'tr';
+  const tr = lang === 'tr';
+  const prefix = opts.idPrefix ?? 'arch';
+  const b = new Builder(`${prefix}-estate`);
+  // zone fills (the outlines are the user's own polylines)
+  for (const z of zones) {
+    const h = ZONE_DEFS[z.kind].hatch;
+    if (h) b.hatchRegion(zoneLayer(z.kind), z.pts, [], h.pattern, h.scale);
+  }
+  const P = est.box;
+  const big = Math.max(P.x1 - P.x0, P.y1 - P.y0);
+  const tx = Math.max(600, Math.round(big / 120 / 100) * 100); // text height scales with the site
+  const floors = bm.program.floors;
+  for (const k of est.blocks) {
+    for (const r of k.footprint) { b.rect(SHEET_LAYERS.siteBldg, r); b.hatch(SHEET_LAYERS.siteBldg, r, 'ANSI31', 80); }
+    for (const r of k.balconies) b.rect(SHEET_LAYERS.siteB, r);
+    const c = { x: (k.box.x0 + k.box.x1) / 2, y: (k.box.y0 + k.box.y1) / 2 };
+    b.text(SHEET_LAYERS.siteBldg, { x: c.x, y: c.y + tx * 0.2 }, `${k.label} BLOK`, tx, 'center', true);
+    b.text(SHEET_LAYERS.siteBldg, { x: c.x, y: c.y - tx * 1.1 }, floors > 1 ? `Z+${floors - 1}` : 'Z', tx * 0.7, 'center');
+  }
+  // legend + area table to the right of the parcel
+  const lx = P.x1 + tx * 6;
+  let ly = P.y1;
+  const line = (t: string, bold = false, size = tx) => { b.text(SHEET_LAYERS.sched, { x: lx, y: ly }, t, size, 'left', bold); ly -= size * 1.8; };
+  line(tr ? 'BÖLGE LEJANTI VE ALAN TABLOSU' : 'ZONE LEGEND AND AREA TABLE', true, tx * 1.2);
+  ly -= tx * 0.5;
+  for (const k of ZONE_KINDS) {
+    const t = est.totals[k];
+    if (!t.count) continue;
+    const sw = rect(lx, ly - tx * 0.2, lx + tx * 4, ly + tx * 1.2);
+    const L = zoneLayer(k);
+    b.rect(L, sw);
+    const h = ZONE_DEFS[k].hatch;
+    if (h) b.hatch(L, sw, h.pattern, h.scale);
+    const pct = est.parcelM2 > 0 ? (100 * t.areaM2) / est.parcelM2 : 0;
+    b.text(SHEET_LAYERS.sched, { x: lx + tx * 5, y: ly }, `${(tr ? ZONE_DEFS[k].tr : ZONE_DEFS[k].en).padEnd(24)} ${String(t.count).padStart(4)} ${tr ? 'adet' : 'no.'}  ${t.areaM2.toFixed(1).padStart(10)} m²${k === 'parcel' ? '' : `  %${pct.toFixed(1)}`}`, tx, 'left');
+    ly -= tx * 2.2;
+  }
+  ly -= tx;
+  const n = est.blocks.length;
+  line(tr ? `${n} blok × taban ${est.blockFootprintM2.toFixed(1)} m² · brüt ${est.blockGrossM2.toFixed(1)} m² (${floors} kat)` : `${n} blocks × footprint ${est.blockFootprintM2.toFixed(1)} m² · gross ${est.blockGrossM2.toFixed(1)} m² (${floors} storeys)`);
+  line(`TAKS ${est.taks.toFixed(2)} / ${est.taksMax.toFixed(2)}    KAKS ${est.kaks.toFixed(2)} / ${est.kaksMax.toFixed(2)}`, true);
+  line(tr ? `bloklar arası ≥ ${(est.spacingMm / 1000).toFixed(2)} m ${est.spacingRule === 'paiy' ? '(PAİY Md. 23: 2 × yan bahçe)' : '(girilen)'}` : `between blocks ≥ ${(est.spacingMm / 1000).toFixed(2)} m ${est.spacingRule === 'paiy' ? '(PAİY Art. 23: 2 × side yard)' : '(given)'}`);
+  if (est.requested !== undefined && n < est.requested) line(tr ? `UYARI: istenen ${est.requested} bloktan ${n} tanesi sığdı` : `WARNING: ${n} of the ${est.requested} blocks asked fit`, true);
+  if (!est.defined) line(tr ? 'ARSA BÖLGESİ YOK — Arsa katmanında kapalı polyline çizin' : 'NO PARCEL ZONE — draw a closed polyline on the Parcel layer', true);
+  const title = tr ? 'VAZİYET PLANI — SİTE YERLEŞİMİ' : 'SITE PLAN — ESTATE LAYOUT';
+  const e0 = extents(b.out);
+  const content0 = bbox([P, e0]);
+  b.text(ARCH_LAYERS.ttlb, { x: (content0.x0 + content0.x1) / 2, y: content0.y0 - tx * 2.5 }, `${title}   1:100`, tx * 1.2, 'center', true);
+  const content = bbox([content0, extents(b.out)]);
+  const { box, sc } = frameSheet(b, prefix, 'estate-site', 'site', title, content);
+  // block type sheets below the site plan
+  const set = drawBuildingSet(bm, { lang, idPrefix: `${prefix}-tip`, titlePrefix: tr ? 'TİP BLOK — ' : 'TYPE BLOCK — ', noSite: true });
+  const sx0 = Math.min(...set.sheets.map((q) => q.box.x0)), sy1 = Math.max(...set.sheets.map((q) => q.box.y1));
+  const dx = box.x0 - sx0, dy = box.y0 - 12000 - sy1;
+  translate(set.entities, dx, dy);
+  const mv = (r: Rect) => rect(r.x0 + dx, r.y0 + dy, r.x1 + dx, r.y1 + dy);
+  const sheets: SheetInfo[] = [
+    { key: 'estate-site', kind: 'site', title, box, content, scale: sc.scale, paper: sc.paper },
+    ...set.sheets.map((q) => ({ ...q, box: mv(q.box), content: mv(q.content) })),
+  ];
+  return { entities: [...b.out, ...set.entities], sheets, cuts: set.cuts, estate: est };
+}

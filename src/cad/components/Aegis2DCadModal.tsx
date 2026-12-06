@@ -977,7 +977,9 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
                 )}
                 {brief.kind === 'building' && brief.building && (
                   <ArchSitePanel site={brief.building.site} language={language}
-                    onChange={(site) => setBrief({ ...brief, building: { ...brief.building!, site }, sources: { ...brief.sources, site: 'text' } })} />
+                    onChange={(site) => setBrief((cur) => (cur?.building ? { ...cur, building: { ...cur.building, site }, sources: { ...cur.sources, site: 'text' } } : cur))}
+                    estate={brief.building.estate}
+                    onEstate={(estate) => setBrief((cur) => (cur?.building ? { ...cur, building: { ...cur.building, estate }, sources: { ...cur.sources, estate: 'text' } } : cur))} />
                 )}
 
                 {brief.kind === 'part' && brief.part && (
