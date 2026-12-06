@@ -16,7 +16,7 @@ describe('Workspace Sidebar & Module Routes Audit', () => {
       items.push({ id: match[1], href: match[2], labelEn: match[3] });
     }
 
-    expect(items.length).toBe(49);
+    expect(items.length).toBe(51);
 
     const retiredEntries: Record<string, string> = {};
     const retRegex = /'([^']+)':\s*'([^']+)'/g;
@@ -26,7 +26,8 @@ describe('Workspace Sidebar & Module Routes Audit', () => {
     }
 
     for (const item of items) {
-      const cleanHref = item.href.replace(/^\//, '').replace(/\/$/, '');
+      // deep links such as /cad-editor?ai=arch resolve to their page
+      const cleanHref = item.href.split('?')[0].replace(/^\//, '').replace(/\/$/, '');
       const directPath = path.resolve('src/app', cleanHref, 'page.tsx');
       const existsDirect = fs.existsSync(directPath);
 
