@@ -87,6 +87,13 @@ export function panViewport(
 /**
  * Zoom viewport around a screen point
  */
+/**
+ * Zoom limits in screen px per world mm. 1e-5 shows ~150 km across a 1500 px canvas, so
+ * site plans and multi-building projects (hundreds of metres) can be zoomed all the way out.
+ */
+export const MIN_ZOOM = 1e-5;
+export const MAX_ZOOM = 1000;
+
 export function zoomViewportAt(
     viewport: Viewport,
     screenPoint: Point,
@@ -99,7 +106,7 @@ export function zoomViewportAt(
     const newZoom = viewport.zoom * zoomFactor;
 
     // Clamp zoom to reasonable range
-    const clampedZoom = Math.max(0.01, Math.min(1000, newZoom));
+    const clampedZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, newZoom));
 
     // Calculate new center to keep worldBefore under cursor
     const newViewport: Viewport = { ...viewport, zoom: clampedZoom };

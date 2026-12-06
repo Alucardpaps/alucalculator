@@ -195,6 +195,9 @@ export function strokePrimitives(
                 ctx.stroke();
                 break;
             case 'text': {
+                // text under ~1 px tall would be blown up to 8 px and pile into unreadable blocks
+                // when a large project is zoomed out — skip it (CAD "greeking")
+                if (p.height * zoom < 1) break;
                 const pos = w2s(p.position);
                 const size = Math.max(8, p.height * zoom);
                 ctx.save();
