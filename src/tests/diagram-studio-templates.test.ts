@@ -4,6 +4,7 @@ import { DiagramParseError, buildDiagramSystemPrompt, docForPrompt, parseDiagram
 import { diagramToCad } from '@/engines/diagram/toCadEntities';
 import { generateSVG } from '@/cad/export/SvgGenerator';
 import { generateDXF } from '@/cad/dxf/DxfGenerator';
+import { generatePDF } from '@/cad/export/PdfGenerator';
 
 const val = (rows: { key: string; value: number | string }[] | undefined, key: string) => rows?.find((r) => r.key === key)?.value as number;
 
@@ -171,5 +172,13 @@ describe('export through the existing CAD exporters', () => {
     expect(svg).toContain('QF1 63A');
     const dxf = generateDXF(entities, layers);
     expect(dxf).toContain('DIAGRAM-SYMBOLS');
+  });
+  it('PDF (A3 landscape, title block) from the diagram entities', async () => {
+    const tpl = getTemplate('pid-pump-line')!;
+    const doc = tpl.example();
+    const { entities, layers } = diagramToCad(doc, tpl, solveDiagram(doc), 'tr', { showResults: true });
+    const pdf = await generatePDF(entities, layers, null, { paperSize: 'A3', orientation: 'LANDSCAPE', scale: 'FIT', showTitleBlock: true, titleBlockData: { partName: doc.title } });
+    expect(String.fromCharCode(...pdf.slice(0, 5))).toBe('%PDF-');
+    expect(pdf.length).toBeGreaterThan(2000);
   });
 });

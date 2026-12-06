@@ -54,8 +54,8 @@ export function gateProbabilities(nodes: Map<string, FtNode>, top: string): Map<
       const ps = n.inputs.map(visit);
       if (ps.length === 0) p = 0;
       else if (n.type === 'and') p = ps.reduce((a, b) => a * b, 1);
-      else if (n.type === 'or') p = 1 - ps.reduce((a, b) => a * (1 - b), 1);
-      else p = kOfN(ps, Math.max(1, Math.min(n.k, ps.length)));
+      else if (n.type === 'vote') p = kOfN(ps, Math.max(1, Math.min(n.k, ps.length)));
+      else p = 1 - ps.reduce((a, b) => a * (1 - b), 1);
     }
     visiting.delete(id);
     memo.set(id, p);
@@ -103,9 +103,9 @@ export function minimalCutSets(nodes: Map<string, FtNode>, top: string, limit = 
         }
         return acc;
       };
-      if (n.type === 'or') sets = kids.flat();
+      if (n.type === 'vote') sets = combinations(kids, Math.max(1, Math.min(n.k, kids.length))).flatMap(andOf);
       else if (n.type === 'and') sets = andOf(kids);
-      else sets = combinations(kids, Math.max(1, Math.min(n.k, kids.length))).flatMap(andOf);
+      else sets = kids.flat();
     }
     sets = minimise(sets);
     if (sets.length > limit) throw new FaultTreeError('cut-set expansion limit exceeded');

@@ -113,10 +113,10 @@ export function docBounds(doc: DiagramDoc, tpl: DiagramTemplate | undefined): { 
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const n of doc.nodes) {
     const s = symbolSize(tpl, n);
-    minX = Math.min(minX, n.x - s.w / 2);
-    maxX = Math.max(maxX, n.x + s.w / 2);
+    minX = Math.min(minX, n.x - Math.max(s.w / 2, 60)); // result text is wider than small symbols
+    maxX = Math.max(maxX, n.x + Math.max(s.w / 2, 60));
     minY = Math.min(minY, n.y - s.h / 2 - 14);
-    maxY = Math.max(maxY, n.y + s.h / 2 + 18);
+    maxY = Math.max(maxY, n.y + s.h / 2 + 34); // two result rows under the symbol
   }
   return { minX, minY, maxX, maxY };
 }

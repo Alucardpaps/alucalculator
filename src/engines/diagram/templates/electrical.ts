@@ -126,14 +126,14 @@ export const singleLineTemplate: DiagramTemplate = {
       globals: {},
       nodes: [
         n('g', 'grid', 'Grid 34.5 kV', 300, 30, { sk_mva: 500 }),
-        n('tr', 'transformer', 'TR1 630 kVA', 300, 110, { sr_kva: 630, ukr_pct: 6, pkr_kw: 6.5 }),
-        n('mb', 'busbar', 'MDB', 300, 190),
-        n('q1', 'breaker', 'QF1 63A', 160, 250, { in_a: 63, icu_ka: 25 }),
-        n('q2', 'breaker', 'QF2 40A', 300, 250, { in_a: 40, icu_ka: 25 }),
-        n('q3', 'breaker', 'QF3 16A', 440, 250, { in_a: 16, icu_ka: 25 }),
-        n('m1', 'motor', 'Compressor', 160, 370, { p_kw: 22, eta: 0.93, cos_phi: 0.86 }),
-        n('l1', 'load', 'Machining', 300, 370, { p_kw: 18, cos_phi: 0.9, kind: 'other' }),
-        n('l2', 'load', 'Lighting', 440, 370, { p_kw: 6, cos_phi: 0.95, kind: 'lighting' }),
+        n('tr', 'transformer', 'TR1 630 kVA', 300, 160, { sr_kva: 630, ukr_pct: 6, pkr_kw: 6.5 }),
+        n('mb', 'busbar', 'MDB', 300, 290),
+        n('q1', 'breaker', 'QF1 63A', 110, 400, { in_a: 63, icu_ka: 25 }),
+        n('q2', 'breaker', 'QF2 40A', 300, 400, { in_a: 40, icu_ka: 25 }),
+        n('q3', 'breaker', 'QF3 16A', 490, 400, { in_a: 16, icu_ka: 25 }),
+        n('m1', 'motor', 'Compressor', 110, 560, { p_kw: 22, eta: 0.93, cos_phi: 0.86 }),
+        n('l1', 'load', 'Machining', 300, 560, { p_kw: 18, cos_phi: 0.9, kind: 'other' }),
+        n('l2', 'load', 'Lighting', 490, 560, { p_kw: 6, cos_phi: 0.95, kind: 'lighting' }),
       ],
       edges: [
         { id: 'k0', from: 'g', to: 'tr', kind: 'link', params: {} },
@@ -207,7 +207,8 @@ export const singleLineTemplate: DiagramTemplate = {
       const ik = z.re === 0 && z.im === 0 ? Infinity : ik3kA(c, un, z);
       const ib = current(PQ.get(n.id)!);
       const res = [row('ib', 'Current Ib', 'Akım Ib', ib, 'A', 1), row('ik', 'I"k3 (max)', 'I"k3 (maks)', ik, 'kA', 2), row('du', 'Voltage drop from source', 'Kaynaktan gerilim düşümü', duUp, '%', 2)];
-      sol.nodeResults[n.id] = res;
+      // the feeder node shows its own fault level; I"k referred to LV is meaningful only behind the transformer
+      sol.nodeResults[n.id] = n.symbol === 'grid' ? [row('sk', 'S"kQ', 'S"kQ', nodeNum(tpl, n, 'sk_mva'), 'MVA', 0)] : res;
       if (n.symbol === 'breaker') {
         const inA = nodeNum(tpl, n, 'in_a');
         const icu = nodeNum(tpl, n, 'icu_ka');

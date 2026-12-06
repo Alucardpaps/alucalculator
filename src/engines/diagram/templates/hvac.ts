@@ -155,9 +155,9 @@ export const hvacTemplate: DiagramTemplate = {
         const aspect = edgeNum(tpl, e, 'aspect');
         const seg = pipeSegment({ q, d: dMm / 1000, length: edgeNum(tpl, e, 'length_m'), roughness: eps, sumK: edgeNum(tpl, e, 'sum_k'), rho, mu });
         const rows = [
+          row('d', 'Selected Ø (R20)', 'Seçilen Ø (R20)', dMm, 'mm', 0),
           row('q', 'Airflow', 'Hava debisi', q * 3600, 'm³/h', 0),
           row('dcalc', 'Equal-friction Ø', 'Eşit sürtünme Ø', dCalc * 1000, 'mm', 0),
-          row('d', 'Selected Ø (R20)', 'Seçilen Ø (R20)', dMm, 'mm', 0),
           row('v', 'Velocity', 'Hız', seg.velocity, 'm/s', 2),
           row('R', 'Friction rate', 'Sürtünme oranı', seg.gradient, 'Pa/m', 2),
           row('dp', 'Pressure drop', 'Basınç kaybı', seg.dp, 'Pa', 1),

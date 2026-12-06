@@ -1,0 +1,32 @@
+{
+    "id": "alucalc.engineering.diagram-studio",
+    "version": "1.0.0",
+    "type": "diagram-studio",
+    "category": "other",
+    "title": "Diagram Studio",
+    "description": "Engineering diagrams that calculate: P&ID (ISO 10628), hydraulic circuits (ISO 1219), LV single-line (IEC 60617 / IEC 60364-5-52 / IEC 60909), HVAC ducts, power-transmission chains, fault trees (IEC 61025), FMEA (IEC 60812), CPM, ISO 5807 flowcharts. AeGiS turns a description into a typed diagram; a deterministic engine computes the results.",
+    "icon": "Workflow",
+    "defaultSize": {
+        "width": 1280,
+        "height": 820
+    },
+    "capabilities": [
+        "diagram-pid-hydraulics",
+        "diagram-hydraulic-circuit-iso1219",
+        "diagram-single-line-iec60364",
+        "diagram-hvac-equal-friction",
+        "diagram-power-transmission",
+        "diagram-fault-tree-iec61025",
+        "diagram-fmea-iec60812",
+        "diagram-cpm",
+        "diagram-flowchart-iso5807",
+        "ai-diagram-generation",
+        "svg-dxf-pdf-export"
+    ],
+    "permissions": [
+        "project.read",
+        "project.write"
+    ],
+    "engineVersionRequired": ">=1.0.0",
+    "author": "AluCalc OS Engineering Core"
+}
