@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ExternalLink, Eye, EyeOff, KeyRound, Loader2, LogIn, ShieldCheck, Trash2, XCircle } from 'lucide-react';
-import { PROVIDERS, PROVIDER_ORDER, listModels, testConnection, puterIsSignedIn, puterSignIn, puterSignOut, type ModelOption, type ProviderId } from '@/lib/ai/providers';
+import { CheckCircle2, ExternalLink, Eye, EyeOff, KeyRound, Loader2, LogIn, RefreshCw, ShieldCheck, Trash2, XCircle } from 'lucide-react';
+import { PROVIDERS, PROVIDER_ORDER, listModels, ollamaOriginHint, probeOllama, testConnection, puterIsSignedIn, puterSignIn, puterSignOut, type ModelOption, type OllamaProbe, type ProviderId } from '@/lib/ai/providers';
 import { useAISettings } from '@/lib/ai/aiSettingsStore';
 import { startOpenRouterLogin } from '@/lib/ai/openrouterAuth';
 
@@ -37,6 +37,24 @@ const T = {
     en: 'alucalculator.com never sees your key; requests go straight from your browser to the provider.',
   },
   custom: { tr: 'Özel model kimliği…', en: 'Custom model id…' },
+  refresh: { tr: 'Modelleri yenile', en: 'Refresh models' },
+  ollamaFound: { tr: 'Ollama bağlı · yüklü model', en: 'Ollama connected · installed models' },
+  ollamaNoModels: {
+    tr: 'Ollama bağlı ama yüklü model yok. Örnek: ollama pull gemma3:12b',
+    en: 'Ollama is connected but has no models. Example: ollama pull gemma3:12b',
+  },
+  ollamaBlocked: {
+    tr: 'Ollama çalışıyor ama bu siteye izin vermiyor. Bir kez PowerShell’de şunu çalıştır:',
+    en: 'Ollama is running but does not allow this site. Run this once in PowerShell:',
+  },
+  ollamaRestart: {
+    tr: 'Sonra Ollama’yı tamamen kapatıp (görev çubuğu simgesi → Quit) yeniden aç ve yenile’ye bas.',
+    en: 'Then quit Ollama completely (tray icon → Quit), start it again and press refresh.',
+  },
+  ollamaOffline: {
+    tr: 'Bu adreste Ollama yanıt vermiyor. Ollama’yı başlat, adresi kontrol et; tarayıcı yerel ağ izni sorarsa izin ver.',
+    en: 'No Ollama answers at this address. Start Ollama, check the URL, and allow local-network access if the browser asks.',
+  },
 } as const;
 
 function useLang(): Lang {
@@ -76,17 +94,35 @@ export function AIConnectPanel({ compact = false }: { compact?: boolean }) {
     setModels(PROVIDERS[s.provider].models);
   }, [s.provider]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [ollama, setOllama] = useState<OllamaProbe | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   useEffect(() => {
     let alive = true;
     if (info.needsKey && !key && s.provider !== 'openrouter') return;
     setLoadingModels(true);
-    listModels(s.provider, key, s.ollamaUrl)
-      .then((m) => alive && setModels(m))
-      .finally(() => alive && setLoadingModels(false));
+    if (s.provider === 'ollama') {
+      // only what is actually installed: a static list of models the user does not have cannot work
+      setOllama(null);
+      probeOllama(s.ollamaUrl)
+        .then((p) => {
+          if (!alive) return;
+          setOllama(p);
+          const installed = p.status === 'ok' ? p.models : [];
+          setModels(installed);
+          const current = useAISettings.getState().models.ollama || PROVIDERS.ollama.defaultModel;
+          if (installed.length && !installed.some((m) => m.id === current)) s.setModel('ollama', installed[0].id);
+        })
+        .finally(() => alive && setLoadingModels(false));
+    } else {
+      setOllama(null);
+      listModels(s.provider, key, s.ollamaUrl)
+        .then((m) => alive && setModels(m))
+        .finally(() => alive && setLoadingModels(false));
+    }
     return () => {
       alive = false;
     };
-  }, [s.provider, key, s.ollamaUrl, info.needsKey]);
+  }, [s.provider, key, s.ollamaUrl, info.needsKey, reloadTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const modelInList = useMemo(() => models.some((m) => m.id === model), [models, model]);
 
@@ -254,7 +290,33 @@ export function AIConnectPanel({ compact = false }: { compact?: boolean }) {
           <label className={label} htmlFor="ai-ollama">
             {T.ollamaUrl[lang]}
           </label>
-          <input id="ai-ollama" className={`${input} font-mono`} value={s.ollamaUrl} onChange={(e) => s.setOllamaUrl(e.target.value)} />
+          <div className="flex gap-2">
+            <input id="ai-ollama" className={`${input} font-mono`} value={s.ollamaUrl} onChange={(e) => s.setOllamaUrl(e.target.value)} />
+            <button
+              type="button"
+              onClick={() => setReloadTick((n) => n + 1)}
+              title={T.refresh[lang]}
+              aria-label={T.refresh[lang]}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-s)] border border-[var(--line)] text-[var(--alu-dim)] hover:border-[var(--line-strong)] hover:text-[var(--ink)]"
+            >
+              <RefreshCw size={14} className={loadingModels ? 'animate-spin' : ''} />
+            </button>
+          </div>
+          {ollama?.status === 'ok' && (
+            <p className="mt-1.5 text-xs text-[var(--ok)]">
+              {ollama.models.length ? `${T.ollamaFound[lang]}: ${ollama.models.length}` : T.ollamaNoModels[lang]}
+            </p>
+          )}
+          {ollama?.status === 'blocked' && (
+            <div className="mt-1.5 space-y-1 rounded-[var(--radius-s)] border border-[var(--warn)] bg-[var(--bg-2)] p-2 text-xs text-[var(--ink)]">
+              <p>{T.ollamaBlocked[lang]}</p>
+              <code className="block select-all break-all font-mono text-[11px] text-[var(--cyan)]">
+                setx OLLAMA_ORIGINS &quot;{ollamaOriginHint()}&quot;
+              </code>
+              <p className="text-[var(--alu-dim)]">{T.ollamaRestart[lang]}</p>
+            </div>
+          )}
+          {ollama?.status === 'offline' && <p className="mt-1.5 text-xs text-[var(--bad)]">{T.ollamaOffline[lang]}</p>}
         </div>
       )}
 

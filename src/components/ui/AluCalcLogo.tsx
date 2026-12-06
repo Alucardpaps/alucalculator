@@ -45,7 +45,7 @@ export function aluLogoSvg(_c?: { bg: string; frame: string; accent: string }, p
 /** Wordmark: "AluCAD OS" */
 export function AluWordmark({ className = '' }: { className?: string }) {
   return (
-    <span className={`whitespace-nowrap text-[15px] font-semibold tracking-tight text-[var(--ink)] ${className}`}>
+    <span className={`whitespace-nowrap text-base font-semibold tracking-tight text-[var(--ink)] ${className}`}>
       AluCAD<span className="text-[var(--cyan)]"> OS</span>
     </span>
   );

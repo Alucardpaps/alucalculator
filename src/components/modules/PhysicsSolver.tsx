@@ -181,7 +181,7 @@ export default function PhysicsSolver({ initialTab = 'kinematics' }: PhysicsSolv
                             </button>
                             <button 
                                 onClick={() => setActiveTab('logic')}
-                                className={`flex-1 py-2 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all ${activeTab === 'logic' ? 'bg-cyan-500 text-black shadow-lg ' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
+                                className={`flex-1 py-2 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all ${activeTab === 'logic' ? 'bg-cyan-500 text-[var(--accent-ink)] shadow-lg ' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
                             >
                                 <Terminal size={14} /> {t12(language, 'Formula Core', 'Formül Çekirdeği')}
                             </button>
@@ -328,7 +328,7 @@ export default function PhysicsSolver({ initialTab = 'kinematics' }: PhysicsSolv
                                         
                                         <div className="absolute -top-10 flex flex-col items-center">
                                             <span className="text-xl font-black font-mono text-white tracking-tighter tabular-nums">{d.value.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
-                                            <span className="text-[8px] font-bold text-slate-500 uppercase tracking-widest">{compareVar}</span>
+                                            <span className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">{compareVar}</span>
                                         </div>
                                     </div>
                                     

@@ -152,7 +152,7 @@ const ResultCard = ({ label, value, unit, highlight }: any) => {
 
     return (
         <div className={`p-4 rounded-2xl border ${colors[highlight]}`}>
-            <div className="text-[8px] font-black uppercase tracking-[0.2em] opacity-60 mb-1">{label}</div>
+            <div className="text-[9px] font-black uppercase tracking-[0.2em] opacity-60 mb-1">{label}</div>
             <div className="text-lg font-black font-mono">{value}<span className="text-[10px] ml-1 opacity-60">{unit}</span></div>
         </div>
     );

@@ -23,7 +23,7 @@ export const DYN_KITCHEN_UNIT: DynamicBlockDef = {
     category: 'Furniture',
     subcategory: 'Kitchen & Storage',
     subcategoryTr: 'Mutfak ve Depolama',
-    description: 'AutoCAD-grade dynamic kitchen counter: stretch module count, toggle sink/cooktop/appliances and flip layout.',
+    description: 'Professional-grade dynamic kitchen counter: stretch module count, toggle sink/cooktop/appliances and flip layout.',
     descriptionTr: '60cm standart modüllere esneyen, evye/ocak/ankastre kombinasyonları seçilebilen dinamik mutfak tezgahı.',
     icon: '🍳',
     citation: {

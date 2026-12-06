@@ -130,12 +130,12 @@ export default function MohrStressModule({ lang }: { lang: string }) {
                                     </div>
                                     <div className="flex justify-between items-center">
                                         <div>
-                                            <div className="text-[8px] text-slate-500 uppercase font-black">Normal Stress σ_θ</div>
+                                            <div className="text-[9px] text-slate-500 uppercase font-black">Normal Stress σ_θ</div>
                                             <div className="text-2xl font-black font-mono text-white">{formatEngineeringValue(results.sigma_n, precision, false)} <span className="text-[10px] text-slate-600">MPa</span></div>
                                         </div>
                                         <div className="w-px h-10 bg-white/10" />
                                         <div className="text-right">
-                                            <div className="text-[8px] text-slate-500 uppercase font-black">Shear Stress τ_θ</div>
+                                            <div className="text-[9px] text-slate-500 uppercase font-black">Shear Stress τ_θ</div>
                                             <div className="text-2xl font-black font-mono text-white">{formatEngineeringValue(results.tau_n, precision, false)} <span className="text-[10px] text-slate-600">MPa</span></div>
                                         </div>
                                     </div>

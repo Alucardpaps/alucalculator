@@ -426,7 +426,7 @@ export function HomeBentoMatrix() {
               onClick={() => setActiveTab('vdi2230')}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] font-mono text-[10px] font-bold uppercase transition-colors cursor-pointer ${
                 activeTab === 'vdi2230'
-                  ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                  ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                   : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
               }`}
             >
@@ -439,7 +439,7 @@ export function HomeBentoMatrix() {
               onClick={() => setActiveTab('iso281')}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] font-mono text-[10px] font-bold uppercase transition-colors cursor-pointer ${
                 activeTab === 'iso281'
-                  ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                  ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                   : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
               }`}
             >
@@ -452,7 +452,7 @@ export function HomeBentoMatrix() {
               onClick={() => setActiveTab('iso6336')}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] font-mono text-[10px] font-bold uppercase transition-colors cursor-pointer ${
                 activeTab === 'iso6336'
-                  ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                  ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                   : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
               }`}
             >
@@ -465,7 +465,7 @@ export function HomeBentoMatrix() {
               onClick={() => setActiveTab('ec3beam')}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] font-mono text-[10px] font-bold uppercase transition-colors cursor-pointer ${
                 activeTab === 'ec3beam'
-                  ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                  ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                   : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
               }`}
             >
@@ -673,7 +673,7 @@ export function HomeBentoMatrix() {
                     },
                   })
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--cyan)]/40 text-[var(--cyan)] font-mono text-[11px] font-bold hover:bg-[var(--cyan)] hover:text-[var(--bg-0)] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--cyan)]/40 text-[var(--cyan)] font-mono text-[11px] font-bold hover:bg-[var(--cyan)] hover:text-[var(--accent-ink)] transition-colors cursor-pointer"
               >
                 <Radio size={13} />
                 <span>{t12(language, 'NotebookLM Audio Briefing', 'NotebookLM Sesli Analiz')}</span>
@@ -681,7 +681,7 @@ export function HomeBentoMatrix() {
 
               <Link
                 href="/bolt-torque"
-                className="inline-flex items-center gap-2 px-4 py-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--bg-0)] font-mono text-xs font-bold hover:brightness-110 transition-all"
+                className="inline-flex items-center gap-2 px-4 py-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-mono text-xs font-bold hover:brightness-110 transition-all"
               >
                 <span>{t12(language, 'Open Full VDI 2230 Workstation', 'Tam VDI 2230 İş İstasyonunu Aç')}</span>
                 <ArrowRight size={13} />
@@ -826,7 +826,7 @@ export function HomeBentoMatrix() {
                         key={r.rel}
                         className="p-1.5 bg-[var(--bg-1)] border border-[var(--line)] rounded-[2px] text-center font-mono"
                       >
-                        <div className="text-[8px] text-[var(--muted)]">{r.rel.split(' ')[0]}</div>
+                        <div className="text-[9px] text-[var(--muted)]">{r.rel.split(' ')[0]}</div>
                         <div className="text-[10px] font-bold text-[var(--cyan)] tabular-nums">
                           {Math.round(bearingResult.L10h * r.factor).toLocaleString()}h
                         </div>
@@ -850,7 +850,7 @@ export function HomeBentoMatrix() {
                     outputs: { L10h_hours: bearingResult.L10h, EquivalentLoad_kN: bearingResult.P_kN },
                   })
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--cyan)]/40 text-[var(--cyan)] font-mono text-[11px] font-bold hover:bg-[var(--cyan)] hover:text-[var(--bg-0)] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--cyan)]/40 text-[var(--cyan)] font-mono text-[11px] font-bold hover:bg-[var(--cyan)] hover:text-[var(--accent-ink)] transition-colors cursor-pointer"
               >
                 <Radio size={13} />
                 <span>{t12(language, 'NotebookLM Audio Briefing', 'NotebookLM Sesli Analiz')}</span>
@@ -858,7 +858,7 @@ export function HomeBentoMatrix() {
 
               <Link
                 href="/bearings"
-                className="inline-flex items-center gap-2 px-4 py-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--bg-0)] font-mono text-xs font-bold hover:brightness-110 transition-all"
+                className="inline-flex items-center gap-2 px-4 py-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-mono text-xs font-bold hover:brightness-110 transition-all"
               >
                 <span>{t12(language, 'Open Full ISO 281 Bearing Studio', 'Tam Rulman İş İstasyonunu Aç')}</span>
                 <ArrowRight size={13} />
@@ -1029,7 +1029,7 @@ export function HomeBentoMatrix() {
                     outputs: { ContactStress_MPa: gearResult.sigmaH, PittingSafety_SH: gearResult.SH },
                   })
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--cyan)]/40 text-[var(--cyan)] font-mono text-[11px] font-bold hover:bg-[var(--cyan)] hover:text-[var(--bg-0)] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--cyan)]/40 text-[var(--cyan)] font-mono text-[11px] font-bold hover:bg-[var(--cyan)] hover:text-[var(--accent-ink)] transition-colors cursor-pointer"
               >
                 <Radio size={13} />
                 <span>{t12(language, 'NotebookLM Audio Briefing', 'NotebookLM Sesli Analiz')}</span>
@@ -1037,7 +1037,7 @@ export function HomeBentoMatrix() {
 
               <Link
                 href="/gears"
-                className="inline-flex items-center gap-2 px-4 py-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--bg-0)] font-mono text-xs font-bold hover:brightness-110 transition-all"
+                className="inline-flex items-center gap-2 px-4 py-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-mono text-xs font-bold hover:brightness-110 transition-all"
               >
                 <span>{t12(language, 'Open Full ISO 6336 Gear Workstation', 'Tam Dişli İş İstasyonunu Aç')}</span>
                 <ArrowRight size={13} />
@@ -1176,7 +1176,7 @@ export function HomeBentoMatrix() {
 
               <Link
                 href="/beam-deflection"
-                className="inline-flex items-center gap-2 px-4 py-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--bg-0)] font-mono text-xs font-bold hover:brightness-110 transition-all"
+                className="inline-flex items-center gap-2 px-4 py-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-mono text-xs font-bold hover:brightness-110 transition-all"
               >
                 <span>{t12(language, 'Open Full Beam Deflection Solver', 'Tam Kiriş Sehim Çözücüsünü Aç')}</span>
                 <ArrowRight size={13} />
@@ -1301,19 +1301,19 @@ export function HomeBentoMatrix() {
             </div>
             <div className="grid grid-cols-4 gap-1.5 font-mono text-[10px] text-center">
               <div className="p-1.5 bg-[var(--bg-1)] border border-[var(--line)] rounded-[2px]">
-                <div className="text-[8px] text-[var(--muted)]">R_p0.2</div>
+                <div className="text-[9px] text-[var(--muted)]">R_p0.2</div>
                 <div className="font-bold text-[var(--cyan)]">{activeAlloy.Rp02} MPa</div>
               </div>
               <div className="p-1.5 bg-[var(--bg-1)] border border-[var(--line)] rounded-[2px]">
-                <div className="text-[8px] text-[var(--muted)]">UTS R_m</div>
+                <div className="text-[9px] text-[var(--muted)]">UTS R_m</div>
                 <div className="font-bold text-[var(--ink)]">{activeAlloy.Rm} MPa</div>
               </div>
               <div className="p-1.5 bg-[var(--bg-1)] border border-[var(--line)] rounded-[2px]">
-                <div className="text-[8px] text-[var(--muted)]">Modulus E</div>
+                <div className="text-[9px] text-[var(--muted)]">Modulus E</div>
                 <div className="font-bold text-[var(--ink)]">{activeAlloy.E_GPa} GPa</div>
               </div>
               <div className="p-1.5 bg-[var(--bg-1)] border border-[var(--line)] rounded-[2px]">
-                <div className="text-[8px] text-[var(--muted)]">Density ρ</div>
+                <div className="text-[9px] text-[var(--muted)]">Density ρ</div>
                 <div className="font-bold text-[var(--alu)]">{activeAlloy.rho} kg/m³</div>
               </div>
             </div>
@@ -1330,7 +1330,7 @@ export function HomeBentoMatrix() {
                   onClick={() => setSelectedFitKey(fKey)}
                   className={`px-1.5 py-0.5 rounded-[2px] border font-bold cursor-pointer ${
                     selectedFitKey === fKey
-                      ? 'bg-[var(--cyan)] text-[var(--bg-0)] border-[var(--cyan)]'
+                      ? 'bg-[var(--cyan)] text-[var(--accent-ink)] border-[var(--cyan)]'
                       : 'bg-[var(--bg-1)] text-[var(--alu-dim)] border-[var(--line)]'
                   }`}
                 >

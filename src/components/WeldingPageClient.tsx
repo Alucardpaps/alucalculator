@@ -301,7 +301,7 @@ export default function WeldingPageClient() {
                                             className={`p-1.5 rounded text-center transition-all ${material1Profile === shape ? 'bg-orange-100 border-2 border-orange-500' : 'bg-white border border-slate-200 hover:border-slate-300'}`}
                                         >
                                             <span className="text-lg">{SHAPE_INFO[shape]?.icon || '▢'}</span>
-                                            <div className="text-[8px] text-slate-500">{SHAPE_INFO[shape]?.name || shape}</div>
+                                            <div className="text-[9px] text-slate-500">{SHAPE_INFO[shape]?.name || shape}</div>
                                         </button>
                                     ))}
                                 </div>
@@ -367,7 +367,7 @@ export default function WeldingPageClient() {
                                             className={`p-1.5 rounded text-center transition-all ${material2Profile === shape ? 'bg-orange-100 border-2 border-orange-500' : 'bg-white border border-slate-200 hover:border-slate-300'}`}
                                         >
                                             <span className="text-lg">{SHAPE_INFO[shape]?.icon || '▢'}</span>
-                                            <div className="text-[8px] text-slate-500">{SHAPE_INFO[shape]?.name || shape}</div>
+                                            <div className="text-[9px] text-slate-500">{SHAPE_INFO[shape]?.name || shape}</div>
                                         </button>
                                     ))}
                                 </div>

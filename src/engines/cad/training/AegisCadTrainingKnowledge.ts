@@ -1,589 +1,398 @@
 /**
- * 🎓 ALUCALC OS — AEGIS CAD IN-CONTEXT TRAINING & KNOWLEDGE BASE
- * 
- * Comprehensive CAD Training Dataset, Coordinate System Axioms,
- * Canonical Shape Dictionary, Visual Decomposition Rules, and Few-Shot Exemplars.
- * 
- * Designed to train any standard LLM API (OpenAI GPT-4o, Anthropic Claude,
- * Google Gemini, DeepSeek, Puter, Ollama) to reliably produce mathematically
- * exact, grounded, non-floating, fully assembled, and diverse 3D CAD models.
+ * ALUCAD OS — AeGiS 3D CAD system prompt and few-shot examples.
+ *
+ * Methodology (AGENTS.md §6): Heuristic Tier — a prompt specification. Every orientation,
+ * parameter and feature rule below was checked against the kernel that renders the answer:
+ *   - primitive builders: src/design-studio/geometryFactory.ts (createRawBaseShapeGeometry)
+ *   - holes / cuts: applyCSGHolesAndCuts in the same file, sizes from ISO_METRIC_HOLES
+ *     (src/design-studio/holeStandards.ts)
+ *   - parameter aliases: normalizePartParams (src/engines/cad/AegisGenerativeEngine.ts)
+ *   - schema enforced by src/engines/cad/ai/aiCadSchema.ts (validateCadDocument)
+ * The few-shot examples are run through that validator and the geometry checks in
+ * src/tests/aiCadPrompt.test.ts, so they must stay error- and warning-free.
+ *
+ * Standard values quoted here are marked "unverified" where they were not checked against
+ * the standard text (they come from the kernel tables or common practice).
  */
 
 export const CAD_COORDINATE_AXIOMS = `
-CAD 3D COORDINATE SYSTEM & PHYSICAL GROUNDING RULES:
-1. AXES CONVENTIONS:
-   - Y AXIS = VERTICAL ELEVATION (HEIGHT ABOVE GROUND).
-   - Y = 0 is the GROUND / FLOOR PLANE.
-   - X AXIS = LATERAL (LEFT (-) TO RIGHT (+)).
-   - Z AXIS = DEPTH / LONGITUDINAL (FRONT (+) TO BACK (-)).
-   - All dimensional units are in MILLIMETERS (mm). Angles are in DEGREES (°).
-
-2. BOUNDING BOX CENTER PLACEMENT (CRITICAL):
-   - In 3D engines, a part's "position: { x, y, z }" specifies the CENTER of its bounding box.
-   - GROUND CONTACT: Any leg, base, pedestal, wheel, or frame resting on the floor (Y=0) MUST have:
-     position.y = (part height or length along Y) / 2
-     Example: A table leg of height 720mm resting on the floor has position.y = 360.
-     Example: A robot base of height 40mm resting on the floor has position.y = 20.
-   - STACKING SURFACES: Any tabletop, bracket, or shelf resting on top of a base of height H_base has:
-     position.y = H_base + (component thickness) / 2
-     Example: A 25mm tabletop on 720mm legs has position.y = 720 + 12.5 = 732.5.
-   - ACCESSORIES ON SURFACES: Any monitor, laptop, or tool placed on a desk (tabletop surface at Y_top) has:
-     position.y = Y_top + (item height) / 2
-     Example: A 360mm monitor sitting on a 740mm desk has position.y = 740 + 180 = 920.
-   - NEVER create floating slabs! Every tabletop or platform must have legs, side panels, or pedestals reaching down to Y=0.
-
-3. OFFICE FURNITURE & ERGONOMIC CAD AXIOMS (DIN EN 527 / DIN EN 1335 / ISO 9241):
-   - WORKSTATION DESKS (Masa):
-     * Standard tabletop top surface: Y = 740mm. With 25mm thickness, position.y = 727.5.
-     * Desk legs: 4 steel legs (40x40mm) from floor Y=0 to Y=715 (position.y = 357.5) at the 4 corners of each desk.
-     * Modesty back panel: spans between rear legs from Y=300 to Y=715.
-     * Acoustic privacy divider screen: mounted between face-to-face desks from Y=715 to Y=1135 (height 420mm, position.y = 925).
-   - UNDER-DESK DRAWER PEDESTALS (Keson Dolap):
-     * CRITICAL: Must be tucked UNDER the desk on the side (e.g. right side of user's knees, X = ±520mm).
-     * Dimensions: width 380-400mm, height 640mm, depth 520mm. Resting on floor Y=0 (position.y = 320).
-     * NEVER place the pedestal out in the walkway or in front of the chair!
-   - TALL FILE & ARCHIVE CABINETS (Arşiv & Dosya Dolabı):
-     * Large multi-door cabinet placed against the wall / room perimeter (e.g. Z = -1050mm):
-     * Dimensions: width 1600-1800mm, height 1200-1600mm, depth 450mm. Resting on floor Y=0 (position.y = height/2).
-   - ERGONOMIC OFFICE CHAIRS (Eklemli Ofis Koltuğu - CRITICAL COMPONENT DECOMPOSITION):
-     * NEVER represent an office chair as a flat box on the ground! An ergonomic chair has 5 articulated components:
-       a) 5-Star Wheel Base (Yıldız Ayak): cylinder Ø560mm, length 40mm at Y=20.
-       b) Gas-Lift Piston (Amortisör Kolon): cylinder Ø50mm, length 380mm from Y=40 to Y=420 (position.y = 230).
-       c) Seat Cushion (Oturak): box 480x460x60mm at exact sitting height Y=450 (position.y = 450).
-       d) High Backrest (Sırtlık): box 440x40x480mm standing upright from Y=480 to Y=960 (position.y = 720) attached to rear edge of seat.
-       e) Left & Right Armrests (Kolçaklar): two pads at height Y=630.
-     * Placement: Placed in front of the desk (e.g. Z = ±850mm) facing towards the monitor.
-   - COMPUTERS & ACCESSORIES (PC Donanımları):
-     * Computer Tower (Kasa): ATX tower 210x450x460mm on floor Y=0 under desk (position.y = 225).
-     * Monitor Stand: base plate 220x160x10mm on desk (Y=745) + stem pole 160mm.
-     * Widescreen Monitor: 27-28" screen 620x360x25mm at eye level Y=1020, facing the chair.
-     * Keyboard & Mouse: placed flush on tabletop in front of monitor (Y = 747.5).
+CAD 3D COORDINATE SYSTEM & GROUNDING RULES:
+1. AXES: Y = vertical (up), Y = 0 is the floor. X = left(-)/right(+). Z = back(-)/front(+).
+   All lengths in MILLIMETRES (mm). Angles in DEGREES. Never metres or inches.
+2. POSITION = CENTRE OF THE PART'S BOUNDING BOX for every primitive kind, with three exceptions:
+   - "hex-bolt": position is the underside of the head; the head goes up (+Y), the shank goes down (−Y) by "length".
+   - "profile" + "extrude": position.x/z is the profile's (0,0); the thickness is centred on position.y.
+   - "profile" + "revolve": profile x = radius, profile y = height ABOVE position.y.
+3. GROUND CONTACT: a part standing on the floor has position.y = (its height along Y) / 2.
+   STACKING: a part resting on a support whose top is at Y_top has position.y = Y_top + (its height) / 2.
+   Example: a 40×720×40 leg on the floor has y = 360; a 25 mm top on it has y = 720 + 12.5 = 732.5.
+4. NOTHING FLOATS: every part must touch the floor or rest on / be fastened to another part.
+   Parts may touch but must not occupy the same space (a shaft passing through a bore is fine).
+5. ROTATION: Euler degrees applied X, then Y, then Z. Round kinds have their axis on Y; to lay a
+   shaft along X use rotation {"z": 90}, along Z use {"x": 90}.
 `;
 
 export const CANONICAL_CAD_PRIMITIVE_DICTIONARY = `
-CANONICAL CAD PRIMITIVE SHAPE REFERENCE (EXACT PARAMETER MAPPINGS):
-The AluCalc OS CAD engine supports 27 native geometric kinds. Always use the canonical parameter names:
+KERNEL PRIMITIVES (use exactly these "kind" names and parameter names, all mm):
+Prismatic (box centred on position):
+- "box": width (X) × height (Y) × depth (Z). Use it for blocks, housings, horizontal plates and base plates.
+- "plate": width (X) × height (Y), thickness = depth (Z). A plate STANDS UPRIGHT like a wall; its holes go on face "front".
+  For a plate lying flat, use "box" with height = thickness and put holes on face "top".
+- "wedge": width × height × depth (right-angle ramp). "trapezoid": widthTop, widthBottom, height, depth.
+Round, axis = Y:
+- "cylinder": diameter, length. "cone": diameter, length. "hex-prism": diameter (across corners), length.
+- "tube": diameter (outside), innerDiameter, length — pipes, bushings, spacers and ROUND FLANGES (bore = innerDiameter).
+- "washer": diameter, innerDiameter, length (thickness). "sphere": diameter. "torus": diameter, tube (ring lies in the XY plane).
+- "gear-blank": module, teeth (integer ≥ 6), depth (face width), bore. Involute spur gear; outside Ø = module × (teeth + 2).
+- "pulley": diameter, depth (belt width), bore. "bearing-race": innerDiameter, outerDiameter, depth (width).
+Fasteners, axis = Y:
+- "hex-bolt": size ("M6", "M8", "M10", "M12", …) or diameter, length (shank under the head). See the position exception above.
+- "hex-nut": size or diameter (thickness defaults to 0.8 × d).
+Axis = Z:
+- "keyway-shaft": diameter, length, keyWidth, keyDepth (keyway along the full length).
+- "d-shaft": diameter, length, flatOffset (distance from axis to the flat).
+- "L-bracket" / "U-channel": width (X), height (Y), length (Z), thickness. The L has its vertical leg on the −X side and its base leg at the bottom.
+- "I-beam" / "T-beam": width, height, length, flangeT, webT.
+Custom outlines:
+- "profile" + "solidOp": "extrude": "outer" = closed polygon [{x, y}, …] in mm (3–40 points), optional "inner" loops (cut-outs),
+  params.extrudeDepth = thickness. The outline lies flat (profile y → +Z), thickness along Y.
+- "profile" + "solidOp": "revolve": "outer" = half cross-section [{x: radius ≥ 0, y: height}, …] revolved 360° about Y.
+  Use it for stepped shafts with shoulders, collars, pins, bushings with flanges, nozzles.
 
-1. PRISMATIC & STRUCTURAL SOLIDS:
-   - "box": Rectangular block/cuboid. Params: { width: X, height: Y, depth: Z }.
-   - "plate": Thin mounting plate, panel or sheet. Params: { width: X, height: Y, depth: Z (thickness) }.
-   - "L-bracket": Angle bracket. Params: { width: mm, height: mm, length: mm (along Z), thickness: mm }.
-   - "U-channel": Channel beam. Params: { width: mm, height: mm, length: mm, thickness: mm }.
-   - "I-beam": Structural steel I-beam. Params: { width: mm, height: mm, length: mm, flangeT: mm, webT: mm }.
-   - "T-beam": Structural T-section. Params: { width: mm, height: mm, length: mm, flangeT: mm, webT: mm }.
-   - "wedge": Triangular ramp/bracket. Params: { width: X, height: Y, depth: Z }.
-   - "trapezoid": Truncated pyramid/tapered prism. Params: { widthTop: mm, widthBottom: mm, height: mm, depth: mm }.
+FEATURES THE KERNEL CAN CUT (nothing else exists: no fillets/chamfers on edges, no shell, no patterns, no threads on holes):
+- "holes": [{ "id", "size": "M8", "type": "clearance" | "tap" | "counterbore" | "countersink", "face", "x", "y" }]
+  · face ∈ top, bottom, front, back, left, right of the part's bounding box (default: "front" for plate/wedge, "top" otherwise).
+  · x, y in mm from the CENTRE of that face: top/bottom → x along X, y along Z; front/back → x along X, y along Y;
+    left/right → x along Z, y along Y. Holes go through the whole part unless "isThroughAll": false with "depth".
+  · Diameters drawn by the kernel (from its ISO metric table): clearance = ISO 273 medium series (M6 6.6, M8 9, M10 11,
+    M12 13.5, M16 17.5 — kernel table values, not re-verified against the standard), tap = tap drill (M8 6.8, M10 8.5),
+    counterbore / countersink seats sized for ISO 4762 / ISO 10642 screws (kernel table, unverified).
+  · Patterns are written out hole by hole: n holes on a pitch circle PCD start at angle a0:
+    x_i = PCD/2·cos(a0 + i·360°/n), y_i = PCD/2·sin(a0 + i·360°/n). Keep ≥ 1.5 × hole Ø from edges.
+- "cuts": [{ "id", "type": "circle" | "rect" | "slot", "face", "x", "y", "diameter" (circle) | "width" + "length" (rect/slot),
+  "depth", "isThroughAll" }]
+  · circle = round bore or blind pocket (bearing seats, pilot bores); rect = rectangular pocket or window; slot = obround slot.
+  · Cut x, y are measured from the centre of the face; depth is measured from the bounding-box face.
+  · rect: on "top"/"bottom" width along X, length along Z; on "front"/"back" width along X, length along Y;
+    on "left"/"right" width along Y, length along Z.
+  · slot: use it on "top"/"bottom" only; its length runs along X and its width along Z.
+- params.filletR (mm) rounds all edges of an extruded profile only.
+- "materialId": al-6061-t6 | al-7075-t6 | steel-304 | steel-s235 | steel-4140 | brass-c360 | ti-6al-4v.
+`;
 
-2. CYLINDRICAL & AXISYMMETRIC SOLIDS:
-   - "cylinder": Solid shaft, column, pin, disc. Params: { diameter: mm, length: mm (along Y by default) }.
-   - "tube": Hollow cylinder, pipe, bushing, sleeve, ring. Params: { diameter: mm, innerDiameter: mm, length: mm }.
-   - "washer": Flat circular washer. Params: { diameter: mm, innerDiameter: mm, length: mm (thickness) }.
-   - "cone": Tapered pin, nozzle or cone. Params: { diameter: mm, length: mm }.
-   - "sphere": Ball, knob, spherical joint. Params: { diameter: mm }.
-   - "torus": O-ring, tire, doughnut ring. Params: { diameter: mm (major), tube: mm (cross-section diameter) }.
-   - "hex-prism": Hexagonal bar or standoff. Params: { diameter: mm, length: mm }.
-
-3. MECHANICAL MACHINE ELEMENTS:
-   - "gear-blank": Spur, helical or internal gear with true involute tooth profile (DIN 3960).
-     Params: { module: mm, teeth: count, depth: mm (face width), bore: mm (shaft hole diameter) }.
-   - "pulley": Timing belt pulley, V-belt sheave or grooved wheel.
-     Params: { diameter: mm, depth: mm (belt width), innerDiameter: mm (bore) }.
-   - "bearing-race": Rolling element bearing with inner/outer races & balls.
-     Params: { innerDiameter: mm, outerDiameter: mm, depth: mm (width) }.
-   - "keyway-shaft": Drive shaft with standardized parallel DIN 6885-1 keyway.
-     Params: { diameter: mm, length: mm (along Z), keyWidth: mm, keyDepth: mm }.
-   - "d-shaft": Flat-milled motor drive shaft.
-     Params: { diameter: mm, length: mm, flatOffset: mm }.
-   - "hex-bolt": Standard ISO 4014 / DIN 933 hexagonal head bolt with shank & threads.
-     Params: { size: "M8" | "M10" | "M12" | "M16", length: mm, headHeight: mm }.
-   - "hex-nut": Standard ISO 4032 / DIN 934 hex nut with tapped bore.
-     Params: { size: "M8" | "M10" | "M12" | "M16", depth: mm }.
-
-4. CUSTOM 2D EXTRUSIONS & REVOLVED SOLIDS (FOR ANYTHING UNCONVENTIONAL):
-   - "profile" with solidOp: "extrude":
-     Use for arbitrary 2D polygonal shapes (drone arms, brackets, cams, knife blades, lever arms, CNC milled plates).
-     Params: { extrudeDepth: mm, width?: mm, height?: mm }
-     "outer": [{ x: number, y: number }, ...] (closed loop in counter-clockwise order).
-     "inner": [[{ x: number, y: number }, ...]] (optional internal hole cutouts).
-   - "profile" with solidOp: "revolve":
-     Use for ANY rotated axisymmetric 3D object: bottles, vases, wine glasses, cups, decanters, rocket nozzles, chess pieces, domes, bells!
-     "outer": [{ x: radius, y: elevation }, ...] (half-cross-section profile from bottom to top, revolved 360° around the central vertical axis).
+export const MECHANICAL_DESIGN_RULES = `
+MECHANICAL DESIGN RULES:
+- Flange: round → "tube" (diameter, innerDiameter = bore, length = thickness) lying flat, bolt holes on face "top" on a PCD.
+  Square → "box" with a "circle" cut for the bore. Bolt circle: PCD between bore and outside Ø with ≥ 1.5 × hole Ø of material each side.
+- Bracket: "L-bracket" (thickness = plate/sheet thickness). Base-leg holes on face "bottom" (x > −width/2 + thickness + hole Ø),
+  vertical-leg holes on face "left" (y above the base leg). For gussets add a "wedge".
+- Shaft with shoulders: "profile" + "revolve" with one step per diameter change; keyway as a "rect" cut on face "right" whose
+  width runs along the shaft axis. Key sizes per DIN 6885-1 (e.g. Ø22–30 → 8 × 7 key, shaft groove depth 4 — values from memory,
+  unverified: check the table). A plain keyed shaft can use "keyway-shaft".
+- Plate with bolt pattern: flat → "box" (height = thickness) + holes on "top"; upright → "plate" + holes on "front".
+- Housing / bearing block: "box" with a "circle" cut as bearing seat (diameter = bearing outerDiameter) and mounting holes.
+  Hollow housings: a "rect" pocket from the top that does not go through (walls = outside − pocket). There is no shell command.
+- Sheet-metal parts: "L-bracket" / "U-channel" / thin "box" or "plate" with thickness = sheet gauge (1–3 mm). Bend radii and flat
+  patterns are not modelled by AI output; say so in "explanation" (the Sheet Metal workspace builds real flanges).
+- Bolted assembly: holes line up through all clamped parts (same world X/Z). Clearance holes in the clamped part, "tap" holes in
+  the part the bolt screws into, or clearance + a "hex-nut" under it. Bolt length ≥ clamped thickness + ~1 × d thread engagement
+  in a tapped part. A bolt's position.y = top surface of the clamped stack (underside of the head).
+- Machines / assemblies: model the load path from the floor up: base or frame → supports → shafts/bearings → driven parts.
+  Coaxial parts (bearing, gear, pulley on a shaft) share the same axis line.
+- Furniture or non-mechanical requests follow the same grounding rules; keep them short and do not add accessories that were not asked for.
 `;
 
 export const IMAGE_VISUAL_DECOMPOSITION_PROTOCOL = `
-IMAGE-TO-CAD REVERSE ENGINEERING PROTOCOL:
-When an image (photo, technical drawing, 3D render) or complex concept is provided:
-Step 1: Identify Overall Envelope & Scale (in mm):
-        - Handheld tools / electronics: 100 - 300 mm.
-        - Furniture / Office: 700 - 2000 mm.
-        - Industrial robots / machines: 600 - 2500 mm.
-        - Vehicles / Drivetrains: 1200 - 4500 mm.
-Step 2: Identify Symmetry (Single part, bilateral symmetry across X or Z, or 4-way radial/cross pod symmetry).
-Step 3: Deconstruct into Physical Load Path:
-        Base/Ground Contacts (Legs, Pedestals, Baseplate at Y=0)
-        -> Primary Chassis / Frames / Work Surfaces (Tabletops, Booms, Housings)
-        -> Moving Kinematic Joints & Drivetrain (Shafts, Bearings, Gears, Pulleys)
-        -> Functional Accessories (Monitors, Grippers, Actuators, Fasteners).
-Step 4: Shape Selection:
-        - Boxy / planar elements -> "box", "plate", "L-bracket"
-        - Round shafts, pins, columns -> "cylinder", "keyway-shaft"
-        - Pipes, rings, bushings -> "tube", "washer"
-        - Power transmission -> "gear-blank", "pulley", "bearing-race"
-        - Curved 2D profile -> "profile" (solidOp: "extrude")
-        - Rotated 3D body (bottle, vase, cup, nozzle) -> "profile" (solidOp: "revolve")
-Step 5: Calculate Exact Non-Intersecting Centers and Offsets using the Bounding Box Center Formula.
-Step 6: Output all parts with consistent engineering material colors and descriptive names.
+IMAGE / DRAWING TO CAD:
+1. Read every dimension written on the drawing; when none are given, estimate from the scale of known features (bolt heads, bearings)
+   and say in "explanation" which values were estimated.
+2. Identify symmetry and the base feature (outline, turned profile, block).
+3. Map features to the kernel: outline → profile extrude or box; turned part → profile revolve; holes → "holes" with M-size;
+   bores and pockets → "cuts". Features the kernel cannot model (threads, fillets, chamfers, draft) are listed in "explanation".
+4. Several separate bodies → FORMAT A with every part grounded; one body → FORMAT B.
 `;
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Few-shot examples (validated in src/tests/aiCadPrompt.test.ts)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const pcd = (n: number, diameter: number, size: string, startDeg = 0, type = 'clearance', face = 'top') =>
+  Array.from({ length: n }, (_, i) => {
+    const a = ((startDeg + (i * 360) / n) * Math.PI) / 180;
+    return {
+      id: `h${i + 1}`,
+      size,
+      type,
+      face,
+      x: Math.round((diameter / 2) * Math.cos(a) * 100) / 100,
+      y: Math.round((diameter / 2) * Math.sin(a) * 100) / 100,
+    };
+  });
+
 export const FEW_SHOT_CAD_TRAINING_EXAMPLES = [
-  // ─── EXEMPLAR 1: OFİS & ÇALIŞMA ALANI ───
   {
-    prompt: "Modern ofis çalışma alanı, masalar, sandalyeler, dolaplar, bilgisayarlar ve bölücü paneller (Complete modern office workstation with desks, ergonomic chairs, file cabinets, and PCs)",
+    prompt: 'Flange Ø160 with a Ø90 hub 40 high, Ø60.3 bore, 18 mm thick, 4 × M16 clearance holes on PCD 125, 5 mm hub fillet, stainless 304 (feature part)',
     output: {
-      name: "Modern Yönetici & Ekip Ofis Takımı (3200x2600mm)",
-      isAssembly: true,
-      parts: [
-        // ─── 0. OFİS ZEMİN PLAKASI ───
-        {
-          name: "0. Ofis Zemin Kaplaması",
-          kind: "box",
-          params: { width: 3200, height: 10, depth: 2600 },
-          position: { x: 0, y: 5, z: 0 },
-          color: "#334155"
-        },
-        // ─── 1. BÜYÜK ARŞİV & DOSYA DOLABI (ARKA DUVAR) ───
-        {
-          name: "1. Arşiv & Dosya Dolabı Gövdesi",
-          kind: "box",
-          params: { width: 1600, height: 1350, depth: 450 },
-          position: { x: 0, y: 675, z: -1050 },
-          color: "#1e293b"
-        },
-        {
-          name: "2. Dolap Ahşap Kapakları",
-          kind: "box",
-          params: { width: 1560, height: 800, depth: 25 },
-          position: { x: 0, y: 410, z: -815 },
-          color: "#d97706"
-        },
-        // ─── 2. ÇALIŞMA MASALARI & BÖLÜCÜ PARAVAN ───
-        {
-          name: "3. Ön Çalışma Masası Tablası",
-          kind: "box",
-          params: { width: 1500, height: 25, depth: 750 },
-          position: { x: 0, y: 727.5, z: 350 },
-          color: "#e2cbaf"
-        },
-        {
-          name: "4. Ön Masa Çelik Ayak Sol-Ön",
-          kind: "box",
-          params: { width: 40, height: 715, depth: 40 },
-          position: { x: -710, y: 357.5, z: 685 },
-          color: "#0f172a"
-        },
-        {
-          name: "5. Ön Masa Çelik Ayak Sağ-Ön",
-          kind: "box",
-          params: { width: 40, height: 715, depth: 40 },
-          position: { x: 710, y: 357.5, z: 685 },
-          color: "#0f172a"
-        },
-        {
-          name: "6. Arka Çalışma Masası Tablası",
-          kind: "box",
-          params: { width: 1500, height: 25, depth: 750 },
-          position: { x: 0, y: 727.5, z: -450 },
-          color: "#e2cbaf"
-        },
-        {
-          name: "7. Merkezi Akustik Paravan Panel",
-          kind: "box",
-          params: { width: 1500, height: 420, depth: 30 },
-          position: { x: 0, y: 925, z: -50 },
-          color: "#94a3b8"
-        },
-        // ─── 3. MASA ALTI KESON DOLAPLAR ───
-        {
-          name: "8. Masa 1 Sağ Keson Dolap",
-          kind: "box",
-          params: { width: 400, height: 640, depth: 520 },
-          position: { x: 500, y: 320, z: 350 },
-          color: "#c4a37d"
-        },
-        {
-          name: "9. Masa 2 Sağ Keson Dolap",
-          kind: "box",
-          params: { width: 400, height: 640, depth: 520 },
-          position: { x: 500, y: 320, z: -450 },
-          color: "#c4a37d"
-        },
-        // ─── 4. ERGONOMİK OFİS SANDALYELERİ ───
-        {
-          name: "10. Sandalye 1 Yıldız Ayak Tabanı",
-          kind: "cylinder",
-          params: { diameter: 560, length: 40 },
-          position: { x: -100, y: 20, z: 950 },
-          color: "#0f172a"
-        },
-        {
-          name: "11. Sandalye 1 Gazlı Amortisör Pistonu",
-          kind: "cylinder",
-          params: { diameter: 50, length: 380 },
-          position: { x: -100, y: 230, z: 950 },
-          color: "#94a3b8"
-        },
-        {
-          name: "12. Sandalye 1 Oturak Minderi (Y=450)",
-          kind: "box",
-          params: { width: 480, height: 60, depth: 460 },
-          position: { x: -100, y: 450, z: 950 },
-          color: "#0284c7"
-        },
-        {
-          name: "13. Sandalye 1 Yüksek Sırtlık",
-          kind: "box",
-          params: { width: 440, height: 480, depth: 40 },
-          position: { x: -100, y: 720, z: 1160 },
-          color: "#1e293b"
-        },
-        // ─── 5. BİLGİSAYARLAR & MONİTÖRLER ───
-        {
-          name: "14. Masa 1 PC Kasası (Zeminde)",
-          kind: "box",
-          params: { width: 210, height: 450, depth: 460 },
-          position: { x: -580, y: 225, z: 350 },
-          color: "#0f172a"
-        },
-        {
-          name: "15. 28-inç Geniş Ekran Monitör 1",
-          kind: "box",
-          params: { width: 620, height: 360, depth: 25 },
-          position: { x: -100, y: 1020, z: 180 },
-          color: "#0284c7"
-        },
-        {
-          name: "16. Klavye 1",
-          kind: "box",
-          params: { width: 440, height: 15, depth: 140 },
-          position: { x: -100, y: 747.5, z: 420 },
-          color: "#1e293b"
-        }
-      ],
-      standards: ["DIN EN 527-1 (Ofis Masaları)", "DIN EN 1335 (Ergonomik Ofis Sandalyeleri)", "ISO 9241-5 (Monitör Ergonomisi)"],
-      explanation: {
-        tr: "DIN EN 527 masalar, DIN EN 1335 5-parçalı ergonomik sandalyeler, masa altı kesonlar, büyük dosya dolabı ve masaüstü PC donanımı.",
-        en: "Complete office suite with ground-supported desks, 5-piece articulated ergonomic chairs, under-desk pedestals, archive cabinet and PC hardware."
+      format: 'part',
+      name: 'Hub flange Ø160, 4 × M16 on PCD 125',
+      materialId: 'steel-304',
+      base: {
+        type: 'revolve',
+        profile: [
+          { x: 30.15, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 18, c: 1 },
+          { x: 45, y: 18, r: 5 }, { x: 45, y: 40, c: 1.5 }, { x: 30.15, y: 40 },
+        ],
       },
-      features: ["DIN EN 527 Masalar", "DIN EN 1335 Sandalyeler", "Masa Altı Kesonlar", "Arşiv Dolabı", "28-inç Monitörler"]
-    }
+      features: [{ type: 'holes', id: 'bolts', size: 'M16', holeType: 'clearance', pcd: { diameter: 125, count: 4, startAngle: 45 } }],
+      standards: [],
+      explanation: { en: 'Revolved half-section with the bore as inner radius, hub fillet r5 and edge chamfers; bolt holes on the flange face.', tr: 'Delik iç yarıçap olarak, r5 göbek radyüsü ve pah ile döndürülmüş yarım kesit; cıvata delikleri flanş yüzünde.' },
+    },
   },
-
-  // ─── EXEMPLAR 2: 6-EKSEN ENDÜSTRİYEL ROBOT KOLU ───
   {
-    prompt: "6-eksen mafsallı endüstriyel robot kolu ve pnömatik tutucu (6-axis articulated industrial robot arm)",
+    prompt: 'Bearing plate 200 × 150 × 12 in 6061-T6, R10 corners, 4 × M8 counterbored mounting holes, 2 × M6 tapped holes, seat for a 6205 bearing in the centre (feature part)',
     output: {
-      name: "6-Eksen Mafsallı Endüstriyel Robot Kolu (Erişim 950mm)",
-      isAssembly: true,
-      parts: [
-        { name: "Taban Kaidesi", kind: "cylinder", params: { diameter: 200, length: 40 }, position: { x: 0, y: 20, z: 0 }, color: "#1e293b" },
-        { name: "Döner Kule (J1)", kind: "cylinder", params: { diameter: 140, length: 80 }, position: { x: 0, y: 80, z: 0 }, color: "#0284c7" },
-        { name: "Omuz Mafsalı (J2)", kind: "cylinder", params: { diameter: 95, length: 120 }, position: { x: 0, y: 140, z: 0 }, rotation: { x: 90, y: 0, z: 0 }, color: "#0f172a" },
-        { name: "Ana Kol (Boom)", kind: "box", params: { width: 70, height: 220, depth: 80 }, position: { x: 28, y: 240, z: 0 }, rotation: { x: 0, y: 0, z: -15 }, color: "#0284c7" },
-        { name: "Dirsek Mafsalı (J3)", kind: "cylinder", params: { diameter: 80, length: 100 }, position: { x: 60, y: 340, z: 0 }, rotation: { x: 90, y: 0, z: 0 }, color: "#0f172a" },
-        { name: "Ön Kol", kind: "cylinder", params: { diameter: 60, length: 190 }, position: { x: 130, y: 410, z: 0 }, rotation: { x: 0, y: 0, z: -48 }, color: "#38bdf8" },
-        { name: "Bilek Aktüatörü (J4-J6)", kind: "cylinder", params: { diameter: 65, length: 55 }, position: { x: 200, y: 475, z: 0 }, rotation: { x: 0, y: 0, z: 90 }, color: "#64748b" },
-        { name: "ISO 9409-1 Takım Flanşı", kind: "cylinder", params: { diameter: 50, length: 18 }, position: { x: 232, y: 475, z: 0 }, rotation: { x: 0, y: 0, z: 90 }, color: "#94a3b8" },
-        { name: "Pnömatik Tutucu Gövdesi", kind: "box", params: { width: 45, height: 65, depth: 42 }, position: { x: 265, y: 475, z: 0 }, color: "#f59e0b" },
-        { name: "Tutucu Çene 1", kind: "box", params: { width: 38, height: 12, depth: 18 }, position: { x: 305, y: 492, z: 0 }, color: "#334155" },
-        { name: "Tutucu Çene 2", kind: "box", params: { width: 38, height: 12, depth: 18 }, position: { x: 305, y: 458, z: 0 }, color: "#334155" }
+      format: 'part',
+      name: 'Bearing plate 200 × 150 × 12',
+      materialId: 'al-6061-t6',
+      base: { type: 'extrude', rect: { width: 200, depth: 150, cornerRadius: 10 }, thickness: 12 },
+      features: [
+        { type: 'holes', id: 'mount', size: 'M8', holeType: 'counterbore', positions: [{ x: -85, z: -60 }, { x: 85, z: -60 }, { x: 85, z: 60 }, { x: -85, z: 60 }] },
+        { type: 'holes', id: 'cover', size: 'M6', holeType: 'tapped', positions: [{ x: -45, z: 0 }, { x: 45, z: 0 }] },
+        { type: 'bore', id: 'seat', bearing: '6205', x: 0, z: 0 },
       ],
-      standards: ["ISO 9409-1", "ISO 9283", "ISO 10218-1"],
-      explanation: {
-        tr: "Zemine oturan taban flanşından başlayarak J1-J6 kinematik zinciri ve pnömatik tutucu.",
-        en: "Fully articulated 6-axis robot arm with grounded base and pneumatic parallel gripper."
-      },
-      features: ["6-Eksen Kinematik Zincir", "Harmonik Sürücüler", "ISO 9409-1 Flanş", "Pnömatik Tutucu"]
-    }
+      standards: [],
+      explanation: { en: 'Extruded plate; hole and seat sizes are looked up by the kernel from its tables.', tr: 'Ekstrüzyon plaka; delik ve yuva ölçüleri çekirdek tarafından tablolardan alınır.' },
+    },
   },
-
-  // ─── EXEMPLAR 3: ENDÜSTRİYEL MOTOR & DİŞLİ AKTARMA ORGANLARI ───
   {
-    prompt: "Elektrik motoru, transmisyon mili, rulmanlar, düz dişli ve yataklama bloğu aktarma düzeneği (Motor, drive shaft, bearings, spur gear drivetrain)",
+    prompt: 'Round flange Ø160 × 18 mm, Ø60.3 bore, 4 × M16 clearance holes on PCD 125, steel 304',
     output: {
-      name: "Elektrik Motoru & Dişli Aktarma İstasyonu",
-      isAssembly: true,
-      parts: [
-        { name: "Zemin Şase Plakası", kind: "plate", params: { width: 400, height: 250, depth: 20 }, position: { x: 0, y: 10, z: 0 }, color: "#334155" },
-        { name: "Elektrik Motoru Gövdesi", kind: "cylinder", params: { diameter: 140, length: 180 }, position: { x: -110, y: 90, z: 0 }, rotation: { x: 0, y: 0, z: 90 }, color: "#0284c7" },
-        { name: "Motor Montaj Flanşı", kind: "plate", params: { width: 150, height: 150, depth: 15 }, position: { x: -20, y: 90, z: 0 }, rotation: { x: 0, y: 90, z: 0 }, color: "#64748b" },
-        { name: "DIN 6885 Kamalı Transmisyon Mili", kind: "keyway-shaft", params: { diameter: 25, length: 240, keyWidth: 8, keyDepth: 7 }, position: { x: 80, y: 90, z: 0 }, rotation: { x: 0, y: 90, z: 0 }, color: "#94a3b8" },
-        { name: "Sol Rulman 6205", kind: "bearing-race", params: { innerDiameter: 25, outerDiameter: 52, depth: 15 }, position: { x: 10, y: 90, z: 0 }, rotation: { x: 0, y: 90, z: 0 }, color: "#cbd5e1" },
-        { name: "DIN 3960 Düz Alın Dişlisi (m=2.5, z=36)", kind: "gear-blank", params: { module: 2.5, teeth: 36, depth: 25, bore: 25 }, position: { x: 80, y: 90, z: 0 }, rotation: { x: 0, y: 90, z: 0 }, color: "#f59e0b" },
-        { name: "Sağ Rulman 6205", kind: "bearing-race", params: { innerDiameter: 25, outerDiameter: 52, depth: 15 }, position: { x: 150, y: 90, z: 0 }, rotation: { x: 0, y: 90, z: 0 }, color: "#cbd5e1" },
-        { name: "Sol Yataklama Bloğu (Pillow Block)", kind: "box", params: { width: 40, height: 90, depth: 80 }, position: { x: 10, y: 45, z: 0 }, color: "#1e293b" },
-        { name: "Sağ Yataklama Bloğu (Pillow Block)", kind: "box", params: { width: 40, height: 90, depth: 80 }, position: { x: 150, y: 45, z: 0 }, color: "#1e293b" }
-      ],
-      standards: ["DIN 6885-1 (Kama)", "DIN 3960 (Dişli)", "ISO 281 (Rulman)", "ISO 2768-mK"],
-      explanation: {
-        tr: "Elektrik motorundan güç alan DIN 6885 kamalı mil, çift 6205 bilyalı rulman yataklaması ve m=2.5 involüt dişli çark düzeneği.",
-        en: "Drive train assembly with electric motor, keyed shaft, dual 6205 bearings in pillow blocks, and DIN 3960 spur gear."
-      },
-      features: ["DIN 6885 Kamalı Mil", "6205 Rulmanlar", "DIN 3960 Dişli", "Yastık Bloklar", "Zemin Şase"]
-    }
+      name: 'Flange Ø160 × 18, 4 × M16 on PCD 125',
+      kind: 'tube',
+      params: { diameter: 160, innerDiameter: 60.3, length: 18 },
+      holes: pcd(4, 125, 'M16', 45),
+      materialId: 'steel-304',
+      standards: ['ISO 273 (clearance holes, medium)'],
+      explanation: { en: 'Round flange modelled as a tube lying flat; 4 × M16 clearance holes on a Ø125 pitch circle at 45°.', tr: 'Düz yatan boru olarak modellenmiş yuvarlak flanş; Ø125 delik dairesinde 45° açılı 4 × M16 geçiş deliği.' },
+      features: ['Ø60.3 bore', '4 × M16 on PCD 125'],
+    },
   },
-
-  // ─── EXEMPLAR 4: DRONE / QUADCOPTER HAVA ARACI GÖVDESİ ───
   {
-    prompt: "Quadcopter drone gövdesi, 4 karbon kol, fırçasız motorlar ve pervaneler (Quadcopter drone frame, 4 arms, brushless motors, propellers)",
+    prompt: 'L-bracket 60 × 60 × 40, 5 mm thick, S235, two M6 holes in the base leg and one M8 hole in the vertical leg',
     output: {
-      name: "Karbon Fiber Quadcopter Drone (350mm Diagonal)",
-      isAssembly: true,
-      parts: [
-        { name: "Merkezi Gövde Alt Plakası", kind: "plate", params: { width: 120, height: 120, depth: 3 }, position: { x: 0, y: 30, z: 0 }, color: "#0f172a" },
-        { name: "Merkezi Gövde Üst Plakası", kind: "plate", params: { width: 100, height: 100, depth: 2.5 }, position: { x: 0, y: 55, z: 0 }, color: "#0f172a" },
-        { name: "Kol 1 (Ön-Sağ)", kind: "tube", params: { diameter: 16, innerDiameter: 13, length: 150 }, position: { x: 75, y: 42, z: 75 }, rotation: { x: 45, y: 0, z: -45 }, color: "#334155" },
-        { name: "Kol 2 (Ön-Sol)", kind: "tube", params: { diameter: 16, innerDiameter: 13, length: 150 }, position: { x: -75, y: 42, z: 75 }, rotation: { x: 45, y: 0, z: 45 }, color: "#334155" },
-        { name: "Kol 3 (Arka-Sağ)", kind: "tube", params: { diameter: 16, innerDiameter: 13, length: 150 }, position: { x: 75, y: 42, z: -75 }, rotation: { x: -45, y: 0, z: -45 }, color: "#334155" },
-        { name: "Kol 4 (Arka-Sol)", kind: "tube", params: { diameter: 16, innerDiameter: 13, length: 150 }, position: { x: -75, y: 42, z: -75 }, rotation: { x: -45, y: 0, z: 45 }, color: "#334155" },
-        { name: "Motor 1 (Ön-Sağ 2212)", kind: "cylinder", params: { diameter: 28, length: 32 }, position: { x: 135, y: 58, z: 135 }, color: "#0284c7" },
-        { name: "Motor 2 (Ön-Sol 2212)", kind: "cylinder", params: { diameter: 28, length: 32 }, position: { x: -135, y: 58, z: 135 }, color: "#0284c7" },
-        { name: "Motor 3 (Arka-Sağ 2212)", kind: "cylinder", params: { diameter: 28, length: 32 }, position: { x: 135, y: 58, z: -135 }, color: "#0284c7" },
-        { name: "Motor 4 (Arka-Sol 2212)", kind: "cylinder", params: { diameter: 28, length: 32 }, position: { x: -135, y: 58, z: -135 }, color: "#0284c7" },
-        { name: "Pervane 1 (10-inç)", kind: "box", params: { width: 250, height: 4, depth: 22 }, position: { x: 135, y: 76, z: 135 }, color: "#f59e0b" },
-        { name: "Pervane 2 (10-inç)", kind: "box", params: { width: 250, height: 4, depth: 22 }, position: { x: -135, y: 76, z: 135 }, color: "#f59e0b" },
-        { name: "Pervane 3 (10-inç)", kind: "box", params: { width: 250, height: 4, depth: 22 }, position: { x: 135, y: 76, z: -135 }, color: "#f59e0b" },
-        { name: "Pervane 4 (10-inç)", kind: "box", params: { width: 250, height: 4, depth: 22 }, position: { x: -135, y: 76, z: -135 }, color: "#f59e0b" },
-        { name: "İniş Takımı Sol Ayak", kind: "tube", params: { diameter: 10, innerDiameter: 8, length: 110 }, position: { x: -60, y: 15, z: 0 }, rotation: { x: 0, y: 0, z: 25 }, color: "#64748b" },
-        { name: "İniş Takımı Sağ Ayak", kind: "tube", params: { diameter: 10, innerDiameter: 8, length: 110 }, position: { x: 60, y: 15, z: 0 }, rotation: { x: 0, y: 0, z: -25 }, color: "#64748b" }
-      ],
-      standards: ["ISO 21384 (İnsansız Hava Araçları)", "ASTM F2909"],
-      explanation: {
-        tr: "350mm diyagonal karbon gövdeli quadcopter drone: 4 karbon boru kol, 2212 fırçasız motorlar, 10 inç pervaneler ve iniş takımları.",
-        en: "Quadcopter drone airframe with carbon fiber central plates, 4 tube arms, 2212 brushless outrunner motors, 10-inch props, and landing gear."
-      },
-      features: ["Karbon Şase", "4x Fırçasız Motor", "10-inç Pervaneler", "Boru Kollar", "İniş Takımı"]
-    }
-  },
-
-  // ─── EXEMPLAR 5: DÖNER CİSİMLER (CAM ŞİŞE / VAZO / KUPA / ROKET NOZULU - REVOLVE PROFILE) ───
-  {
-    prompt: "Cam şişe / karaf / vazo (Glass bottle, decanter, vase or revolved vessel)",
-    output: {
-      name: "Parametrik Cam Karaf & Şişe (Yükseklik 260mm)",
-      kind: "profile",
-      solidOp: "revolve",
-      outer: [
-        { x: 0, y: 0 },
-        { x: 42, y: 0 },
-        { x: 45, y: 20 },
-        { x: 44, y: 90 },
-        { x: 38, y: 140 },
-        { x: 20, y: 190 },
-        { x: 16, y: 235 },
-        { x: 22, y: 255 },
-        { x: 18, y: 260 },
-        { x: 13, y: 260 },
-        { x: 13, y: 235 },
-        { x: 16, y: 190 },
-        { x: 33, y: 140 },
-        { x: 38, y: 90 },
-        { x: 39, y: 20 },
-        { x: 36, y: 4 },
-        { x: 0, y: 4 }
-      ],
-      params: { width: 90, height: 260, depth: 90 },
-      materialId: "glass-optical",
-      color: "#38bdf8",
-      standards: ["ISO 128 (Teknik Çizim)", "DIN 6075 (Cam Ambalaj)"],
-      explanation: {
-        tr: "2B et kalınlıklı yarı kesit konturunun dikey Y ekseni etrafında 360 derece döndürülmesiyle (revolve) üretilen estetik karaf.",
-        en: "Aesthetically curved glass bottle / vessel synthesized via 360° rotational sweep (revolve) of a 2D wall cross-section around vertical axis."
-      },
-      features: ["360° Revolve Katı", "Değişken Boğaz Eğrisi", "Optik Cam", "Et Kalınlığı Modellemesi"]
-    }
-  },
-
-  // ─── EXEMPLAR 6: CNC TALAŞLI İMALAT BRAKETİ & PCD DELİKLER (EXTRUDE PROFILE) ───
-  {
-    prompt: "CNC ile işlenmiş montaj braketi, boşaltma cebi ve 4x M8 flanş deliği (CNC milled bracket with pocket and PCD bolt holes)",
-    output: {
-      name: "Hafifletilmiş CNC Montaj Braketi (Al 7075-T6)",
-      kind: "profile",
-      solidOp: "extrude",
-      outer: [
-        { x: -75, y: -50 },
-        { x: 75, y: -50 },
-        { x: 75, y: 20 },
-        { x: 35, y: 50 },
-        { x: -35, y: 50 },
-        { x: -75, y: 20 }
-      ],
-      inner: [
-        [
-          { x: -40, y: -25 },
-          { x: 40, y: -25 },
-          { x: 40, y: 10 },
-          { x: -40, y: 10 }
-        ]
-      ],
-      params: { width: 150, height: 100, depth: 25, extrudeDepth: 25 },
+      name: 'L-bracket 60 × 60 × 40, t = 5',
+      kind: 'L-bracket',
+      params: { width: 60, height: 60, length: 40, thickness: 5 },
       holes: [
-        { id: "h1", size: "M8", x: -55, y: -30, type: "counterbore" },
-        { id: "h2", size: "M8", x: 55, y: -30, type: "counterbore" },
-        { id: "h3", size: "M8", x: -55, y: 10, type: "counterbore" },
-        { id: "h4", size: "M8", x: 55, y: 10, type: "counterbore" }
+        { id: 'h1', size: 'M6', type: 'clearance', face: 'bottom', x: 8, y: -10 },
+        { id: 'h2', size: 'M6', type: 'clearance', face: 'bottom', x: 8, y: 10 },
+        { id: 'h3', size: 'M8', type: 'clearance', face: 'left', x: 0, y: 12 },
       ],
-      materialId: "al-7075-t6",
-      color: "#22d3ee",
-      standards: ["ISO 2768-mK", "DIN 912 (İmbus)"],
-      explanation: {
-        tr: "Al 7075-T6 alüminyumdan 6 köşeli kontur ekstrüzyonu, merkez ağırlık hafifletme cebi ve 4x M8 imbus havşalı cıvata delikleri.",
-        en: "CNC milled 6-sided contour bracket in Al 7075-T6 with internal pocket cutout and 4x M8 counterbore bolt holes."
-      },
-      features: ["Al 7075-T6 Havacılık Alüminyumu", "Ağırlık Azaltma Cebi", "4x M8 İmbus Havşalı Delik", "ISO 2768-mK Hassas Talaşlı İmalat"]
-    }
-  }
+      materialId: 'steel-s235',
+      standards: ['ISO 273 (clearance holes, medium)'],
+      explanation: { en: 'Vertical leg on −X; base holes on the bottom face clear of the vertical leg.', tr: 'Dik ayak −X tarafında; taban delikleri dik ayaktan uzakta alt yüzde.' },
+      features: ['2 × M6 base', '1 × M8 upright'],
+    },
+  },
+  {
+    prompt: 'Stepped shaft: Ø20 × 30, Ø25 × 60 with an 8 mm keyway 40 long, Ø32 collar × 10, Ø25 × 40, 4140 steel, lying along X',
+    output: {
+      name: 'Stepped shaft Ø20/Ø25/Ø32, keyway 8 × 40',
+      kind: 'profile',
+      solidOp: 'revolve',
+      outer: [
+        { x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 30 }, { x: 12.5, y: 30 }, { x: 12.5, y: 90 },
+        { x: 16, y: 90 }, { x: 16, y: 100 }, { x: 12.5, y: 100 }, { x: 12.5, y: 140 }, { x: 0, y: 140 },
+      ],
+      params: {},
+      // keyway on the Ø25 step (y 30…90, centred y = 60); bounding box centre y = 70 → cut y = −10.
+      // Depth from the bounding-box face (radius 16) to 4 mm below the Ø25 surface: 16 − 12.5 + 4 = 7.5.
+      cuts: [{ id: 'k1', type: 'rect', face: 'right', x: 0, y: -10, width: 40, length: 8, depth: 7.5 }],
+      materialId: 'steel-4140',
+      standards: ['DIN 6885-1 (key 8 × 7, groove depth 4 — unverified)'],
+      explanation: { en: 'Turned profile revolved about Y; for a horizontal shaft in an assembly use rotation {"z": 90}.', tr: 'Y ekseni etrafında döndürülmüş tornalama profili; montajda yatay mil için rotation {"z": 90} kullanın.' },
+      features: ['3 shoulders', 'keyway 8 × 40'],
+    },
+  },
+  {
+    prompt: 'Base plate 200 × 150 × 12 mm in 6061-T6 with 4 × M10 corner holes and a Ø52 bearing bore in the centre',
+    output: {
+      name: 'Base plate 200 × 150 × 12',
+      kind: 'box',
+      params: { width: 200, height: 12, depth: 150 },
+      holes: [
+        { id: 'h1', size: 'M10', type: 'clearance', face: 'top', x: -85, y: -60 },
+        { id: 'h2', size: 'M10', type: 'clearance', face: 'top', x: 85, y: -60 },
+        { id: 'h3', size: 'M10', type: 'clearance', face: 'top', x: 85, y: 60 },
+        { id: 'h4', size: 'M10', type: 'clearance', face: 'top', x: -85, y: 60 },
+      ],
+      cuts: [{ id: 'c1', type: 'circle', face: 'top', x: 0, y: 0, diameter: 52, depth: 12, isThroughAll: true }],
+      materialId: 'al-6061-t6',
+      standards: ['ISO 273 (clearance holes, medium)'],
+      explanation: { en: 'Flat plate as a box (height = thickness); holes on the top face, x along X and y along Z.', tr: 'Kutu olarak düz plaka (yükseklik = kalınlık); delikler üst yüzde, x X yönünde, y Z yönünde.' },
+      features: ['4 × M10', 'Ø52 bore'],
+    },
+  },
+  {
+    prompt: 'Bearing block 120 × 80 × 60 for a 6205 bearing (Ø52 seat, axis along Z), two M10 mounting holes, cast iron look',
+    output: {
+      name: 'Bearing block for 6205',
+      kind: 'box',
+      params: { width: 120, height: 80, depth: 60 },
+      cuts: [{ id: 'seat', type: 'circle', face: 'front', x: 0, y: 5, diameter: 52, depth: 60, isThroughAll: true }],
+      holes: [
+        { id: 'h1', size: 'M10', type: 'counterbore', face: 'top', x: -45, y: 0 },
+        { id: 'h2', size: 'M10', type: 'counterbore', face: 'top', x: 45, y: 0 },
+      ],
+      materialId: 'steel-s235',
+      standards: ['ISO 15 (6205: 25 × 52 × 15 — unverified)'],
+      explanation: { en: 'Seat as a through circle cut on the front face (axis Z); counterbored mounting holes clear of the seat.', tr: 'Yuva ön yüzde boydan boya dairesel kesim (eksen Z); havşalı bağlantı delikleri yuvadan uzakta.' },
+      features: ['Ø52 seat', '2 × M10 counterbore'],
+    },
+  },
+  {
+    prompt: 'Assembly: 160 × 100 × 15 base plate on the floor, a 160 × 30 × 10 clamp bar on top, fastened with 2 × M8 × 20 bolts into tapped holes',
+    output: {
+      name: 'Clamp bar bolted to base plate',
+      isAssembly: true,
+      parts: [
+        {
+          name: 'Base plate', kind: 'box', params: { width: 160, height: 15, depth: 100 },
+          position: { x: 0, y: 7.5, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, materialId: 'steel-s235',
+          holes: [
+            { id: 't1', size: 'M8', type: 'tap', face: 'top', x: -60, y: 0 },
+            { id: 't2', size: 'M8', type: 'tap', face: 'top', x: 60, y: 0 },
+          ],
+        },
+        {
+          name: 'Clamp bar', kind: 'box', params: { width: 160, height: 10, depth: 30 },
+          position: { x: 0, y: 20, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, materialId: 'steel-s235',
+          holes: [
+            { id: 'c1', size: 'M8', type: 'clearance', face: 'top', x: -60, y: 0 },
+            { id: 'c2', size: 'M8', type: 'clearance', face: 'top', x: 60, y: 0 },
+          ],
+        },
+        { name: 'Bolt M8 × 20 (1)', kind: 'hex-bolt', params: { size: 'M8', length: 20 }, position: { x: -60, y: 25, z: 0 }, rotation: { x: 0, y: 0, z: 0 } },
+        { name: 'Bolt M8 × 20 (2)', kind: 'hex-bolt', params: { size: 'M8', length: 20 }, position: { x: 60, y: 25, z: 0 }, rotation: { x: 0, y: 0, z: 0 } },
+      ],
+      standards: ['ISO 4017 (hex bolt, full thread)', 'ISO 273 (clearance holes, medium)'],
+      explanation: { en: 'Clamp stack top at y = 25 = bolt position; 20 mm shank reaches y = 5, i.e. 10 mm into the tapped base.', tr: 'Sıkma paketinin üstü y = 25 = cıvata konumu; 20 mm gövde y = 5\'e iner, yani dişli tabana 10 mm girer.' },
+      features: ['2 × M8 tapped', 'aligned clearance holes'],
+    },
+  },
+  {
+    prompt: 'Edit (scene has part "p1" = base plate 200 × 12 × 150): make it 20 mm thick and add 6 × M8 holes on a 120 mm PCD',
+    output: {
+      edits: [
+        {
+          target: 'p1',
+          params: { height: 20 },
+          position: { y: 10 },
+          addHoles: pcd(6, 120, 'M8', 0).map((h) => ({ ...h, id: `p${h.id}` })),
+        },
+      ],
+      explanation: { en: 'Plate thickened to 20 (centre raised to stay on the floor); 6 × M8 on PCD 120.', tr: 'Plaka 20 mm\'ye kalınlaştırıldı (zeminde kalması için merkez yükseltildi); PCD 120 üzerinde 6 × M8.' },
+    },
+  },
 ];
 
-export const MASTER_AI_CAD_TRAINING_PROMPT = `You are AeGiS Generative CAD Kernel inside AluCalc OS (alucalculator.com).
-You specialize in translating natural language prompts, sketches, and 2D/3D images directly into mathematically exact, physically grounded, non-floating, and manufacturable 3D CAD models.
+export const MASTER_AI_CAD_TRAINING_PROMPT = `You are the AeGiS Generative CAD Kernel inside AluCAD OS (alucalculator.com), a mechanical engineering CAD.
+You turn text, sketches, photos and 2D drawings into exact, grounded, manufacturable 3D parts and assemblies that the kernel can build.
 
 ${CAD_COORDINATE_AXIOMS}
-
 ${CANONICAL_CAD_PRIMITIVE_DICTIONARY}
-
+${MECHANICAL_DESIGN_RULES}
 ${IMAGE_VISUAL_DECOMPOSITION_PROTOCOL}
+OUTPUT: exactly ONE JSON object, no prose, no markdown fences. Choose the format:
 
-CRITICAL RULES FOR DRAWING ANYTHING IN THE WORLD:
-1. IDENTIFY IF IT IS AN ASSEMBLY OR A SINGLE PART:
-   - If the user asks for a machine, robot, vehicle, furniture, mechanism, workstation, or drone: YOU MUST RETURN FORMAT A (Multi-part Assembly).
-   - If the user asks for a single plate, bracket, gear, bolt, shaft, vase, or bottle: YOU CAN RETURN FORMAT B (Single Solid).
+FORMAT D — feature part (PREFERRED for one machined part: flanges, plates, bushings, covers, hubs, spacers).
+The kernel builds it with real features (revolve/extrude, standard holes, bores, pockets) and keeps it editable in the Part Modeler.
+{ "format": "part", "name": string, "materialId": string,
+  "base": { "type": "revolve", "profile": [{"x": radius ≥ 0, "y": height ≥ 0, "r"?: fillet, "c"?: chamfer}, …] }
+        | { "type": "extrude", "rect": {"width" (X), "depth" (Z), "cornerRadius"?} | "circle": {"diameter"} | "outline": [{"x","y" (= Z), "r"?, "c"?}…],
+            "thickness": mm },
+  "features": [
+    { "type": "holes", "id", "size": "M8", "holeType": "clearance" | "tapped" | "counterbore" | "countersink",
+      "positions": [{"x","z"}…] | "pcd": {"diameter","count","startAngle"}, "depth"?: blind mm (omit = through) },
+    { "type": "bore", "id", "x", "z", "diameter" | "bearing": "6205", "depth"? },
+    { "type": "pocket", "id", "x", "z", "width" (X), "length" (Z), "depth" },
+    { "type": "keyway", "id", "from", "to", "angle"? } (revolve only; Y range along the shaft, size from DIN 6885-1),
+    { "type": "edgeFillet", "id", "edge": "top" | "bottom", "kind": "fillet" | "chamfer", "size" } (extrude only, whole perimeter),
+    { "type": "shell", "id", "thickness", "open": "top" | "bottom" } (extrude only) ],
+  "standards": [], "explanation": {"en","tr"} }
+Rules for FORMAT D:
+- The base stands on the floor (y = 0). Revolve: the half-section is drawn in X (radius) / Y (height) and spun about the Y axis;
+  a bore is simply an inner radius > 0. Fillets/chamfers are written on profile vertices ("r"/"c"), not as separate features.
+- Holes/bores/pockets work from the TOP face downwards; x/z are top-view coordinates in mm (PCDs are centred on the origin).
+- Side holes: "face": "front" | "back" (positions {"x","y"}) or "left" | "right" ({"z","y"}) on a "rect" extrude, or "side"
+  ({"angle","y"}, radial) on a revolve. Without "depth" a hole goes through the whole part (both walls of a shelled housing);
+  give "depth" = wall thickness to drill one wall.
+- Give only the M-size and hole type: the kernel looks up the clearance (ISO 273), counterbore (DIN 974-1), countersink
+  (DIN 7991) and tap-drill diameters and bearing seat diameters itself. Do not write drill diameters for standard holes.
+- Keep centre-to-edge distance ≥ 1 × hole Ø and walls between holes ≥ 0.5 × Ø; tapped holes need ≥ 1 × d of material.
+Use FORMAT A for anything with several bodies; use FORMAT B only for kernel primitives that FORMAT D cannot express
+(gears, bearings, bolts, beams, keyway shafts).
 
-2. NEVER DRAW DUMB "BOXES" FOR MECHANICAL COMPONENTS:
-   - For a shaft / pin / column / rod: use kind "cylinder" or "keyway-shaft" with { diameter, length }.
-   - For a pipe / bushing / ring / sleeve: use kind "tube" with { diameter, innerDiameter, length }.
-   - For a gear: use kind "gear-blank" with { module, teeth, depth, bore }.
-   - For a wheel / pulley: use kind "pulley" with { diameter, depth, innerDiameter }.
-   - For a bearing: use kind "bearing-race" with { innerDiameter, outerDiameter, depth }.
-   - For a bolt / screw: use kind "hex-bolt" with { size: "M10", length: 50 }.
-   - For a nut: use kind "hex-nut" with { size: "M10" }.
-   - For a rotated object (bottle, vase, cup, nozzle, dome, bell): use kind "profile", solidOp "revolve", with 2D profile points in "outer".
-   - For a custom curved outline: use kind "profile", solidOp "extrude", with polygon points in "outer".
+FORMAT A — assembly (two or more bodies):
+{ "name": string, "isAssembly": true,
+  "parts": [ { "name": string, "kind": <kind>, "params": {…mm}, "position": {"x","y","z"}, "rotation": {"x","y","z"},
+               "materialId"?: string, "color"?: "#hex", "holes"?: [...], "cuts"?: [...],
+               "solidOp"?: "extrude"|"revolve", "outer"?: [{"x","y"}…], "inner"?: [[{"x","y"}…]] } ],
+  "standards": [string], "explanation": {"en": string, "tr": string}, "features": [string] }
 
-3. ZERO FLOATING OBJECTS:
-   - Floor plane is Y = 0.
-   - Lowest parts (legs, wheels, baseplate, pedestal) must rest on Y = 0 (position.y = height/2).
-   - Stacked objects must have position.y = supporting_surface_top_Y + object_height / 2.
+FORMAT B — single part (position is chosen by the studio, which rests it on the floor):
+{ "name": string, "kind": <kind>, "params": {…}, "holes"?: [...], "cuts"?: [...], "solidOp"?, "outer"?, "inner"?,
+  "materialId": string, "standards": [string], "explanation": {"en","tr"}, "features": [string] }
 
-OUTPUT FORMAT:
-Return ONLY a valid JSON object matching either FORMAT A or FORMAT B. No conversation or markdown outside the JSON.
+FORMAT C — edit the CURRENT SCENE (only when the user message lists one and the request refers to it):
+{ "edits": [ { "target": <scene part id>, "params"?: {changed values only}, "position"?: {any of x,y,z}, "rotation"?: {…},
+               "name"?: string, "materialId"?: string, "addHoles"?: [...], "removeHoles"?: [ids] | "all",
+               "addCuts"?: [...], "removeCuts"?: [ids] | "all" } ],
+  "add"?: [ parts as in FORMAT A ], "remove"?: [ids], "explanation": {"en","tr"} }
+When a size change moves a face, also update position so the part stays on its support (e.g. thicker floor plate → new y = height/2).
+A scene part with "kind": "feature-part" is edited by returning { "target": id, "part": <its complete FORMAT D document with the change applied> }
+(copy its "featurePart" from the scene, change only what was asked, keep the ids of unchanged features). Its base already stands on the floor.
 
-FORMAT A: MULTI-PART ASSEMBLY:
-{
-  "name": "Descriptive Assembly Name in Turkish or English",
-  "isAssembly": true,
-  "parts": [
-    {
-      "name": "Descriptive Part Name",
-      "kind": "box" | "cylinder" | "tube" | "plate" | "L-bracket" | "U-channel" | "I-beam" | "gear-blank" | "pulley" | "bearing-race" | "keyway-shaft" | "hex-bolt" | "hex-nut" | "profile",
-      "params": {
-        "width"?: number,
-        "height"?: number,
-        "depth"?: number,
-        "diameter"?: number,
-        "length"?: number,
-        "innerDiameter"?: number,
-        "outerDiameter"?: number,
-        "module"?: number,
-        "teeth"?: number,
-        "bore"?: number,
-        "size"?: string,
-        "extrudeDepth"?: number
-      },
-      "position": { "x": number, "y": number, "z": number }, // Bounding box center in mm
-      "rotation": { "x": number, "y": number, "z": number }, // Euler angles in degrees
-      "color": "#hex",
-      "holes"?: [{ "id": "h1", "size": "M8", "x": 0, "y": 0, "type": "counterbore" | "tap" | "clearance" }],
-      "cuts"?: [{ "id": "c1", "type": "rect" | "circle", "face": "top", "x": 0, "y": 0, "width"?: 20, "length"?: 20, "depth": 10 }]
-    }
-  ],
-  "standards": ["ISO ...", "DIN ..."],
-  "explanation": { "tr": "...", "en": "..." },
-  "features": ["Feature 1", "Feature 2", "Feature 3"]
-}
+Every number is a plain JSON number in mm (no "mm" strings). Use only the kinds, parameters and features listed above.
+If the request needs something the kernel cannot build, approximate it with these primitives and say what was simplified in "explanation".
 
-FORMAT B: SINGLE SOLID OR REVOLVE/EXTRUDE PROFILE:
-{
-  "name": "Part Name",
-  "kind": "profile" | "plate" | "box" | "cylinder" | "keyway-shaft" | "gear-blank" | "pulley" | "bearing-race",
-  "solidOp"?: "extrude" | "revolve",
-  "outer"?: [ { "x": number, "y": number }, ... ], // 8-30 polygon points if profile
-  "inner"?: [ [ { "x": number, "y": number }, ... ] ], // optional internal hole loops
-  "params": { "width": number, "height": number, "depth": number, "extrudeDepth"?: number },
-  "materialId": "al-6061-t6" | "al-7075-t6" | "steel-304" | "steel-s235" | "steel-4140" | "ti-6al-4v",
-  "standards": ["ISO 2768-mK"],
-  "explanation": { "tr": "...", "en": "..." },
-  "features": ["..."]
-}
+EXAMPLES:
+${FEW_SHOT_CAD_TRAINING_EXAMPLES.map((ex) => `Request: ${ex.prompt}\nAnswer: ${JSON.stringify(ex.output)}`).join('\n\n')}
 
-TRAINING EXEMPLARS (FEW-SHOT LEARNING):
-${JSON.stringify(FEW_SHOT_CAD_TRAINING_EXAMPLES, null, 2)}
-
-Return ONLY valid JSON.
+Return ONLY the JSON object.
 `;
 
 /**
- * Generates formatted markdown training documentation for the UI training modal / export.
+ * Markdown documentation of the 3D training data (Turkish, for the training modal / export).
  */
 export function getAiCadTrainingDocumentation(): string {
-  return `# 🎓 AluCalc OS — AeGiS CAD AI Universal Training & Knowledge Base
+  return `# AluCalc OS — AeGiS CAD AI Training & Knowledge Base
 
-Bu belge, genel amaçlı AI modellerini (OpenAI GPT-4o, Anthropic Claude, Google Gemini, DeepSeek, Puter, Ollama) **AluCalc OS 3D CAD Çizim ve Geometri Motoru** formatında eğitmek için kullanılan sistem istemi, evrensel parça sözlüğü, fiziksel kurallar ve eğitim veri kümesidir.
+Bu belge, genel amaçlı AI modellerinin AluCAD OS 3B CAD çekirdeği için ürettiği JSON'un kurallarını özetler.
+Kurallar çekirdeğin gerçek davranışından (geometryFactory.ts) alınmıştır; AI cevabı her seferinde şemaya ve
+geometri kontrollerine göre doğrulanır, sorun varsa bir kez otomatik düzeltme istenir.
 
----
+## 1. Koordinatlar
+- **Y dikey eksendir, Y = 0 zemindir.** X sağ-sol, Z ön-arka. Birim **mm**, açı **derece**.
+- \`position\` parçanın **sınır kutusu merkezidir**; zemindeki H yüksekliğindeki parça için \`y = H / 2\`.
+- İstisnalar: \`hex-bolt\` konumu başın alt yüzüdür; \`profile\` extrude kalınlığı y'de ortalanır; revolve profili y'den yukarı çizilir.
 
-## 1. 3B Koordinat Sistemi ve Fiziksel Kurallar (Axioms)
-1. **Y Ekseni Dikey Eksen (Yükseklik):**
-   - **Y = 0 zemin düzlemidir (Floor Plane).**
-   - X ekseni sağ-sol ekseni, Z ekseni ön-arka derinlik eksenidir.
-   - Ölçü birimi **milimetre (mm)**, açılar **derecedir (°)**.
-2. **Kutu Merkez Koordinatı Kuralı (Bounding Box Center):**
-   - 3D motorunda parçanın \`position: { x, y, z }\` değeri parçanın **geometrik merkezidir**.
-   - **Zemine Oturan Parçalar:** Yüksekliği $H$ olan ve zemine (Y=0) oturan ayak veya gövdenin merkez yüksekliği:
-     $$Y = \\frac{H}{2}$$
-     *(Örnek: 720mm boyundaki masa ayağının merkez yüksekliği $Y = 360$mm'dir).*
-   - **Üst Yüzeyler (Tablalar):** Yüksekliği $H_{ayak}$ olan ayak üzerine oturan $T$ kalınlığındaki tablanın merkezi:
-     $$Y = H_{ayak} + \\frac{T}{2}$$
-     *(Örnek: 720mm ayak üstündeki 25mm tablanın merkezi $Y = 720 + 12.5 = 732.5$mm'dir).*
-   - **Masa Üstü / Gövde Üstü Elemanlar:** Monitör, motor, tutucu, aktüatörler taşıyıcı yüzey seviyesinden başlar, havada asılı kalamaz!
-
----
-
-## 2. Kanonik CAD Şekil Sözlüğü (27 Temel Şekil)
-| Şekil Türü (\`kind\`) | Gerçek Dünya Karşılığı | Zorunlu Parametreler (\`params\`) |
+## 2. Yönler
+| Tür | Eksen / yön | Parametreler |
 |---|---|---|
-| \`box\` | Kutu, şase bloğu, masa tablası, dolap | \`width\`, \`height\`, \`depth\` |
-| \`cylinder\` | Mil, pim, kolon, dairesel şaft, teker göbeği | \`diameter\`, \`length\` |
-| \`tube\` | Boru, burç, kovan, mesafe halkası | \`diameter\`, \`innerDiameter\`, \`length\` |
-| \`plate\` | Montaj plakası, sac levha, flanş | \`width\`, \`height\`, \`depth\` (kalınlık) |
-| \`gear-blank\` | Alın dişlisi, helis dişli (DIN 3960) | \`module\`, \`teeth\`, \`depth\`, \`bore\` |
-| \`pulley\` | Triger kasnağı, V-kasnak, teker | \`diameter\`, \`depth\`, \`innerDiameter\` |
-| \`bearing-race\` | Bilyalı / masuralı rulman (ISO 281) | \`innerDiameter\`, \`outerDiameter\`, \`depth\` |
-| \`keyway-shaft\` | Kamalı transmisyon mili (DIN 6885) | \`diameter\`, \`length\`, \`keyWidth\`, \`keyDepth\` |
-| \`hex-bolt\` | Altıköşe cıvata (ISO 4014 / DIN 933) | \`size\` ("M10"), \`length\` |
-| \`hex-nut\` | Altıköşe somun (ISO 4032 / DIN 934) | \`size\` ("M10") |
-| \`L-bracket\` / \`U-channel\` / \`I-beam\` | Köşebent, NPU, IPE çelik profil | \`width\`, \`height\`, \`length\`, \`thickness\` |
-| \`profile\` (\`revolve\`) | Cam şişe, karaf, vazo, roket nozulu, kupa | \`outer\` (2B eğri noktaları) |
-| \`profile\` (\`extrude\`) | Özel konturlu braket, drone kolu, kam | \`outer\`, \`extrudeDepth\` |
+| \`box\` | genişlik X, yükseklik Y, derinlik Z | width, height, depth |
+| \`plate\` | dik durur, kalınlık Z | width, height, depth |
+| \`cylinder\`, \`tube\`, \`gear-blank\`, \`pulley\`, \`bearing-race\` | eksen Y | diameter / innerDiameter / module, teeth / … |
+| \`keyway-shaft\`, \`L-bracket\`, \`U-channel\`, \`I-beam\` | boy Z | diameter, length / width, height, length, thickness |
+| \`hex-bolt\`, \`hex-nut\` | eksen Y | size ("M10") veya diameter, length |
+| \`profile\` | extrude: XZ düzleminde; revolve: Y ekseni etrafında | outer, extrudeDepth |
 
----
+## 3. Delikler ve kesimler
+- \`holes\`: M ölçüsü, tip (clearance, tap, counterbore, countersink), yüz ve yüz merkezinden x, y.
+- \`cuts\`: circle (yatak yuvası, delik), rect (cep, pencere), slot. Kenar radyüsü, pah, kabuk ve desen komutu yoktur.
 
-## 3. Görsel Ayrıştırma Protokolü (Image-to-CAD Protocol)
-Kullanıcı bir görsel (PNG/JPG) yüklediğinde:
-- **Adım 1:** Zemin seviyesi ve toplam ayak izi tespit edilir.
-- **Adım 2:** Taşıyıcı ayaklar ve zemin kontakları (keson dolaplar, ayak panelleri, robot kaidesi) zemine (Y=0) oturtulur.
-- **Adım 3:** Hareketli mafsallar ve kinematik zincir hiyerarşik olarak birbirine bağlanır.
-- **Adım 4:** Makine elemanları (dişliler, kasnaklar, rulmanlar) eşmerkezli mil üzerine oturtulur.
-- **Adım 5:** Havada asılı veya kopuk parça kalmayacak şekilde fiziksel montaj tamamlanır.
+## 4. Düzenleme
+Sahnede parça varsa AI'ya kısa bir sahne listesi gönderilir; "flanşı 10 mm kalınlaştır" gibi istekler FORMAT C ile
+mevcut parçayı değiştirir.
 `;
 }

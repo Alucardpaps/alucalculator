@@ -18,7 +18,7 @@ export const DYN_LIGHTING_TROFFER: DynamicBlockDef = {
     category: 'Electrical',
     subcategory: 'Lighting & Reflected Ceiling',
     subcategoryTr: 'Aydınlatma ve Asma Tavan Planı',
-    description: 'AutoCAD-grade parametric ceiling luminaire: 600x600, 300x1200, dynamic matrix arraying, and emergency battery backup.',
+    description: 'Professional-grade parametric ceiling luminaire: 600x600, 300x1200, dynamic matrix arraying, and emergency battery backup.',
     descriptionTr: '600x600, 300x1200 modüllü, acil aydınlatma kitli ve matris çoğaltmalı dinamik tavan aydınlatma armatürü.',
     icon: '💡',
     citation: {

@@ -148,7 +148,7 @@ export function DesignContextMenu({
             <span className="flex items-center gap-2">
               <Box size={14} className="text-cyan-400 group-hover:scale-110 transition-transform" />
               <span className="text-xs font-bold text-[var(--ink)] group-hover:text-cyan-300">
-                {t12(language, 'Edit in Part Studio', 'Part Studio ile Düzenle')}
+                {t12(language, 'Edit in Part Modeler', 'Parça Modelleyici ile Düzenle')}
               </span>
             </span>
             <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-cyan-400 text-slate-950">STUDIO</span>
@@ -177,44 +177,8 @@ export function DesignContextMenu({
                   <span>📐</span>
                   <span>{t12(language, 'Edit Bends & Flanges', 'Bükümleri & Sacı Düzenle')}</span>
                 </span>
-                <span className="text-[9px] font-mono font-bold bg-cyan-400 text-slate-950 px-1.5 py-0.2 rounded">
-                  MODAL
-                </span>
               </button>
 
-              {/* 2. Press Brake Simulation */}
-              <button
-                type="button"
-                onClick={() => {
-                  const spec = activePart.params.sheetMetalSpec;
-                  useDesignStore.getState().openSheetMetalModal(activePart.id, spec, 'pressbrake');
-                  onClose();
-                }}
-                className="w-full px-2.5 py-1.5 rounded text-left bg-[var(--bg-1)] hover:bg-cyan-950/60 text-slate-200 hover:text-cyan-300 border border-white/5 font-semibold text-[11px] flex items-center justify-between transition-all cursor-pointer"
-              >
-                <span className="flex items-center gap-1.5">
-                  <span>🚜</span>
-                  <span>{t12(language, 'Press Brake Bending Sim', 'Abkant Pres Büküm Simülasyonu')}</span>
-                </span>
-                <span className="text-[8.5px] font-mono text-cyan-400">VDI 3389</span>
-              </button>
-
-              {/* 3. Holes, Cutouts & Sünme (Distortion) Analysis */}
-              <button
-                type="button"
-                onClick={() => {
-                  const spec = activePart.params.sheetMetalSpec;
-                  useDesignStore.getState().openSheetMetalModal(activePart.id, spec, 'cutouts');
-                  onClose();
-                }}
-                className="w-full px-2.5 py-1.5 rounded text-left bg-[var(--bg-1)] hover:bg-cyan-950/60 text-slate-200 hover:text-cyan-300 border border-white/5 font-semibold text-[11px] flex items-center justify-between transition-all cursor-pointer"
-              >
-                <span className="flex items-center gap-1.5">
-                  <span>🕳️</span>
-                  <span>{t12(language, 'Holes & Distortion (Sünme)', 'Delikler & Sünme Analizi')}</span>
-                </span>
-                <span className="text-[8.5px] font-mono text-amber-400">DIN 6935</span>
-              </button>
 
               {/* 4. Export Flat Pattern DXF */}
               <button
@@ -387,7 +351,7 @@ export function DesignContextMenu({
               onClose();
             }}
             className="w-full px-3 py-1.5 text-left hover:bg-[var(--bg-2)] hover:text-amber-300 flex items-center justify-between text-[var(--ink)] transition-colors group"
-            title={t12(language, 'Edit this part in assembly context (Inventor style)', 'Bu parçayı montaj içinde düzenle (Inventor stili)')}
+            title={t12(language, 'Edit this part in assembly context', 'Bu parçayı montaj içinde düzenle')}
           >
             <span className="flex items-center gap-2">
               <span className="text-amber-400 text-xs">🔧</span>
@@ -632,7 +596,7 @@ export function DesignContextMenu({
           className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] hover:text-[var(--cyan)] text-left text-[11px] font-mono text-[var(--alu)] transition-colors flex items-center gap-1.5"
         >
           <span>⬆️</span>
-          <span>Top (Üst)</span>
+          <span>{t12(language, 'Top', 'Top (Üst)')}</span>
         </button>
 
         <button
@@ -644,7 +608,7 @@ export function DesignContextMenu({
           className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] hover:text-[var(--cyan)] text-left text-[11px] font-mono text-[var(--alu)] transition-colors flex items-center gap-1.5"
         >
           <span>➡️</span>
-          <span>Front (Ön)</span>
+          <span>{t12(language, 'Front', 'Front (Ön)')}</span>
         </button>
 
         <button
@@ -656,7 +620,7 @@ export function DesignContextMenu({
           className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] hover:text-[var(--cyan)] text-left text-[11px] font-mono text-[var(--alu)] transition-colors flex items-center gap-1.5"
         >
           <span>↗️</span>
-          <span>Right (Sağ)</span>
+          <span>{t12(language, 'Right', 'Right (Sağ)')}</span>
         </button>
       </div>
 

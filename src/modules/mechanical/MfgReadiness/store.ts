@@ -36,11 +36,8 @@ export const useMfgStore = create<MfgState>((set, get) => ({
     analyze: () => {
         set({ isAnalyzing: true });
 
-        // Simulate minor async to feel like deep geometry analysis
-        setTimeout(() => {
-            const { input } = get();
-            const { result, metadata } = MfgReadinessEngine.analyze(input);
-            set({ result, metadata, isAnalyzing: false });
-        }, 600);
+        const { input } = get();
+        const { result, metadata } = MfgReadinessEngine.analyze(input);
+        set({ result, metadata, isAnalyzing: false });
     }
 }));

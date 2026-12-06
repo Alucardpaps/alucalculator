@@ -82,7 +82,7 @@ const IntelligenceDashboard = () => {
         {/* Header */}
         <header className="flex justify-between items-end border-b border-white/10 pb-6">
           <div>
-            <h1 className="text-4xl font-bold tracking-tighter bg-gradient-to-r from-cyan-400 to-blue-500 bg-clip-text text-transparent">
+            <h1 className="text-4xl font-bold tracking-tighter text-[var(--ink)]">
               AluCalc Autonomous Core
             </h1>
             <p className="text-white/40 mt-1 font-medium tracking-wide">PHASE 5.4 | SELF-CONSTRUCTING ENGINEERING INTELLIGENCE</p>

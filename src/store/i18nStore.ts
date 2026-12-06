@@ -73,21 +73,36 @@ function syncLanguageAcrossStores(lang: Language) {
 const STORAGE_KEY = 'alucalc-i18n-storage';
 const LANGUAGES: Language[] = ['en', 'tr', 'de', 'es', 'fr', 'it', 'pt', 'ru', 'zh', 'ja', 'ko', 'ar'];
 
+/** First supported language in the browser / OS preference list (navigator.languages). */
+function systemLanguage(): Language | null {
+    if (typeof navigator === 'undefined') return null;
+    const prefs = navigator.languages?.length ? navigator.languages : [navigator.language];
+    for (const pref of prefs) {
+        const code = (pref || '').slice(0, 2).toLowerCase() as Language;
+        if (LANGUAGES.includes(code)) return code;
+    }
+    return null;
+}
+
 /** Persisted language read before hydration, so its string table starts loading at once. */
 let deferredLanguage: Language | null = null;
+/** Language to start in when the user never picked one: the system language. */
+let initialLanguage: Language | null = null;
 if (typeof window !== 'undefined') {
     try {
         const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || 'null')?.state?.language;
-        if (LANGUAGES.includes(saved)) void loadT12(saved);
+        initialLanguage = LANGUAGES.includes(saved) ? null : systemLanguage();
+        const start = LANGUAGES.includes(saved) ? saved : initialLanguage;
+        if (start) void loadT12(start);
     } catch {
-        // storage unavailable: English until the user picks a language
+        initialLanguage = systemLanguage();
     }
 }
 
 let languageRequest = 0;
 
-/** Turkish renders at once: nearly every string carries its Turkish text inline. */
-const canApplyNow = (lang: Language) => lang === 'tr' || isT12Ready(lang);
+/** A language applies once its string table is loaded. Turkish used to skip this (inline text), but table-only Turkish strings (t12(lang, en) without an inline tr) would then render in English until a re-render. */
+const canApplyNow = (lang: Language) => isT12Ready(lang);
 
 export const useI18nStore = create<I18nState>()(
     persist(
@@ -123,8 +138,9 @@ export const useI18nStore = create<I18nState>()(
                 return { ...current, ...(persisted as object) };
             },
             onRehydrateStorage: () => (state) => {
-                const lang = deferredLanguage ?? state?.language;
+                const lang = deferredLanguage ?? initialLanguage ?? state?.language;
                 deferredLanguage = null;
+                initialLanguage = null;
                 if (state && lang) state.setLanguage(lang);
             }
         }

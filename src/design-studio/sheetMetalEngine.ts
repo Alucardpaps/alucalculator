@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Evaluator, Brush, SUBTRACTION } from 'three-bvh-csg';
 import { parseDxfContent } from '@/utils/dxfParser';
+import { cachedCsg, geometryFingerprint } from './csgCache';
 
 export type SheetMetalEdgeType =
   | 'end'            // Uç Kenar (Devam eden büküm)
@@ -72,6 +73,8 @@ export interface SheetMetalBendRow {
   flangeWidth?: number; // z (mm)
   offsetEnd?: number;   // x (mm)
   /** Köşe / Kenar yırtılma boşaltması (Relief Cut) genişliği (varsayılan: t veya 1.5mm) */
+  /** Relief shape where a partial flange meets a wider flange: rectangular, obround, tear (slit) or none. */
+  reliefType?: 'rectangular' | 'obround' | 'tear' | 'none';
   reliefWidth?: number;
   reliefDepth?: number;
 }
@@ -410,7 +413,8 @@ export function lookupSheetMetalKFactor(
   kTable: SheetMetalKRow[] = DEFAULT_DIN6935_K_TABLE
 ): number {
   const safeRt = Math.max(0, rtRatio);
-  const row = kTable.find((r) => safeRt >= r.rtMin && safeRt < r.rtMax);
+  // rtMax is null after a JSON round trip of Infinity: treat it as open-ended
+  const row = kTable.find((r) => safeRt >= r.rtMin && safeRt < (r.rtMax ?? Infinity));
   return row ? row.k : 0.50;
 }
 
@@ -1396,6 +1400,16 @@ export function applySheetMetalCutoutsCSG(
   if (!spec.cutouts || spec.cutouts.length === 0) {
     return baseGeom;
   }
+  // content-keyed cache: the same folded body and spec give the same punched result
+  const key = `sm-cutouts|${geometryFingerprint(baseGeom)}|${unfoldProgress01}|${JSON.stringify(spec)}`;
+  return cachedCsg(key, () => evaluateSheetMetalCutouts(baseGeom, spec, unfoldProgress01)) ?? baseGeom;
+}
+
+function evaluateSheetMetalCutouts(
+  baseGeom: THREE.BufferGeometry,
+  spec: SheetMetalSpec,
+  unfoldProgress01: number,
+): THREE.BufferGeometry | null {
 
   const t = Math.max(0.4, spec.thickness || 2);
   const L = Math.max(1, spec.length || 120);
@@ -1410,7 +1424,7 @@ export function applySheetMetalCutoutsCSG(
     let currentBrush = new Brush(baseGeom);
     currentBrush.updateMatrixWorld();
 
-    spec.cutouts.forEach((cutout, idx) => {
+    (spec.cutouts ?? []).forEach((cutout, idx) => {
       const def = deformations[idx];
       const targetFlangeIdx = cutout.flangeIndex ?? 0;
       const targetSeg = contour.segments.find(
@@ -1587,7 +1601,7 @@ export function applySheetMetalCutoutsCSG(
     return finalGeom;
   } catch (err) {
     console.warn('[applySheetMetalCutoutsCSG fallback to solid]:', err);
-    return baseGeom;
+    return null;
   }
 }
 

@@ -11,6 +11,7 @@
 import { Command } from '../types';
 import { Point, createGearEntity } from '../../kernel/types';
 import { useCadStore } from '../../store/cadStore';
+import { cadPrompt } from '../cadPrompt';
 
 export interface GearParams {
     module: number;
@@ -38,7 +39,7 @@ export class GearTool implements Command {
     }
 
     private updatePrompt(): void {
-        const newPrompt = `⚙️ Evolvent Dişli (m=${this.params.module}, z=${this.params.teethCount}) — Yerleştirmek için tıklayın (ESC ile çıkış):`;
+        const newPrompt = cadPrompt('⚙️ Involute gear (m={m}, z={z}) — click to place (ESC to exit):', { m: this.params.module, z: this.params.teethCount });
         const current = useCadStore.getState();
         if (current.commandPrompt !== newPrompt || current.commandState !== 'AWAITING_POINT') {
             useCadStore.setState({
@@ -74,7 +75,7 @@ export class GearTool implements Command {
     onValueInput(value: string): void {
         const num = parseFloat(value);
         if (isNaN(num) || num <= 0) {
-            useCadStore.setState({ commandPrompt: 'Geçersiz değer. Pozitif bir sayı girin:' });
+            useCadStore.setState({ commandPrompt: cadPrompt('Invalid value. Enter a positive number:') });
             return;
         }
 
@@ -82,7 +83,7 @@ export class GearTool implements Command {
             this.params.module = num;
             this.step = 'TEETH';
             useCadStore.setState({
-                commandPrompt: `Diş Sayısı (z, mevcut: ${this.params.teethCount}):`,
+                commandPrompt: cadPrompt('Number of teeth (z, current: {z}):', { z: this.params.teethCount }),
             });
         } else if (this.step === 'TEETH') {
             this.params.teethCount = Math.max(6, Math.round(num));
@@ -146,7 +147,7 @@ export class GearTool implements Command {
         store.addEntity(entity);
 
         useCadStore.setState({
-            commandPrompt: `✅ Dişli (m=${this.params.module}, z=${this.params.teethCount}) yerleştirildi. Yeni dişli için tıklayın veya ESC:`,
+            commandPrompt: cadPrompt('✅ Gear (m={m}, z={z}) placed. Click for a new gear or press ESC:', { m: this.params.module, z: this.params.teethCount }),
             commandState: 'AWAITING_POINT',
             previewEntity: null
         });

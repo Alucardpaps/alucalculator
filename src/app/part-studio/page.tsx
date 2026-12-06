@@ -1,12 +1,6 @@
-import type { Metadata } from 'next';
-import PartStudioClient from './PartStudioClient';
+import { redirect } from 'next/navigation';
 
-export const metadata: Metadata = {
-  title: 'Part Studio — sketch-based parametric 3D modelling',
-  description: 'Sketch on Front / Top / Right planes or a face, dimension it, extrude, revolve or cut — every feature stays editable. Exports STL.',
-  alternates: { canonical: 'https://www.alucalculator.com/part-studio/' },
-};
-
-export default function PartStudioPage() {
-  return <PartStudioClient />;
+/** Old URL of the parametric part editor; it now lives at /part-modeler/. */
+export default function LegacyPartEditorRedirect() {
+  redirect('/part-modeler/');
 }

@@ -13,6 +13,7 @@ import {
     SlidersHorizontal,
     Box,
     Zap,
+    FileOutput,
 } from 'lucide-react';
 import { ThreadVisualizer } from '@/components/visualizers/ThreadVisualizer';
 import { ThreadStandardsGuide } from '@/components/visualizers/ThreadStandardsGuide';
@@ -32,10 +33,14 @@ import {
     type BoltTypeId,
     CLAMPED_MATERIALS,
 } from '@/lib/fastener/sharedEngine';
+import { usePageAdapter } from '@/lib/ai/pageAdapter';
+import { boltReading, type BoltState } from '@/lib/ai/pageAdapters';
 import { FastenerTechnicalDrawing } from './FastenerTechnicalDrawing';
 import { BoltTorqueOmniSuite } from './BoltTorqueOmniSuite';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
+import { sendBoltToDrawing } from '@/lib/fastener/sendBoltToDrawing';
+import { buildEngineMetadata } from '@/lib/calculations/engineTrace';
 import { getFastenerAssemblyStrings } from '@/locales/fastenerAssemblyUiTranslations';
 import {
     CalculatorWorkbench,
@@ -63,6 +68,7 @@ export default function FastenerAssemblyModule() {
     const lang = language;
     const t = getFastenerAssemblyStrings(language);
     const [copied, setCopied] = useState(false);
+    const [sentToDrawing, setSentToDrawing] = useState(false);
     type FastenerViewTab = 'assembly' | 'threads' | 'standards_guide' | 'k_factor_chart' | 'pcd_rivet';
     const [activeTab, setActiveTab] = useState<FastenerViewTab>('assembly');
 
@@ -285,6 +291,17 @@ export default function FastenerAssemblyModule() {
     );
 
     // Deep Visual Stress & Torque Calculations
+    // live values → parameter bus, AeGiS page context and the Bağla bar (Flow node / AeGiS run the same engine)
+    const liveReading = useMemo(
+        () =>
+            boltReading({
+                threadStandard, size, grade, muThread, muHead, yieldUtilization, alphaA, clampedMaterialId, useProof, length,
+                results: results as unknown as BoltState['results'],
+            }),
+        [threadStandard, size, grade, muThread, muHead, yieldUtilization, alphaA, clampedMaterialId, useProof, length, results],
+    );
+    usePageAdapter(liveReading);
+
     const Fm = Number(results.Fm_max ?? 0); // kN (Max assembly preload)
     const FmMin = Number(results.FM_min_kN ?? Fm / alphaA); // FM,min = FM,max / αA (VDI 2230 Table A8)
     const F0 = Fm * 1000; // N
@@ -459,6 +476,36 @@ ${cadBlock}`;
         setTimeout(() => setCopied(false), 2000);
     };
 
+    /** Stores a frozen snapshot of the calculation shown now in the drawing sheet; the drawing never recomputes it. */
+    const sendToDrawing = async () => {
+        const now = new Date(); // timestamp taken here, in the UI handler
+        const [{ useDrawingDetailsStore, drawingSheetKey }, { useDesignStore }] = await Promise.all([
+            import('@/design-studio/v2/drawingDetailsStore'),
+            import('@/design-studio/designStore'),
+        ]);
+        const pitchVal = Number(results.pitchVal ?? pitch);
+        const inputs = { threadStandard, size, pitch: pitchVal, grade, length, threadLengthB: Number(results.threadLengthB), muThread, muHead, yieldUtilization, alphaA, boltType, clampedMaterialId };
+        const metadata = buildEngineMetadata({
+            moduleName: 'bolt-torque',
+            engineVersion: 'vdi2230-assembly-1',
+            tier: 'Normative',
+            standardReference: 'VDI 2230 Blatt 1:2015 / ISO 898-1',
+            methodologyCitation: 'VDI 2230 Blatt 1:2015 §5.4 tightening torque, Table A8 alphaA; ISO 898-1 property classes',
+            assumptions: [`alphaA = ${alphaA}`, `muG = ${muThread}, muK = ${muHead}`],
+            input: inputs,
+            result: results,
+        });
+        const designation = `${size}×${pitchVal} × ${length} ${stdSpec.boltCurrent}-${grade}`;
+        sendBoltToDrawing(
+            useDrawingDetailsStore.getState(),
+            drawingSheetKey(useDesignStore.getState().projectName, 'all'),
+            { kind: 'bolt', designation, threadMajor: Number(results.d_nom), pitch: pitchVal, threadLength: Number(results.threadLengthB) },
+            { results, inputs, designation, muThread, muHead, alphaA, grade, metadata, now },
+        );
+        setSentToDrawing(true);
+        setTimeout(() => setSentToDrawing(false), 2500);
+    };
+
     const reset = () => {
         setBoltType('hex_bolt');
         setClampedMaterialId('steel_s235');
@@ -541,7 +588,7 @@ ${cadBlock}`;
                                         }`}
                                     >
                                         <div className="text-[10px] font-semibold truncate">{btn.label}</div>
-                                        <div className="text-[8.5px] font-mono text-[var(--muted)] truncate">{btn.std}</div>
+                                        <div className="text-[9px] font-mono text-[var(--muted)] truncate">{btn.std}</div>
                                     </button>
                                 );
                             })}
@@ -666,7 +713,7 @@ ${cadBlock}`;
                                 </option>
                             ))}
                         </select>
-                        <div className="mt-1 text-[9.5px] text-[var(--muted)] font-mono">
+                        <div className="mt-1 text-[10px] text-[var(--muted)] font-mono">
                             {t12(
                                 lang,
                                 `${results.clampedMaterialSource || 'VDI 2230-1:2015 Table A9'}: limiting surface pressure pG under head and nut. Where no embedding is acceptable, keep pM below ~70 % of pG.`,
@@ -1029,7 +1076,7 @@ ${cadBlock}`;
                                 <div className="font-bold uppercase tracking-wider text-[11px] text-[var(--warn)]">
                                     {t12(language, 'VDI 2230 Scope Advisory: Out of Standard Range', 'VDI 2230 Kapsam Uyarısı: Standart Sınırları Dışında')}
                                 </div>
-                                <p className="mt-0.5 text-[11.5px] text-[var(--ink)] leading-relaxed font-sans">
+                                <p className="mt-0.5 text-[12px] text-[var(--ink)] leading-relaxed font-sans">
                                     {results.validityWarning || t12(
                                         language,
                                         `Bolt nominal diameter d = ${results.d_nom} mm is outside standard scope (4 mm ≤ d ≤ 39 mm). Calculations are extrapolated deterministically; engineering verification is recommended.`,
@@ -1218,7 +1265,7 @@ ${cadBlock}`;
                                                 <span>M₁ {((M1 / (MA || 1)) * 100).toFixed(0)}%</span>
                                             </div>
                                             <div className="text-[var(--ink)] font-bold mt-0.5 truncate">{formatEngineeringValue(M1, 1)} N·m</div>
-                                            <div className="text-[8.5px] text-[var(--muted)] truncate">{t12(language, 'Pitch stretch', 'Paso uzama')}</div>
+                                            <div className="text-[9px] text-[var(--muted)] truncate">{t12(language, 'Pitch stretch', 'Paso uzama')}</div>
                                         </div>
                                         <div className="rounded border border-[var(--warn)]/20 bg-[var(--warn)]/5 p-1.5">
                                             <div className="flex items-center gap-1 text-[var(--warn)] font-bold">
@@ -1226,7 +1273,7 @@ ${cadBlock}`;
                                                 <span>M₂ {((M2 / (MA || 1)) * 100).toFixed(0)}%</span>
                                             </div>
                                             <div className="text-[var(--ink)] font-bold mt-0.5 truncate">{formatEngineeringValue(M2, 1)} N·m</div>
-                                            <div className="text-[8.5px] text-[var(--muted)] truncate">{t12(language, 'Thread μ', 'Diş sürtünme')}</div>
+                                            <div className="text-[9px] text-[var(--muted)] truncate">{t12(language, 'Thread μ', 'Diş sürtünme')}</div>
                                         </div>
                                         <div className="rounded border border-[var(--cyan)]/20 bg-[var(--cyan)]/5 p-1.5">
                                             <div className="flex items-center gap-1 text-[var(--cyan)] font-bold">
@@ -1234,10 +1281,10 @@ ${cadBlock}`;
                                                 <span>M₃ {((M3 / (MA || 1)) * 100).toFixed(0)}%</span>
                                             </div>
                                             <div className="text-[var(--ink)] font-bold mt-0.5 truncate">{formatEngineeringValue(M3, 1)} N·m</div>
-                                            <div className="text-[8.5px] text-[var(--muted)] truncate">{t12(language, 'Head μ', 'Kafa sürtünme')}</div>
+                                            <div className="text-[9px] text-[var(--muted)] truncate">{t12(language, 'Head μ', 'Kafa sürtünme')}</div>
                                         </div>
                                     </div>
-                                    <div className="flex items-center justify-between pt-1 border-t border-[var(--line)] text-[9.5px] font-mono text-[var(--muted)]">
+                                    <div className="flex items-center justify-between pt-1 border-t border-[var(--line)] text-[10px] font-mono text-[var(--muted)]">
                                         <span>{t12(language, 'VDI 2230 Decomposition:', 'VDI 2230 Ayrışımı:')}</span>
                                         <span className="text-[var(--ink)]">
                                             <strong className="text-[var(--warn)]">MG</strong> (M₁+M₂) = {formatEngineeringValue(results.MG ?? (M1 + M2), precision)} N·m · <strong className="text-[var(--cyan)]">MK</strong> (M₃) = {formatEngineeringValue(results.MK ?? M3, precision)} N·m
@@ -1294,11 +1341,11 @@ ${cadBlock}`;
                                                     <div key={asm.id} className="p-1.5 rounded bg-[var(--line)]/5 border border-[var(--line)] flex items-center justify-between">
                                                         <div>
                                                             <span className="font-semibold text-[var(--ink)] block">{asm.name}</span>
-                                                            <span className="text-[8.5px] text-[var(--muted)]">{asm.source}</span>
+                                                            <span className="text-[9px] text-[var(--muted)]">{asm.source}</span>
                                                         </div>
                                                         <div className="text-right">
                                                             <span className="font-bold text-[var(--cyan)] tabular-nums">{String(asm.value)}</span>
-                                                            <span className="block text-[8.5px] text-[var(--muted)]">{asm.sensitivity}</span>
+                                                            <span className="block text-[9px] text-[var(--muted)]">{asm.sensitivity}</span>
                                                         </div>
                                                     </div>
                                                 ))}
@@ -1311,7 +1358,7 @@ ${cadBlock}`;
                                 {results.headDim?.cbDia && results.headDim?.cbDepth && (
                                     <div className="rounded-xl border border-[var(--cyan)]/30 bg-[var(--cyan)]/10 p-2.5 flex items-center justify-between">
                                         <div>
-                                            <div className="text-[9.5px] font-bold uppercase tracking-wider text-[var(--cyan)] font-mono">
+                                            <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--cyan)] font-mono">
                                                 DIN 974-1 {t12(language, 'Counterbore', 'Havşa / Silindirik Yuva')}
                                             </div>
                                             <div className="text-xs font-mono text-[var(--ink)] font-semibold mt-0.5">
@@ -1350,15 +1397,24 @@ ${cadBlock}`;
                                             {copied ? <Check size={12} className="text-[var(--ok)]" /> : <Copy size={12} />}
                                             {copied ? t12(lang, 'Copied', 'Kopyalandı') : t12(lang, 'Copy CAD data', 'CAD verisini kopyala')}
                                         </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => void sendToDrawing()}
+                                            title={t12(lang, 'Stores this calculation (inputs, results, method, time) in the drawing sheet; the drawing does not recompute it', 'Bu hesabı (girdi, sonuç, yöntem, zaman) teknik resim paftasına kaydeder; resim yeniden hesaplamaz')}
+                                            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg-2)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--alu-dim)] hover:border-[var(--cyan)] hover:text-[var(--ink)] cursor-pointer"
+                                        >
+                                            {sentToDrawing ? <Check size={12} className="text-[var(--ok)]" /> : <FileOutput size={12} />}
+                                            {sentToDrawing ? t12(lang, 'Sent to drawing', 'Resme gönderildi') : t12(lang, 'Send to drawing', 'Resme gönder')}
+                                        </button>
                                     </div>
                                     <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                                         {designRows.map((row) => (
                                             <div key={row.key} className="rounded-lg border border-[var(--line)] bg-[var(--bg-1)] px-2.5 py-2 min-w-0 hover:border-[var(--cyan)]/40 transition-colors" title={`${row.key} (${row.label}): ${row.val}`}>
                                                 <div className="flex items-baseline justify-between gap-1">
                                                     <span className="font-mono text-[11px] font-bold text-[var(--cyan)]">{row.key}</span>
-                                                    <span className="truncate text-[10.5px] text-[var(--muted)] font-medium">{row.label}</span>
+                                                    <span className="truncate text-[11px] text-[var(--muted)] font-medium">{row.label}</span>
                                                 </div>
-                                                <div className="mt-1 font-mono text-[13px] sm:text-[14px] font-bold tabular-nums text-[var(--ink)] tracking-tight">{row.val}</div>
+                                                <div className="mt-1 font-mono text-[13px] sm:text-sm font-bold tabular-nums text-[var(--ink)] tracking-tight">{row.val}</div>
                                             </div>
                                         ))}
                                     </div>

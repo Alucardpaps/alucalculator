@@ -52,14 +52,14 @@ export function AcademyCourseCard({ course, t, difficultyLabel, prereqTitle, vis
 
         <div className="flex flex-wrap items-center gap-2">
           {course.isSeoGuide && (
-            <span className="flex items-center gap-1 text-[8px] font-black uppercase tracking-widest text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded">
+            <span className="flex items-center gap-1 text-[9px] font-black uppercase tracking-widest text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded">
               {t.engineeringGuide}
               {course.category && categoryLabel && (
                 <span className="text-cyan-500/70 normal-case tracking-normal font-bold">· {categoryLabel}</span>
               )}
             </span>
           )}
-          <span className={`px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-widest border ${diffClass}`}>
+          <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest border ${diffClass}`}>
             {difficultyLabel(course.difficulty)}
           </span>
           <span className="flex items-center gap-1 text-[9px] font-mono text-slate-500 uppercase">
@@ -69,7 +69,7 @@ export function AcademyCourseCard({ course, t, difficultyLabel, prereqTitle, vis
             {t.year} {course.year}
           </span>
           {course.hasLab && (
-            <span className="flex items-center gap-1 text-[8px] font-black uppercase tracking-widest text-violet-400 bg-violet-500/10 border border-violet-500/20 px-2 py-0.5 rounded">
+            <span className="flex items-center gap-1 text-[9px] font-black uppercase tracking-widest text-violet-400 bg-violet-500/10 border border-violet-500/20 px-2 py-0.5 rounded">
               <FlaskConical size={10} /> {t.interactiveLab}
             </span>
           )}
@@ -79,7 +79,7 @@ export function AcademyCourseCard({ course, t, difficultyLabel, prereqTitle, vis
           <div className="flex items-start gap-2 pt-1 border-t border-white/5">
             <GitBranch size={12} className="text-slate-600 shrink-0 mt-0.5" />
             <div className="flex flex-wrap gap-1.5">
-              <span className="text-[8px] font-bold text-slate-600 uppercase tracking-widest">{t.prerequisitesLabel}:</span>
+              <span className="text-[9px] font-bold text-slate-600 uppercase tracking-widest">{t.prerequisitesLabel}:</span>
               {course.prerequisites.map((slug) => (
                 <span key={slug} className="text-[9px] text-slate-500 bg-white/5 px-1.5 py-0.5 rounded">
                   {prereqTitle?.(slug) ?? slug}

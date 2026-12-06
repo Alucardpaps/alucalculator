@@ -2,6 +2,7 @@ import { BaseCommand } from '../BaseCommand';
 import { Point } from '../../kernel/types';
 import { useCadStore } from '../../store/cadStore';
 import { findEntityAtPoint } from '../../geometry/GeometryUtils';
+import { cadPrompt } from '../cadPrompt';
 
 /**
  * ERASE — with a selection it erases at once (handled by the processor); without one it
@@ -23,7 +24,7 @@ export class EraseTool extends BaseCommand {
         if (!entity) return;
         store.removeEntity(entity.id);
         this.erased++;
-        this.setPrompt(`Erased ${this.erased} object${this.erased === 1 ? '' : 's'}. Select more or press Enter:`);
+        this.setPrompt('Erased {n} object(s). Select more or press Enter:', { n: this.erased });
     }
 
     onValueInput(value: string): void {
@@ -34,7 +35,7 @@ export class EraseTool extends BaseCommand {
     onKeyInput(key: string): void {
         if (key === 'Enter' || key === 'Escape') {
             this.finish();
-            useCadStore.getState().setCommandPrompt(this.erased ? `Erased ${this.erased} object${this.erased === 1 ? '' : 's'}` : 'Type a command');
+            useCadStore.getState().setCommandPrompt(this.erased ? cadPrompt('Erased {n} object(s)', { n: this.erased }) : 'Type a command');
             return;
         }
         super.onKeyInput(key);

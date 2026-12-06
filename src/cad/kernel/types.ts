@@ -142,6 +142,13 @@ export interface PolylineGeometry {
     type: 'POLYLINE';
     vertices: Point[];
     closed: boolean;
+    /**
+     * Arc segments: `bulges[i]` = tan(θ/4) of the segment vertex i → i+1 (+ = CCW,
+     * DXF group code 42). Missing / 0 = straight. See kernel/polylineArcs.ts.
+     */
+    bulges?: number[];
+    /** Constant global width in drawing units (DXF group code 43); 0 / missing = hairline. */
+    width?: number;
 }
 
 export interface PointGeometry {
@@ -673,6 +680,8 @@ export type OSnapMode = 'END' | 'MID' | 'CEN' | 'INT' | 'NEA' | 'PER' | 'TAN' | 
 export interface SnapResult {
     point: Point;
     mode: OSnapMode;
+    /** For END snaps: which end of an open curve (start point vs end point marker). */
+    endpoint?: 'start' | 'end';
     entityId?: string;
 }
 // --------------------------------------------------------

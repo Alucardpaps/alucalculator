@@ -33,7 +33,7 @@ export const DYN_VEHICLE_CAR: DynamicBlockDef = {
     category: 'Civil',
     subcategory: 'Vehicles & Site Planning',
     subcategoryTr: 'Araçlar ve Çevre Düzenleme',
-    description: 'AutoCAD-grade parametric new-generation automobile block: Aerodynamic Fastback, SUV, Commercial Van, and DIN 18040 accessible parking stalls with realistic textures, wheels, brakes, and door swing envelopes.',
+    description: 'Professional-grade parametric new-generation automobile block: Aerodynamic Fastback, SUV, Commercial Van, and DIN 18040 accessible parking stalls with realistic textures, wheels, brakes, and door swing envelopes.',
     descriptionTr: 'DIN 18040 ve ISO 3833 normunda 1:1 birebir ölçülü yeni nesil elektrikli/hibrit otomobil (Sedan, SUV, Panelvan); aerodinamik yan profil, türbin jantlar, fren kaliperleri, gövde dokuları ve panoramik cam tavan.',
     icon: '🚗',
     citation: {

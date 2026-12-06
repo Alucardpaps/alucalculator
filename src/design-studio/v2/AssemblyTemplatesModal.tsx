@@ -24,7 +24,7 @@ import {
   Boxes,
 } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { STUDIO_ASSEMBLY_TEMPLATES, type StudioAssemblyTemplate } from './QuickDesignStudioTemplates';
 import { useDesignStore } from '@/design-studio/designStore';
 import { triggerCameraView } from '@/design-studio/cadCameraDispatcher';
@@ -62,8 +62,8 @@ export function AssemblyTemplatesModal({
     if (!searchQuery.trim()) return STUDIO_ASSEMBLY_TEMPLATES;
     const q = searchQuery.toLowerCase();
     return STUDIO_ASSEMBLY_TEMPLATES.filter((tpl) => {
-      const name = isTr ? tpl.nameTr.toLowerCase() : tpl.nameEn.toLowerCase();
-      const desc = isTr ? tpl.descTr.toLowerCase() : tpl.descEn.toLowerCase();
+      const name = t12(language, tpl.nameEn, tpl.nameTr).toLowerCase();
+      const desc = t12(language, tpl.descEn, tpl.descTr).toLowerCase();
       const std = tpl.standard.toLowerCase();
       const badge = tpl.badge.toLowerCase();
       return name.includes(q) || desc.includes(q) || std.includes(q) || badge.includes(q);
@@ -76,7 +76,7 @@ export function AssemblyTemplatesModal({
     tpl.build();
     onClose();
     if (onNotification) {
-      onNotification(isTr ? `⚡ ${tpl.nameTr} başarıyla yüklendi` : `⚡ Loaded ${tpl.nameEn}`);
+      onNotification(t12f(language, '⚡ Loaded {name}', '⚡ {name} başarıyla yüklendi', { name: t12(language, tpl.nameEn, tpl.nameTr) }));
     }
   };
 
@@ -170,7 +170,7 @@ export function AssemblyTemplatesModal({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-xs text-white group-hover:text-amber-300 transition-colors">
-                          {isTr ? tpl.nameTr : tpl.nameEn}
+                          {t12(language, tpl.nameEn, tpl.nameTr)}
                         </span>
 
                         <span className="px-1.5 py-0.2 rounded bg-amber-500/20 border border-amber-500/40 text-[9px] font-bold text-amber-300">
@@ -183,7 +183,7 @@ export function AssemblyTemplatesModal({
                       </div>
 
                       <p className="text-[10px] text-slate-400 mt-1 leading-relaxed font-sans">
-                        {isTr ? tpl.descTr : tpl.descEn}
+                        {t12(language, tpl.descEn, tpl.descTr)}
                       </p>
                     </div>
 

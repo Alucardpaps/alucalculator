@@ -8,6 +8,7 @@
  */
 
 import React from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useCadStore } from '../../store/cadStore';
 import {
     CheckCircle2,
@@ -22,7 +23,7 @@ import {
 } from 'lucide-react';
 
 export function ValidationPanel() {
-    const { constraints, entities } = useCadStore();
+    const { constraints, entities } = useCadStore(useShallow((s) => ({ constraints: s.constraints, entities: s.entities })));
 
     // Simplified solver stats from store (in a real app, these would be in the store)
     // For now we'll mock them or add them to the store later.

@@ -214,7 +214,7 @@ export function diagnosePartAndAssembly(
           titleTr: `Serbest Parça: "${part.name}" Montaj İlişkisi Yok`,
           descriptionEn: `Part has 6 unconstrained degrees of freedom (DOF). In CAD assemblies, all components should be mated or grounded.`,
           descriptionTr: `Parçanın 6 serbestlik derecesi de tanımsız. CAD montajlarında bileşenler bir parçaya bağlanmalı veya sabitlenmelidir.`,
-          standardCitation: 'Autodesk Inventor Assembly DOF Rules',
+          standardCitation: 'Rigid-body DOF count (6 DOF per unconstrained body)',
           autoHealAction: 'ground-part',
           autoHealLabelEn: 'Fix / Ground Part Position',
           autoHealLabelTr: 'Parçayı Sabitle (Ground)',

@@ -4,6 +4,8 @@ import React from 'react';
 import { DynamicBlockDef } from '../blocks/dynamic/types';
 import { CadEntity } from '../kernel/types';
 import { Zap, Sliders, ArrowLeftRight, ArrowUpDown, Eye, BookOpen, Layers, Scissors, ExternalLink, Check } from 'lucide-react';
+import { t12 } from '@/locales/t12';
+import { useI18nStore } from '@/store/i18nStore';
 
 interface DynamicBlockPropertiesSectionProps {
     blockDef: DynamicBlockDef;
@@ -79,6 +81,7 @@ export function DynamicBlockPropertiesSection({
     onOpenStudio,
     onExplode
 }: DynamicBlockPropertiesSectionProps) {
+    const language = useI18nStore((s) => s.language);
     const params = {
         ...blockDef.defaultValues,
         ...(entity.dynamicParams || {})
@@ -127,7 +130,7 @@ export function DynamicBlockPropertiesSection({
                     <button
                         type="button"
                         onClick={onOpenStudio}
-                        title="Dinamik Blok Görsel Stüdyosu'nda Aç"
+                        title={t12(language, 'Open in the Dynamic Block visual studio', 'Dinamik Blok Görsel Stüdyosu\'nda Aç')}
                         className="p-1 rounded bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 hover:border-cyan-400 transition-colors shrink-0"
                     >
                         <ExternalLink size={13} />
@@ -153,15 +156,15 @@ export function DynamicBlockPropertiesSection({
                         href={calcInfo.queryUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        title="Mühendislik hesaplama modülüne git (yeni sekmede canlı parametrelerle açılır)"
-                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 hover:text-cyan-100 border border-cyan-500/40 hover:border-cyan-400 transition-all text-[9.5px] font-mono group shadow-sm "
+                        title={t12(language, 'Go to the engineering calculation module (opens in a new tab with live parameters)', 'Mühendislik hesaplama modülüne git (yeni sekmede canlı parametrelerle açılır)')}
+                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 hover:text-cyan-100 border border-cyan-500/40 hover:border-cyan-400 transition-all text-[10px] font-mono group shadow-sm "
                     >
                         <div className="flex items-center gap-1.5 truncate">
                             <Zap size={12} className="text-cyan-400 group-hover:scale-110 transition-transform shrink-0" />
                             <span className="font-semibold truncate">{calcInfo.label}</span>
                         </div>
                         <div className="flex items-center gap-1 shrink-0 text-cyan-400/90 group-hover:text-cyan-300 ml-1">
-                            <span className="text-[8.5px] uppercase tracking-wider font-bold">Sayfaya Uğra</span>
+                            <span className="text-[9px] uppercase tracking-wider font-bold">{t12(language, 'Go to page', 'Sayfaya Uğra')}</span>
                             <ExternalLink size={10} />
                         </div>
                     </a>
@@ -191,7 +194,7 @@ export function DynamicBlockPropertiesSection({
                                     onChange={(e) => handleLookupSelect(lookup.id, e.target.value)}
                                     className="w-full bg-[var(--bg-1)] border border-cyan-800/50 hover:border-cyan-500/60 rounded px-2 py-1 text-slate-200 text-[10px] font-mono outline-none focus:border-cyan-400 cursor-pointer"
                                 >
-                                    <option value="" disabled>Özel Değerler (Özelleştirilmiş)</option>
+                                    <option value="" disabled>{t12(language, 'Custom values', 'Özel Değerler (Özelleştirilmiş)')}</option>
                                     {lookup.options.map(opt => (
                                         <option key={opt.id} value={opt.id}>
                                             {opt.label} {opt.standard ? `[${opt.standard}]` : ''}
@@ -230,7 +233,7 @@ export function DynamicBlockPropertiesSection({
                 <div className="space-y-1.5 pt-1 border-t border-slate-800">
                     <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400">
                         <ArrowLeftRight size={11} className="text-amber-400" />
-                        <span>Yön & Aynalama</span>
+                        <span>{t12(language, 'Direction & mirroring', 'Yön & Aynalama')}</span>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
                         {blockDef.flipParams.map(flip => {
@@ -251,7 +254,7 @@ export function DynamicBlockPropertiesSection({
                                         <Icon size={11} className={isFlipped ? 'text-amber-400' : 'text-slate-500'} />
                                         <span className="truncate">{flip.labelTr || flip.label}</span>
                                     </div>
-                                    <span className={`text-[8px] font-bold px-1 rounded ${isFlipped ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'bg-slate-800 text-slate-400'}`}>
+                                    <span className={`text-[9px] font-bold px-1 rounded ${isFlipped ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'bg-slate-800 text-slate-400'}`}>
                                         {isFlipped ? 'TERS' : 'DÜZ'}
                                     </span>
                                 </button>
@@ -266,7 +269,7 @@ export function DynamicBlockPropertiesSection({
                 <div className="space-y-2 pt-1 border-t border-slate-800">
                     <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400">
                         <Sliders size={11} className="text-cyan-400" />
-                        <span>Parametrik Ölçüler</span>
+                        <span>{t12(language, 'Parametric dimensions', 'Parametrik Ölçüler')}</span>
                     </div>
                     <div className="space-y-2">
                         {blockDef.linearParams.map(param => {
@@ -285,7 +288,7 @@ export function DynamicBlockPropertiesSection({
                                                 onChange={(e) => handleParamChange(param.id, Number(e.target.value))}
                                                 className="w-14 bg-[var(--bg-1)] border border-cyan-800/40 focus:border-cyan-400 rounded px-1 py-0.5 text-right text-cyan-300 font-mono text-[10px] outline-none"
                                             />
-                                            <span className="text-slate-500 text-[8px]">{param.unit}</span>
+                                            <span className="text-slate-500 text-[9px]">{param.unit}</span>
                                         </div>
                                     </div>
                                     <input
@@ -297,7 +300,7 @@ export function DynamicBlockPropertiesSection({
                                         onChange={(e) => handleParamChange(param.id, Number(e.target.value))}
                                         className="w-full accent-[var(--cyan)] h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer"
                                     />
-                                    <div className="flex justify-between text-[8px] text-slate-600 font-mono">
+                                    <div className="flex justify-between text-[9px] text-slate-600 font-mono">
                                         <span>{param.min} {param.unit}</span>
                                         <span>{param.max} {param.unit}</span>
                                     </div>
@@ -317,7 +320,7 @@ export function DynamicBlockPropertiesSection({
                         className="w-full flex items-center justify-center gap-1.5 px-2 py-1 rounded border border-rose-900/40 bg-rose-950/20 hover:bg-rose-900/40 text-rose-300 hover:text-rose-100 text-[9px] font-mono transition-colors"
                     >
                         <Scissors size={11} />
-                        <span>Bloku Patlat (Statik Çizgiye Dönüştür)</span>
+                        <span>{t12(language, 'Explode block (convert to static lines)', 'Bloku Patlat (Statik Çizgiye Dönüştür)')}</span>
                     </button>
                 </div>
             )}

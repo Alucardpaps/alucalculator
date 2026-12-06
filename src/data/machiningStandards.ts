@@ -6,7 +6,18 @@
  * - DIN 471 / DIN 472: hc-maschinentechnik.de (DIN 471:2011 table)
  * - DIN 912 / ISO 4762: ISO catalog values
  * - ISO 273: clearance hole series
+ *
+ * - DIN 332-1 (centre holes, forms R/A/B): d1, d2, d3, t min from the DIN 332-1 reproduction at
+ *   ostoncarbide.com ("Standard of 60° Centre Hole - Types R, A, B and C [DIN 332-1]"), retrieved
+ *   2026-12-05. Single secondary source → Scientific tier, not checked against the DIN sheet itself.
+ *   Form R radius r is not in that source and stays Heuristic.
+ * - DIN 509 (undercuts, forms E/F): r × t1, f, g, t2 and diameter ranges from two independent
+ *   reproductions that agree (zencnc.com/fachwissen/freistich, full E/F table; lineup.de, the
+ *   normal-load rows), retrieved 2026-12-05. The increased-fatigue rows come from zencnc only.
+ *   Forms G/H, z1/z2 and the 15° / 8° angles are NOT in those sources and stay Heuristic.
  */
+
+import { keywayTolerances, formatDeviation } from '@/lib/calculations/keywayTolerances';
 
 export interface RangeRow {
     min: number;
@@ -50,7 +61,8 @@ export interface ClearanceHoleRow {
     coarse: number;
 }
 
-export type KeywayFitClass = 'normal' | 'free' | 'tight';
+/** DIN 6885-1 width fit. 'free' is the legacy name of 'loose' (sliding fit H9/D10). */
+export type KeywayFitClass = 'normal' | 'tight' | 'loose' | 'free';
 
 /** DIN 6885-1 parallel key table (shaft d1 over-to ranges, mm) */
 export const DIN_6885: KeywayRow[] = [
@@ -112,11 +124,15 @@ export const DIN_6885_LENGTHS: Record<number, number[]> = {
     100: [250, 280, 315, 355, 400],
 };
 
-/** Key width tolerances (mm) - DIN 6885 / ISO 286 simplified */
-export const KEYWAY_FIT_TOLERANCES: Record<KeywayFitClass, { shaft: string; hub: string; key: string; shaftTol: [number, number]; hubTol: [number, number] }> = {
-    normal: { shaft: 'P9', hub: 'JS9', key: 'h9', shaftTol: [-0.03, 0], hubTol: [-0.02, 0.02] },
-    free: { shaft: 'D10', hub: 'H11', key: 'h9', shaftTol: [-0.05, 0], hubTol: [0, 0.06] },
-    tight: { shaft: 'N9', hub: 'P9', key: 'h9', shaftTol: [-0.02, 0], hubTol: [-0.03, 0] },
+/**
+ * Keyway width fits per DIN 6885-1 (fester Sitz P9/P9, leichter Sitz N9/JS9, Gleitsitz H9/D10);
+ * key width h9. Limit deviations: `keywayTolerances()` (ISO 286-2 tables).
+ */
+export const KEYWAY_FIT_TOLERANCES: Record<KeywayFitClass, { shaft: string; hub: string; key: string }> = {
+    normal: { shaft: 'N9', hub: 'JS9', key: 'h9' },
+    tight: { shaft: 'P9', hub: 'P9', key: 'h9' },
+    loose: { shaft: 'H9', hub: 'D10', key: 'h9' },
+    free: { shaft: 'H9', hub: 'D10', key: 'h9' },
 };
 
 /** DIN 471 shaft circlips - verified hc-maschinentechnik.de */
@@ -206,12 +222,12 @@ export const DIN_471: CirclipRow[] = [
     { d1: 135, d2: 131.0, m: 4.15, s: 4.0 },
     { d1: 140, d2: 136.0, m: 4.15, s: 4.0 },
     { d1: 145, d2: 141.0, m: 4.15, s: 4.0 },
-    { d1: 150, d2: 146.0, m: 4.15, s: 4.0 },
-    { d1: 155, d2: 151.0, m: 4.15, s: 4.0 },
-    { d1: 160, d2: 156.0, m: 4.15, s: 4.0 },
-    { d1: 165, d2: 161.0, m: 4.15, s: 4.0 },
-    { d1: 170, d2: 166.0, m: 4.15, s: 4.0 },
-    { d1: 175, d2: 171.0, m: 4.15, s: 4.0 },
+    { d1: 150, d2: 145.0, m: 4.15, s: 4.0 },
+    { d1: 155, d2: 150.0, m: 4.15, s: 4.0 },
+    { d1: 160, d2: 155.0, m: 4.15, s: 4.0 },
+    { d1: 165, d2: 160.0, m: 4.15, s: 4.0 },
+    { d1: 170, d2: 165.0, m: 4.15, s: 4.0 },
+    { d1: 175, d2: 170.0, m: 4.15, s: 4.0 },
     { d1: 180, d2: 175.0, m: 4.15, s: 4.0 },
     { d1: 185, d2: 180.0, m: 4.15, s: 4.0 },
     { d1: 190, d2: 185.0, m: 4.15, s: 4.0 },
@@ -222,11 +238,11 @@ export const DIN_471: CirclipRow[] = [
     { d1: 230, d2: 224.0, m: 5.15, s: 5.0 },
     { d1: 240, d2: 234.0, m: 5.15, s: 5.0 },
     { d1: 250, d2: 244.0, m: 5.15, s: 5.0 },
-    { d1: 260, d2: 254.0, m: 5.15, s: 5.0 },
-    { d1: 270, d2: 264.0, m: 5.15, s: 5.0 },
-    { d1: 280, d2: 274.0, m: 5.15, s: 5.0 },
-    { d1: 290, d2: 284.0, m: 5.15, s: 5.0 },
-    { d1: 300, d2: 294.0, m: 5.15, s: 5.0 },
+    { d1: 260, d2: 252.0, m: 5.15, s: 5.0 },
+    { d1: 270, d2: 262.0, m: 5.15, s: 5.0 },
+    { d1: 280, d2: 272.0, m: 5.15, s: 5.0 },
+    { d1: 290, d2: 282.0, m: 5.15, s: 5.0 },
+    { d1: 300, d2: 292.0, m: 5.15, s: 5.0 },
 ];
 
 /** DIN 472 bore circlips - verified hc-maschinentechnik.de */
@@ -303,22 +319,22 @@ export const DIN_472: CirclipRow[] = [
     { d1: 98, d2: 101.5, m: 3.15, s: 3.0 },
     { d1: 100, d2: 103.5, m: 3.15, s: 3.0 },
     { d1: 105, d2: 108.5, m: 4.15, s: 4.0 },
-    { d1: 108, d2: 111.5, m: 4.15, s: 4.0 },
-    { d1: 110, d2: 113.5, m: 4.15, s: 4.0 },
-    { d1: 112, d2: 115.5, m: 4.15, s: 4.0 },
-    { d1: 115, d2: 118.5, m: 4.15, s: 4.0 },
-    { d1: 120, d2: 123.5, m: 4.15, s: 4.0 },
-    { d1: 125, d2: 128.5, m: 4.15, s: 4.0 },
-    { d1: 130, d2: 133.5, m: 4.15, s: 4.0 },
-    { d1: 135, d2: 138.5, m: 4.15, s: 4.0 },
-    { d1: 140, d2: 143.5, m: 4.15, s: 4.0 },
+    { d1: 108, d2: 112.0, m: 4.15, s: 4.0 },
+    { d1: 110, d2: 114.0, m: 4.15, s: 4.0 },
+    { d1: 112, d2: 116.0, m: 4.15, s: 4.0 },
+    { d1: 115, d2: 119.0, m: 4.15, s: 4.0 },
+    { d1: 120, d2: 124.0, m: 4.15, s: 4.0 },
+    { d1: 125, d2: 129.0, m: 4.15, s: 4.0 },
+    { d1: 130, d2: 134.0, m: 4.15, s: 4.0 },
+    { d1: 135, d2: 139.0, m: 4.15, s: 4.0 },
+    { d1: 140, d2: 144.0, m: 4.15, s: 4.0 },
     { d1: 145, d2: 148.5, m: 4.15, s: 4.0 },
-    { d1: 150, d2: 153.5, m: 4.15, s: 4.0 },
-    { d1: 155, d2: 158.5, m: 4.15, s: 4.0 },
-    { d1: 160, d2: 163.5, m: 4.15, s: 4.0 },
-    { d1: 165, d2: 168.5, m: 4.15, s: 4.0 },
-    { d1: 170, d2: 173.5, m: 4.15, s: 4.0 },
-    { d1: 175, d2: 178.5, m: 4.15, s: 4.0 },
+    { d1: 150, d2: 155.0, m: 4.15, s: 4.0 },
+    { d1: 155, d2: 160.0, m: 4.15, s: 4.0 },
+    { d1: 160, d2: 165.0, m: 4.15, s: 4.0 },
+    { d1: 165, d2: 170.0, m: 4.15, s: 4.0 },
+    { d1: 170, d2: 175.0, m: 4.15, s: 4.0 },
+    { d1: 175, d2: 180.0, m: 4.15, s: 4.0 },
     { d1: 180, d2: 185.0, m: 4.15, s: 4.0 },
     { d1: 185, d2: 190.0, m: 4.15, s: 4.0 },
     { d1: 190, d2: 195.0, m: 4.15, s: 4.0 },
@@ -329,11 +345,11 @@ export const DIN_472: CirclipRow[] = [
     { d1: 230, d2: 236.0, m: 5.15, s: 5.0 },
     { d1: 240, d2: 246.0, m: 5.15, s: 5.0 },
     { d1: 250, d2: 256.0, m: 5.15, s: 5.0 },
-    { d1: 260, d2: 266.0, m: 5.15, s: 5.0 },
-    { d1: 270, d2: 276.0, m: 5.15, s: 5.0 },
-    { d1: 280, d2: 286.0, m: 5.15, s: 5.0 },
-    { d1: 290, d2: 296.0, m: 5.15, s: 5.0 },
-    { d1: 300, d2: 306.0, m: 5.15, s: 5.0 },
+    { d1: 260, d2: 268.0, m: 5.15, s: 5.0 },
+    { d1: 270, d2: 278.0, m: 5.15, s: 5.0 },
+    { d1: 280, d2: 288.0, m: 5.15, s: 5.0 },
+    { d1: 290, d2: 298.0, m: 5.15, s: 5.0 },
+    { d1: 300, d2: 308.0, m: 5.15, s: 5.0 },
 ];
 
 /** ISO 273 (ISO 20273:2017) clearance holes — fine / medium ("normal") / coarse series. */
@@ -385,45 +401,50 @@ export interface CenterDrillRow {
     t1?: number; // 60° ana koni derinliği (Form B)
 }
 
+/**
+ * DIN 332-1 60° centre holes. d1, d2, d3 and t (= t min) per the DIN 332-1 reproduction cited in the
+ * file header (Scientific tier, single source). Form B t1 (depth of the 60° cone alone) is not in that
+ * source and is left out; form R r stays Heuristic (not in the source).
+ */
 export const DIN_332: CenterDrillRow[] = [
-    // ── Form A: Düz 60° Punta Deliği ──
-    { type: 'A 0.5x1.06', form: 'A', d1: 0.5, d2: 1.06, t: 0.8 },
-    { type: 'A 0.8x1.7', form: 'A', d1: 0.8, d2: 1.70, t: 1.2 },
-    { type: 'A 1.0x2.12', form: 'A', d1: 1.0, d2: 2.12, t: 1.5 },
-    { type: 'A 1.25x2.65', form: 'A', d1: 1.25, d2: 2.65, t: 1.9 },
-    { type: 'A 1.6x3.35', form: 'A', d1: 1.6, d2: 3.35, t: 2.4 },
-    { type: 'A 2.0x4.25', form: 'A', d1: 2.0, d2: 4.25, t: 3.0 },
-    { type: 'A 2.5x5.3', form: 'A', d1: 2.5, d2: 5.30, t: 3.8 },
-    { type: 'A 3.15x6.7', form: 'A', d1: 3.15, d2: 6.70, t: 4.7 },
-    { type: 'A 4.0x8.5', form: 'A', d1: 4.0, d2: 8.50, t: 5.9 },
-    { type: 'A 5.0x10.6', form: 'A', d1: 5.0, d2: 10.60, t: 7.5 },
-    { type: 'A 6.3x13.2', form: 'A', d1: 6.3, d2: 13.20, t: 9.4 },
-    { type: 'A 8.0x17.0', form: 'A', d1: 8.0, d2: 17.00, t: 12.0 },
-    { type: 'A 10.0x21.2', form: 'A', d1: 10.0, d2: 21.20, t: 15.0 },
+    // ── Form A: 60° straight ──
+    { type: 'A 0.5x1.06', form: 'A', d1: 0.5, d2: 1.06, t: 1.0 },
+    { type: 'A 0.8x1.7', form: 'A', d1: 0.8, d2: 1.70, t: 1.5 },
+    { type: 'A 1.0x2.12', form: 'A', d1: 1.0, d2: 2.12, t: 1.9 },
+    { type: 'A 1.25x2.65', form: 'A', d1: 1.25, d2: 2.65, t: 2.3 },
+    { type: 'A 1.6x3.35', form: 'A', d1: 1.6, d2: 3.35, t: 2.9 },
+    { type: 'A 2.0x4.25', form: 'A', d1: 2.0, d2: 4.25, t: 3.7 },
+    { type: 'A 2.5x5.3', form: 'A', d1: 2.5, d2: 5.30, t: 4.6 },
+    { type: 'A 3.15x6.7', form: 'A', d1: 3.15, d2: 6.70, t: 5.9 },
+    { type: 'A 4.0x8.5', form: 'A', d1: 4.0, d2: 8.50, t: 7.4 },
+    { type: 'A 5.0x10.6', form: 'A', d1: 5.0, d2: 10.60, t: 9.2 },
+    { type: 'A 6.3x13.2', form: 'A', d1: 6.3, d2: 13.20, t: 11.5 },
+    { type: 'A 8.0x17.0', form: 'A', d1: 8.0, d2: 17.00, t: 14.8 },
+    { type: 'A 10.0x21.2', form: 'A', d1: 10.0, d2: 21.20, t: 18.4 },
 
-    // ── Form B: Çift / Koruyucu Havşalı (60° + 120°) Punta Deliği ──
-    { type: 'B 1.0x2.12', form: 'B', d1: 1.0, d2: 2.12, d3: 3.15, t: 1.9, t1: 1.5 },
-    { type: 'B 1.25x2.65', form: 'B', d1: 1.25, d2: 2.65, d3: 4.00, t: 2.3, t1: 1.9 },
-    { type: 'B 1.6x3.35', form: 'B', d1: 1.6, d2: 3.35, d3: 5.00, t: 2.9, t1: 2.4 },
-    { type: 'B 2.0x4.25', form: 'B', d1: 2.0, d2: 4.25, d3: 6.30, t: 3.6, t1: 3.0 },
-    { type: 'B 2.5x5.3', form: 'B', d1: 2.5, d2: 5.30, d3: 8.00, t: 4.6, t1: 3.8 },
-    { type: 'B 3.15x6.7', form: 'B', d1: 3.15, d2: 6.70, d3: 10.00, t: 5.7, t1: 4.7 },
-    { type: 'B 4.0x8.5', form: 'B', d1: 4.0, d2: 8.50, d3: 12.50, t: 7.1, t1: 5.9 },
-    { type: 'B 5.0x10.6', form: 'B', d1: 5.0, d2: 10.60, d3: 16.00, t: 9.0, t1: 7.5 },
-    { type: 'B 6.3x13.2', form: 'B', d1: 6.3, d2: 13.20, d3: 20.00, t: 11.3, t1: 9.4 },
-    { type: 'B 8.0x17.0', form: 'B', d1: 8.0, d2: 17.00, d3: 25.00, t: 14.3, t1: 12.0 },
-    { type: 'B 10.0x21.2', form: 'B', d1: 10.0, d2: 21.20, d3: 31.50, t: 18.0, t1: 15.0 },
+    // ── Form B: 60° with 120° protecting countersink ──
+    { type: 'B 1.0x2.12', form: 'B', d1: 1.0, d2: 2.12, d3: 3.15, t: 2.2 },
+    { type: 'B 1.25x2.65', form: 'B', d1: 1.25, d2: 2.65, d3: 4.00, t: 2.7 },
+    { type: 'B 1.6x3.35', form: 'B', d1: 1.6, d2: 3.35, d3: 5.00, t: 3.4 },
+    { type: 'B 2.0x4.25', form: 'B', d1: 2.0, d2: 4.25, d3: 6.30, t: 4.3 },
+    { type: 'B 2.5x5.3', form: 'B', d1: 2.5, d2: 5.30, d3: 8.00, t: 5.4 },
+    { type: 'B 3.15x6.7', form: 'B', d1: 3.15, d2: 6.70, d3: 10.00, t: 6.8 },
+    { type: 'B 4.0x8.5', form: 'B', d1: 4.0, d2: 8.50, d3: 12.50, t: 8.6 },
+    { type: 'B 5.0x10.6', form: 'B', d1: 5.0, d2: 10.60, d3: 16.00, t: 10.8 },
+    { type: 'B 6.3x13.2', form: 'B', d1: 6.3, d2: 13.20, d3: 18.00, t: 12.9 },
+    { type: 'B 8.0x17.0', form: 'B', d1: 8.0, d2: 17.00, d3: 22.40, t: 16.4 },
+    { type: 'B 10.0x21.2', form: 'B', d1: 10.0, d2: 21.20, d3: 28.00, t: 20.4 },
 
-    // ── Form R: Radyuslu Punta Deliği ──
-    { type: 'R 1.0x2.12', form: 'R', d1: 1.0, d2: 2.12, r: 2.5, t: 1.6 },
-    { type: 'R 1.25x2.65', form: 'R', d1: 1.25, d2: 2.65, r: 3.15, t: 2.0 },
-    { type: 'R 1.6x3.35', form: 'R', d1: 1.6, d2: 3.35, r: 4.0, t: 2.4 },
-    { type: 'R 2.0x4.25', form: 'R', d1: 2.0, d2: 4.25, r: 5.0, t: 3.0 },
-    { type: 'R 2.5x5.3', form: 'R', d1: 2.5, d2: 5.30, r: 6.3, t: 3.8 },
-    { type: 'R 3.15x6.7', form: 'R', d1: 3.15, d2: 6.70, r: 8.0, t: 4.7 },
-    { type: 'R 4.0x8.5', form: 'R', d1: 4.0, d2: 8.50, r: 10.0, t: 5.9 },
-    { type: 'R 5.0x10.6', form: 'R', d1: 5.0, d2: 10.60, r: 12.5, t: 7.5 },
-    { type: 'R 6.3x13.2', form: 'R', d1: 6.3, d2: 13.20, r: 16.0, t: 9.4 },
+    // ── Form R: radiused (r Heuristic, not in the cited source) ──
+    { type: 'R 1.0x2.12', form: 'R', d1: 1.0, d2: 2.12, r: 2.5, t: 1.9 },
+    { type: 'R 1.25x2.65', form: 'R', d1: 1.25, d2: 2.65, r: 3.15, t: 2.3 },
+    { type: 'R 1.6x3.35', form: 'R', d1: 1.6, d2: 3.35, r: 4.0, t: 2.9 },
+    { type: 'R 2.0x4.25', form: 'R', d1: 2.0, d2: 4.25, r: 5.0, t: 3.7 },
+    { type: 'R 2.5x5.3', form: 'R', d1: 2.5, d2: 5.30, r: 6.3, t: 4.6 },
+    { type: 'R 3.15x6.7', form: 'R', d1: 3.15, d2: 6.70, r: 8.0, t: 5.8 },
+    { type: 'R 4.0x8.5', form: 'R', d1: 4.0, d2: 8.50, r: 10.0, t: 7.4 },
+    { type: 'R 5.0x10.6', form: 'R', d1: 5.0, d2: 10.60, r: 12.5, t: 9.2 },
+    { type: 'R 6.3x13.2', form: 'R', d1: 6.3, d2: 13.20, r: 16.0, t: 11.4 },
 ];
 
 export const DIN_7991 = [
@@ -453,28 +474,38 @@ export interface UndercutRow {
     angleCylinder?: number;
 }
 
-export const DIN_509_E: UndercutRow[] = [
-    { min: 1.6, max: 3, form: 'E', r: 0.4, t1: 0.2, f: 2.0, angleCylinder: 15 },
-    { min: 3, max: 10, form: 'E', r: 0.6, t1: 0.2, f: 2.5, angleCylinder: 15 },
-    { min: 10, max: 18, form: 'E', r: 0.6, t1: 0.3, f: 2.5, angleCylinder: 15 },
-    { min: 18, max: 50, form: 'E', r: 1.0, t1: 0.2, f: 2.5, angleCylinder: 15 },
-    { min: 50, max: 80, form: 'E', r: 1.2, t1: 0.2, f: 4.0, angleCylinder: 15 },
-    { min: 80, max: 125, form: 'E', r: 1.6, t1: 0.3, f: 4.0, angleCylinder: 15 },
-    { min: 125, max: 250, form: 'E', r: 2.5, t1: 0.4, f: 5.0, angleCylinder: 15 },
-    { min: 250, max: 500, form: 'E', r: 4.0, t1: 0.5, f: 7.0, angleCylinder: 15 },
+/**
+ * DIN 509 form E / F undercuts, normal load (sources in the file header). Ranges are "over min up to
+ * max"; where two sizes share a diameter range the standard lists both — getUndercutData picks the
+ * narrowest range, then the smaller size. angleCylinder 15° / angleFace 8° are Heuristic.
+ */
+const E_F_NORMAL: [number, number, number, number, number, number, number][] = [
+    // min, max, r, t1, f, g (F), t2 (F)
+    [1.6, 3, 0.2, 0.1, 1, 0.9, 0.1],
+    [3, 18, 0.4, 0.2, 2, 1.1, 0.1],
+    [10, 18, 0.6, 0.2, 2, 1.4, 0.1],
+    [18, 80, 0.6, 0.3, 2.5, 2.1, 0.2],
+    [18, 80, 0.8, 0.3, 2.5, 2.3, 0.2],
+    [80, 500, 1.0, 0.4, 4, 3.2, 0.3],
+    [80, 500, 1.2, 0.4, 4, 3.4, 0.3],
 ];
-
-export const DIN_509_F: UndercutRow[] = [
-    { min: 1.6, max: 3, form: 'F', r: 0.4, t1: 0.2, t2: 0.1, f: 2.0, g: 0.7, z1: 0.9, z2: 1.4, angleFace: 8, angleCylinder: 15 },
-    { min: 3, max: 10, form: 'F', r: 0.6, t1: 0.2, t2: 0.1, f: 2.5, g: 1.0, z1: 1.1, z2: 1.8, angleFace: 8, angleCylinder: 15 },
-    { min: 10, max: 18, form: 'F', r: 0.6, t1: 0.3, t2: 0.2, f: 2.5, g: 1.4, z1: 1.4, z2: 2.1, angleFace: 8, angleCylinder: 15 },
-    { min: 18, max: 50, form: 'F', r: 1.0, t1: 0.2, t2: 0.1, f: 2.5, g: 1.4, z1: 2.0, z2: 3.0, angleFace: 8, angleCylinder: 15 },
-    { min: 50, max: 80, form: 'F', r: 1.2, t1: 0.4, t2: 0.2, f: 4.0, g: 2.0, z1: 2.5, z2: 4.0, angleFace: 8, angleCylinder: 15 },
-    { min: 80, max: 125, form: 'F', r: 1.6, t1: 0.3, t2: 0.2, f: 4.0, g: 2.5, z1: 2.5, z2: 4.0, angleFace: 8, angleCylinder: 15 },
-    { min: 125, max: 250, form: 'F', r: 2.5, t1: 0.4, t2: 0.3, f: 5.0, g: 3.5, z1: 4.0, z2: 6.0, angleFace: 8, angleCylinder: 15 },
-    { min: 250, max: 500, form: 'F', r: 4.0, t1: 0.5, t2: 0.3, f: 7.0, g: 5.0, z1: 5.0, z2: 7.0, angleFace: 8, angleCylinder: 15 },
+/** DIN 509 E / F for increased fatigue strength (single source: zencnc.com). */
+const E_F_FATIGUE: [number, number, number, number, number, number, number][] = [
+    [18, 50, 1.0, 0.2, 2.5, 1.8, 0.1],
+    [18, 50, 1.2, 0.2, 2.5, 2.0, 0.1],
+    [50, 80, 1.6, 0.3, 4, 3.1, 0.2],
+    [80, 125, 2.5, 0.4, 5, 4.8, 0.3],
+    [125, 500, 4.0, 0.5, 7, 6.4, 0.3],
 ];
+const eRow = ([min, max, r, t1, f]: number[]): UndercutRow => ({ min, max, form: 'E', r, t1, f, angleCylinder: 15 });
+const fRow = ([min, max, r, t1, f, g, t2]: number[]): UndercutRow => ({ min, max, form: 'F', r, t1, f, g, t2, angleFace: 8, angleCylinder: 15 });
 
+export const DIN_509_E: UndercutRow[] = E_F_NORMAL.map(eRow);
+export const DIN_509_F: UndercutRow[] = E_F_NORMAL.map(fRow);
+export const DIN_509_E_FATIGUE: UndercutRow[] = E_F_FATIGUE.map(eRow);
+export const DIN_509_F_FATIGUE: UndercutRow[] = E_F_FATIGUE.map(fRow);
+
+/** Heuristic tier: forms G and H are not in the cited sources and were never traced to DIN 509. */
 export const DIN_509_G: UndercutRow[] = [
     { min: 1.6, max: 3, form: 'G', r: 0.4, t1: 0.2, t2: 0.1, f: 2.0, g: 0.7, angleFace: 55, angleCylinder: 17.5 },
     { min: 3, max: 10, form: 'G', r: 0.6, t1: 0.2, t2: 0.1, f: 2.5, g: 1.0, angleFace: 55, angleCylinder: 17.5 },
@@ -510,13 +541,14 @@ export const STANDARD_SOURCES = {
     undercut: 'DIN 509',
 } as const;
 
+/**
+ * Row whose range contains d, using the "over min up to and including max" convention
+ * (min < d ≤ max) documented for DIN_6885 above. The only table read through this helper is
+ * DIN_6885 (via getKeywayData); it used to apply min ≤ d < max, which returned the next key
+ * up at every range limit (Ø22 → 8 instead of 6, Ø30 → 10 instead of 8).
+ */
 export function findRangeRow<T extends RangeRow>(table: T[], d: number): T | null {
-    if (d < table[0].min) return null;
-    const row = table.find(r => d >= r.min && d < r.max);
-    if (row) return row;
-    const last = table[table.length - 1];
-    if (d >= last.min && d <= last.max) return last;
-    return null;
+    return table.find(r => d > r.min && d <= r.max) ?? null;
 }
 
 export function getKeywayData(d: number): (KeywayRow & { hubMinBore: number; recommendedLengths: number[] }) | null {
@@ -529,13 +561,16 @@ export function getKeywayData(d: number): (KeywayRow & { hubMinBore: number; rec
     };
 }
 
+/** Keyseat / key width tolerances with real ISO 286-2 deviations (see keywayTolerances.ts). */
 export function getKeywayTolerances(b: number, fit: KeywayFitClass) {
-    const fitData = KEYWAY_FIT_TOLERANCES[fit];
-    const scale = b <= 10 ? 1 : b <= 25 ? 1.5 : 2;
+    const fitData = KEYWAY_FIT_TOLERANCES[fit] ?? KEYWAY_FIT_TOLERANCES.normal;
+    // only the width zones are read here; depths are irrelevant to these strings
+    const r = keywayTolerances({ d: 0, b, h: b, t1: 0, t2: 0, fit });
+    const range = (z: { upper: number; lower: number }) => `${formatDeviation(z.upper)} / ${formatDeviation(z.lower)}`;
     return {
         ...fitData,
-        bShaft: `${b}${fitData.shaftTol[0] * scale} / ${b}${fitData.shaftTol[1] >= 0 ? '+' : ''}${fitData.shaftTol[1] * scale}`,
-        bHub: `${b}${fitData.hubTol[0] * scale} / +${fitData.hubTol[1] * scale}`,
+        bShaft: range(r.shaftSeatWidth),
+        bHub: range(r.hubSeatWidth),
     };
 }
 
@@ -577,12 +612,20 @@ export function getCirclipData(d: number, isShaft: boolean): CirclipResult | nul
     };
 }
 
-export function getUndercutData(dSmall: number, form: 'E' | 'F' | 'G' | 'H' = 'E'): UndercutRow {
-    let table = DIN_509_E;
-    if (form === 'F') table = DIN_509_F;
+export function getUndercutData(
+    dSmall: number,
+    form: 'E' | 'F' | 'G' | 'H' = 'E',
+    load: 'normal' | 'fatigue' = 'normal',
+): UndercutRow {
+    let table = load === 'fatigue' ? DIN_509_E_FATIGUE : DIN_509_E;
+    if (form === 'F') table = load === 'fatigue' ? DIN_509_F_FATIGUE : DIN_509_F;
     else if (form === 'G') table = DIN_509_G;
     else if (form === 'H') table = DIN_509_H;
-    return table.find(u => dSmall >= u.min && dSmall < u.max) || table[table.length - 1];
+    // "over min up to max"; narrowest range first, then the smaller size
+    const hits = table.filter(u => dSmall > u.min && dSmall <= u.max)
+        .sort((a, b) => (a.max - a.min) - (b.max - b.min) || a.r - b.r);
+    if (hits.length) return hits[0];
+    return dSmall <= table[0].min ? table[0] : table[table.length - 1];
 }
 
 export function getClearanceHole(size: string, series: 'fine' | 'normal' | 'coarse' = 'normal') {

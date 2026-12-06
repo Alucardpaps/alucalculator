@@ -38,7 +38,6 @@ import {
     DIN_912,
     DIN_332,
     DIN_7991,
-    getKeywayTolerances,
     getCirclipData,
     getUndercutData,
     getClearanceHole,
@@ -47,6 +46,10 @@ import {
 import { useI18nStore, type Language } from '@/store/i18nStore';
 import { getMachiningDetailsStrings } from '@/locales/machiningDetailsTranslations';
 import { t12 } from '@/locales/t12';
+import {
+    keywayTolerances as computeKeywayTolerances, formatDeviation, formatZone,
+    type KeyFit, type ToleranceZone,
+} from '@/lib/calculations/keywayTolerances';
 import { useGlobalPrecision, formatEngineeringValue } from '@/components/calculator-kit/precisionUtils';
 
 const getKeywayMaterialLabel = (id: string, defaultName: string, lang: Language) => {
@@ -75,6 +78,49 @@ export type MachiningHubTab = 'keyway' | 'circlip' | 'undercut' | 'centerdrill' 
 interface KeywayConnectionModuleProps {
     initialTab?: MachiningHubTab;
     initialKeywayView?: 'transverse' | 'longitudinal' | 'machining';
+}
+
+/** One toleranced size: label · nominal + ISO class · stacked deviations (· optional drawing dimension). */
+function TolRow({ label, z, alt, altName }: { label: string; z: ToleranceZone; alt?: ToleranceZone; altName?: string }) {
+    return (
+        <div className="py-1.5">
+            <div className="text-[10px] text-[var(--alu-dim)] leading-tight">{label}</div>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 mt-0.5">
+                <span className="text-[var(--ink)] font-bold" title={formatZone(z)}>
+                    {z.nominal}{z.code && <span className="ml-1 text-[var(--cyan)]">{z.code}</span>} <Devs z={z} />
+                </span>
+                {alt && (
+                    <span className="text-[10px] text-[var(--alu-dim)]" title={formatZone(alt)}>
+                        {altName} = <span className="text-[var(--ink)]">{alt.nominal}</span> <Devs z={alt} />
+                    </span>
+                )}
+            </div>
+        </div>
+    );
+}
+
+function Devs({ z }: { z: ToleranceZone }) {
+    return (
+        <span className="inline-flex flex-col align-middle text-[9px] leading-[1.05] font-normal text-[var(--alu)]">
+            <span>{formatDeviation(z.upper)}</span>
+            <span>{formatDeviation(z.lower)}</span>
+        </span>
+    );
+}
+
+function FitRow({ label, f, language }: { label: string; f: KeyFit; language: Language }) {
+    const kind = f.kind === 'clearance' ? t12(language, 'clearance fit')
+        : f.kind === 'interference' ? t12(language, 'interference fit') : t12(language, 'transition fit');
+    const color = f.kind === 'clearance' ? 'text-[var(--ok)]' : f.kind === 'interference' ? 'text-[var(--warn)]' : 'text-[var(--cyan)]';
+    return (
+        <div className="py-1.5">
+            <div className="text-[10px] text-[var(--alu-dim)] leading-tight">{label}</div>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 mt-0.5">
+                <span className="text-[var(--ink)]">{formatDeviation(f.minClearance)} … {formatDeviation(f.maxClearance)} mm</span>
+                <span className={`text-[10px] ${color}`}>{kind}</span>
+            </div>
+        </div>
+    );
 }
 
 export default function KeywayConnectionModule({ initialTab = 'keyway', initialKeywayView = 'transverse' }: KeywayConnectionModuleProps) {
@@ -146,9 +192,16 @@ export default function KeywayConnectionModule({ initialTab = 'keyway', initialK
         return getStandardKeywayDimensions(shaftDiameter);
     }, [shaftDiameter]);
 
-    const keywayTolerances = useMemo(() => {
-        return getKeywayTolerances(standardDims.b, fitClass);
-    }, [standardDims.b, fitClass]);
+    // DIN 6885-1 keyseat / key tolerances (ISO 286-2) for the dimensions actually used
+    const kwTol = useMemo(() => computeKeywayTolerances({
+        d: shaftDiameter,
+        b: useCustomDims ? customB : standardDims.b,
+        h: useCustomDims ? customH : standardDims.h,
+        t1: useCustomDims ? customT1 : standardDims.t1,
+        t2: useCustomDims ? customT2 : standardDims.t2,
+        keyLength,
+        fit: fitClass,
+    }), [shaftDiameter, useCustomDims, customB, customH, customT1, customT2, standardDims, keyLength, fitClass]);
 
     const keywayResults = useMemo(() => {
         return calculateKeywayConnection({
@@ -196,7 +249,8 @@ ${t12(language, 'Overall Status', 'Genel Durum')}: ${keywayResults.isSafe ? t12(
     const circlipData = useMemo(() => getCirclipData(circlipD, isShaft), [circlipD, isShaft]);
     const circlipQuickDiameters = [10, 15, 20, 25, 30, 40, 50, 65, 80, 100, 150, 200];
 
-    // Estimated axial capacity F_N (kN) based on groove bearing limit: F_N = pi * d * t * sigma_perm
+    // HEURISTIC rough groove-load estimate (kN): pi * d * t * 240 MPa / 1.5. Unsourced; NOT the DIN 471/472
+    // load rating F_N (which uses groove-material yield, a correction factor q and a safety factor) — audit relabel.
     const circlipAxialCapacityKn = useMemo(() => {
         if (!circlipData) return 0;
         const depth = circlipData.depth;
@@ -903,6 +957,7 @@ ${t12(language, 'Overall Status', 'Genel Durum')}: ${keywayResults.isSafe ? t12(
                                 tauKey={keywayResults.tauKey}
                                 allowableTauKey={keywayResults.allowableTauKey}
                                 isSafe={keywayResults.isSafe}
+                                fitClass={kwTol.fit}
                                 hideLegend={true}
                                 initialViewMode={keywayView}
                             />
@@ -969,13 +1024,13 @@ ${t12(language, 'Overall Status', 'Genel Durum')}: ${keywayResults.isSafe ? t12(
                             {/* Standard Circlip Engineering Notes */}
                             <div className="p-4 rounded-xl bg-[var(--bg-1)] border border-[var(--line)] space-y-2.5 font-mono text-xs">
                                 <div className="flex items-center justify-between text-[var(--cyan)] font-bold border-b border-[var(--line)] pb-2">
-                                    <span className="flex items-center gap-1.5"><ShieldCheck size={14} /> {t12(language, 'DIN 471 / DIN 472 Retaining Ring Standard Criteria', 'DIN 471 / DIN 472 Emniyet Segmanı İmalat Kriterleri')}</span>
+                                    <span className="flex items-center gap-1.5"><ShieldCheck size={14} /> {t12(language, 'Retaining ring groove (DIN 471 / DIN 472 dimensions)', 'Segman yuvası (DIN 471 / DIN 472 ölçüleri)')}</span>
                                     <span className="text-[10px] text-[var(--alu-dim)]">ISO 3075</span>
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[var(--ink)] text-[11px]">
                                     <div>
-                                        <strong className="text-[var(--ink)] block mb-0.5">{t12(language, 'Axial Load Capacity (F_N):', 'Eksenel Taşıma Kapasitesi (F_N):')}</strong>
-                                        <p className="text-[var(--alu-dim)]">F_N = (π · d · t · σ_y) / S ≈ <strong>{circlipAxialCapacityKn} kN</strong> ({t12(language, 'Assuming shaft steel Re = 240 MPa', 'Mil çeliği Akma = 240 MPa kabulüyle')})</p>
+                                        <strong className="text-[var(--ink)] block mb-0.5">{t12(language, 'Groove load, rough estimate (Heuristic):', 'Yuva yükü, kaba tahmin (Heuristic):')}</strong>
+                                        <p className="text-[var(--alu-dim)]">F_est = (π · d · t · 240 MPa) / 1.5 ≈ <strong>{circlipAxialCapacityKn} kN</strong> ({t12(language, 'Rough estimate, not the DIN 471/472 load rating F_N — use the ring maker’s table for design', 'Kaba tahmin, DIN 471/472 F_N yük değeri değildir — tasarımda segman üreticisinin tablosunu kullanın')})</p>
                                     </div>
                                     <div>
                                         <strong className="text-[var(--ink)] block mb-0.5">{t12(language, 'Minimum Edge Margin (m_n):', 'Asgari Kenar Mesafesi (m_n):')}</strong>
@@ -1151,43 +1206,52 @@ ${t12(language, 'Overall Status', 'Genel Durum')}: ${keywayResults.isSafe ? t12(
 
                             {/* Standard Tolerances Table */}
                             <div className="p-4 rounded-xl bg-[var(--bg-1)] border border-[var(--line)] space-y-2.5">
-                                <div className="flex items-center justify-between">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
                                     <span className="text-xs font-bold text-[var(--alu)] uppercase tracking-wider">
                                         {t12(language, 'DIN 6885 Keyway Tolerances', 'DIN 6885 Kanal Toleransları')}
                                     </span>
-                                    <div className="flex gap-1 text-[11px]">
+                                    <div className="flex flex-wrap gap-1 text-[11px]">
                                         {(['tight', 'normal', 'loose'] as KeywayFitClass[]).map(fc => (
                                             <button
                                                 key={fc}
                                                 type="button"
                                                 onClick={() => setFitClass(fc)}
                                                 className={`px-2 py-0.5 rounded font-mono cursor-pointer ${
-                                                    fitClass === fc ? 'bg-[var(--cyan)]/15 text-[var(--cyan)] border border-[var(--cyan)]/30 font-bold' : 'text-[var(--alu-dim)]'
+                                                    kwTol.fit === fc ? 'bg-[var(--cyan)]/15 text-[var(--cyan)] border border-[var(--cyan)]/30 font-bold' : 'text-[var(--alu-dim)]'
                                                 }`}
                                             >
-                                                {fc === 'tight' ? t12(language, 'Tight (P9)', 'Sıkı (P9)') : fc === 'normal' ? t12(language, 'Normal (N9/JS9)', 'Normal (N9/JS9)') : t12(language, 'Loose (D10)', 'Boşluklu (D10)')}
+                                                {fc === 'tight' ? t12(language, 'Tight (P9/P9)') : fc === 'normal' ? t12(language, 'Normal (N9/JS9)', 'Normal (N9/JS9)') : t12(language, 'Loose (H9/D10)')}
                                             </button>
                                         ))}
                                     </div>
                                 </div>
-                                <div className="grid grid-cols-2 gap-2 text-xs font-mono text-[var(--alu)]">
-                                    <div className="p-2 rounded bg-[var(--bg-1)] border border-[var(--line)]">
-                                        <span className="text-[10px] text-[var(--alu-dim)] block mb-0.5">
-                                            {t12(language, 'Shaft Keyseat (b):', 'Mil Kanalı (b):')}
-                                        </span>
-                                        <div className="font-bold text-[var(--cyan)]">
-                                            {keywayTolerances.shaft} [{keywayTolerances.bShaft}]
-                                        </div>
-                                    </div>
-                                    <div className="p-2 rounded bg-[var(--bg-1)] border border-[var(--line)]">
-                                        <span className="text-[10px] text-[var(--alu-dim)] block mb-0.5">
-                                            {t12(language, 'Hub Keyway (b):', 'Göbek Kanalı (b):')}
-                                        </span>
-                                        <div className="font-bold text-[var(--cyan)]">
-                                            {keywayTolerances.hub} [{keywayTolerances.bHub}]
-                                        </div>
-                                    </div>
+                                <div className="text-[10px] text-[var(--alu-dim)] uppercase font-bold tracking-wider pt-1">
+                                    {t12(language, 'Keyseats')}
                                 </div>
+                                <div className="text-xs font-mono divide-y divide-[var(--line)] border-y border-[var(--line)]">
+                                    <TolRow label={t12(language, 'Shaft Keyseat (b):', 'Mil Kanalı (b):')} z={kwTol.shaftSeatWidth} />
+                                    <TolRow label={t12(language, 'Hub Keyway (b):', 'Göbek Kanalı (b):')} z={kwTol.hubSeatWidth} />
+                                    <TolRow label={t12(language, 'Shaft keyseat depth t1')} z={kwTol.t1} alt={kwTol.dMinusT1} altName="d−t1" />
+                                    <TolRow label={t12(language, 'Hub keyway depth t2')} z={kwTol.t2} alt={kwTol.dPlusT2} altName="d+t2" />
+                                </div>
+                                <div className="text-[10px] text-[var(--alu-dim)] uppercase font-bold tracking-wider pt-1">
+                                    {t12(language, 'Key')}
+                                </div>
+                                <div className="text-xs font-mono divide-y divide-[var(--line)] border-y border-[var(--line)]">
+                                    <TolRow label={t12(language, 'Key width b')} z={kwTol.keyWidth} />
+                                    <TolRow label={t12(language, 'Key height h')} z={kwTol.keyHeight} />
+                                    {kwTol.keyLength && <TolRow label={t12(language, 'Key length l')} z={kwTol.keyLength} />}
+                                </div>
+                                <div className="text-[10px] text-[var(--alu-dim)] uppercase font-bold tracking-wider pt-1">
+                                    {t12(language, 'Key fit in the keyways')}
+                                </div>
+                                <div className="text-xs font-mono divide-y divide-[var(--line)] border-y border-[var(--line)]">
+                                    <FitRow label={t12(language, 'Shaft keyseat / key')} f={kwTol.shaftKeyFit} language={language} />
+                                    <FitRow label={t12(language, 'Hub keyway / key')} f={kwTol.hubKeyFit} language={language} />
+                                </div>
+                                <p className="text-[10px] leading-snug text-[var(--alu-dim)]">
+                                    {t12(language, 'DIN 6885-1 fits; limit deviations from ISO 286-2. Clearance (+) / interference (−) in mm.')}
+                                </p>
                             </div>
 
                             {/* Recommendations Card */}
@@ -1307,7 +1371,7 @@ ${t12(language, 'Overall Status', 'Genel Durum')}: ${keywayResults.isSafe ? t12(
                                     {t12(language, 'Load Capacity & Edge Safety', 'Yük Kapasitesi & Kenar Güvenliği')}
                                 </span>
                                 <div className="flex justify-between text-[var(--alu)]">
-                                    <span>{t12(language, 'Axial Load Capacity (F_N):', 'Eksenel Yük Sınırı (F_N):')}</span>
+                                    <span>{t12(language, 'Groove load, rough estimate (Heuristic):', 'Yuva yükü, kaba tahmin (Heuristic):')}</span>
                                     <strong className="text-[var(--ok)] font-bold">{circlipAxialCapacityKn} kN</strong>
                                 </div>
                                 <div className="flex justify-between text-[var(--alu)]">

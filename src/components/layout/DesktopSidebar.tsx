@@ -54,6 +54,7 @@ import { AegisSidebarBubble } from '@/components/copilot/AegisSidebarBubble';
 import { SidebarAnimatedIcon } from '@/components/ui/SidebarAnimatedIcon';
 import { getLocalizedNavTitle, getLocalizedNavItemLabel } from '@/locales/sidebarTranslations';
 import { getChrome } from '@/locales/chromeTranslations';
+import { linkPrefetch } from '@/lib/routes/heavyRoutes';
 
 export interface NavItem {
   id: string;
@@ -80,8 +81,8 @@ export const ALL_NAV_GROUPS: {
       { id: 'design-studio', href: '/design-studio', labelEn: '3D Design Studio & Assembly (V2)', labelTr: '3D Tasarım & Montaj Stüdyosu (V2)', icon: Boxes, color: '#00e5ff', badge: '3D', keywords: ['3d', 'stl', 'parametric', 'configurator', 'preview', 'solid', 'assembly', 'cad'] },
       { id: 'cad-editor', href: '/cad-editor', labelEn: '2D AluCAD Drafting', labelTr: '2D AluCAD Çizim', icon: Pencil, color: '#a855f7', badge: '2D', keywords: ['2d', 'dxf', 'autocad', 'dwg', 'cizim', 'paper'] },
       { id: 'sketch-pad', href: '/sketch-pad', labelEn: 'Technical Sketch Pad', labelTr: 'Mühendislik Şema Tahtası', icon: PenTool, color: '#ec4899', badge: 'PAD', keywords: ['sketch', 'pad', 'sema', 'cizim', 'whiteboard', 'excalidraw', 'drawing', 'diagram'] },
-      { id: 'fea-studio', href: '/fea', labelEn: 'FEA Linear Static v1', labelTr: 'FEA Doğrusal Statik v1', icon: Activity, color: '#ef4444', badge: 'v1', keywords: ['fea', 'stress', 'linear', 'static', 'simulation', 'gerilme', 'von mises', 'beam', 'bracket', 'plate'] },
-      { id: 'flow', href: '/flow', labelEn: 'Engineering Flow Engine (Node-RED/NX)', labelTr: 'Görsel Mühendislik Akış Motoru', icon: Workflow, color: '#06b6d4', badge: 'FLOW', keywords: ['flow', 'node-red', 'nx', 'graph', 'pipeline', 'workflow', 'akis'] },
+      { id: 'fea-studio', href: '/fea', labelEn: 'Solid FEA — structural, thermal, flow', labelTr: 'Katı FEA — yapısal, ısıl, akış', icon: Activity, color: '#ef4444', badge: 'FEA', keywords: ['fea', 'stress', 'linear', 'static', 'simulation', 'gerilme', 'von mises', 'thermal', 'heat', 'ısı', 'flow', 'akış', 'assembly', 'montaj', 'beam', 'bracket', 'plate'] },
+      { id: 'flow', href: '/flow', labelEn: 'Engineering Flow Engine', labelTr: 'Görsel Mühendislik Akış Motoru', icon: Workflow, color: '#06b6d4', badge: 'FLOW', keywords: ['flow', 'node-red', 'nx', 'graph', 'pipeline', 'workflow', 'akis'] },
       { id: 'nesting', href: '/nesting-2d', labelEn: '2D Sheet Nesting', labelTr: '2D Plaka Yerleşim', icon: Scissors, color: '#f59e0b', keywords: ['nesting', 'cut', 'yerlesim', 'plaka'] },
       { id: 'cutting', href: '/cutting-optimizer', labelEn: '1D Linear Cut Optimizer', labelTr: '1D Profil Kesim Opt.', icon: Scissors, color: '#f97316', keywords: ['cutting', '1d', 'linear', 'kesim', 'profil'] },
     ],
@@ -204,7 +205,8 @@ export function DesktopSidebar({ topOffsetClass }: { topOffsetClass?: string }) 
       if (saved !== null) {
         setCollapsed(saved === 'true');
       } else {
-        setCollapsed(false);
+        // No saved choice: on ≤20" screens (<1500 px wide) start collapsed so the tool gets the room.
+        setCollapsed(window.innerWidth < 1500);
       }
     } catch {}
   }, []);
@@ -371,7 +373,7 @@ export function DesktopSidebar({ topOffsetClass }: { topOffsetClass?: string }) 
                 return (
                   <Link
                     key={item.id}
-                    href={item.href}
+                    href={item.href} prefetch={linkPrefetch(item.href)}
                     data-active={isActive ? 'true' : undefined}
                     title={collapsed ? localizedLabel : undefined}
                     className={`group relative flex items-center gap-2 rounded-[var(--radius-s)] px-2 py-1.5 text-xs transition-colors ${

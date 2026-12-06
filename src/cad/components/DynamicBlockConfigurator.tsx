@@ -34,7 +34,7 @@ import {
     Download
 } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { FlagIcon } from '@/components/ui/FlagIcon';
 import { CAD_LANGUAGES } from '@/locales/cadTranslations';
 import { DynamicBlockRegistry, DYNAMIC_BLOCKS } from '../blocks/dynamic/registry';
@@ -1233,7 +1233,7 @@ export function DynamicBlockConfigurator({
             },
         }));
         const store = useDesignStore.getState();
-        const blockLabel = isTr ? activeBlock.nameTr : activeBlock.name;
+        const blockLabel = t12(language, activeBlock.name, activeBlock.nameTr);
         store.addDynamicBlock3D(annotatedParts, `${blockLabel} (Dinamik)`);
         const updated = useDesignStore.getState();
         commitDesignParts(updated.parts, updated.selectedId, updated.subAssemblies);
@@ -1301,7 +1301,7 @@ export function DynamicBlockConfigurator({
                             <div className="absolute right-0 top-full mt-1.5 z-50 w-52 rounded-xl border border-[var(--cyan)]/30 bg-[var(--bg-1)]/98 p-1.5 shadow-2xl text-[11px] font-mono space-y-0.5 animate-in fade-in slide-in-from-top-1 max-h-72 overflow-y-auto">
                                 <div className="px-2 py-1 text-[9px] uppercase font-bold text-[var(--cyan)] tracking-wider border-b border-[var(--line)] flex items-center justify-between">
                                     <span>{t12(language, 'Language', 'Dil')}</span>
-                                    <span className="text-[8px] text-[var(--muted)] font-normal">12 Locales</span>
+                                    <span className="text-[9px] text-[var(--muted)] font-normal">12 Locales</span>
                                 </div>
                                 {CAD_LANGUAGES.map((lang) => {
                                     const isCurrent = language === lang.id;
@@ -1339,7 +1339,7 @@ export function DynamicBlockConfigurator({
                 <div className="col-span-3 flex flex-col min-h-0 bg-[var(--bg-1)]">
                     <div className="p-2 border-b border-[var(--line)] bg-[var(--bg-1)]">
                         <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--alu-dim)]">
-                            {isTr ? 'Dinamik Blok Kütüphanesi' : 'Dynamic Block Library'} ({filteredBlocks.length})
+                            {t12(language, 'Dynamic Block Library', 'Dinamik Blok Kütüphanesi')} ({filteredBlocks.length})
                         </span>
                     </div>
                     <div className="flex-1 overflow-y-auto p-2 space-y-1.5 custom-scrollbar">
@@ -1351,7 +1351,7 @@ export function DynamicBlockConfigurator({
                                     onClick={() => setSelectedBlockId(block.id)}
                                     className={`p-2.5 rounded border cursor-pointer transition-all ${
                                         isSelected
-                                            ? 'bg-[var(--cyan)]/10 border-[var(--cyan)] text-[var(--ink)] shadow-md shadow-[#00e5ff]/5'
+                                            ? 'bg-[var(--cyan)]/10 border-[var(--cyan)] text-[var(--ink)] shadow-md'
                                             : 'bg-[var(--bg-2)] border-[var(--line)] text-[var(--alu-dim)] hover:border-[var(--line-strong)] hover:bg-[var(--bg-2)]'
                                     }`}
                                 >
@@ -1362,14 +1362,14 @@ export function DynamicBlockConfigurator({
                                         <div className="flex-1 min-w-0">
                                             <div className="flex items-center justify-between gap-1">
                                                 <h4 className={`text-xs font-semibold truncate ${isSelected ? 'text-[var(--cyan)]' : 'text-[var(--ink)]'}`}>
-                                                    {isTr ? block.nameTr : block.name}
+                                                    {t12(language, block.name, block.nameTr)}
                                                 </h4>
                                                 <span className="text-[9px] font-mono bg-[var(--cyan)]/20 text-[var(--cyan)] px-1 py-0.5 rounded shrink-0">
                                                     ⚡ DYN
                                                 </span>
                                             </div>
                                             <p className="text-[10px] text-[var(--alu-dim)] line-clamp-1 mt-0.5">
-                                                {isTr ? block.subcategoryTr : block.subcategory}
+                                                {t12(language, block.subcategory, block.subcategoryTr)}
                                             </p>
                                             <div className="mt-1.5 flex items-center gap-1.5 text-[9px] font-mono text-[var(--muted)]">
                                                 <span className="bg-[var(--bg-3)] px-1 rounded text-[var(--alu)]">{block.citation.standard.split('/')[0]}</span>
@@ -1395,7 +1395,7 @@ export function DynamicBlockConfigurator({
                             </div>
                             <div className="min-w-0">
                                 <h3 className="text-xs font-semibold text-[var(--ink)] truncate">
-                                    {isTr ? activeBlock.nameTr : activeBlock.name}
+                                    {t12(language, activeBlock.name, activeBlock.nameTr)}
                                 </h3>
                                 <span className="text-[10px] font-mono text-[var(--cyan)] truncate block">
                                     {activeBlock.citation.standard}
@@ -1467,7 +1467,7 @@ export function DynamicBlockConfigurator({
                         {/* On-canvas Grips Legend Overlay */}
                         <div className="absolute bottom-4 left-4 bg-[var(--bg-1)]/90 border border-[var(--line)] rounded p-2 text-[10px] font-mono space-y-1 shadow-lg pointer-events-none">
                             <div className="text-[9px] uppercase tracking-wider text-[var(--muted)] font-bold">
-                                {t12(language, 'Dynamic Grips', 'AutoCAD Dinamik Tutamaklar')}
+                                {t12(language, 'Dynamic Grips', 'Dinamik Tutamaklar')}
                             </div>
                             <div className="flex items-center gap-1.5 text-[var(--cyan)]">
                                 <span>▲</span>
@@ -1477,7 +1477,7 @@ export function DynamicBlockConfigurator({
                                 <span>⇄</span>
                                 <span>{t12(language, 'Axis Flip', 'Aynalama / Çevirme (Flip)')}</span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-[#c084fc]">
+                            <div className="flex items-center gap-1.5 text-[var(--cyan)]">
                                 <span>●</span>
                                 <span>{t12(language, 'Visibility State', 'Görünüş / Durum Seçici (Visibility)')}</span>
                             </div>
@@ -1501,7 +1501,7 @@ export function DynamicBlockConfigurator({
                         <div className="flex items-center justify-between gap-2">
                             <h4 className="text-xs font-semibold text-[var(--ink)] flex items-center gap-1.5 truncate">
                                 <Sliders className="w-3.5 h-3.5 text-[var(--cyan)] shrink-0" />
-                                <span>{isTr ? 'Dinamik Parametreler & Standartlar' : 'Dynamic Parameters'}</span>
+                                <span>{t12(language, 'Dynamic Parameters', 'Dinamik Parametreler & Standartlar')}</span>
                             </h4>
                             <div className="flex items-center gap-1.5 shrink-0">
                                 {BLOCK_ENGINEERING_MESH[activeBlock.id] && (
@@ -1511,8 +1511,8 @@ export function DynamicBlockConfigurator({
                                             const res = CrossModuleBridge.exportBlockToFlow(activeBlock.id, paramValues, { switchWindow: true });
                                             if (res?.message) alert(res.message);
                                         }}
-                                        title={isTr ? 'Bu bloku hesaplama parametreleriyle Flow Engine grafiğine ekle' : 'Add block to Flow Engine graph'}
-                                        className="flex items-center gap-1 px-2 py-1 bg-[#8b5cf6]/15 hover:bg-[#8b5cf6]/25 text-[#a78bfa] border border-[#8b5cf6]/40 rounded text-[10px] font-mono font-bold transition-all shadow-sm hover:scale-[1.02] active:scale-[0.98]"
+                                        title={t12(language, 'Add block to Flow Engine graph', 'Bu bloku hesaplama parametreleriyle Flow Engine grafiğine ekle')}
+                                        className="flex items-center gap-1 px-2 py-1 bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 text-[var(--cyan)] border border-[var(--cyan)]/40 rounded text-[10px] font-mono font-bold transition-all shadow-sm hover:scale-[1.02] active:scale-[0.98]"
                                     >
                                         <Workflow className="w-3 h-3" />
                                         <span>Flow</span>
@@ -1525,17 +1525,17 @@ export function DynamicBlockConfigurator({
                                             const url = buildCalculatorUrlWithParams(activeBlock.id, paramValues) || BLOCK_CALCULATOR_SHORTCUTS[activeBlock.id]?.route;
                                             window.open(url, '_blank');
                                         }}
-                                        title={isTr ? 'Bu bloku hesaplama parametreleriyle tam ekran hesaplayıcıda aç' : 'Open in dedicated solver'}
+                                        title={t12(language, 'Open in dedicated solver', 'Bu bloku hesaplama parametreleriyle tam ekran hesaplayıcıda aç')}
                                         className="flex items-center gap-1 px-2 py-1 bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 text-[var(--cyan)] border border-[var(--cyan)]/40 rounded text-[10px] font-mono font-bold transition-all shadow-sm hover:scale-[1.02] active:scale-[0.98]"
                                     >
                                         <ExternalLink className="w-3 h-3" />
-                                        <span>{isTr ? 'Hesapla' : 'Solver'}</span>
+                                        <span>{t12(language, 'Solver', 'Hesapla')}</span>
                                     </button>
                                 )}
                             </div>
                         </div>
                         <p className="text-[10px] text-[var(--alu-dim)] mt-0.5 truncate">
-                            {isTr ? activeBlock.descriptionTr : activeBlock.description}
+                            {t12(language, activeBlock.description, activeBlock.descriptionTr)}
                         </p>
                     </div>
 
@@ -1576,7 +1576,7 @@ export function DynamicBlockConfigurator({
                                                 <div key={lookup.id} className="space-y-1.5">
                                                     <label className="text-[10px] font-mono uppercase tracking-wider text-[var(--alu-dim)] flex items-center gap-1">
                                                         <span>{isFastenerMode ? '🔩' : '⚙️'}</span>
-                                                        <span>{isTr ? lookup.labelTr : lookup.label}</span>
+                                                        <span>{t12(language, lookup.label, lookup.labelTr)}</span>
                                                     </label>
                                                     <div className={`grid ${isFastenerMode ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'} gap-1.5`}>
                                                         {lookup.options.map((opt) => {
@@ -1604,7 +1604,7 @@ export function DynamicBlockConfigurator({
                                         return (
                                             <div key={lookup.id} className="space-y-1">
                                                 <label className="text-[10px] font-mono uppercase tracking-wider text-[var(--alu-dim)]">
-                                                    {isTr ? lookup.labelTr : lookup.label}
+                                                    {t12(language, lookup.label, lookup.labelTr)}
                                                 </label>
                                                 <select
                                                     value={paramValues[lookup.id] || lookup.default}
@@ -1627,8 +1627,8 @@ export function DynamicBlockConfigurator({
                         {activeBlock.visibilityParam && (
                             <div className="space-y-1.5">
                                 <label className="text-[10px] font-mono uppercase tracking-wider text-[var(--alu-dim)] flex items-center gap-1">
-                                    <Eye className="w-3 h-3 text-[#c084fc]" />
-                                    {isTr ? activeBlock.visibilityParam.labelTr : activeBlock.visibilityParam.label}
+                                    <Eye className="w-3 h-3 text-[var(--cyan)]" />
+                                    {t12(language, activeBlock.visibilityParam.label, activeBlock.visibilityParam.labelTr)}
                                 </label>
                                 <div className="grid grid-cols-1 gap-1">
                                     {activeBlock.visibilityParam.states.map((st) => {
@@ -1639,12 +1639,12 @@ export function DynamicBlockConfigurator({
                                                 onClick={() => handleParamChange(activeBlock.visibilityParam!.id, st.id)}
                                                 className={`px-2.5 py-1.5 rounded text-[11px] font-mono text-left transition-all border flex items-center justify-between ${
                                                     isAct
-                                                        ? 'bg-[#c084fc]/15 text-[var(--ink)] border-[#c084fc]/50 font-semibold shadow-sm'
+                                                        ? 'bg-[var(--cyan)]/15 text-[var(--ink)] border-[var(--cyan)]/50 font-semibold shadow-sm'
                                                         : 'bg-[var(--bg-2)] text-[var(--alu-dim)] border-[var(--line)] hover:text-[var(--ink)] hover:border-[var(--line-strong)]'
                                                 }`}
                                             >
-                                                <span>{isTr ? st.labelTr : st.label}</span>
-                                                {isAct && <Check className="w-3.5 h-3.5 text-[#c084fc]" />}
+                                                <span>{t12(language, st.label, st.labelTr)}</span>
+                                                {isAct && <Check className="w-3.5 h-3.5 text-[var(--cyan)]" />}
                                             </button>
                                         );
                                     })}
@@ -1655,7 +1655,7 @@ export function DynamicBlockConfigurator({
                         {/* C. Linear Stretch Sliders & Direct Numeric Inputs */}
                         <div className="space-y-3">
                             <label className="text-[10px] font-mono uppercase tracking-wider text-[var(--alu-dim)]">
-                                {isTr ? 'Doğrusal Esnetme Boyutları (Grips & Parametreler)' : 'Linear Stretch Dimensions'}
+                                {t12(language, 'Linear Stretch Dimensions', 'Doğrusal Esnetme Boyutları (Grips & Parametreler)')}
                             </label>
                             {activeBlock.linearParams
                                 .filter(lp => {
@@ -1699,7 +1699,7 @@ export function DynamicBlockConfigurator({
                                     return (
                                         <div key={lp.id} className="bg-[var(--bg-2)] p-2.5 rounded border border-[var(--line)] space-y-1.5">
                                             <div className="flex items-center justify-between text-xs font-mono">
-                                                <span className="text-[var(--alu-dim)]">{isTr ? lp.labelTr : lp.label}</span>
+                                                <span className="text-[var(--alu-dim)]">{t12(language, lp.label, lp.labelTr)}</span>
                                                 <div className="flex items-center gap-1.5">
                                                     <input
                                                         type="number"
@@ -1740,22 +1740,22 @@ export function DynamicBlockConfigurator({
                                 <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
                                     <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--cyan)]">
                                         <span>🔗</span>
-                                        <span>{isTr ? 'PROFİL KAYDIRMA & MUAYENE (X1, X2)' : 'PROFILE SHIFT & INSPECTION (X1, X2)'}</span>
+                                        <span>{t12(language, 'PROFILE SHIFT & INSPECTION (X1, X2)', 'PROFİL KAYDIRMA & MUAYENE (X1, X2)')}</span>
                                     </div>
                                     <span className="text-[10px] text-[var(--ok)] bg-[var(--ok)]/15 border border-[var(--ok)]/30 px-1.5 py-0.5 rounded">
-                                        ✓ {isTr ? 'DIN 3960 Nominal' : 'Nominal'}
+                                        ✓ {t12(language, 'Nominal', 'DIN 3960 Nominal')}
                                     </span>
                                 </div>
 
                                 {/* Tip Shortening Mode Buttons */}
                                 <div className="space-y-1.5">
                                     <div className="text-[10px] uppercase text-[var(--alu-dim)] flex items-center justify-between">
-                                        <span>{isTr ? 'Kafa Kısaltma (+/- k)' : 'Tip Shortening (+/- k)'}</span>
+                                        <span>{t12(language, 'Tip Shortening (+/- k)', 'Kafa Kısaltma (+/- k)')}</span>
                                         <span className="text-[9px] text-[var(--muted)]">da = d + 2m(1 + x + k)</span>
                                     </div>
                                     <div className="grid grid-cols-3 gap-1">
                                         {[
-                                            { id: 'workshop', label: isTr ? 'Atölye (+k)' : 'Workshop (+k)' },
+                                            { id: 'workshop', label: t12(language, 'Workshop (+k)', 'Atölye (+k)') },
                                             { id: 'auto', label: 'Auto (DIN 3960)' },
                                             { id: 'custom', label: 'DIN Manuel (-k)' }
                                         ].map((m) => (
@@ -1778,14 +1778,14 @@ export function DynamicBlockConfigurator({
                                 {/* Calculated Readouts Box */}
                                 <div className="bg-[var(--bg-0)] p-2.5 rounded border border-[var(--line)] space-y-1.5 text-[11px]">
                                     <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                        <span>{isTr ? 'Bölüm Çapları (d1 / d2):' : 'Pitch Diameters (d1/d2):'}</span>
+                                        <span>{t12(language, 'Pitch Diameters (d1/d2):', 'Bölüm Çapları (d1 / d2):')}</span>
                                         <span className="text-[var(--ink)] font-bold">
                                             {gearLiveInspection.d1.toFixed(2)} mm
                                             {gearLiveInspection.isPair && ` · ${gearLiveInspection.d2.toFixed(2)} mm`}
                                         </span>
                                     </div>
                                     <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                        <span>{isTr ? 'Diş Üstü Çapları (da1 / da2):' : 'Effective Tip (da1/da2):'}</span>
+                                        <span>{t12(language, 'Effective Tip (da1/da2):', 'Diş Üstü Çapları (da1 / da2):')}</span>
                                         <span className="text-[var(--cyan)] font-bold">
                                             {gearLiveInspection.da1.toFixed(2)} mm
                                             {gearLiveInspection.isPair && ` · ${gearLiveInspection.da2.toFixed(2)} mm`}
@@ -1794,17 +1794,17 @@ export function DynamicBlockConfigurator({
                                     {gearLiveInspection.isPair && (
                                         <>
                                             <div className="flex justify-between items-center text-[var(--alu-dim)] border-t border-[var(--line)]/60 pt-1.5">
-                                                <span>{isTr ? 'Standart Eksen (a0):' : 'Standard Center (a0):'}</span>
+                                                <span>{t12(language, 'Standard Center (a0):', 'Standart Eksen (a0):')}</span>
                                                 <span className="text-[var(--alu-dim)]">{gearLiveInspection.a_standard.toFixed(2)} mm</span>
                                             </div>
                                             <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                                <span className="text-[var(--cyan)] font-bold">{isTr ? 'Kavrama Eksen Mesafesi (aw):' : 'Working Center Dist (aw):'}</span>
+                                                <span className="text-[var(--cyan)] font-bold">{t12(language, 'Working Center Dist (aw):', 'Kavrama Eksen Mesafesi (aw):')}</span>
                                                 <span className="text-[var(--ok)] font-extrabold text-xs">
                                                     {gearLiveInspection.aw.toFixed(2)} mm
                                                 </span>
                                             </div>
                                             <div className="flex justify-between items-center text-[var(--muted)] text-[10px]">
-                                                <span>{isTr ? 'Eksen Değişim Katsayısı (y):' : 'Center Alteration (y):'}</span>
+                                                <span>{t12(language, 'Center Alteration (y):', 'Eksen Değişim Katsayısı (y):')}</span>
                                                 <span>{gearLiveInspection.y.toFixed(4)} (k_din: {gearLiveInspection.k_din.toFixed(4)})</span>
                                             </div>
                                         </>
@@ -1818,7 +1818,7 @@ export function DynamicBlockConfigurator({
                                     className="w-full py-1.5 px-2 bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 text-[var(--cyan)] border border-[var(--cyan)]/40 rounded text-[11px] font-mono font-bold flex items-center justify-center gap-1.5 transition-all shadow-sm"
                                 >
                                     <ExternalLink className="w-3.5 h-3.5" />
-                                    <span>{isTr ? 'Sayfaya Uğra (Dişli & Şanzıman) ↗' : 'Visit Solver (Gearbox Design) ↗'}</span>
+                                    <span>{t12(language, 'Visit Solver (Gearbox Design) ↗', 'Sayfaya Uğra (Dişli & Şanzıman) ↗')}</span>
                                 </button>
                             </div>
                         )}
@@ -1830,7 +1830,7 @@ export function DynamicBlockConfigurator({
                                 <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
                                     <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--warn)]">
                                         <span>⛓️</span>
-                                        <span>{isTr ? 'ZİNCİR AKTARIM & MUAYENE (ISO 606)' : 'ROLLER CHAIN INSPECTION (ISO 606)'}</span>
+                                        <span>{t12(language, 'ROLLER CHAIN INSPECTION (ISO 606)', 'ZİNCİR AKTARIM & MUAYENE (ISO 606)')}</span>
                                     </div>
                                     <span className="text-[10px] text-[var(--ok)] bg-[var(--ok)]/15 border border-[var(--ok)]/30 px-1.5 py-0.5 rounded">
                                         ✓ {chainLiveInspection.chainKey} ({chainLiveInspection.p} mm)
@@ -1840,21 +1840,21 @@ export function DynamicBlockConfigurator({
                                 {/* Calculated Readouts Box */}
                                 <div className="bg-[var(--bg-0)] p-2.5 rounded border border-[var(--line)] space-y-1.5 text-[11px]">
                                     <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                        <span>{isTr ? 'Bölüm Çapları (d1 / d2):' : 'Pitch Diameters (d1/d2):'}</span>
+                                        <span>{t12(language, 'Pitch Diameters (d1/d2):', 'Bölüm Çapları (d1 / d2):')}</span>
                                         <span className="text-[var(--ink)] font-bold">
                                             {chainLiveInspection.d1.toFixed(2)} mm
                                             {chainLiveInspection.isPair && ` · ${chainLiveInspection.d2.toFixed(2)} mm`}
                                         </span>
                                     </div>
                                     <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                        <span>{isTr ? 'Diş Dışı Çapları (da1 / da2):' : 'Tip Diameters (da1/da2):'}</span>
+                                        <span>{t12(language, 'Tip Diameters (da1/da2):', 'Diş Dışı Çapları (da1 / da2):')}</span>
                                         <span className="text-[var(--cyan)] font-bold">
                                             {chainLiveInspection.da1.toFixed(2)} mm
                                             {chainLiveInspection.isPair && ` · ${chainLiveInspection.da2.toFixed(2)} mm`}
                                         </span>
                                     </div>
                                     <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                        <span>{isTr ? 'Diş Dibi Çapları (df1 / df2):' : 'Root Diameters (df1/df2):'}</span>
+                                        <span>{t12(language, 'Root Diameters (df1/df2):', 'Diş Dibi Çapları (df1 / df2):')}</span>
                                         <span className="text-[var(--alu-dim)]">
                                             {chainLiveInspection.df1.toFixed(2)} mm
                                             {chainLiveInspection.isPair && ` · ${chainLiveInspection.df2.toFixed(2)} mm`}
@@ -1863,11 +1863,11 @@ export function DynamicBlockConfigurator({
                                     {chainLiveInspection.isPair && (
                                         <>
                                             <div className="flex justify-between items-center text-[var(--alu-dim)] border-t border-[var(--line)]/60 pt-1.5">
-                                                <span>{isTr ? 'Çevrim Oranı (i = z2/z1):' : 'Speed Ratio (i):'}</span>
+                                                <span>{t12(language, 'Speed Ratio (i):', 'Çevrim Oranı (i = z2/z1):')}</span>
                                                 <span className="text-[var(--ink)] font-bold">{chainLiveInspection.ratio.toFixed(2)}:1</span>
                                             </div>
                                             <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                                <span className="text-[var(--cyan)] font-bold">{isTr ? 'Eksen Mesafesi (a):' : 'Center Distance (a):'}</span>
+                                                <span className="text-[var(--cyan)] font-bold">{t12(language, 'Center Distance (a):', 'Eksen Mesafesi (a):')}</span>
                                                 <span className="text-[var(--ok)] font-extrabold text-xs">
                                                     {chainLiveInspection.a.toFixed(1)} mm
                                                     <span className="text-[var(--muted)] text-[9px] font-normal ml-1">
@@ -1876,21 +1876,21 @@ export function DynamicBlockConfigurator({
                                                 </span>
                                             </div>
                                             <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                                <span>{isTr ? 'Gerekli Bakla Sayısı (Lp):' : 'Chain Links (Lp):'}</span>
+                                                <span>{t12(language, 'Chain Links (Lp):', 'Gerekli Bakla Sayısı (Lp):')}</span>
                                                 <span className="text-[var(--warn)] font-bold">
                                                     {chainLiveInspection.Lp_even} bakla ({chainLiveInspection.Lp_exact.toFixed(2)})
                                                 </span>
                                             </div>
                                             <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                                <span>{isTr ? 'Toplam Zincir Boyu (L):' : 'Chain Length (L):'}</span>
+                                                <span>{t12(language, 'Chain Length (L):', 'Toplam Zincir Boyu (L):')}</span>
                                                 <span className="text-[var(--ink)] font-bold">{chainLiveInspection.chainLengthMm.toFixed(1)} mm</span>
                                             </div>
                                             <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                                <span>{isTr ? 'Küçük Dişli Sarım Açısı (θ1):' : 'Wrap Angle (θ1):'}</span>
+                                                <span>{t12(language, 'Wrap Angle (θ1):', 'Küçük Dişli Sarım Açısı (θ1):')}</span>
                                                 <span className="text-[var(--cyan)]">{chainLiveInspection.wrapAngleDeg.toFixed(1)}°</span>
                                             </div>
                                             <div className="flex justify-between items-center text-[var(--muted)] text-[10px]">
-                                                <span>{isTr ? 'Kavramadaki Diş (z_mesh):' : 'Teeth in Mesh:'}</span>
+                                                <span>{t12(language, 'Teeth in Mesh:', 'Kavramadaki Diş (z_mesh):')}</span>
                                                 <span className={chainLiveInspection.teethInMesh >= 6 ? 'text-[var(--ok)] font-bold' : 'text-[var(--bad)] font-bold'}>
                                                     {chainLiveInspection.teethInMesh.toFixed(1)} {chainLiveInspection.teethInMesh >= 6 ? '✓ (>=6)' : '⚠️ (<6)'}
                                                 </span>
@@ -1906,7 +1906,7 @@ export function DynamicBlockConfigurator({
                                     className="w-full py-1.5 px-2 bg-[var(--warn)]/15 hover:bg-[var(--warn)]/25 text-[var(--warn)] border border-[var(--warn)]/40 rounded text-[11px] font-mono font-bold flex items-center justify-center gap-1.5 transition-all shadow-sm"
                                 >
                                     <ExternalLink className="w-3.5 h-3.5" />
-                                    <span>{isTr ? 'Sayfaya Uğra (Zincir Hesaplayıcısı) ↗' : 'Visit Solver (Chain Drive Module) ↗'}</span>
+                                    <span>{t12(language, 'Visit Solver (Chain Drive Module) ↗', 'Sayfaya Uğra (Zincir Hesaplayıcısı) ↗')}</span>
                                 </button>
                             </div>
                         )}
@@ -1918,7 +1918,7 @@ export function DynamicBlockConfigurator({
                                 <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
                                     <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--cyan)]">
                                         <span>⏱️</span>
-                                        <span>{isTr ? 'TRİGER AKTARIM & MUAYENE (ISO 13050)' : 'TIMING BELT INSPECTION (ISO 13050)'}</span>
+                                        <span>{t12(language, 'TIMING BELT INSPECTION (ISO 13050)', 'TRİGER AKTARIM & MUAYENE (ISO 13050)')}</span>
                                     </div>
                                     <span className="text-[10px] text-[var(--ok)] bg-[var(--ok)]/15 border border-[var(--ok)]/30 px-1.5 py-0.5 rounded">
                                         ✓ {pulleyLiveInspection.profileKey} ({pulleyLiveInspection.p} mm)
@@ -1928,25 +1928,25 @@ export function DynamicBlockConfigurator({
                                 {/* Calculated Readouts Box */}
                                 <div className="bg-[var(--bg-0)] p-2.5 rounded border border-[var(--line)] space-y-1.5 text-[11px]">
                                     <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                        <span>{isTr ? 'Bölüm Çapları (dp1 / dp2):' : 'Pitch Diameters (dp1/dp2):'}</span>
+                                        <span>{t12(language, 'Pitch Diameters (dp1/dp2):', 'Bölüm Çapları (dp1 / dp2):')}</span>
                                         <span className="text-[var(--ink)] font-bold">
                                             {pulleyLiveInspection.dp1.toFixed(2)} mm
                                             {pulleyLiveInspection.isPair && ` · ${pulleyLiveInspection.dp2.toFixed(2)} mm`}
                                         </span>
                                     </div>
                                     <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                        <span>{isTr ? 'Dış Çaplar (da1 / da2):' : 'Outer Diameters (da1/da2):'}</span>
+                                        <span>{t12(language, 'Outer Diameters (da1/da2):', 'Dış Çaplar (da1 / da2):')}</span>
                                         <span className="text-[var(--cyan)] font-bold">
                                             {pulleyLiveInspection.da1.toFixed(2)} mm
                                             {pulleyLiveInspection.isPair && ` · ${pulleyLiveInspection.da2.toFixed(2)} mm`}
                                         </span>
                                     </div>
                                     <div className="flex justify-between items-center text-[var(--muted)] text-[10px]">
-                                        <span>{isTr ? 'PLD / Diş Derinliği (ht):' : 'PLD / Tooth Depth (ht):'}</span>
+                                        <span>{t12(language, 'PLD / Tooth Depth (ht):', 'PLD / Diş Derinliği (ht):')}</span>
                                         <span>{pulleyLiveInspection.pld.toFixed(2)} mm / {pulleyLiveInspection.toothDepth.toFixed(2)} mm</span>
                                     </div>
                                     <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                        <span>{isTr ? 'Yanak Çapları (d_flange):' : 'Flange Diameters:'}</span>
+                                        <span>{t12(language, 'Flange Diameters:', 'Yanak Çapları (d_flange):')}</span>
                                         <span className="text-[var(--ink)]">
                                             ~{pulleyLiveInspection.dFlange1.toFixed(1)} mm
                                             {pulleyLiveInspection.isPair && ` · ~${pulleyLiveInspection.dFlange2.toFixed(1)} mm`}
@@ -1955,11 +1955,11 @@ export function DynamicBlockConfigurator({
                                     {pulleyLiveInspection.isPair && (
                                         <>
                                             <div className="flex justify-between items-center text-[var(--alu-dim)] border-t border-[var(--line)]/60 pt-1.5">
-                                                <span>{isTr ? 'Çevrim Oranı (i = z2/z1):' : 'Speed Ratio (i):'}</span>
+                                                <span>{t12(language, 'Speed Ratio (i):', 'Çevrim Oranı (i = z2/z1):')}</span>
                                                 <span className="text-[var(--ink)] font-bold">{pulleyLiveInspection.ratio.toFixed(2)}:1</span>
                                             </div>
                                             <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                                <span className="text-[var(--cyan)] font-bold">{isTr ? 'Eksen Mesafesi (a):' : 'Center Distance (a):'}</span>
+                                                <span className="text-[var(--cyan)] font-bold">{t12(language, 'Center Distance (a):', 'Eksen Mesafesi (a):')}</span>
                                                 <span className="text-[var(--ok)] font-extrabold text-xs">
                                                     {pulleyLiveInspection.a.toFixed(1)} mm
                                                     <span className="text-[var(--muted)] text-[9px] font-normal ml-1">
@@ -1968,13 +1968,13 @@ export function DynamicBlockConfigurator({
                                                 </span>
                                             </div>
                                             <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                                <span>{isTr ? 'Kayış Diş Sayısı (z_belt):' : 'Belt Teeth (z_belt):'}</span>
+                                                <span>{t12(language, 'Belt Teeth (z_belt):', 'Kayış Diş Sayısı (z_belt):')}</span>
                                                 <span className="text-[var(--cyan)] font-bold">
                                                     {pulleyLiveInspection.zBelt} diş
                                                 </span>
                                             </div>
                                             <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                                <span>{isTr ? 'Kayış Hat Boyu (Lp):' : 'Belt Pitch Length (Lp):'}</span>
+                                                <span>{t12(language, 'Belt Pitch Length (Lp):', 'Kayış Hat Boyu (Lp):')}</span>
                                                 <span className="text-[var(--ink)] font-bold">
                                                     {pulleyLiveInspection.beltLengthStd.toFixed(1)} mm
                                                     <span className="text-[var(--muted)] text-[9px] font-normal ml-1">
@@ -1983,11 +1983,11 @@ export function DynamicBlockConfigurator({
                                                 </span>
                                             </div>
                                             <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                                <span>{isTr ? 'Küçük Kasnak Sarım Açısı (θ1):' : 'Wrap Angle (θ1):'}</span>
+                                                <span>{t12(language, 'Wrap Angle (θ1):', 'Küçük Kasnak Sarım Açısı (θ1):')}</span>
                                                 <span className="text-[var(--cyan)]">{pulleyLiveInspection.wrapAngleDeg.toFixed(1)}°</span>
                                             </div>
                                             <div className="flex justify-between items-center text-[var(--muted)] text-[10px]">
-                                                <span>{isTr ? 'Kavramadaki Diş (z_mesh >= 6):' : 'Teeth in Mesh:'}</span>
+                                                <span>{t12(language, 'Teeth in Mesh:', 'Kavramadaki Diş (z_mesh >= 6):')}</span>
                                                 <span className={pulleyLiveInspection.teethInMesh >= 6 ? 'text-[var(--ok)] font-bold' : 'text-[var(--bad)] font-bold'}>
                                                     {pulleyLiveInspection.teethInMesh.toFixed(1)} {pulleyLiveInspection.teethInMesh >= 6 ? '✓ (>=6)' : '⚠️ (<6 güç katsayısı)'}
                                                 </span>
@@ -2003,7 +2003,7 @@ export function DynamicBlockConfigurator({
                                     className="w-full py-1.5 px-2 bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 text-[var(--cyan)] border border-[var(--cyan)]/40 rounded text-[11px] font-mono font-bold flex items-center justify-center gap-1.5 transition-all shadow-sm"
                                 >
                                     <ExternalLink className="w-3.5 h-3.5" />
-                                    <span>{isTr ? 'Sayfaya Uğra (Triger Kayış Hesaplayıcısı) ↗' : 'Visit Solver (Timing Belt Module) ↗'}</span>
+                                    <span>{t12(language, 'Visit Solver (Timing Belt Module) ↗', 'Sayfaya Uğra (Triger Kayış Hesaplayıcısı) ↗')}</span>
                                 </button>
                             </div>
                         )}
@@ -2015,7 +2015,7 @@ export function DynamicBlockConfigurator({
                                 <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
                                     <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--cyan)]">
                                         <span>🔩</span>
-                                        <span>{isTr ? 'CİVATA, SOMUN & DELİK ANALİZİ (VDI 2230)' : 'FASTENER & HOLE INSPECTION (VDI 2230)'}</span>
+                                        <span>{t12(language, 'FASTENER & HOLE INSPECTION (VDI 2230)', 'CİVATA, SOMUN & DELİK ANALİZİ (VDI 2230)')}</span>
                                     </div>
                                     <span className="text-[10px] text-[var(--ok)] bg-[var(--ok)]/15 border border-[var(--ok)]/30 px-1.5 py-0.5 rounded font-bold">
                                         ✓ {fastenerLiveInspection.size}×{fastenerLiveInspection.pitch.toFixed(2)} · {fastenerLiveInspection.propClass}
@@ -2025,24 +2025,24 @@ export function DynamicBlockConfigurator({
                                 {/* Calculated Readouts Box */}
                                 <div className="bg-[var(--bg-0)] p-2.5 rounded border border-[var(--line)] space-y-1.5 text-[11px]">
                                     <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                        <span>{isTr ? 'Nominal Çap & Adım:' : 'Size & Pitch:'}</span>
+                                        <span>{t12(language, 'Size & Pitch:', 'Nominal Çap & Adım:')}</span>
                                         <span className="text-[var(--ink)] font-bold">
                                             {fastenerLiveInspection.size} × {fastenerLiveInspection.pitch.toFixed(2)} mm
                                             <span className="text-[var(--muted)] text-[10px] font-normal ml-1">
-                                                ({fastenerLiveInspection.pitchMode === 'coarse' ? (isTr ? 'Kaba' : 'Coarse') : fastenerLiveInspection.pitchMode === 'fine' ? (isTr ? 'İnce' : 'Fine') : (isTr ? 'Özel' : 'Custom')})
+                                                ({fastenerLiveInspection.pitchMode === 'coarse' ? (t12(language, 'Coarse', 'Kaba')) : fastenerLiveInspection.pitchMode === 'fine' ? (t12(language, 'Fine', 'İnce')) : (t12(language, 'Custom', 'Özel'))})
                                             </span>
                                         </span>
                                     </div>
                                     <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                        <span>{isTr ? 'Gerilme Kesit Alanı (As):' : 'Stress Area (As):'}</span>
+                                        <span>{t12(language, 'Stress Area (As):', 'Gerilme Kesit Alanı (As):')}</span>
                                         <span className="text-[var(--cyan)] font-bold">{fastenerLiveInspection.As.toFixed(1)} mm²</span>
                                     </div>
                                     <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                        <span>{isTr ? 'Kılavuz Matkap Çapı (d_tap):' : 'Tap Drill Diameter (d_tap):'}</span>
+                                        <span>{t12(language, 'Tap Drill Diameter (d_tap):', 'Kılavuz Matkap Çapı (d_tap):')}</span>
                                         <span className="text-[var(--ok)] font-extrabold">{fastenerLiveInspection.dTap.toFixed(2)} mm</span>
                                     </div>
                                     <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                        <span>{isTr ? 'Standart Geçiş Deliği (dh):' : 'Clearance Hole (dh):'}</span>
+                                        <span>{t12(language, 'Clearance Hole (dh):', 'Standart Geçiş Deliği (dh):')}</span>
                                         <span className="text-[var(--ink)] font-bold">
                                             Ø{fastenerLiveInspection.dh.toFixed(1)} mm
                                             <span className="text-[var(--muted)] text-[10px] font-normal ml-1">
@@ -2051,23 +2051,23 @@ export function DynamicBlockConfigurator({
                                         </span>
                                     </div>
                                     <div className="flex justify-between items-center text-[var(--alu-dim)] border-t border-[var(--line)]/60 pt-1.5">
-                                        <span>{isTr ? 'İmbus Havşa (DIN 974):' : 'Counterbore (DIN 974):'}</span>
+                                        <span>{t12(language, 'Counterbore (DIN 974):', 'İmbus Havşa (DIN 974):')}</span>
                                         <span className="text-[var(--alu-dim)]">
                                             Ø{fastenerLiveInspection.cbDia.toFixed(1)} × {fastenerLiveInspection.cbDepth.toFixed(1)} mm
                                         </span>
                                     </div>
                                     <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                        <span className="text-[var(--cyan)] font-bold">{isTr ? 'Önerilen Sıkma Torku (MA):' : 'Tightening Torque (MA):'}</span>
+                                        <span className="text-[var(--cyan)] font-bold">{t12(language, 'Tightening Torque (MA):', 'Önerilen Sıkma Torku (MA):')}</span>
                                         <span className="text-[var(--cyan)] font-extrabold text-xs">
                                             {fastenerLiveInspection.MA_Nm.toFixed(1)} N·m
                                         </span>
                                     </div>
                                     <div className="flex justify-between items-center text-[var(--alu-dim)]">
-                                        <span>{isTr ? 'Montaj Ön Yükü (FM):' : 'Preload (FM):'}</span>
+                                        <span>{t12(language, 'Preload (FM):', 'Montaj Ön Yükü (FM):')}</span>
                                         <span className="text-[var(--warn)] font-bold">{fastenerLiveInspection.FM_kN.toFixed(1)} kN</span>
                                     </div>
                                     <div className="flex justify-between items-center text-[var(--muted)] text-[10px] border-t border-[var(--line)]/60 pt-1.5">
-                                        <span>{isTr ? 'Min. Tutunma Boyu (Çelik/Alu):' : 'Min. Thread Engagement:'}</span>
+                                        <span>{t12(language, 'Min. Thread Engagement:', 'Min. Tutunma Boyu (Çelik/Alu):')}</span>
                                         <span>{fastenerLiveInspection.LeSteel.toFixed(1)} mm / {fastenerLiveInspection.LeAlu.toFixed(1)} mm</span>
                                     </div>
                                 </div>
@@ -2079,7 +2079,7 @@ export function DynamicBlockConfigurator({
                                     className="w-full py-1.5 px-2 bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 text-[var(--cyan)] border border-[var(--cyan)]/40 rounded text-[11px] font-mono font-bold flex items-center justify-center gap-1.5 transition-all shadow-sm"
                                 >
                                     <ExternalLink className="w-3.5 h-3.5" />
-                                    <span>{isTr ? 'Sayfaya Uğra (Cıvata & Tork Hesaplayıcısı) ↗' : 'Visit Solver (Bolt Torque Calculator) ↗'}</span>
+                                    <span>{t12(language, 'Visit Solver (Bolt Torque Calculator) ↗', 'Sayfaya Uğra (Cıvata & Tork Hesaplayıcısı) ↗')}</span>
                                 </button>
                             </div>
                         )}
@@ -2091,7 +2091,7 @@ export function DynamicBlockConfigurator({
                                 <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
                                     <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--cyan)]">
                                         <span>📐</span>
-                                        <span>{isTr ? `${meshLiveInspection.mesh.nameTr.toUpperCase()} HESAPLARI` : `${meshLiveInspection.mesh.name.toUpperCase()} METRICS`}</span>
+                                        <span>{t12f(language, '{name} METRICS', '{name} HESAPLARI', { name: t12(language, meshLiveInspection.mesh.name, meshLiveInspection.mesh.nameTr).toUpperCase() })}</span>
                                     </div>
                                     <span className="text-[10px] text-[var(--ok)] bg-[var(--ok)]/15 border border-[var(--ok)]/30 px-1.5 py-0.5 rounded font-bold">
                                         ✓ {meshLiveInspection.mesh.standard}
@@ -2102,7 +2102,7 @@ export function DynamicBlockConfigurator({
                                 <div className="bg-[var(--bg-0)] p-2.5 rounded border border-[var(--line)] space-y-1.5 text-[11px]">
                                     {meshLiveInspection.metrics.map((m) => (
                                         <div key={m.id} className="flex justify-between items-center text-[var(--alu-dim)]">
-                                            <span>{isTr ? m.labelTr : m.label}:</span>
+                                            <span>{t12(language, m.label, m.labelTr)}:</span>
                                             <span className="text-[var(--ink)] font-bold">
                                                 {m.value} {m.unit || ''}
                                                 {m.formula && <span className="text-[var(--muted)] text-[9px] font-normal ml-1">({m.formula})</span>}
@@ -2119,7 +2119,7 @@ export function DynamicBlockConfigurator({
                                             const res = CrossModuleBridge.exportBlockToFlow(activeBlock.id, paramValues, { switchWindow: true });
                                             if (res?.message) alert(res.message);
                                         }}
-                                        className="w-full py-1.5 px-2 bg-[#8b5cf6]/15 hover:bg-[#8b5cf6]/25 text-[#a78bfa] border border-[#8b5cf6]/40 rounded text-[11px] font-mono font-bold flex items-center justify-center gap-1.5 transition-all shadow-sm"
+                                        className="w-full py-1.5 px-2 bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 text-[var(--cyan)] border border-[var(--cyan)]/40 rounded text-[11px] font-mono font-bold flex items-center justify-center gap-1.5 transition-all shadow-sm"
                                     >
                                         <Workflow className="w-3.5 h-3.5" />
                                         <span>Flow Engine ↗</span>
@@ -2133,7 +2133,7 @@ export function DynamicBlockConfigurator({
                                         className="w-full py-1.5 px-2 bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 text-[var(--cyan)] border border-[var(--cyan)]/40 rounded text-[11px] font-mono font-bold flex items-center justify-center gap-1.5 transition-all shadow-sm"
                                     >
                                         <ExternalLink className="w-3.5 h-3.5" />
-                                        <span>{isTr ? 'Hesap Modülü ↗' : 'Solver ↗'}</span>
+                                        <span>{t12(language, 'Solver ↗', 'Hesap Modülü ↗')}</span>
                                     </button>
                                 </div>
                             </div>
@@ -2144,7 +2144,7 @@ export function DynamicBlockConfigurator({
                             <div className="space-y-2">
                                 <label className="text-[10px] font-mono uppercase tracking-wider text-[var(--alu-dim)] flex items-center gap-1">
                                     <ArrowRightLeft className="w-3 h-3 text-[var(--warn)]" />
-                                    {isTr ? 'Aynalama / Yön Değişimi (Flip)' : 'Flip Actions'}
+                                    {t12(language, 'Flip Actions', 'Aynalama / Yön Değişimi (Flip)')}
                                 </label>
                                 <div className="grid grid-cols-2 gap-2">
                                     {activeBlock.flipParams.map((fp) => {
@@ -2160,7 +2160,7 @@ export function DynamicBlockConfigurator({
                                                 }`}
                                             >
                                                 <ArrowRightLeft className="w-3 h-3" />
-                                                <span>{isTr ? fp.labelTr : fp.label}</span>
+                                                <span>{t12(language, fp.label, fp.labelTr)}</span>
                                             </button>
                                         );
                                     })}
@@ -2173,12 +2173,10 @@ export function DynamicBlockConfigurator({
                             <div className="p-2.5 bg-[var(--cyan)]/5 border border-[var(--cyan)]/20 rounded text-[11px] text-[var(--alu-dim)] space-y-1">
                                 <div className="flex items-center gap-1.5 text-[var(--cyan)] font-mono text-[10px] font-bold uppercase">
                                     <Sparkles className="w-3.5 h-3.5" />
-                                    {isTr ? 'Otomatik Çoğaltma (Dynamic Array)' : 'Dynamic Array Action'}
+                                    {t12(language, 'Dynamic Array Action', 'Otomatik Çoğaltma (Dynamic Array)')}
                                 </div>
                                 <p className="text-[10px] leading-relaxed">
-                                    {isTr
-                                        ? 'Boyutlar esnetildikçe bileşenler (sandalyeler, raflar, kapaklar, aşıklar) standart aralıklara göre anlık olarak çoğalır ve dizilir.'
-                                        : 'Extending dimensions automatically computes and arrays elements according to industrial spacing standards.'}
+                                    {t12(language, 'Extending dimensions automatically computes and arrays elements according to industrial spacing standards.', 'Boyutlar esnetildikçe bileşenler (sandalyeler, raflar, kapaklar, aşıklar) standart aralıklara göre anlık olarak çoğalır ve dizilir.')}
                                 </p>
                             </div>
                         )}
@@ -2222,7 +2220,7 @@ export function DynamicBlockConfigurator({
                                     onSaveInstance(paramValues);
                                     onClose?.();
                                 }}
-                                className="w-full bg-[var(--cyan)] text-[var(--bg-0)] hover:bg-[var(--cyan)] font-mono text-xs font-bold py-2.5 px-3 rounded flex items-center justify-center gap-1.5 transition-colors shadow-lg shadow-[#00e5ff]/20 cursor-pointer"
+                                className="w-full bg-[var(--cyan)] text-[var(--accent-ink)] hover:bg-[var(--cyan)] font-mono text-xs font-bold py-2.5 px-3 rounded flex items-center justify-center gap-1.5 transition-colors shadow-lg cursor-pointer"
                             >
                                 <Check className="w-4 h-4" />
                                 {t12(language, 'Apply Changes to Placed Block', 'Değişiklikleri Çizimdeki Bloka Uygula')}
@@ -2231,7 +2229,7 @@ export function DynamicBlockConfigurator({
                             <div className="grid grid-cols-2 gap-2 pt-1">
                                 <button
                                     onClick={handleInsert2D}
-                                    className="w-full bg-[var(--cyan)] text-[var(--bg-0)] hover:bg-[var(--cyan)] font-mono text-xs font-bold py-2 px-3 rounded flex items-center justify-center gap-1.5 transition-colors shadow-lg shadow-[#00e5ff]/10 cursor-pointer"
+                                    className="w-full bg-[var(--cyan)] text-[var(--accent-ink)] hover:bg-[var(--cyan)] font-mono text-xs font-bold py-2 px-3 rounded flex items-center justify-center gap-1.5 transition-colors shadow-lg cursor-pointer"
                                 >
                                     <Plus className="w-3.5 h-3.5" />
                                     {onStampToSketch

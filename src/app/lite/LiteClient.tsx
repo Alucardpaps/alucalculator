@@ -133,7 +133,7 @@ export function LiteClient() {
                             <div className="flex items-center gap-2 font-mono">
                                 <Link
                                     href={`/${activeModule}`}
-                                    className="px-2.5 py-1 text-[11px] font-bold rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--bg-0)]"
+                                    className="px-2.5 py-1 text-[11px] font-bold rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)]"
                                 >
                                     {t12(language, 'Full Page ↗', 'Tam Sayfa ↗')}
                                 </Link>

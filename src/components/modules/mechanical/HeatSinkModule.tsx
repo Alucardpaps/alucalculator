@@ -116,7 +116,8 @@ export default function HeatSinkModule({ lang: propLang }: { lang?: string }) {
     const tf_m = finThickness / 1000;
     const k = material.k;
 
-    // Convective Heat Transfer Coefficient h (W/m²·K)
+    // Convective Heat Transfer Coefficient h (W/m²·K) — HEURISTIC fixed estimates, not a published
+    // fin-array correlation (no dependence on fin spacing) — audit relabel.
     let h = 10;
     if (coolingMode === 'natural') {
       // Natural convection in air (approx 8-15 W/m²K depending on geometry)
@@ -815,9 +816,10 @@ Extrusion Weight: ${formatEngineeringValue(results.massPerMeter, precision, fals
                   {/* Convection Coefficient h Output */}
                   <div className="bg-[var(--bg-0)] p-3 rounded-xl border border-white/5 space-y-2 text-xs">
                     <div className="flex justify-between text-slate-400">
-                      <span>{t12(lang, 'Heat Transfer Coeff (h):', 'Taşınım Katsayısı (h):')}</span>
+                      <span>{t12(lang, 'Heat Transfer Coeff (h), rough estimate:', 'Taşınım Katsayısı (h), kaba tahmin:')}</span>
                       <span className="font-mono font-bold text-cyan-300">{formatEngineeringValue(results.h, precision, false)} W/m²·K</span>
                     </div>
+                    <p className="text-[10px] text-slate-500">{t12(lang, 'Heuristic: fixed h = 9.5 W/m²K (natural) or 10.45·v^0.8 + 6 (forced) — not a fin-spacing correlation; verify with the heat-sink maker’s data or CFD.', 'Heuristic: sabit h = 9.5 W/m²K (doğal) veya 10.45·v^0.8 + 6 (zorlanmış) — kanat aralığına bağlı bir korelasyon değildir; üretici verisi veya CFD ile doğrulayın.')}</p>
                     <div className="flex justify-between text-slate-400">
                       <span>{t12(lang, 'Boost vs Natural Air:', 'Doğal Taşınıma Göre Kazanç:')}</span>
                       <span className="font-mono font-bold text-emerald-400">{formatEngineeringValue((results.h / 9.5), precision, false)}x Daha Hızlı</span>

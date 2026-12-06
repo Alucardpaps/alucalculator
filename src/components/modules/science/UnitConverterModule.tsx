@@ -153,7 +153,7 @@ export default function UnitConverterModule() {
                             <button key={cat} onClick={() => handleCategoryChange(cat)}
                                 className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-[0.1em] transition-all
                                     ${category === cat
-                                        ? 'bg-cyan-500 text-[var(--bg-0)] scale-105'
+                                        ? 'bg-cyan-500 text-[var(--accent-ink)] scale-105'
                                         : 'bg-white/[0.02] border border-white/5 text-slate-400 hover:text-white hover:bg-white/10'}`}
                             >
                                 {categoryLabels[cat]}

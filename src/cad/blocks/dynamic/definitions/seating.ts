@@ -17,7 +17,7 @@ export const DYN_SEATING: DynamicBlockDef = {
     category: 'Furniture',
     subcategory: 'Living Room',
     subcategoryTr: 'Oturma Odası',
-    description: 'AutoCAD-grade dynamic sofa: stretches number of seats, toggles and flips L-shape chaise lounge.',
+    description: 'Professional-grade dynamic sofa: stretches number of seats, toggles and flips L-shape chaise lounge.',
     descriptionTr: 'Oturum sayısı esnetilebilir, L-köşe uzantısı açılıp yönü aynalanabilir dinamik koltuk takımı.',
     icon: '🛋️',
     citation: {

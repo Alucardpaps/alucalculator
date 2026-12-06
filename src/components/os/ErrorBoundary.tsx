@@ -82,7 +82,7 @@ export class CanvasErrorBoundary extends Component<Props, State> {
                         <div className="flex gap-3">
                             <button
                                 onClick={this.handleRetry}
-                                className="flex items-center gap-2 px-5 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-bold rounded-lg transition-all shadow-lg "
+                                className="flex items-center gap-2 px-5 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-[var(--accent-ink)] text-sm font-bold rounded-lg transition-all shadow-lg "
                             >
                                 <RefreshCw size={14} />
                                 Retry

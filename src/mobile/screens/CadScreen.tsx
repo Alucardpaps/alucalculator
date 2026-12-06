@@ -54,7 +54,7 @@ export function CadScreen({ m }: Props) {
           </div>
           <button
             onClick={() => setIsCadEngineActive(true)}
-            className="px-8 py-3.5 bg-cyan-500 text-black font-black text-xs uppercase tracking-widest rounded-xl flex items-center gap-2"
+            className="px-8 py-3.5 bg-cyan-500 text-[var(--accent-ink)] font-black text-xs uppercase tracking-widest rounded-xl flex items-center gap-2"
           >
             <Play size={14} className="fill-black" />
             {m.start3D}

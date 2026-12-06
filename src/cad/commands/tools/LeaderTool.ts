@@ -14,13 +14,13 @@ export class LeaderTool extends BaseCommand {
     start(): void {
         this.startPoint = null;
         this.currentPoint = null;
-        this.setPrompt(`📌 Lider Ok / Not: Ok ucu konumunu seçin (tıklayın) [Metin: "${this.annotationText}"]:`);
+        this.setPrompt('📌 Leader / note: pick the arrowhead location (click) [Text: "{text}"]:', { text: this.annotationText });
     }
 
     public setAnnotationText(text: string): void {
         if (text.trim()) {
             this.annotationText = text.trim();
-            this.setPrompt(`📌 Lider Ok / Not: [Metin: "${this.annotationText}"]:`);
+            this.setPrompt('📌 Leader / note: [Text: "{text}"]:', { text: this.annotationText });
         }
     }
 
@@ -51,7 +51,7 @@ export class LeaderTool extends BaseCommand {
     onPointInput(point: Point): void {
         if (!this.startPoint) {
             this.startPoint = point;
-            this.setPrompt(`📌 Lider iniş noktasını seçin (Not: "${this.annotationText}"):`);
+            this.setPrompt('📌 Pick the leader landing point (Note: "{text}"):', { text: this.annotationText });
         } else {
             const store = useCadStore.getState();
             store.pushHistory('Leader Note');
@@ -70,7 +70,7 @@ export class LeaderTool extends BaseCommand {
             this.startPoint = null;
             this.currentPoint = null;
             store.setPreviewEntity(null);
-            this.setPrompt(`✅ Lider not eklendi. Yeni not için ok ucunu seçin (ESC ile çıkış):`);
+            this.setPrompt('✅ Leader note added. Pick the arrowhead for a new note (ESC to exit):');
         }
     }
 

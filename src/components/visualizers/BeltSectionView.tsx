@@ -4,6 +4,9 @@ import React from 'react';
 import { Download } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
+import { resolveVGrooveSection } from '@/engines/belts/vGroove';
+import { ISO9982_GROOVES, resolveRibbedSection } from '@/engines/belts/ribbedGroove';
+import { VGrooveSectionView } from './vbelt/VGrooveSectionView';
 
 export interface BeltSectionViewProps {
     beltType?: string;
@@ -14,6 +17,8 @@ export interface BeltSectionViewProps {
     beltHeight?: number; // total height h
     profileLabel?: string;
     showDownloadButton?: boolean;
+    /** Datum diameter of the pulley whose groove is shown (V-belts: ISO 4183 groove section). */
+    datumDiameter?: number;
 }
 
 export function BeltSectionView(props: BeltSectionViewProps) {
@@ -26,6 +31,7 @@ export function BeltSectionView(props: BeltSectionViewProps) {
         beltHeight: beltHeightProp,
         profileLabel,
         showDownloadButton = false,
+        datumDiameter,
     } = props;
 
     const { language } = useI18nStore();
@@ -57,7 +63,8 @@ export function BeltSectionView(props: BeltSectionViewProps) {
 
     // Poly-V
     const polyRibs = 6;
-    const polyPitchMm = 2.34; // PK profile
+    // Rib spacing from ISO 9982 Table 1 for the selected profile (was 2.34 mm = PJ, labelled PK).
+    const polyPitchMm = ISO9982_GROOVES[resolveRibbedSection(profileLabel) ?? 'PK'].e;
     const polyHeightMm = 4.0;
     const polyWidthMm = polyRibs * polyPitchMm;
 
@@ -80,6 +87,17 @@ export function BeltSectionView(props: BeltSectionViewProps) {
         a.click();
         URL.revokeObjectURL(url);
     };
+
+    // V-belts with a known ISO 4183 section: draw the real groove (to scale, dimensioned) instead of
+    // the schematic belt trapezoid, whose datum width / wedge angle were estimated.
+    const vSection = isV ? resolveVGrooveSection(profileLabel ?? beltType) : null;
+    if (vSection && datumDiameter && datumDiameter > 0) {
+        return (
+            <div className="w-full h-full relative select-none flex flex-col items-center">
+                <VGrooveSectionView section={vSection} dd={datumDiameter} width={W} height={H} svgId="belt-section-svg" />
+            </div>
+        );
+    }
 
     return (
         <div className="w-full h-full relative select-none flex flex-col items-center">

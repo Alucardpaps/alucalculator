@@ -27,6 +27,8 @@ import {
 } from '@/components/ui/workbench';
 import { useGlobalPrecision, formatEngineeringValue } from '@/components/calculator-kit/precisionUtils';
 import { analyzeBearingLife, CONTAMINATION_LEVELS } from '@/lib/mechanical/bearingLifeEngine';
+import { usePageAdapter } from '@/lib/ai/pageAdapter';
+import { bearingsReading } from '@/lib/ai/pageAdapters';
 
 const TYPES: { id: BearingType; en: string; tr: string }[] = [
     { id: 'deep-groove-ball', en: 'Deep Groove Ball', tr: 'Sabit Bilyalı' },
@@ -35,6 +37,8 @@ const TYPES: { id: BearingType; en: string; tr: string }[] = [
     { id: 'cylindrical-roller', en: 'Cylindrical Roller', tr: 'Silindirik Makaralı' },
     { id: 'needle-roller', en: 'Needle Roller', tr: 'İğne Makaralı' },
     { id: 'thrust-ball', en: 'Thrust Ball', tr: 'Eksenel Bilyalı' },
+    { id: 'self-aligning-ball', en: 'Self-Aligning Ball', tr: 'Oynak Bilyalı' },
+    { id: 'spherical-roller', en: 'Spherical Roller', tr: 'Oynak Makaralı' },
 ];
 
 export function BearingsModule() {
@@ -151,6 +155,16 @@ export function BearingsModule() {
         [selected, fr, fa, rpm, reliability, viscosity, ec],
     );
     const Lnm = iso.Lna ?? life.Lna;
+
+    // live values → parameter bus, AeGiS page context and the Bağla bar; Fr / n may follow a linked value
+    const liveReading = useMemo(
+        () => bearingsReading({ code: selected.code, d: selected.d, D: selected.D, B: selected.B, fr, fa, rpm, reliability, viscosity, ec, life, Lnm }),
+        [selected, fr, fa, rpm, reliability, viscosity, ec, life, Lnm],
+    );
+    usePageAdapter(liveReading, (key, value) => {
+        if (key === 'Fr') setFr(Math.round(value));
+        if (key === 'rpm') setRpm(Math.round(value));
+    });
     const massKg = selected.mass ?? (Math.PI / 4) * (selected.D ** 2 - selected.d ** 2) * selected.B * 7.85e-6 * 0.55; // ring volume × fill factor (estimate)
 
     const typeInfo = getBearingTypeInfo(selected.type);
@@ -279,7 +293,7 @@ ${t12(language, 'Standard', 'Standart')}: ISO 281:2007 · ISO 76`;
                             ))}
                         </select>
                     </WorkbenchField>
-                    <p className="text-[10.5px] font-mono text-[var(--muted)]">
+                    <p className="text-[11px] font-mono text-[var(--muted)]">
                         ν₁ = {formatEngineeringValue(iso.nu1 ?? 0, precision, true)} mm²/s · κ = ν/ν₁ = {formatEngineeringValue(iso.viscosityRatio ?? 0, precision, true)} · Cu ≈ {formatEngineeringValue(iso.Cu ?? 0, precision, true)} kN
                     </p>
                 </WorkbenchSection>

@@ -10,6 +10,7 @@ import { useI18nStore } from '@/store/i18nStore';
 import { getFatigueModuleStrings } from '@/locales/fatigueModuleTranslations';
 import { useGlobalPrecision, formatEngineeringValue } from '@/components/calculator-kit/precisionUtils';
 import { t12 } from '@/locales/t12';
+import { meanStressSafetyFactors } from '@/lib/calculations/fatigueMeanStress';
 
 export interface FatigueAnalysisModuleProps {
     initialTab?: 'sn-curve' | 'weibull';
@@ -38,29 +39,18 @@ export default function FatigueAnalysisModule({ initialTab = 'sn-curve' }: Fatig
         const S_e_prime = inputs.S_ut <= 1400 ? 0.5 * inputs.S_ut : 700;
         const S_e = inputs.k_a * inputs.k_b * inputs.k_c * S_e_prime;
 
-        // 1. Modified Goodman Criterion: (sigma_a / Se) + (sigma_m / Sut) = 1 / n
-        const denG = (inputs.sigma_a / Math.max(S_e, 1e-9)) + (inputs.sigma_m / Math.max(inputs.S_ut, 1e-9));
-        const n_goodman = denG > 0 ? 1 / denG : Infinity;
-
-        // 2. Gerber Parabolic Criterion: (n * sigma_a / Se) + (n * sigma_m / Sut)^2 = 1
-        const A_gerber = Math.pow(inputs.sigma_m / Math.max(inputs.S_ut, 1e-9), 2);
-        const B_gerber = inputs.sigma_a / Math.max(S_e, 1e-9);
-        const n_gerber = A_gerber > 0
-            ? (-B_gerber + Math.sqrt(B_gerber * B_gerber + 4 * A_gerber)) / (2 * A_gerber)
-            : B_gerber > 0 ? 1 / B_gerber : Infinity;
-
-        // 3. Soderberg Conservative Criterion (against yield): (sigma_a / Se) + (sigma_m / Sy) = 1 / n
-        const denSod = (inputs.sigma_a / Math.max(S_e, 1e-9)) + (inputs.sigma_m / Math.max(inputs.S_y, 1e-9));
-        const n_soderberg = denSod > 0 ? 1 / denSod : Infinity;
-
-        // 4. Langer First-Cycle Yield Line: (sigma_a + sigma_m) <= Sy
-        const n_yield = (inputs.sigma_a + inputs.sigma_m) > 0
-            ? inputs.S_y / (inputs.sigma_a + inputs.sigma_m)
-            : Infinity;
+        // Goodman / Soderberg / Gerber / Langer for σm ≥ 0; for σm < 0 the fatigue factor is Se/σa and the
+        // yield factor Sy/(σa + |σm|) (Shigley 9th ed. §6-12) — a compressive mean is never credited.
+        const ms = meanStressSafetyFactors({ Sut: inputs.S_ut, Sy: inputs.S_y, Se: S_e, sigmaA: inputs.sigma_a, sigmaM: inputs.sigma_m });
+        const n_goodman = ms.nGoodman;
+        const n_gerber = ms.nGerber;
+        const n_soderberg = ms.nSoderberg;
+        const n_yield = ms.nYield;
+        const compressiveMean = ms.compressiveMean;
 
         const isSafe = n_goodman >= 1.0 && n_yield >= 1.0;
         const criticalVal = Math.min(n_goodman, n_yield);
-        return { S_e, S_e_prime, n_goodman, n_gerber, n_soderberg, n_yield, isSafe, criticalVal };
+        return { S_e, S_e_prime, n_goodman, n_gerber, n_soderberg, n_yield, isSafe, criticalVal, compressiveMean };
     }, [inputs]);
 
     const activeColor = results.isSafe ? '#10b981' : '#ef4444';
@@ -216,6 +206,11 @@ export default function FatigueAnalysisModule({ initialTab = 'sn-curve' }: Fatig
                                             {f.overallFos}
                                         </div>
                                     </div>
+                                    {results.compressiveMean && (
+                                        <div role="note" className="mt-2 max-w-md text-[11px] text-[var(--warn)]">
+                                            {t12(language, 'σm < 0 (compressive mean): no credit is taken. Fatigue n = Se/σa, yield n = Sy/(σa + |σm|) (Shigley §6-12, ductile materials).', 'σm < 0 (basma ortalama gerilmesi): bundan fayda sağlanmaz. Yorulma n = Se/σa, akma n = Sy/(σa + |σm|) (Shigley §6-12, sünek malzemeler).')}
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className="text-right">

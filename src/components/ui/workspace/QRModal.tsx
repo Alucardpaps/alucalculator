@@ -81,15 +81,15 @@ export const QRModal = ({ isOpen, onClose, data, title }: QRModalProps) => {
                 <div className="grid grid-cols-3 gap-2">
                   <button className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl border border-white/5 hover:bg-white/5 text-white/40 hover:text-[var(--cyan)] transition-all group">
                     <Download size={16} />
-                    <span className="text-[8px] uppercase tracking-widest font-bold">Vector</span>
+                    <span className="text-[9px] uppercase tracking-widest font-bold">Vector</span>
                   </button>
                   <button className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl border border-white/5 hover:bg-white/5 text-white/40 hover:text-[var(--cyan)] transition-all group">
                     <Printer size={16} />
-                    <span className="text-[8px] uppercase tracking-widest font-bold">Label</span>
+                    <span className="text-[9px] uppercase tracking-widest font-bold">Label</span>
                   </button>
                   <button className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl border border-white/5 hover:bg-white/5 text-white/40 hover:text-[var(--cyan)] transition-all group">
                     <Share2 size={16} />
-                    <span className="text-[8px] uppercase tracking-widest font-bold">Cloud</span>
+                    <span className="text-[9px] uppercase tracking-widest font-bold">Cloud</span>
                   </button>
                 </div>
               </div>

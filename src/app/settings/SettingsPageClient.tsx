@@ -1,13 +1,14 @@
 'use client';
 import React, { useEffect, useState } from 'react';
-import { Palette, FileText } from 'lucide-react';
+import { Palette, FileText, ShieldCheck } from 'lucide-react';
+import { PrivacyAdsPanel } from '@/components/settings/PrivacyAdsPanel';
 import { ThemeGrid } from '@/components/settings/ThemePicker';
 import { BackdropPicker } from '@/components/settings/BackdropPicker';
 import { ReportBrandingPanel } from '@/components/settings/ReportBrandingPanel';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 
-type Tab = 'appearance' | 'reports';
+type Tab = 'appearance' | 'reports' | 'privacy';
 
 export default function SettingsPageClient() {
   const { language } = useI18nStore();
@@ -15,12 +16,13 @@ export default function SettingsPageClient() {
   const [tab, setTab] = useState<Tab>('appearance');
   useEffect(() => {
     const h = window.location.hash.replace('#', '');
-    if (h === 'reports' || h === 'appearance') setTab(h);
+    if (h === 'reports' || h === 'appearance' || h === 'privacy') setTab(h);
   }, []);
   const go = (t: Tab) => { setTab(t); try { history.replaceState(null, '', `#${t}`); } catch { /* ignore */ } };
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'appearance', label: tr('Appearance', 'Görünüm'), icon: <Palette size={15} /> },
     { id: 'reports', label: tr('Reports & branding', 'Raporlar & kurumsal kimlik'), icon: <FileText size={15} /> },
+    { id: 'privacy', label: tr('Privacy & ads', 'Gizlilik ve reklamlar'), icon: <ShieldCheck size={15} /> },
   ];
   return (
     <div className="relative z-10 mx-auto w-full max-w-[1100px] px-3 py-6 sm:px-6">
@@ -48,6 +50,8 @@ export default function SettingsPageClient() {
             <ThemeGrid />
             <BackdropPicker />
           </div>
+        ) : tab === 'privacy' ? (
+          <PrivacyAdsPanel />
         ) : (
           <ReportBrandingPanel />
         )}

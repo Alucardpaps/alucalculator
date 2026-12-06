@@ -22,7 +22,7 @@ interface StepGeneratorProps {
 export const StepGenerator: React.FC<StepGeneratorProps> = ({ steps }) => {
   return (
     <div className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm">
-      <h3 className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-500 to-indigo-500 mb-6">
+      <h3 className="text-xl font-bold mb-6 text-[var(--ink)]">
         Step-by-Step Solution
       </h3>
       

@@ -127,7 +127,7 @@ export default function BiologyGenetics() {
             
             <header className="px-8 py-5 border-b border-white/5 flex items-center justify-between bg-black/40 z-10">
                 <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-purple-600 to-indigo-600 flex items-center justify-center border border-purple-400/30">
+                    <div className="w-12 h-12 rounded-2xl flex items-center justify-center border border-purple-400/30 bg-[var(--cyan)]">
                         <Microscope size={24} className="text-white ring-white/20" />
                     </div>
                     <div>
@@ -218,7 +218,7 @@ export default function BiologyGenetics() {
                             <div className="p-10 bg-black/40 border border-white/10 rounded-xl shadow-2xl flex flex-col items-center">
                                 <div className="w-full flex items-center justify-between mb-12">
                                      <AlleleControl label="Dominant (p)" value={pFreq} onChange={setPFreq} />
-                                     <div className="h-px flex-1 bg-gradient-to-r from-purple-500/40 to-cyan-500/40 mx-12 relative">
+                                     <div className="h-px flex-1 mx-12 relative bg-[var(--accent-line)]">
                                          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-white "></div>
                                      </div>
                                      <AlleleControl label="Recessive (q)" value={1 - pFreq} onChange={(val: number) => setPFreq(1 - val)} />
@@ -235,7 +235,7 @@ export default function BiologyGenetics() {
 
                     {tab === 'lab' && (
                         <motion.div key="l" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-6">
-                            <div className="p-8 bg-gradient-to-br from-purple-600/20 to-indigo-600/20 border border-white/10 rounded-xl flex flex-col justify-between">
+                            <div className="p-8 border border-white/10 rounded-xl flex flex-col justify-between bg-[var(--accent-soft)]">
                                  <div>
                                     <h3 className="text-2xl font-black mb-2">Molecular Dynamics</h3>
                                     <p className="text-xs text-white/60 leading-relaxed">Integrated stoichiometry and molecular tools for biochemical laboratory preparation and complex titration metrics.</p>
@@ -277,7 +277,7 @@ function BioMetric({ label, value, sub, color }: any) {
         <div className="p-6 bg-white/[0.03] border border-white/5 rounded-3xl group hover:border-white/10 transition-all">
              <div className="text-[9px] font-black uppercase tracking-[0.2em] mb-1" style={{ color: `${color}cc` }}>{label}</div>
              <div className="text-2xl font-black tracking-tighter text-white/90">{value}</div>
-             <div className="text-[8px] font-bold text-slate-600 uppercase mt-1 tracking-widest">{sub}</div>
+             <div className="text-[9px] font-bold text-slate-600 uppercase mt-1 tracking-widest">{sub}</div>
         </div>
     );
 }
@@ -324,7 +324,7 @@ function LinkCard({ icon, label, sub }: any) {
         <div className="p-4 bg-black/40 border border-white/5 rounded-2xl hover:bg-white/5 transition-all cursor-pointer group">
              <div className="text-white/20 group-hover:text-white/80 transition-colors mb-2">{icon}</div>
              <div className="text-[10px] font-black text-white/80 uppercase tracking-widest">{label}</div>
-             <div className="text-[8px] text-white/20 font-bold uppercase">{sub}</div>
+             <div className="text-[9px] text-white/20 font-bold uppercase">{sub}</div>
         </div>
     );
 }

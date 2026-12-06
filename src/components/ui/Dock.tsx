@@ -20,7 +20,7 @@ export default function Dock() {
 function DockIcon({ icon, tooltip, active }: { icon: any, tooltip: string, active?: boolean }) {
     return (
         <button
-            className={`p-2 rounded-full transition-all hover:scale-110 ${active ? 'bg-accent text-black' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
+            className={`p-2 rounded-full transition-all hover:scale-110 ${active ? 'bg-accent text-[var(--accent-ink)]' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
             title={tooltip}
         >
             {icon}

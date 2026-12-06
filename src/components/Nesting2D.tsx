@@ -931,9 +931,9 @@ export function Nesting2D({ dict = {}, lang = 'en' }: Nesting2DProps) {
                                             <span className="text-[10px] font-black text-emerald-400 flex items-center gap-1">
                                                 <Zap size={12} /> Sıfır Patlatma
                                             </span>
-                                            <span className="text-[7px] font-mono text-emerald-300 bg-emerald-500/20 px-1 py-0.2 rounded font-bold">CLC + KÖPRÜ</span>
+                                            <span className="text-[9px] font-mono text-emerald-300 bg-emerald-500/20 px-1 py-0.2 rounded font-bold">CLC + KÖPRÜ</span>
                                         </div>
-                                        <p className="text-[8px] text-slate-400 leading-tight">
+                                        <p className="text-[9px] text-slate-400 leading-tight">
                                             Ortak çizgi ve kesintisiz köprü kesim ile delme sayısını ve torç aşınmasını %60+ azaltır.
                                         </p>
                                     </button>
@@ -952,9 +952,9 @@ export function Nesting2D({ dict = {}, lang = 'en' }: Nesting2DProps) {
                                             <span className="text-[10px] font-black text-amber-400 flex items-center gap-1">
                                                 <Flame size={12} /> Termal Koruma
                                             </span>
-                                            <span className="text-[7px] font-mono text-amber-300 bg-amber-500/20 px-1 py-0.2 rounded font-bold">ANTI-WARP</span>
+                                            <span className="text-[9px] font-mono text-amber-300 bg-amber-500/20 px-1 py-0.2 rounded font-bold">ANTI-WARP</span>
                                         </div>
-                                        <p className="text-[8px] text-slate-400 leading-tight">
+                                        <p className="text-[9px] text-slate-400 leading-tight">
                                             Rosenthal ısı atlama dizisi ile sacın lokal ısınmasını ve termal bükülmesini önler.
                                         </p>
                                     </button>
@@ -973,9 +973,9 @@ export function Nesting2D({ dict = {}, lang = 'en' }: Nesting2DProps) {
                                             <span className="text-[10px] font-black text-blue-400 flex items-center gap-1">
                                                 <ShieldCheck size={12} /> Devrilme Koruması
                                             </span>
-                                            <span className="text-[7px] font-mono text-blue-300 bg-blue-500/20 px-1 py-0.2 rounded font-bold">SEKME + ÇARPIŞMA</span>
+                                            <span className="text-[9px] font-mono text-blue-300 bg-blue-500/20 px-1 py-0.2 rounded font-bold">SEKME + ÇARPIŞMA</span>
                                         </div>
-                                        <p className="text-[8px] text-slate-400 leading-tight">
+                                        <p className="text-[9px] text-slate-400 leading-tight">
                                             Küçük parçalara mikro sekme bırakır ve kesilmiş deliklerden torç kafasını güvenle kaçırır.
                                         </p>
                                     </button>
@@ -994,9 +994,9 @@ export function Nesting2D({ dict = {}, lang = 'en' }: Nesting2DProps) {
                                             <span className="text-[10px] font-black text-purple-400 flex items-center gap-1">
                                                 <Compass size={12} /> Hassas Kesim
                                             </span>
-                                            <span className="text-[7px] font-mono text-purple-300 bg-purple-500/20 px-1 py-0.2 rounded font-bold">TRUE HOLE™</span>
+                                            <span className="text-[9px] font-mono text-purple-300 bg-purple-500/20 px-1 py-0.2 rounded font-bold">TRUE HOLE™</span>
                                         </div>
-                                        <p className="text-[8px] text-slate-400 leading-tight">
+                                        <p className="text-[9px] text-slate-400 leading-tight">
                                             Sıfır koniklikli delikler, dros yanmasız 90° köşe döngüleri ve bağımsız hassas konturlar.
                                         </p>
                                     </button>
@@ -1040,7 +1040,7 @@ export function Nesting2D({ dict = {}, lang = 'en' }: Nesting2DProps) {
                                             <div className="font-bold text-cyan-300 flex items-center gap-1">
                                                 True Hole™ Hassas Delik Teknolojisi
                                             </div>
-                                            <div className="text-[8px] text-slate-400 leading-tight">
+                                            <div className="text-[9px] text-slate-400 leading-tight">
                                                 D ≤ 30mm deliklerde %65 hız azaltma + negatif radyal çıkış ile silindirik (sıfır konik) delik keser.
                                             </div>
                                         </div>
@@ -1058,7 +1058,7 @@ export function Nesting2D({ dict = {}, lang = 'en' }: Nesting2DProps) {
                                             <div className="font-bold text-emerald-300 flex items-center gap-1">
                                                 Köşe Döngüsü (Corner Loop)
                                             </div>
-                                            <div className="text-[8px] text-slate-400 leading-tight">
+                                            <div className="text-[9px] text-slate-400 leading-tight">
                                                 90° keskin dış köşelerde torç yavaşlaması kaynaklı dros yanmasını önlemek için artık saca overtravel döngüsü yapar.
                                             </div>
                                         </div>
@@ -1076,9 +1076,9 @@ export function Nesting2D({ dict = {}, lang = 'en' }: Nesting2DProps) {
                                             <div className="text-[10px]">
                                                 <div className="font-bold text-purple-300 flex items-center gap-1.5">
                                                     Köprü / Zincir Kesim (Continuous Bridge)
-                                                    <span className="px-1.5 py-0.2 rounded text-[8px] bg-purple-500/20 text-purple-300 font-mono font-black">TORCH-ON</span>
+                                                    <span className="px-1.5 py-0.2 rounded text-[9px] bg-purple-500/20 text-purple-300 font-mono font-black">TORCH-ON</span>
                                                 </div>
-                                                <div className="text-[8px] text-slate-400 leading-tight">
+                                                <div className="text-[9px] text-slate-400 leading-tight">
                                                     İskelet artığı üzerinden torç kapatılmadan komşu parçaya geçiş yapılır; ekstra delme ve ön ısıtma gecikmesini yok eder.
                                                 </div>
                                             </div>
@@ -1115,7 +1115,7 @@ export function Nesting2D({ dict = {}, lang = 'en' }: Nesting2DProps) {
                                                 <div className="font-bold text-cyan-300 flex items-center gap-1">
                                                     Kafa Çarpışma Önleme (Collision Avoidance)
                                                 </div>
-                                                <div className="text-[8px] text-slate-400 leading-tight">
+                                                <div className="text-[9px] text-slate-400 leading-tight">
                                                     Hızlı gezinme yollarında (G0) kesilmiş iç deliklerin ve serbest kalan küçük parçaların üzerinden güvenli atlama yapar.
                                                 </div>
                                             </div>
@@ -1134,9 +1134,9 @@ export function Nesting2D({ dict = {}, lang = 'en' }: Nesting2DProps) {
                                             <div className="text-[10px]">
                                                 <div className="font-bold text-amber-300 flex items-center gap-1.5">
                                                     No-Pierce Mikro Tutucu (Uncut Tab)
-                                                    <span className="px-1.5 py-0.2 rounded text-[8px] bg-emerald-500/20 text-emerald-400 font-mono font-black">0 EK DELME</span>
+                                                    <span className="px-1.5 py-0.2 rounded text-[9px] bg-emerald-500/20 text-emerald-400 font-mono font-black">0 EK DELME</span>
                                                 </div>
-                                                <div className="text-[8px] text-slate-400 leading-tight">
+                                                <div className="text-[9px] text-slate-400 leading-tight">
                                                     Gereksiz delme patlamalarını (59 → 160 delme) önler: Kontur sonunu kesmeden bırakır, torcu kapatıp yeni patlatma açmaz.
                                                 </div>
                                             </div>
@@ -1189,11 +1189,11 @@ export function Nesting2D({ dict = {}, lang = 'en' }: Nesting2DProps) {
                                             <div className="text-[10px]">
                                                 <div className="font-bold text-cyan-300 flex items-center gap-1.5">
                                                     Plazma Sabitleme Noktaları (Anchor Tabs)
-                                                    <span className="px-1.5 py-0.2 rounded text-[8px] bg-cyan-500/20 text-cyan-400 font-mono font-black">
+                                                    <span className="px-1.5 py-0.2 rounded text-[9px] bg-cyan-500/20 text-cyan-400 font-mono font-black">
                                                         {anchorTabMode === 'count' ? `${anchorTabCount} ADET` : `${anchorTabSpacingMm} mm`}
                                                     </span>
                                                 </div>
-                                                <div className="text-[8px] text-slate-400 leading-tight">
+                                                <div className="text-[9px] text-slate-400 leading-tight">
                                                     2. Resimdeki // // sabit kenar: Plazma ısınmasında sacın kaymasını önlemek için sabit kenarda mikro tutucu bırakır ve en son keser.
                                                 </div>
                                             </div>
@@ -1390,12 +1390,12 @@ export function Nesting2D({ dict = {}, lang = 'en' }: Nesting2DProps) {
                                                 <div className="bg-black/40 p-1.5 rounded border border-white/5">
                                                     <div className="text-slate-400">AluCAD OS (Uçan Tab):</div>
                                                     <div className="text-emerald-300 font-bold text-xs">{toolpathJob.pierceCount} Delme</div>
-                                                    <div className="text-[8px] text-slate-500">(0 ek patlatma)</div>
+                                                    <div className="text-[9px] text-slate-500">(0 ek patlatma)</div>
                                                 </div>
                                                 <div className="bg-black/40 p-1.5 rounded border border-white/5">
                                                     <div className="text-slate-400">Standart CAM Delme:</div>
                                                     <div className="text-rose-400 font-bold text-xs">{toolpathJob.sigmaNestSimulatedPierces} Delme</div>
-                                                    <div className="text-[8px] text-slate-500">(Her tabta yeni pierce)</div>
+                                                    <div className="text-[9px] text-slate-500">(Her tabta yeni pierce)</div>
                                                 </div>
                                             </div>
                                         </div>
@@ -1478,7 +1478,7 @@ export function Nesting2D({ dict = {}, lang = 'en' }: Nesting2DProps) {
                                         onClick={handleDownloadMpg}
                                         disabled={!toolpathJob}
                                         className={`py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-lg cursor-pointer ${
-                                            toolpathJob ? 'bg-cyan-600 hover:bg-cyan-500 text-white ' : 'bg-white/5 text-slate-600 cursor-not-allowed'
+                                            toolpathJob ? 'bg-cyan-600 hover:bg-cyan-500 text-[var(--accent-ink)] ' : 'bg-white/5 text-slate-600 cursor-not-allowed'
                                         }`}
                                         title="ESSI CNC Hareket Programı (.MPG) İndir"
                                     >
@@ -1523,7 +1523,7 @@ export function Nesting2D({ dict = {}, lang = 'en' }: Nesting2DProps) {
                             onClick={handleOptimize} 
                             disabled={parts.length === 0 || isRunning}
                             className={`flex-1 py-3 px-3 rounded-xl font-black uppercase text-[11px] tracking-wider transition-all flex items-center justify-center gap-2 shadow-xl cursor-pointer ${
-                                parts.length === 0 || isRunning ? 'bg-white/5 text-slate-600 cursor-not-allowed' : 'bg-cyan-600 hover:bg-cyan-500 text-white active:scale-[0.98]'
+                                parts.length === 0 || isRunning ? 'bg-white/5 text-slate-600 cursor-not-allowed' : 'bg-cyan-600 hover:bg-cyan-500 text-[var(--accent-ink)] active:scale-[0.98]'
                             }`}
                         >
                             {isRunning ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} fill="currentColor" />}
@@ -1543,7 +1543,7 @@ export function Nesting2D({ dict = {}, lang = 'en' }: Nesting2DProps) {
                                     type="button"
                                     onClick={() => setIsReportModalOpen(true)}
                                     title="Üretim İş Emri & Kalıntı Raporu (PDF)"
-                                    className="w-10 h-11 bg-[var(--cyan-glow)] border border-[var(--cyan)]/40 text-[var(--cyan)] rounded-xl flex items-center justify-center hover:bg-cyan-600 hover:text-white transition-all cursor-pointer shrink-0"
+                                    className="w-10 h-11 bg-[var(--cyan-glow)] border border-[var(--cyan)]/40 text-[var(--cyan)] rounded-xl flex items-center justify-center hover:bg-cyan-600 hover:text-[var(--accent-ink)] transition-all cursor-pointer shrink-0"
                                 >
                                     <FileText size={16} />
                                 </button>
@@ -1569,7 +1569,7 @@ export function Nesting2D({ dict = {}, lang = 'en' }: Nesting2DProps) {
                         type="button"
                         onClick={() => setIsSidebarCollapsed(false)}
                         title="Parametre Panelini Aç"
-                        className="absolute top-2.5 left-3 z-30 px-3 py-1.5 rounded-xl bg-cyan-600/90 hover:bg-cyan-500 text-white shadow-xl transition-all flex items-center gap-1.5 text-xs font-bold cursor-pointer"
+                        className="absolute top-2.5 left-3 z-30 px-3 py-1.5 rounded-xl bg-cyan-600/90 hover:bg-cyan-500 text-[var(--accent-ink)] shadow-xl transition-all flex items-center gap-1.5 text-xs font-bold cursor-pointer"
                     >
                         <PanelLeftOpen size={16} />
                         <span>Panel</span>
@@ -1718,7 +1718,7 @@ function ValueCard({ label, value, unit, sub, color }: {
                 <div className="text-2xl font-black font-mono text-white leading-none tracking-tighter" style={{ color: color }}>{value}</div>
                 {unit && <span className="text-xs font-bold text-slate-600 uppercase italic">{unit}</span>}
             </div>
-            {sub && <div className="text-[8px] font-bold mt-1 uppercase tracking-widest text-slate-600">{sub}</div>}
+            {sub && <div className="text-[9px] font-bold mt-1 uppercase tracking-widest text-slate-600">{sub}</div>}
         </div>
     );
 }

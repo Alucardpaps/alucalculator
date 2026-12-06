@@ -459,7 +459,7 @@ ${t12(language, 'Overall Status', 'Genel Durum')}: ${oringResults.overallStatus}
                                 <div className="grid grid-cols-2 gap-2">
                                     {!isAxialGland && (
                                         <label className="block">
-                                            <span className="block text-[10.5px] text-[var(--alu-dim)] mb-0.5">
+                                            <span className="block text-[11px] text-[var(--alu-dim)] mb-0.5">
                                                 {isRodGland ? t12(language, 'Groove bottom Ø (outer)', 'Kanal taban Ø (dış)') : t12(language, 'Groove root Ø (inner)', 'Kanal taban Ø (iç)')}
                                             </span>
                                             <input type="number" step={0.05} min={1} inputMode="decimal" value={grooveDiameter}
@@ -470,28 +470,28 @@ ${t12(language, 'Overall Status', 'Genel Durum')}: ${oringResults.overallStatus}
                                     )}
                                     {!isAxialGland && (
                                         <label className="block">
-                                            <span className="block text-[10.5px] text-[var(--alu-dim)] mb-0.5">{t12(language, 'Diametral clearance 2g', 'Çap boşluğu 2g')} (mm)</span>
+                                            <span className="block text-[11px] text-[var(--alu-dim)] mb-0.5">{t12(language, 'Diametral clearance 2g', 'Çap boşluğu 2g')} (mm)</span>
                                             <input type="number" step={0.01} min={0} inputMode="decimal" value={diametralGap}
                                                 onChange={(e) => setDiametralGap(Math.max(0, Number(e.target.value) || 0))}
                                                 className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg-0)] px-2 py-1.5 font-mono text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--cyan)]" />
                                         </label>
                                     )}
                                     <label className="block">
-                                        <span className="block text-[10.5px] text-[var(--alu-dim)] mb-0.5">{t12(language, 'Groove depth H', 'Kanal derinliği H')} (mm)</span>
+                                        <span className="block text-[11px] text-[var(--alu-dim)] mb-0.5">{t12(language, 'Groove depth H', 'Kanal derinliği H')} (mm)</span>
                                         <input type="number" step={0.01} min={0.1} inputMode="decimal" value={customDepth}
                                             placeholder={`${oringResults.recommendedGlandDepth}`}
                                             onChange={(e) => setCustomDepth(e.target.value === '' ? '' : Number(e.target.value))}
                                             className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg-0)] px-2 py-1.5 font-mono text-xs text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none focus:border-[var(--cyan)]" />
                                     </label>
                                     <label className="block">
-                                        <span className="block text-[10.5px] text-[var(--alu-dim)] mb-0.5">{t12(language, 'Groove width b', 'Kanal genişliği b')} (mm)</span>
+                                        <span className="block text-[11px] text-[var(--alu-dim)] mb-0.5">{t12(language, 'Groove width b', 'Kanal genişliği b')} (mm)</span>
                                         <input type="number" step={0.01} min={0.1} inputMode="decimal" value={customWidth}
                                             placeholder={`${oringResults.recommendedGlandWidth}`}
                                             onChange={(e) => setCustomWidth(e.target.value === '' ? '' : Number(e.target.value))}
                                             className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg-0)] px-2 py-1.5 font-mono text-xs text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none focus:border-[var(--cyan)]" />
                                     </label>
                                 </div>
-                                <p className="text-[10.5px] leading-snug text-[var(--muted)]">
+                                <p className="text-[11px] leading-snug text-[var(--muted)]">
                                     {t12(language, 'Leave a field empty to use the recommended value (shown greyed). Squeeze uses h = H + g for radial glands.', 'Önerilen değeri (gri) kullanmak için alanı boş bırakın. Radyal kanallarda sıkışma h = H + g ile hesaplanır.')}
                                 </p>
                             </div>

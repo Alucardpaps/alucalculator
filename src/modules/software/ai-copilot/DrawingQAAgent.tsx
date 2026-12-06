@@ -1,11 +1,14 @@
 'use client';
 
 import React from 'react';
+import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
 import { useSoftwareStore } from '@/store/useSoftwareStore';
 import { ShieldCheck, Crosshair, Radar, AlertTriangle, Layers, Cpu, Server } from 'lucide-react';
 
 export function DrawingQAAgent() {
-    const { gdtErrors, isReviewingDrawing, runGDTReview } = useSoftwareStore();
+    const { gdtErrors, isReviewingDrawing, reviewUnavailable, runGDTReview } = useSoftwareStore();
+    const { language } = useI18nStore();
 
     return (
         <div className="flex flex-col gap-5 p-6 border border-slate-700/50 bg-slate-900/40 rounded-xl shadow-2xl">
@@ -52,13 +55,19 @@ export function DrawingQAAgent() {
                 </button>
             </div>
 
+            {reviewUnavailable && (
+                <div role="alert" className="p-3 border border-[var(--bad)] text-[var(--bad)] rounded text-sm">
+                    {t12(language, 'Review not available — it needs drawing data and a connected AI provider (/ai-connect). No findings are shown.', 'İnceleme yok — çizim verisi ve bağlı bir yapay zekâ sağlayıcısı (/ai-connect) gerekir. Bulgu gösterilmiyor.')}
+                </div>
+            )}
+
             {/* Analytics Output Area */}
             {gdtErrors.length > 0 && (
                 <div className="mt-2 space-y-3">
                     <div className="flex items-center gap-2">
                         <AlertTriangle className="w-4 h-4 text-rose-400" />
                         <h4 className="font-semibold tracking-wide text-rose-200 text-sm uppercase">Critical Discrepancies Cataloged</h4>
-                        <span className="ml-auto text-xs font-mono text-slate-500">Volumetric Confidence: 99.8%</span>
+                        <span className="ml-auto text-xs font-mono text-slate-500">{t12(language, 'AI-generated — verify manually', 'YZ üretimi — elle doğrulayın')}</span>
                     </div>
 
                     <div className="grid gap-3">

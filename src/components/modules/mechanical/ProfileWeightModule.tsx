@@ -51,7 +51,8 @@ const QUICK_MATERIALS = [
     { labelEn: 'Steel S235', labelTr: 'Çelik S235', category: 'Steel', name: 'S235JR (St37)', density: 7.85 },
     { labelEn: 'Steel 4140', labelTr: 'Çelik 4140', category: 'Steel', name: 'AISI 4140 (Cr-Mo)', density: 7.85 },
     { labelEn: 'Stainless 304', labelTr: 'Paslanmaz 304', category: 'Stainless', name: 'SS 304 (Std)', density: 8.00 },
-    { labelEn: 'Brass CuZn39', labelTr: 'Pirinç CuZn39', category: 'Copper', name: 'Cu-ETP (Electrolytic)', density: 8.94 },
+    // Audit fix: the brass preset pointed at pure copper Cu-ETP (8.94 g/cm³); brass C360 is 8.50 g/cm³.
+    { labelEn: 'Brass C360', labelTr: 'Pirinç C360', category: 'Non-Ferrous', name: 'Brass (C360)', density: 8.50 },
     { labelEn: 'Titanium Gr5', labelTr: 'Titanyum Gr5', category: 'Titanium', name: 'Titanium Gr.5 (Ti6Al4V)', density: 4.43 },
 ];
 
@@ -413,7 +414,7 @@ export default function ProfileWeightModule() {
                                     }`}
                                 >
                                     <span className="text-base leading-none mb-1 text-cyan-400">{s.icon}</span>
-                                    <span className="truncate w-full text-center text-[8.5px]">{t12(language, s.labelEn, s.labelTr).split(' ')[0]}</span>
+                                    <span className="truncate w-full text-center text-[9px]">{t12(language, s.labelEn, s.labelTr).split(' ')[0]}</span>
                                 </button>
                             );
                         })}
@@ -753,7 +754,7 @@ function InputRow({
     return (
         <div>
             <div className="flex justify-between items-baseline mb-1">
-                <span className="text-[9.5px] font-sans font-medium text-slate-400">{label}</span>
+                <span className="text-[10px] font-sans font-medium text-slate-400">{label}</span>
             </div>
             <div className="relative flex items-center bg-[var(--bg-0)] border border-white/10 rounded-lg overflow-hidden focus-within:border-cyan-500/50">
                 <input

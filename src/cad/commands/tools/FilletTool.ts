@@ -18,6 +18,8 @@ import { useCadStore } from '../../store/cadStore';
 import { findEntityAtPoint } from '../../geometry/GeometryUtils';
 import { intersectLineLine, distance, normalize } from '../../kernel/GeometryKernel';
 import { findAllIntersections } from '../../kernel/GeometryEngine';
+import { cadPrompt } from '../cadPrompt';
+import { hasBulges } from '../../kernel/polylineArcs';
 
 interface SelectedItem {
     entity: CadEntity;
@@ -48,7 +50,7 @@ export class FilletTool implements Command {
             if (['RECTANGLE', 'POLYLINE', 'HEXAGON'].includes(single.geometry.type)) {
                 useCadStore.setState({
                     commandState: 'AWAITING_POINT',
-                    commandPrompt: `Fillet: Click a corner to fillet (R=${this.radius}mm), or click [⚡ Tüm Köşeler] / type 'A' for all:`,
+                    commandPrompt: cadPrompt('Fillet: click a corner to fillet (R={radius} mm), or click [⚡ All corners] / type \'A\' for all:', { radius: this.radius }),
                 });
                 return;
             }
@@ -63,7 +65,7 @@ export class FilletTool implements Command {
 
         useCadStore.setState({
             commandState: 'AWAITING_POINT',
-            commandPrompt: `Select entity or corner for fillet (radius: ${this.radius}mm, or type new radius):`,
+            commandPrompt: cadPrompt('Select entity or corner for fillet (radius: {radius}mm, or type new radius):', { radius: this.radius }),
         });
     }
 
@@ -71,7 +73,7 @@ export class FilletTool implements Command {
         if (r > 0) {
             this.radius = r;
             useCadStore.setState({
-                commandPrompt: `Fillet radius set to ${this.radius}mm. Select entities or corner:`,
+                commandPrompt: cadPrompt('Fillet radius set to {radius}mm. Select entities or corner:', { radius: this.radius }),
             });
         }
     }
@@ -90,7 +92,7 @@ export class FilletTool implements Command {
         }
 
         if (!target) {
-            useCadStore.setState({ commandPrompt: 'Select a Rectangle or Polyline to fillet all corners.' });
+            useCadStore.setState({ commandPrompt: cadPrompt('Select a Rectangle or Polyline to fillet all corners.') });
             return;
         }
 
@@ -108,7 +110,7 @@ export class FilletTool implements Command {
         const entity = findEntityAtPoint(point, entities, viewport.zoom);
 
         if (!entity) {
-            useCadStore.setState({ commandPrompt: 'No entity found. Click a corner, line, or shape:' });
+            useCadStore.setState({ commandPrompt: cadPrompt('No entity found. Click a corner, line, or shape:') });
             return;
         }
 
@@ -131,7 +133,7 @@ export class FilletTool implements Command {
         const supportedTypes = ['LINE', 'CIRCLE', 'ARC'];
         if (!supportedTypes.includes(entity.geometry.type)) {
             useCadStore.setState({
-                commandPrompt: `Fillet not supported for ${entity.geometry.type}. Select LINE, RECTANGLE, POLYLINE, or ARC:`
+                commandPrompt: cadPrompt('Fillet not supported for {type}. Select LINE, RECTANGLE, POLYLINE, or ARC:', { type: entity.geometry.type })
             });
             return;
         }
@@ -140,7 +142,7 @@ export class FilletTool implements Command {
 
         if (this.selected.length === 1) {
             useCadStore.setState({
-                commandPrompt: `Select second line/entity (radius: ${this.radius}mm):`
+                commandPrompt: cadPrompt('Select second line/entity (radius: {radius}mm):', { radius: this.radius })
             });
         } else if (this.selected.length === 2) {
             this.applyFillet();
@@ -207,7 +209,7 @@ export class FilletTool implements Command {
 
         const intersection = intersectLineLine(g1.start, g1.end, g2.start, g2.end, false);
         if (!intersection) {
-            useCadStore.setState({ commandPrompt: 'Lines are parallel. Cannot fillet.' });
+            useCadStore.setState({ commandPrompt: cadPrompt('Lines are parallel. Cannot fillet.') });
             this.selected = [];
             return;
         }
@@ -222,7 +224,7 @@ export class FilletTool implements Command {
         const len2 = distance(intersection, far2);
 
         if (len1 < 0.001 || len2 < 0.001) {
-            useCadStore.setState({ commandPrompt: 'Line length too small to fillet.' });
+            useCadStore.setState({ commandPrompt: cadPrompt('Line length too small to fillet.') });
             this.selected = [];
             return;
         }
@@ -233,7 +235,7 @@ export class FilletTool implements Command {
         const cosTheta = Math.max(-1, Math.min(1, u1.x * u2.x + u1.y * u2.y));
         const theta = Math.acos(cosTheta);
         if (theta < 0.05 || theta > Math.PI - 0.05) {
-            useCadStore.setState({ commandPrompt: 'Lines are collinear or nearly parallel. Cannot fillet.' });
+            useCadStore.setState({ commandPrompt: cadPrompt('Lines are collinear or nearly parallel. Cannot fillet.') });
             this.selected = [];
             return;
         }
@@ -291,7 +293,7 @@ export class FilletTool implements Command {
         });
 
         useCadStore.setState({
-            commandPrompt: `Fillet applied (R=${r}mm). Select entities, or click/type next:`
+            commandPrompt: cadPrompt('Fillet applied (R={r}mm). Select entities, or click/type next:', { r })
         });
         this.selected = [];
         this.hoveredCandidate = null;
@@ -373,7 +375,7 @@ export class FilletTool implements Command {
         newEntities.forEach(e => addEntity(e));
 
         useCadStore.setState({
-            commandPrompt: `Corner filleted (R=${actualR}mm). Click next corner, or ESC:`
+            commandPrompt: cadPrompt('Corner filleted (R={actualR}mm). Click next corner, or ESC:', { actualR })
         });
     }
 
@@ -433,7 +435,7 @@ export class FilletTool implements Command {
         }
 
         useCadStore.setState({
-            commandPrompt: `All 4 corners filleted (R=${actualR}mm). Select entities or ESC:`
+            commandPrompt: cadPrompt('All 4 corners filleted (R={actualR}mm). Select entities or ESC:', { actualR })
         });
     }
 
@@ -443,6 +445,7 @@ export class FilletTool implements Command {
 
     private filletPolylineCorner(entity: CadEntity, clickPoint: Point, radius: number): void {
         if (entity.geometry.type !== 'POLYLINE') return;
+        if (hasBulges(entity.geometry)) { useCadStore.setState({ commandPrompt: cadPrompt('Polyline has arc segments — EXPLODE it (or PEDIT D) before this edit.') }); return; }
         const geom = entity.geometry;
         const verts = geom.vertices;
         if (verts.length < 3) return;
@@ -522,12 +525,13 @@ export class FilletTool implements Command {
         });
 
         useCadStore.setState({
-            commandPrompt: `Polyline corner filleted (R=${actualR.toFixed(1)}mm). Select entities or ESC:`
+            commandPrompt: cadPrompt('Polyline corner filleted (R={actualR}mm). Select entities or ESC:', { actualR: actualR.toFixed(1) })
         });
     }
 
     private filletAllPolylineCorners(entity: CadEntity, radius: number): void {
         if (entity.geometry.type !== 'POLYLINE') return;
+        if (hasBulges(entity.geometry)) { useCadStore.setState({ commandPrompt: cadPrompt('Polyline has arc segments — EXPLODE it (or PEDIT D) before this edit.') }); return; }
         const geom = entity.geometry;
         const verts = geom.vertices;
         if (verts.length < 3) return;
@@ -603,7 +607,7 @@ export class FilletTool implements Command {
         }
 
         useCadStore.setState({
-            commandPrompt: `All polyline corners filleted (R=${radius}mm). Select entities or ESC:`
+            commandPrompt: cadPrompt('All polyline corners filleted (R={radius}mm). Select entities or ESC:', { radius })
         });
     }
 
@@ -667,7 +671,7 @@ export class FilletTool implements Command {
         }
 
         useCadStore.setState({
-            commandPrompt: `Hexagon corner filleted (R=${radius}mm). Select entities or ESC:`
+            commandPrompt: cadPrompt('Hexagon corner filleted (R={radius}mm). Select entities or ESC:', { radius })
         });
     }
 
@@ -716,7 +720,7 @@ export class FilletTool implements Command {
         }
 
         useCadStore.setState({
-            commandPrompt: `All ${n} polygon corners filleted (R=${radius}mm). Select entities or ESC:`
+            commandPrompt: cadPrompt('All {n} polygon corners filleted (R={radius}mm). Select entities or ESC:', { n, radius })
         });
     }
 
@@ -727,7 +731,7 @@ export class FilletTool implements Command {
     private applyGenericFillet(e1: CadEntity, e2: CadEntity): void {
         const intersections = findAllIntersections(e1, e2);
         if (intersections.length === 0) {
-            useCadStore.setState({ commandPrompt: 'Entities do not intersect. Cannot fillet.' });
+            useCadStore.setState({ commandPrompt: cadPrompt('Entities do not intersect. Cannot fillet.') });
             this.selected = [];
             return;
         }
@@ -756,7 +760,7 @@ export class FilletTool implements Command {
             },
         });
 
-        useCadStore.setState({ commandPrompt: `Fillet applied (R=${r}mm). Select entities or ESC:` });
+        useCadStore.setState({ commandPrompt: cadPrompt('Fillet applied (R={r}mm). Select entities or ESC:', { r }) });
         this.selected = [];
     }
 

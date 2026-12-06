@@ -44,7 +44,9 @@ export default function VoltageDropModule() {
         const VdPercent = (Vd / vNominal) * 100;
 
         // Power loss (W)
-        const powerLoss = phases === 1 ? (current ** 2 * R) : (current ** 2 * R); // R already includes phasing
+        // 1-phase: R covers go + return → I²R. 3-phase: P = 3·I²·Rc and R = √3·Rc → √3·I²·R
+        // (was I²R, i.e. √3 too low — audit fix).
+        const powerLoss = phases === 1 ? current ** 2 * R : Math.sqrt(3) * current ** 2 * R;
 
         // Compliance Check (IEC 60364-5-52 suggest 3% light, 5% power)
         const isCompliant = VdPercent <= 5;
@@ -266,7 +268,7 @@ function RegulationItem({ label, status, desc }: any) {
              <div className="flex-1">
                 <div className="flex items-center gap-2">
                     <span className="text-[10px] font-black text-white/50 tracking-widest uppercase">{label}</span>
-                    <span className="text-[8px] font-bold text-slate-600">{status}</span>
+                    <span className="text-[9px] font-bold text-slate-600">{status}</span>
                 </div>
                 <div className="text-[10px] text-slate-500 italic">{desc}</div>
              </div>

@@ -140,9 +140,9 @@ describe('ISO 13050 & ISO 4183 Pulley Geometry Engine', () => {
         const expectedPitch = (36 * 5) / Math.PI;
         expect(specs.pitchDiameter).toBeCloseTo(expectedPitch, 3);
 
-        // HTD 5M PLD: 2 * U = 2 * 0.57 = 1.14 mm
-        // Outside diameter da = pitchDiameter - 1.14
-        expect(specs.outsideDiameter).toBeCloseTo(expectedPitch - 1.14, 3);
+        // HTD 5M: 2a = 1.143 mm (Gates HTD catalogue OD = PD − 1.143; shared kernel src/engines/gears)
+        // Outside diameter da = pitchDiameter - 1.143
+        expect(specs.outsideDiameter).toBeCloseTo(expectedPitch - 1.143, 3);
         expect(specs.teeth).toBe(36);
         expect(specs.pitch).toBe(5);
         expect(specs.pld).toBeCloseTo(0.57, 2);

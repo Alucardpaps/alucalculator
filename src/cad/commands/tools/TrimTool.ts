@@ -22,7 +22,7 @@ export class TrimTool extends BaseCommand {
         this.trailPoints = [];
         this.trimmedEntityIds.clear();
 
-        this.setPrompt('✂️ Budama (Trim): Çizgileri kesmek için farenin sol tuşunu basılı tutup sürükleyin veya tıklayın');
+        this.setPrompt('✂️ Trim: hold the left mouse button and drag across lines, or click them');
     }
 
     onMouseDown(point: Point): void {
@@ -75,7 +75,7 @@ export class TrimTool extends BaseCommand {
                     this.cuttingEdges.push(...result);
                     this.trimmedEntityIds.add(entity.id);
 
-                    this.setPrompt('✂️ Çizgi budandı. Sürüklemeye devam edebilir veya tıklayabilirsiniz.');
+                    this.setPrompt('✂️ Line trimmed. Keep dragging or clicking.');
                 }
             }
         }
@@ -104,7 +104,7 @@ export class TrimTool extends BaseCommand {
         } else if (key === 'Enter') {
             // Re-sync all cutting edges
             this.cuttingEdges = [...useCadStore.getState().entities];
-            this.setPrompt('✂️ Tüm kenarlar budayıcı olarak güncellendi. Çizgi üzerine tıklayın veya sürükleyin:');
+            this.setPrompt('✂️ All edges are now cutting edges. Click or drag over a line:');
         }
     }
 
@@ -112,7 +112,7 @@ export class TrimTool extends BaseCommand {
         const result = universalTrim(entity, this.cuttingEdges, pickPoint);
 
         if (!result) {
-            this.setPrompt('Bu nesne kesişim noktasına sahip değil. Başka bir nesne seçin:');
+            this.setPrompt('This object has no intersection point. Select another object:');
             return;
         }
 
@@ -125,7 +125,7 @@ export class TrimTool extends BaseCommand {
         }
 
         this.cuttingEdges = [...store.entities];
-        this.setPrompt('Budandı. Sonraki çizgiyi seçin veya sürükleyin:');
+        this.setPrompt('Trimmed. Select or drag over the next line:');
     }
 
     renderPreview(ctx: CanvasRenderingContext2D, transform: (p: Point) => Point): void {

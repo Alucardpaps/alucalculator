@@ -140,7 +140,7 @@ function GradePanel({ onClose }: { onClose: () => void }) {
             onClick={() => setCls(x.cls)}
             className={`h-12 rounded-[var(--radius-s)] border font-mono text-sm font-bold transition ${
               cls === x.cls
-                ? 'bg-[var(--cyan)] text-[var(--bg-0)] border-[var(--cyan)]'
+                ? 'bg-[var(--cyan)] text-[var(--accent-ink)] border-[var(--cyan)]'
                 : 'bg-[var(--bg-0)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--line-strong)]'
             }`}
           >
@@ -370,7 +370,7 @@ function LimitsFitsPanel({ onClose }: { onClose: () => void }) {
                   onClick={() => setD(quickD)}
                   className={`px-2.5 h-12 rounded-[var(--radius-s)] border font-mono text-xs ${
                     d === quickD
-                      ? 'bg-[var(--cyan)] text-black border-[var(--cyan)] font-bold'
+                      ? 'bg-[var(--cyan)] text-[var(--accent-ink)] border-[var(--cyan)] font-bold'
                       : 'bg-[var(--bg-0)] border-[var(--line)] text-[var(--alu)]'
                   }`}
                 >
@@ -452,7 +452,7 @@ function LimitsFitsPanel({ onClose }: { onClose: () => void }) {
             <button
               type="button"
               onClick={copySpecs}
-              className="w-full h-11 rounded-[var(--radius-s)] bg-[var(--cyan)] text-black font-mono font-bold text-xs uppercase flex items-center justify-center gap-2 shadow active:scale-98 transition"
+              className="w-full h-11 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-mono font-bold text-xs uppercase flex items-center justify-center gap-2 shadow active:scale-98 transition"
             >
               {copied ? <Check size={14} /> : <Copy size={14} />}
               <span>{copied ? t12(language, 'Copied!', 'Kopyalandı!') : t12(language, 'Copy ISO 286 Tolerances', 'Toleransları Kopyala')}</span>
@@ -566,7 +566,7 @@ function CncFeedsPanel({ onClose }: { onClose: () => void }) {
                   onClick={() => setFlutes(zNum)}
                   className={`h-11 rounded-[var(--radius-s)] border font-bold ${
                     flutes === zNum
-                      ? 'bg-[var(--cyan)] text-black border-[var(--cyan)]'
+                      ? 'bg-[var(--cyan)] text-[var(--accent-ink)] border-[var(--cyan)]'
                       : 'bg-[var(--bg-0)] border-[var(--line)] text-[var(--alu)]'
                   }`}
                 >
@@ -638,7 +638,7 @@ function CncFeedsPanel({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           onClick={copySpecs}
-          className="w-full h-11 rounded-[var(--radius-s)] bg-[var(--cyan)] text-black font-bold text-xs uppercase flex items-center justify-center gap-2 shadow active:scale-98 transition"
+          className="w-full h-11 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-bold text-xs uppercase flex items-center justify-center gap-2 shadow active:scale-98 transition"
         >
           {copied ? <Check size={14} /> : <Copy size={14} />}
           <span>{copied ? t12(language, 'Copied!', 'Kopyalandı!') : t12(language, 'Copy CNC Parameters', 'CNC Parametrelerini Kopyala')}</span>
@@ -653,20 +653,24 @@ function CncFeedsPanel({ onClose }: { onClose: () => void }) {
 // ─────────────────────────────────────────────────────────────────────────────
 function MagneticCompassPanel({ onClose }: { onClose: () => void }) {
   const { language } = useI18nStore();
-  const [heading, setHeading] = useState(0);
+  // null = no sensor reading yet; the manual dial is an explicit user action, never a measurement
+  const [heading, setHeading] = useState<number | null>(null);
   const [isLive, setIsLive] = useState(false);
-  const [microTesla, setMicroTesla] = useState(48.5);
+  const [manual, setManual] = useState(false);
 
   useEffect(() => {
     const handleOrientation = (e: DeviceOrientationEvent) => {
-      let compass = 0;
+      let compass: number;
       if ((e as any).webkitCompassHeading !== undefined) {
         compass = (e as any).webkitCompassHeading;
       } else if (e.alpha !== null) {
         compass = 360 - e.alpha;
+      } else {
+        return;
       }
       setHeading(Math.round(compass % 360));
       setIsLive(true);
+      setManual(false);
     };
 
     window.addEventListener('deviceorientation', handleOrientation);
@@ -703,7 +707,7 @@ function MagneticCompassPanel({ onClose }: { onClose: () => void }) {
           {/* Rotating Needle */}
           <div
             className="w-full h-full absolute inset-0 flex items-center justify-center transition-transform duration-100 ease-out"
-            style={{ transform: `rotate(${-heading}deg)` }}
+            style={{ transform: `rotate(${-(heading ?? 0)}deg)` }}
           >
             <div className="w-1.5 h-20 bg-rose-500 rounded-t-full "></div>
             <div className="w-1.5 h-20 bg-slate-500 rounded-b-full"></div>
@@ -714,10 +718,10 @@ function MagneticCompassPanel({ onClose }: { onClose: () => void }) {
         {/* Readout */}
         <div className="space-y-1">
           <div className="text-3xl font-black text-[var(--cyan)]">
-            {heading}° {getCardinal(heading)}
+            {heading === null ? '—' : `${heading}° ${getCardinal(heading)}`}
           </div>
           <div className="text-xs text-[var(--alu)]">
-            {t12(language, getCardinal(heading), getCardinalTr(heading))}
+            {heading === null ? '' : t12(language, getCardinal(heading), getCardinalTr(heading))}
           </div>
         </div>
 
@@ -726,23 +730,31 @@ function MagneticCompassPanel({ onClose }: { onClose: () => void }) {
           <div className="p-2.5 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)]">
             <span className="text-[10px] text-[var(--alu-dim)] block">SENSOR STATUS</span>
             <span className={`font-bold ${isLive ? 'text-emerald-400' : 'text-amber-400'}`}>
-              {isLive ? 'LIVE GYRO' : 'SIMULATED'}
+              {isLive ? t12(language, 'LIVE GYRO', 'CANLI GİRO') : manual ? t12(language, 'MANUAL — not a measurement', 'MANUEL — ölçüm değil') : t12(language, 'NO SENSOR READING', 'SENSÖR OKUMASI YOK')}
             </span>
           </div>
           <div className="p-2.5 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)]">
             <span className="text-[10px] text-[var(--alu-dim)] block">MAGNETIC FLUX</span>
-            <span className="font-bold text-[var(--ink)]">{microTesla} µT</span>
+            <span className="font-bold text-[var(--alu-dim)]">— <span className="text-[10px] font-normal">{t12(language, '(not measured)', '(ölçülmedi)')}</span></span>
           </div>
         </div>
 
-        {!isLive && (
+        {!isLive && !manual && (
+          <button
+            onClick={() => { setHeading(0); setManual(true); }}
+            className="px-3 py-2 border border-[var(--line)] rounded text-[11px] cursor-pointer"
+          >
+            {t12(language, 'Use manual dial (not a measurement)', 'Manuel kadranı kullan (ölçüm değil)')}
+          </button>
+        )}
+        {!isLive && manual && (
           <div className="space-y-1">
-            <label className="text-[10px] text-[var(--alu-dim)]">{t12(language, 'Manual Angle Dial (Desktop Test):', 'Manuel Açı Testi:')}</label>
+            <label className="text-[10px] text-[var(--warn)]">{t12(language, 'Manual Angle Dial (Desktop Test):', 'Manuel Açı Testi:')}</label>
             <input
               type="range"
               min={0}
               max={359}
-              value={heading}
+              value={heading ?? 0}
               onChange={(e) => setHeading(Number(e.target.value))}
               className="w-full accent-[var(--cyan)]"
             />
@@ -967,7 +979,7 @@ function UnitConverterPanel({ onClose }: { onClose: () => void }) {
               }}
               className={`py-2 rounded-[var(--radius-s)] border text-[11px] font-bold ${
                 tab === cat.id
-                  ? 'bg-[var(--cyan)] text-black border-[var(--cyan)]'
+                  ? 'bg-[var(--cyan)] text-[var(--accent-ink)] border-[var(--cyan)]'
                   : 'bg-[var(--bg-0)] border-[var(--line)] text-[var(--alu)]'
               }`}
             >
@@ -1092,7 +1104,7 @@ function PhotoInspectionPanel({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="h-12 rounded-[var(--radius-s)] bg-[var(--cyan)] text-black font-bold flex items-center justify-center gap-2"
+            className="h-12 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-bold flex items-center justify-center gap-2"
           >
             <Camera size={16} />
             <span>{t12(language, 'Snap / Upload Photo', 'Fotoğraf Çek / Yükle')}</span>
@@ -1222,7 +1234,7 @@ function VernierCaliperPanel({ onClose }: { onClose: () => void }) {
                 onClick={() => setMeasureMm(blade)}
                 className={`px-2 py-1 rounded text-[10px] border transition ${
                   Math.abs(measureMm - blade) < 0.01
-                    ? 'bg-[var(--cyan)] text-black font-bold border-[var(--cyan)]'
+                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold border-[var(--cyan)]'
                     : 'bg-black/50 border-[var(--line)] text-slate-300'
                 }`}
               >

@@ -11,6 +11,8 @@ import { OffsetTool } from './tools/OffsetTool';
 import { TrimTool } from './tools/TrimTool';
 import { ExtendTool } from './tools/ExtendTool';
 import { DimensionTool } from './tools/DimensionTool';
+import { AutoDimensionTool } from './tools/AutoDimensionTool';
+import { CenterLineTool } from './tools/CenterLineTool';
 import { MoveTool } from './tools/MoveTool';
 import { CopyTool } from './tools/CopyTool';
 import { RotateTool } from './tools/RotateTool';
@@ -36,6 +38,8 @@ import { LeaderTool } from './tools/LeaderTool';
 import { MeasureTool } from './tools/MeasureTool';
 import { HatchTool } from './tools/HatchTool';
 import { JoinTool } from './tools/JoinTool';
+import { PolylineTool } from './tools/PolylineTool';
+import { PeditTool } from './tools/PeditTool';
 import { GroupTool } from './tools/GroupTool';
 import { UngroupTool } from './tools/UngroupTool';
 import { ExplodeTool } from './tools/ExplodeTool';
@@ -44,6 +48,7 @@ import { BlockTool } from './tools/BlockTool';
 import { InsertTool } from './tools/InsertTool';
 import { SurfaceTool } from './tools/SurfaceTool';
 import { findEntityAtPoint } from '../geometry/GeometryUtils';
+import { cadPrompt } from './cadPrompt';
 
 // ═══════════════════════════════════════════════════════════════
 // COMMAND REGISTRY — Factory Map
@@ -58,7 +63,8 @@ const COMMAND_REGISTRY: ReadonlyMap<string, () => Command> = new Map<string, () 
     ['LINE',                  () => new LineTool('2P')],
     ['XLINE',                 () => new LineTool('XLINE')],
     ['RAY',                   () => new LineTool('RAY')],
-    ['PLINE',                 () => new LineTool('2P')],
+    ['PLINE',                 () => new PolylineTool()],
+    ['PEDIT',                 () => new PeditTool()],
     ['CIRCLE',                () => new CircleTool('CENTER_RADIUS')],
     ['CIRCLE_RADIUS',         () => new CircleTool('CENTER_RADIUS')],
     ['CIRCLE_DIAMETER',       () => new CircleTool('CENTER_DIAMETER')],
@@ -126,6 +132,17 @@ const COMMAND_REGISTRY: ReadonlyMap<string, () => Command> = new Map<string, () 
     ['DIMENSION_ANGULAR',     () => new DimensionTool('ANGULAR')],
     ['DIMENSION_RADIAL',      () => new DimensionTool('RADIAL')],
     ['DIMENSION_DIAMETER',    () => new DimensionTool('DIAMETER')],
+    ['DIMENSION_AUTO',        () => new AutoDimensionTool()],
+    // Centre lines (ISO 128-20 04.1)
+    ['CENTERMARK',            () => new CenterLineTool('MARK')],
+    ['CENTER_BOLT',           () => new CenterLineTool('BOLT')],
+    ['CENTER_BETWEEN',        () => new CenterLineTool('BETWEEN')],
+    ['CENTER_SYMMETRY',       () => new CenterLineTool('SYMMETRY')],
+    ['CENTER_SLOT',           () => new CenterLineTool('SLOT')],
+    ['CENTER_ARCS',           () => new CenterLineTool('ARCS')],
+    ['CENTER_SHAFT',          () => new CenterLineTool('SHAFT')],
+    ['CENTER_POLYGON',        () => new CenterLineTool('POLYGON')],
+    ['CENTERLINE',            () => new CenterLineTool('DRAW')],
     // Analysis
     ['MOHR',            () => new MohrsCircleTool()],
     ['CROSS_SECTION',   () => new CrossSectionTool()],
@@ -167,6 +184,7 @@ const OPTION_WORDS: ReadonlySet<string> = new Set([
     'MULTIPLE', 'M', 'E', 'EDGE', 'I', 'INSCRIBED', 'CIRCUMSCRIBED', 'X', 'EXIT', 'Y', 'N',
     'YES', 'NO', 'CENTER', 'ANGLE', 'P', 'POINT', 'F', 'FIT', 'O', 'OBJECT', 'S', 'SIDES',
     'B', 'BASE', 'DISTANCE', 'THROUGH', 'ERASE', 'LAYER', 'ALL', 'LAST', 'PREVIOUS',
+    'J', 'OPEN', 'DECURVE', 'SECOND', 'AN',
 ]);
 
 /** Coordinates, distances, angles, polar/relative input or variables. */
@@ -186,6 +204,7 @@ export const COMMAND_ALIASES: Readonly<Record<string, string>> = {
     'XL': 'XLINE', 'XLINE': 'XLINE',
     'RAY': 'RAY',
     'PL': 'PLINE', 'PLINE': 'PLINE', 'POLYLINE': 'PLINE',
+    'PE': 'PEDIT', 'PEDIT': 'PEDIT',
     'C': 'CIRCLE', 'CIRCLE': 'CIRCLE', 'CIRC': 'CIRCLE',
     'CR': 'CIRCLE_RADIUS', 'CIRCLE_RADIUS': 'CIRCLE_RADIUS',
     'CD': 'CIRCLE_DIAMETER', 'CIRCLE_DIAMETER': 'CIRCLE_DIAMETER',
@@ -250,6 +269,17 @@ export const COMMAND_ALIASES: Readonly<Record<string, string>> = {
     'DAN': 'DIMENSION_ANGULAR', 'DIMANGULAR': 'DIMENSION_ANGULAR', 'DIMENSION_ANGULAR': 'DIMENSION_ANGULAR',
     'DRA': 'DIMENSION_RADIAL', 'DIMRADIUS': 'DIMENSION_RADIAL', 'DIMENSION_RADIAL': 'DIMENSION_RADIAL',
     'DDI': 'DIMENSION_DIAMETER', 'DIMDIAMETER': 'DIMENSION_DIAMETER', 'DIMENSION_DIAMETER': 'DIMENSION_DIAMETER',
+    'ADIM': 'DIMENSION_AUTO', 'DIMAUTO': 'DIMENSION_AUTO', 'AUTODIM': 'DIMENSION_AUTO', 'DIMENSION_AUTO': 'DIMENSION_AUTO',
+    // Centre lines
+    'CM': 'CENTERMARK', 'DCE': 'CENTERMARK', 'CENTERMARK': 'CENTERMARK', 'CENTREMARK': 'CENTERMARK',
+    'CL': 'CENTERLINE', 'CENTERLINE': 'CENTERLINE', 'CENTRELINE': 'CENTERLINE',
+    'CLB': 'CENTER_BOLT', 'PCD': 'CENTER_BOLT', 'CENTER_BOLT': 'CENTER_BOLT',
+    'CLM': 'CENTER_BETWEEN', 'CENTER_BETWEEN': 'CENTER_BETWEEN',
+    'SYM': 'CENTER_SYMMETRY', 'SYMMETRY': 'CENTER_SYMMETRY', 'CENTER_SYMMETRY': 'CENTER_SYMMETRY',
+    'CLS': 'CENTER_SLOT', 'CENTER_SLOT': 'CENTER_SLOT',
+    'CLA': 'CENTER_ARCS', 'CENTER_ARCS': 'CENTER_ARCS',
+    'SHAFTAXIS': 'CENTER_SHAFT', 'CENTER_SHAFT': 'CENTER_SHAFT',
+    'CLP': 'CENTER_POLYGON', 'CENTER_POLYGON': 'CENTER_POLYGON',
     'LEAD': 'LEADER', 'LEADER': 'LEADER', 'MLEADER': 'LEADER',
     'M': 'MEASURE', 'MEASURE': 'MEASURE', 'DIST': 'MEASURE', 'OLCU': 'MEASURE', 'CALIPER': 'MEASURE',
     // Analysis
@@ -324,7 +354,7 @@ export class CommandProcessor {
         if (!factory) {
             console.warn(`Command not found: ${commandId} (resolved: ${resolved})`);
             useCadStore.setState({
-                commandPrompt: `Unknown command "${commandId}". Type HELP for available commands.`,
+                commandPrompt: cadPrompt('Unknown command "{commandId}". Type HELP for available commands.', { commandId }),
                 commandState: 'IDLE',
             });
             return;
@@ -356,7 +386,7 @@ export class CommandProcessor {
         const store = useCadStore.getState();
         switch (id) {
             case 'ERASE': {
-                const n = store.selectedIds.length;
+                const n = store.selectedIds.length + store.selectedConstraintIds.length;
                 if (n > 0) {
                     this.setActiveCommand(null);
                     store.deleteSelected();
@@ -368,18 +398,18 @@ export class CommandProcessor {
             }
             case 'UNDO':
                 store.undo();
-                useCadStore.setState({ commandPrompt: 'Undo' });
+                useCadStore.setState({ commandPrompt: cadPrompt('Undo') });
                 return;
             case 'REDO':
                 store.redo();
-                useCadStore.setState({ commandPrompt: 'Redo' });
+                useCadStore.setState({ commandPrompt: cadPrompt('Redo') });
                 return;
             case 'ZOOM':
                 store.zoomExtents();
-                useCadStore.setState({ commandPrompt: 'Zoom extents' });
+                useCadStore.setState({ commandPrompt: cadPrompt('Zoom extents') });
                 return;
             case 'PAN':
-                useCadStore.setState({ commandPrompt: 'Pan: drag with the middle mouse button or Alt + drag' });
+                useCadStore.setState({ commandPrompt: cadPrompt('Pan: drag with the middle mouse button or Alt + drag') });
                 return;
         }
     }

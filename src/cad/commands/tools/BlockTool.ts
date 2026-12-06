@@ -48,7 +48,7 @@ export class BlockTool extends BaseCommand {
             const entity = findEntityAtPoint(point, store.entities, store.viewport.zoom);
             if (entity) {
                 store.selectEntity(entity.id, true);
-                this.setPrompt(`${store.selectedIds.length} entities selected. Press Enter when done:`);
+                this.setPrompt('{n} entities selected. Press Enter when done:', { n: store.selectedIds.length });
             }
         } else if (this.step === 'PICK_BASEPOINT') {
             this.basePoint = point;
@@ -67,7 +67,7 @@ export class BlockTool extends BaseCommand {
                 entities: this.selectedEntities
             });
 
-            this.setPrompt(`Block "${newBlock.name}" saved to library (${this.selectedEntities.length} entities).`);
+            this.setPrompt('Block "{name}" saved to library ({n} entities).', { name: newBlock.name, n: this.selectedEntities.length });
             this.finish();
         }
     }

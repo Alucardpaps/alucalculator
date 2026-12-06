@@ -104,7 +104,7 @@ export default function DesktopEnvironment() {
         <div
             className="fixed inset-0 flex flex-col overflow-hidden select-none"
             style={{
-                backgroundColor: 'var(--color-os-canvas, #0a0e14)',
+                backgroundColor: 'var(--bg-0)',
                 color: 'var(--alu)',
                 fontFamily: 'var(--font-inter, sans-serif)'
             }}
@@ -143,7 +143,7 @@ export default function DesktopEnvironment() {
                                 </button>
                                 <button
                                     onClick={() => setViewMode('desk')}
-                                    className={`px-3 py-1 text-[10px] tracking-widest rounded transition-all ${viewMode === 'desk' ? 'bg-[#a855f7] text-white font-bold ' : 'text-cyan-900/60 hover:text-purple-400 font-bold uppercase'}`}
+                                    className={`px-3 py-1 text-[10px] tracking-widest rounded transition-all ${viewMode === 'desk' ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold ' : 'text-cyan-900/60 hover:text-purple-400 font-bold uppercase'}`}
                                 >
                                     DESK
                                 </button>

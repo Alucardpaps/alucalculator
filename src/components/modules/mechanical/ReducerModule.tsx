@@ -123,7 +123,7 @@ export default function ReducerModule({ lang, dict }: { lang: string, dict: any 
                                     transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
                                     className="w-52 h-52 bg-[var(--bg-1)] border rounded-xl flex items-center justify-center relative overflow-hidden shadow-2xl"
                                 >
-                                    <div className="absolute inset-0 bg-gradient-to-br from-cyan-500/10 via-transparent to-purple-500/5" />
+                                    <div className="absolute inset-0 bg-[var(--accent-soft)]" />
                                     
                                     <div className="relative flex flex-col items-center z-10">
                                         <div className="p-3 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 shadow-inner">

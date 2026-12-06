@@ -1,6 +1,15 @@
 
 import type { CalculatorSchemaV2 } from '@/types/calculator-schema-v2';
 import { createValidatedValue } from '@/types/engineering';
+import { buildEngineMetadata } from '@/lib/calculations/engineTrace';
+
+/*
+ * Scientific tier — Euler–Bernoulli small-deflection beam theory:
+ *   simply supported, central point load: δ = PL³/(48EI), M = PL/4
+ *   cantilever, end point load:           δ = PL³/(3EI),  M = PL
+ *   Roark's Formulas for Stress and Strain, 8th ed. (Young & Budynas), Table 8.1 cases 1a and 1e.
+ * Section Ix: exact thin-rectangle composition (sharp corners, no root radii).
+ */
 import { generateProfileSVG, calculateIx, ProfileDimensions, ProfileType } from '@/lib/visualizers/profile-engine';
 
 const beamDeflectionSchema: CalculatorSchemaV2 = {
@@ -13,7 +22,7 @@ const beamDeflectionSchema: CalculatorSchemaV2 = {
         author: 'AluCAD Engineering',
         lastUpdated: '2026-02-10',
         tags: ['beam', 'structural', 'deflection', 'stress', 'euler-bernoulli'],
-        verifiedStandards: ['Euler-Bernoulli Beam Theory'],
+        verifiedStandards: ["Roark's Formulas for Stress and Strain 8th ed. Table 8.1 (cases 1a, 1e)"],
     },
 
     inputs: [
@@ -27,10 +36,10 @@ const beamDeflectionSchema: CalculatorSchemaV2 = {
         },
         {
             key: 'load',
-            label: 'Load (P or w)',
-            unit: 'N',  // Simplification: We'll interpret this as N or N/mm based on type
+            label: 'Point Load (P)',
+            unit: 'N',
             defaultValue: 1000,
-            description: 'Applied load (Force for point, Force/Length for distributed).',
+            description: 'Concentrated load: at mid-span (simply supported) or at the free end (cantilever).',
             validation: { required: true }
         },
         {
@@ -194,7 +203,17 @@ const beamDeflectionSchema: CalculatorSchemaV2 = {
             },
             verified: true,
             warnings: [],
-            timestamp: Date.now()
+            timestamp: Date.now(),
+            metadata: buildEngineMetadata({
+                moduleName: 'beam-deflection',
+                engineVersion: '2.1.0',
+                tier: 'Scientific',
+                standardReference: "Roark's Formulas for Stress and Strain, 8th ed., Table 8.1 cases 1a (cantilever, end load) and 1e (simply supported, central load)",
+                methodologyCitation: 'Euler–Bernoulli small-deflection theory, linear elastic, shear deformation neglected',
+                assumptions: ['linear elastic', 'small deflection', 'shear deformation neglected', 'symmetric section, y = h/2'],
+                input: { L, P, E_GPa, profileType, h, b, tw, tf, support },
+                result: { Ix, delta, M_max, sigma, k },
+            }),
         };
     },
 
@@ -240,7 +259,7 @@ const beamDeflectionSchema: CalculatorSchemaV2 = {
             { id: 'small-deflection', text: 'Deflections are small relative to length', impact: 'medium' }
         ],
         standards: [
-            { code: 'Euler-Bernoulli', title: 'Beam Theory' }
+            { code: "Roark's Formulas 8th ed.", section: 'Table 8.1, cases 1a / 1e', title: 'Point-loaded cantilever and simply supported beam (Scientific tier)' }
         ],
         formulaLatex: '\\delta = \\frac{P L^3}{C E I}'
     },

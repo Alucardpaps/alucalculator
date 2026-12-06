@@ -27,7 +27,7 @@ export function InteractiveCadPreview() {
             onClick={() => setViewMode('3d')}
             className={`px-2.5 py-1 rounded-[var(--radius-s)] transition-all cursor-pointer ${
               viewMode === '3d'
-                ? 'bg-[var(--cyan)] text-[var(--bg-0)] font-bold shadow-xs'
+                ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold shadow-xs'
                 : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
             }`}
           >
@@ -38,7 +38,7 @@ export function InteractiveCadPreview() {
             onClick={() => setViewMode('2d')}
             className={`px-2.5 py-1 rounded-[var(--radius-s)] transition-all cursor-pointer ${
               viewMode === '2d'
-                ? 'bg-[var(--cyan)] text-[var(--bg-0)] font-bold shadow-xs'
+                ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold shadow-xs'
                 : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
             }`}
           >

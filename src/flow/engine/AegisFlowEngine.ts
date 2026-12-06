@@ -17,9 +17,12 @@ import {
   PROVIDERS,
   streamChat,
   type AIFileAttachment,
+  type ChatMessage,
 } from '@/lib/ai/providers';
 import { getActiveConnection } from '@/lib/ai/aiSettingsStore';
 import type { CadEntity } from '@/cad/kernel/types';
+import { buildFlowNodeCatalog, validateFlowGraph, type FlowIssue } from './aiFlowValidation';
+import { extractJson } from '@/engines/cad/ai/aiCadSchema';
 
 export interface CadBridgeSuggestion {
   name: string;
@@ -37,6 +40,8 @@ export interface GeneratedFlowPipeline {
   nodes: FlowNode[];
   edges: FlowEdge[];
   aiSynthesized?: boolean;
+  /** True for the two built-in keyword templates (power train, I-beam): not AI-generated. */
+  isTemplate?: boolean;
   providerLabel?: string;
   cadBridge: {
     type: '2D' | '3D' | 'BOTH';
@@ -54,40 +59,17 @@ FLOW GRAPH ARCHITECTURE:
 - Ports are semantically typed (power_kw, rpm, torque_nm, module_mm, teeth, stress_mpa, force_n, length_mm).
 - Edges connect a source node's output port to a target node's input port.
 
-CANONICAL NODE CATALOG (schemaId):
-1. INPUT CONSTANTS:
-   - "input-constant-power" (outputs: "value" [kW])
-   - "input-constant-rpm" (outputs: "value" [rpm])
-   - "input-constant-torque" (outputs: "value" [N·m])
-   - "input-constant-force" (outputs: "value" [N])
-   - "input-constant-pressure" (outputs: "value" [bar or MPa])
-   - "input-constant-length" (outputs: "value" [mm])
-   - "input-constant-module" (outputs: "value" [mm])
-   - "input-constant-teeth" (outputs: "value" [integer count])
-   - "input-constant-angle" (outputs: "value" [degrees])
-   - "input-constant-ratio" (outputs: "value")
-   - "mech-material" (inputs: materialName, outputs: "Sy", "E", "density")
+NODE CATALOG (generated from the node registry; "schemaId" (standard): input ports [port type] -> output ports [port type]).
+Use ONLY these schemaIds and port ids, spelled exactly:
+${buildFlowNodeCatalog()}
 
-2. MECHANICAL & POWER TRANSMISSION:
-   - "mech-power-torque": inputs ("power_kw", "rpm") -> outputs ("torque_nm", "rad_s")
-   - "mech-gear-spur" (DIN 3960 / ISO 6336): inputs ("module_mm", "pinion_teeth", "gear_teeth", "pressure_angle_deg", "torque_nm", "rpm") -> outputs ("output_torque_nm", "output_rpm", "ratio", "Ft", "Fr", "Fa", "d_pitch_pinion", "d_pitch_gear", "geometry", "report_payload")
-   - "mech-gear-helical": inputs ("module_mm", "pinion_teeth", "gear_teeth", "pressure_angle_deg", "helix_angle_deg", "torque_nm") -> outputs ("output_torque_nm", "Ft", "Fr", "Fa")
-   - "mech-torsion" (DIN 743 Shaft Torsion): inputs ("torque", "d", "L") -> outputs ("stress", "angle_deg")
-   - "mech-bearing-life" (ISO 281): inputs ("Fr", "Fa", "rpm", "C", "C0", "type") -> outputs ("P", "L10h", "geometry", "report_payload")
-   - "mech-bolt-stress" (VDI 2230): inputs ("diameter", "pitch", "grade", "torque") -> outputs ("stress_mpa", "preload_n")
-   - "mech-hydraulic-cylinder": inputs ("pressure_bar", "bore_d", "rod_d") -> outputs ("push_force_n", "pull_force_n")
-   - "mech-pressure-vessel-code" (ASME VIII / EN 13445): inputs ("P", "R", "E") -> outputs ("thickness_mm", "hoop_stress_mpa", "geometry")
-
-3. BEAMS & STRUCTURAL PROFILES:
-   - "beam-deflection": inputs ("L", "F", "E", "I") -> outputs ("deflection_mm", "bending_stress_mpa")
-   - "geom-i-beam" (EN 10034): inputs ("h", "b", "tw", "tf", "r") -> outputs ("area", "ix", "iy", "wx", "wy", "perimeter", "svg")
-   - "geom-rhs" (EN 10219): inputs ("h", "b", "t", "r") -> outputs ("area", "ix", "iy", "wx", "wy")
-   - "geom-chs": inputs ("d", "t") -> outputs ("area", "ix", "iy", "wx")
-
-4. VALIDATION & EXPORTERS:
-   - "val-safety-factor": inputs ("stress_mpa", "yield_strength_mpa") -> outputs ("safety_factor", "validation_report")
-   - "export-dxf": inputs ("geometry", "validation_report") -> outputs ("dxf_content")
-   - "export-pdf-report": inputs ("title", "standard", "report_payload", "validation_report", "dxf_file")
+PORT RULES:
+- An edge connects "sourceHandle" (an OUTPUT port id of the source node) to "targetHandle" (an INPUT port id of the target node).
+- The two port types must be IDENTICAL (stress_mpa -> stress_mpa). There is no unit conversion. One unknown id, one type
+  mismatch or one cycle stops the whole graph.
+- Constant nodes ("input-constant-*") carry their number in data.value. An unconnected solver input is set in data with the
+  port id as key (e.g. "d": 25 on mech-torsion). Pressure is MPa (1 bar = 0.1 MPa); angles are degrees.
+- Feed forward only: inputs -> solvers -> validation -> export.
 
 CANVAS LAYOUT RULES:
 - Column 1 (Inputs): X = 60. Y starts at 60 and increments by 130 for each input.
@@ -115,15 +97,21 @@ Return ONLY valid JSON matching this schema:
         "nodeVersion": "1.0.0",
         "value": 11
       }
+    },
+    {
+      "id": "torque-node-id",
+      "type": "engineering",
+      "position": { "x": 420, "y": 60 },
+      "data": { "type": "engineering", "schemaId": "mech-power-torque", "nodeVersion": "1.0.0", "rpm": 1450 }
     }
   ],
   "edges": [
     {
       "id": "edge-1",
-      "source": "source-node-id",
-      "sourceHandle": "output_port_id",
-      "target": "target-node-id",
-      "targetHandle": "input_port_id",
+      "source": "node-id",
+      "sourceHandle": "value",
+      "target": "torque-node-id",
+      "targetHandle": "power_kw",
       "animated": true,
       "style": { "stroke": "#00e5ff", "strokeWidth": 2 }
     }
@@ -150,9 +138,14 @@ Return ONLY valid JSON matching this schema:
 Return ONLY valid JSON.`;
 
 /**
- * Deterministic local fallback pipeline generator when no AI API key is configured.
+ * Built-in keyword template (power train or I-beam). Labelled isTemplate so the UI never
+ * presents it as an AI result.
  */
 export function generateFlowPipelineFromPrompt(prompt: string): GeneratedFlowPipeline {
+  return { ...buildFlowTemplate(prompt), aiSynthesized: false, isTemplate: true };
+}
+
+function buildFlowTemplate(prompt: string): GeneratedFlowPipeline {
   const lower = prompt.toLowerCase();
 
   // 1. Powertrain (Motor - Reducer - Shaft - Bearing)
@@ -231,14 +224,14 @@ export function generateFlowPipelineFromPrompt(prompt: string): GeneratedFlowPip
       { id: 'bm-l', type: 'engineering', position: { x: 50, y: 80 }, data: { type: 'engineering', schemaId: 'input-constant-length', value: 4000, nodeVersion: '1.0.0' } as any },
       { id: 'bm-f', type: 'engineering', position: { x: 50, y: 220 }, data: { type: 'engineering', schemaId: 'input-constant-force', value: 15000, nodeVersion: '1.0.0' } as any },
       { id: 'bm-prof', type: 'engineering', position: { x: 420, y: 120 }, data: { type: 'engineering', schemaId: 'geom-i-beam', h: 200, b: 100, tw: 5.6, tf: 8.5, r: 12, nodeVersion: '1.0.0' } as any },
-      { id: 'bm-def', type: 'engineering', position: { x: 820, y: 120 }, data: { type: 'engineering', schemaId: 'beam-deflection', nodeVersion: '1.0.0' } as any },
+      { id: 'bm-def', type: 'engineering', position: { x: 820, y: 120 }, data: { type: 'engineering', schemaId: 'mech-beam-deflection', nodeVersion: '1.0.0' } as any },
       { id: 'bm-sf', type: 'engineering', position: { x: 1200, y: 120 }, data: { type: 'engineering', schemaId: 'val-safety-factor', yield_strength_mpa: 275, nodeVersion: '1.0.0' } as any },
     ],
     edges: [
       { id: 'e-l-def', source: 'bm-l', sourceHandle: 'value', target: 'bm-def', targetHandle: 'L', animated: true, style: { stroke: '#00e5ff', strokeWidth: 2 } },
-      { id: 'e-f-def', source: 'bm-f', sourceHandle: 'value', target: 'bm-def', targetHandle: 'F', animated: true, style: { stroke: '#38bdf8', strokeWidth: 2 } },
+      { id: 'e-f-def', source: 'bm-f', sourceHandle: 'value', target: 'bm-def', targetHandle: 'P', animated: true, style: { stroke: '#38bdf8', strokeWidth: 2 } },
       { id: 'e-ix-def', source: 'bm-prof', sourceHandle: 'ix', target: 'bm-def', targetHandle: 'I', animated: true, style: { stroke: '#f59e0b', strokeWidth: 2 } },
-      { id: 'e-stress-sf', source: 'bm-def', sourceHandle: 'bending_stress_mpa', target: 'bm-sf', targetHandle: 'stress_mpa', animated: true, style: { stroke: '#ef4444', strokeWidth: 2 } },
+      { id: 'e-stress-sf', source: 'bm-def', sourceHandle: 'stress', target: 'bm-sf', targetHandle: 'stress_mpa', animated: true, style: { stroke: '#ef4444', strokeWidth: 2 } },
     ],
     cadBridge: {
       type: 'BOTH',
@@ -255,8 +248,56 @@ export function generateFlowPipelineFromPrompt(prompt: string): GeneratedFlowPip
   };
 }
 
+/** Output budget for one Flow answer; truncation is detected and repaired once. */
+export const FLOW_AI_MAX_OUTPUT_TOKENS = 8000;
+
+/** Thrown when the AI answer cannot be turned into a runnable graph (after one repair round). */
+export class FlowAiGenerationError extends Error {
+  readonly issues: FlowIssue[];
+  readonly truncated: boolean;
+  constructor(issues: FlowIssue[], truncated: boolean) {
+    const head = truncated
+      ? 'The AI answer was cut off before the JSON was complete, even after one automatic retry. Nothing was loaded.'
+      : 'The AI graph could not be used, even after one automatic repair round. Nothing was loaded. Problems:';
+    super([head, ...issues.slice(0, 10).map((i) => `• ${i.path ? `${i.path}: ` : ''}${i.message}`)].join('\n'));
+    this.name = 'FlowAiGenerationError';
+    this.issues = issues;
+    this.truncated = truncated;
+  }
+}
+
+interface FlowAttempt {
+  parsed: any | null;
+  issues: FlowIssue[];
+  truncated: boolean;
+}
+
+/** Parses and validates one Flow answer against the registry (exported for tests). */
+export function evaluateFlowAnswer(rawText: string, stopReason?: string): FlowAttempt {
+  const ex = extractJson(rawText);
+  const cut = !!stopReason && ['length', 'max_tokens', 'MAX_TOKENS'].includes(stopReason);
+  if (!ex.ok) return { parsed: null, issues: [{ path: '', message: ex.error }], truncated: ex.truncated || cut };
+  const v = ex.value as any;
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return { parsed: null, issues: [{ path: '', message: 'the answer must be one JSON object with "nodes" and "edges"' }], truncated: false };
+  const issues = validateFlowGraph(v.nodes, v.edges ?? []);
+  return { parsed: issues.length ? null : v, issues, truncated: false };
+}
+
+function flowRepairMessage(a: FlowAttempt): string {
+  const lines = [
+    a.truncated
+      ? 'Your previous answer was cut off before the JSON was complete. Return the complete JSON again, more compactly (fewer nodes, short descriptions, no comments).'
+      : 'Your previous graph cannot run. Fix these problems (use only schemaIds and port ids from the catalog, with identical port types):',
+  ];
+  if (!a.truncated) for (const i of a.issues.slice(0, 30)) lines.push(`- ${i.path ? `${i.path}: ` : ''}${i.message}`);
+  lines.push('Return the full corrected JSON object only.');
+  return lines.join('\n');
+}
+
 /**
- * Calls the user's active AI provider to synthesize a complete Flow computation graph.
+ * Calls the user's active AI provider to synthesize a Flow computation graph. The graph is
+ * validated against the node registry (ids, ports, port types, cycles) and repaired once;
+ * a graph that still fails throws FlowAiGenerationError instead of loading a template.
  */
 export async function generateFlowPipelineWithAI(
   prompt: string,
@@ -267,11 +308,10 @@ export async function generateFlowPipelineWithAI(
   const conn = getActiveConnection();
   const providerMeta = PROVIDERS[conn.provider];
 
-  if (!conn.apiKey && conn.provider !== 'puter') {
-    return {
-      ...generateFlowPipelineFromPrompt(prompt),
-      aiSynthesized: false,
-    };
+  if (providerMeta.needsKey && !conn.apiKey) {
+    throw new Error(
+      `${providerMeta.name}: no API key connected. Connect a provider on /ai-connect, or use the built-in template (not AI-generated).`
+    );
   }
 
   const attachmentSummary =
@@ -284,88 +324,84 @@ export async function generateFlowPipelineWithAI(
       'Mühendislik hesap hattı ve boyutlandırma akış grafiği oluştur.') +
     attachmentSummary;
 
-  const rawText = await streamChat({
-    provider: conn.provider,
-    model: conn.model,
-    apiKey: conn.apiKey,
-    baseUrl: conn.baseUrl,
-    temperature: 0.15,
-    maxTokens: 4000,
-    signal,
-    onDelta,
-    messages: [
-      { role: 'system', content: MASTER_FLOW_AI_TRAINING_PROMPT },
-      { role: 'user', content: userMessageContent, attachments: attachments.length > 0 ? attachments : undefined },
-    ],
-  });
+  let messages: ChatMessage[] = [
+    { role: 'system', content: MASTER_FLOW_AI_TRAINING_PROMPT },
+    { role: 'user', content: userMessageContent, attachments: attachments.length > 0 ? attachments : undefined },
+  ];
 
-  const jsonMatch =
-    rawText.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1] ||
-    rawText.match(/(\{[\s\S]*\})/)?.[1] ||
-    rawText;
-
-  let parsed: any;
-  try {
-    parsed = JSON.parse(jsonMatch.trim());
-  } catch {
-    return {
-      ...generateFlowPipelineFromPrompt(prompt),
-      aiSynthesized: true,
-      providerLabel: `${providerMeta.name} (${conn.model})`,
-    };
+  let attempt: FlowAttempt | null = null;
+  for (let round = 0; round < 2; round++) {
+    let stopReason: string | undefined;
+    const rawText = await streamChat({
+      provider: conn.provider,
+      model: conn.model,
+      apiKey: conn.apiKey,
+      baseUrl: conn.baseUrl,
+      temperature: 0.15,
+      maxTokens: FLOW_AI_MAX_OUTPUT_TOKENS,
+      signal,
+      onDelta,
+      onStop: (r) => {
+        stopReason = r;
+      },
+      messages,
+    });
+    attempt = evaluateFlowAnswer(rawText, stopReason);
+    if (attempt.parsed) break;
+    messages = [
+      ...messages,
+      { role: 'assistant', content: rawText.slice(0, 16000) || '(empty)' },
+      { role: 'user', content: flowRepairMessage(attempt) },
+    ];
   }
+  if (!attempt?.parsed) throw new FlowAiGenerationError(attempt?.issues ?? [], attempt?.truncated ?? false);
+  return pipelineFromParsed(attempt.parsed, `${providerMeta.name} · ${conn.model}`);
+}
 
-  const rawNodes = Array.isArray(parsed.nodes) ? parsed.nodes : [];
-  const rawEdges = Array.isArray(parsed.edges) ? parsed.edges : [];
+/** Converts a validated AI answer into a pipeline (no invented nodes, parts or standards). */
+export function pipelineFromParsed(parsed: any, providerLabel: string): GeneratedFlowPipeline {
+  const rawNodes: any[] = parsed.nodes;
+  const rawEdges: any[] = Array.isArray(parsed.edges) ? parsed.edges : [];
 
-  const nodes: FlowNode[] = rawNodes.map((n: any, idx: number) => {
-    return {
-      id: String(n.id || `node-${Date.now().toString(36)}-${idx}`),
+  const nodes: FlowNode[] = rawNodes.map((n: any, idx: number) => ({
+    id: String(n.id),
+    type: 'engineering',
+    position: n.position && Number.isFinite(n.position.x) && Number.isFinite(n.position.y) ? n.position : { x: 100 + (idx % 3) * 350, y: 100 + Math.floor(idx / 3) * 160 },
+    data: {
       type: 'engineering',
-      position: n.position || { x: 100 + (idx % 3) * 350, y: 100 + Math.floor(idx / 3) * 160 },
-      data: {
-        type: 'engineering',
-        schemaId: String(n.data?.schemaId || n.schemaId || 'input-constant-power'),
-        nodeVersion: '1.0.0',
-        ...(n.data || {}),
-      } as any,
-    };
-  });
+      nodeVersion: '1.0.0',
+      ...(n.data || {}),
+      schemaId: String(n.data?.schemaId ?? n.schemaId),
+    } as any,
+  }));
 
-  const edges: FlowEdge[] = rawEdges.map((e: any, idx: number) => {
-    return {
-      id: String(e.id || `edge-${Date.now().toString(36)}-${idx}`),
-      source: String(e.source),
-      sourceHandle: String(e.sourceHandle || 'value'),
-      target: String(e.target),
-      targetHandle: String(e.targetHandle || 'input'),
-      animated: true,
-      style: e.style || { stroke: '#00e5ff', strokeWidth: 2 },
-    };
-  });
+  const edges: FlowEdge[] = rawEdges.map((e: any, idx: number) => ({
+    id: String(e.id || `edge-${idx + 1}`),
+    source: String(e.source),
+    sourceHandle: String(e.sourceHandle),
+    target: String(e.target),
+    targetHandle: String(e.targetHandle),
+    animated: true,
+    style: e.style || { stroke: '#00e5ff', strokeWidth: 2 },
+  }));
 
+  const bridge = parsed.cadBridge && typeof parsed.cadBridge === 'object' ? parsed.cadBridge : null;
   return {
-    title: String(parsed.title || `AI Mühendislik Akışı (${nodes.length} Düğüm)`),
+    title: String(parsed.title || `AI Flow (${nodes.length} nodes)`),
     description: {
-      tr: String(parsed.description?.tr || `${nodes.length} düğümlü hesaplama akışı oluşturuldu.`),
-      en: String(parsed.description?.en || `Engineered calculation pipeline synthesized with ${nodes.length} nodes.`),
+      tr: String(parsed.description?.tr || `${nodes.length} düğümlü hesaplama akışı.`),
+      en: String(parsed.description?.en || `Calculation graph with ${nodes.length} nodes.`),
     },
-    standards: Array.isArray(parsed.standards) && parsed.standards.length > 0 ? parsed.standards.map(String) : ['ISO/DIN Mühendislik Standartları'],
-    nodes: nodes.length > 0 ? nodes : generateFlowPipelineFromPrompt(prompt).nodes,
-    edges: edges.length > 0 ? edges : generateFlowPipelineFromPrompt(prompt).edges,
+    standards: Array.isArray(parsed.standards) ? parsed.standards.map(String) : [],
+    nodes,
+    edges,
     aiSynthesized: true,
-    providerLabel: `${providerMeta.name} · ${conn.model}`,
-    cadBridge: parsed.cadBridge || {
-      type: 'BOTH',
-      summaryTr: 'Hesaplanan parametreler 2B/3B CAD ortamına aktarılabilir.',
-      summaryEn: 'Calculated parameters can be bridged to 2D/3D CAD.',
-      suggestedParts: [
-        {
-          name: 'Hesaplanan Makine Elemanı',
-          kind: 'shaft',
-          dimensions: { diameter: 40, length: 200 },
-        },
-      ],
+    providerLabel,
+    cadBridge: {
+      type: bridge?.type === '2D' || bridge?.type === '3D' ? bridge.type : 'BOTH',
+      summaryTr: String(bridge?.summaryTr || ''),
+      summaryEn: String(bridge?.summaryEn || ''),
+      suggestedParts: Array.isArray(bridge?.suggestedParts) ? bridge.suggestedParts : [],
     },
   };
 }

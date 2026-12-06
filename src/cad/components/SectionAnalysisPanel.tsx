@@ -12,6 +12,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useCadStore } from '../store/cadStore';
 import { assembleRegions, largestRegion } from '../geometry/contourAssembler';
 import { Copy, Check, FileDown, Layers, Box, Cpu, AlertTriangle, RefreshCw } from 'lucide-react';
@@ -22,7 +23,7 @@ import { getCadTranslations } from '@/locales/cadTranslations';
 import { t12 } from '@/locales/t12';
 
 export function SectionAnalysisPanel() {
-  const { entities, selectedIds } = useCadStore();
+  const { entities, selectedIds } = useCadStore(useShallow((s) => ({ entities: s.entities, selectedIds: s.selectedIds })));
   const language = useI18nStore((s) => s.language);
   const tCad = useMemo(() => getCadTranslations(language), [language]);
   const [copied, setCopied] = useState(false);

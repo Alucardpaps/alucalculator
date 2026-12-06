@@ -191,6 +191,8 @@ export default function MotorSelectionModule() {
         const loadFactor = (requiredMotorPowerKw / matchedMotor.powerKw) * 100;
 
         // 8. Electrical Full-load Current (Amps at 3-Phase Grid Voltage)
+        // ie3_eff = IEC 60034-30-1 IE3 4-pole 50 Hz minimum efficiencies. IE1/IE2/IE4 (and 2/6/8-pole)
+        // values are ESTIMATED with fixed multipliers, not taken from the IEC 60034-30-1 tables — audit relabel.
         const motorEfficiencyDecimal = (matchedMotor.ie3_eff / 100) * (effClass === 'IE4' ? 1.015 : effClass === 'IE2' ? 0.97 : effClass === 'IE1' ? 0.93 : 1.0);
         const nominalCurrent = (matchedMotor.powerKw * 1000) / (Math.sqrt(3) * gridVoltage * motorEfficiencyDecimal * matchedMotor.cosPhi);
         const startingCurrent = nominalCurrent * matchedMotor.is_in;
@@ -231,6 +233,7 @@ export default function MotorSelectionModule() {
         const isCritical = requiredMotorPowerKw > IEC_CATALOG[IEC_CATALOG.length - 1].powerKw;
 
         return {
+            motorEfficiencyPct: motorEfficiencyDecimal * 100,
             loadPowerKw,
             requiredMotorPowerKw,
             motorTargetSpeedRpm,
@@ -310,7 +313,7 @@ Standard Dimensions: Shaft Ø${results.matchedMotor.shaftD}x${results.matchedMot
                 {/* Industrial Application Presets Bar */}
                 <div className="px-4 py-3 border-b border-white/5 bg-[var(--bg-0)]">
                     <div className="flex items-center justify-between mb-2">
-                        <span className="text-[9.5px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5">
+                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5">
                             <Factory size={11} className="text-cyan-400" /> {t12(language, 'Application Template', 'Uygulama Şablonu')}
                         </span>
                         <span className="text-[9px] font-mono text-cyan-400/80 font-bold">
@@ -404,7 +407,7 @@ Standard Dimensions: Shaft Ø${results.matchedMotor.shaftD}x${results.matchedMot
                         {openSections.transmission && (
                             <div className="p-4 pt-1 space-y-3.5 border-t border-white/5">
                                 <div>
-                                    <label className="text-[9.5px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
                                         {t12(language, 'Transmission Type', 'Aktarma Türü')}
                                     </label>
                                     <select
@@ -458,7 +461,7 @@ Standard Dimensions: Shaft Ø${results.matchedMotor.shaftD}x${results.matchedMot
                             <div className="p-4 pt-1 space-y-3.5 border-t border-white/5">
                                 <div className="grid grid-cols-2 gap-3">
                                     <div>
-                                        <label className="text-[9.5px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
+                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
                                             {t12(language, 'Pole Count (P)', 'Kutup Sayısı (P)')}
                                         </label>
                                         <div className="grid grid-cols-4 gap-1 bg-[var(--bg-0)] p-1 rounded-xl border border-white/10">
@@ -477,7 +480,7 @@ Standard Dimensions: Shaft Ø${results.matchedMotor.shaftD}x${results.matchedMot
                                     </div>
 
                                     <div>
-                                        <label className="text-[9.5px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
+                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
                                             {t12(language, 'Grid Frequency', 'Şebeke Frekansı')}
                                         </label>
                                         <div className="grid grid-cols-2 gap-1 bg-[var(--bg-0)] p-1 rounded-xl border border-white/10">
@@ -498,7 +501,7 @@ Standard Dimensions: Shaft Ø${results.matchedMotor.shaftD}x${results.matchedMot
 
                                 <div className="grid grid-cols-2 gap-3">
                                     <div>
-                                        <label className="text-[9.5px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
+                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
                                             {t12(language, 'Grid Voltage', 'Şebeke Gerilimi')}
                                         </label>
                                         <select
@@ -513,7 +516,7 @@ Standard Dimensions: Shaft Ø${results.matchedMotor.shaftD}x${results.matchedMot
                                     </div>
 
                                     <div>
-                                        <label className="text-[9.5px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
+                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-wider block mb-1.5">
                                             {t12(language, 'Efficiency Class', 'Verim Sınıfı')}
                                         </label>
                                         <select
@@ -677,7 +680,7 @@ Standard Dimensions: Shaft Ø${results.matchedMotor.shaftD}x${results.matchedMot
                                 <span className="text-[10px] font-black text-emerald-400 uppercase tracking-widest flex items-center gap-1.5">
                                     <Sparkles size={13} /> {t12(language, 'Annual Energy & Efficiency', 'Yıllık Enerji & Verimlilik')}
                                 </span>
-                                <span className="text-[9px] font-mono text-emerald-400/80">{effClass} (%{results.matchedMotor.ie3_eff})</span>
+                                <span className="text-[9px] font-mono text-emerald-400/80" title={t12(language, 'IE3 4-pole values per IEC 60034-30-1; other classes and pole counts are estimated with fixed factors', 'IE3 4 kutup değerleri IEC 60034-30-1; diğer sınıf ve kutup sayıları sabit katsayılarla tahmin edilir')}>{effClass} η ≈ %{(results.motorEfficiencyPct).toFixed(1)}{effClass === 'IE3' && poles === 4 ? '' : ` (${t12(language, 'estimate', 'tahmin')})`}</span>
                             </div>
 
                             <div className="space-y-2 text-xs font-mono">
@@ -1007,7 +1010,7 @@ function TorqueSpeedCurveVisualizer({ motor, nominalTorque, nominalRpm, operatin
             </svg>
             
             <div className="flex items-center gap-6 mt-1 text-[10px] font-mono text-gray-400">
-                <div className="flex items-center gap-1.5"><span className="w-3 h-1 bg-[#c084fc] rounded" /> {t12(language, 'Motor Characteristic (Kloss)', 'Motor Karakteristiği (Kloss)')}</div>
+                <div className="flex items-center gap-1.5"><span className="w-3 h-1 bg-[var(--cyan)] rounded" /> {t12(language, 'Motor Characteristic (Kloss)', 'Motor Karakteristiği (Kloss)')}</div>
                 <div className="flex items-center gap-1.5"><span className="w-3 h-1 bg-[var(--warn)] rounded border-b border-dashed" /> {t12(language, 'Load Curve', 'Yük Eğrisi')} ({loadType === 'quadratic' ? t12(language, 'Fan/Pump T∝n²', 'Fan/Pompa T∝n²') : t12(language, 'Constant Torque', 'Sabit Tork')})</div>
             </div>
         </div>
@@ -1018,7 +1021,7 @@ function NumericInput({ label, unit, value, min, max, step, onChange, desc }: an
     return (
         <div>
             <div className="flex items-center justify-between mb-1">
-                <label className="text-[9.5px] font-black text-gray-400 uppercase tracking-wider">{label}</label>
+                <label className="text-[10px] font-black text-gray-400 uppercase tracking-wider">{label}</label>
                 <span className="text-[10px] font-mono font-bold text-cyan-400">{value} {unit}</span>
             </div>
             <input
@@ -1028,7 +1031,7 @@ function NumericInput({ label, unit, value, min, max, step, onChange, desc }: an
                 onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
                 className="w-full bg-[var(--bg-0)] border border-white/10 focus:border-cyan-500/50 rounded-xl px-3 py-1.5 text-xs font-mono font-bold text-white outline-none transition-all"
             />
-            {desc && <p className="text-[8.5px] text-gray-500 mt-0.5 italic">{desc}</p>}
+            {desc && <p className="text-[9px] text-gray-500 mt-0.5 italic">{desc}</p>}
         </div>
     );
 }
@@ -1043,7 +1046,7 @@ function QuickStatCard({ label, value, sub, color, icon }: any) {
             <div className="text-2xl font-black font-mono tracking-tight" style={{ color }}>
                 {value}
             </div>
-            <div className="text-[9.5px] font-mono text-gray-400 mt-1 truncate">
+            <div className="text-[10px] font-mono text-gray-400 mt-1 truncate">
                 {sub}
             </div>
         </div>
@@ -1062,7 +1065,7 @@ function SpecRow({ label, value, highlight, color }: any) {
 function DimBox({ label, value }: any) {
     return (
         <div className="p-2 rounded-xl bg-white/[0.03] border border-white/5">
-            <div className="text-[8.5px] text-gray-500 uppercase">{label}</div>
+            <div className="text-[9px] text-gray-500 uppercase">{label}</div>
             <div className="text-xs font-bold text-amber-300 mt-0.5">{value}</div>
         </div>
     );

@@ -1022,7 +1022,7 @@ export function NestingCanvas({
                             className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-md cursor-pointer ${
                                 isSimPlaying
                                     ? 'bg-amber-500 hover:bg-amber-400 text-black '
-                                    : 'bg-cyan-500 hover:bg-cyan-400 text-black '
+                                    : 'bg-cyan-500 hover:bg-cyan-400 text-[var(--accent-ink)] '
                             }`}
                         >
                             {isSimPlaying ? <Pause size={14} /> : <Play size={14} fill="currentColor" />}

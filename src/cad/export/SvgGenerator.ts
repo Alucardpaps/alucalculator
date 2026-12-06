@@ -28,6 +28,13 @@ export interface SvgExportOptions {
   company?: string;
   /** unit the canvas shows dimension values in */
   displayUnits?: string;
+  /**
+   * Plot scale, e.g. "1:100". When set the SVG is sized in true paper millimetres
+   * (width/height attributes = drawing size × scale) and line weights, dash lengths,
+   * padding and the title block are given in paper mm, so a 295 m plan prints at 1:100
+   * with 0.5 mm lines instead of invisible hairlines.
+   */
+  scale?: string;
 }
 
 const f = (v: number) => {
@@ -39,10 +46,10 @@ const f = (v: number) => {
 const sx = (x: number) => f(x);
 const sy = (y: number) => f(-y);
 
-function dashFor(style: PrimStyle, layerLinetype: string | undefined): string | null {
+function dashFor(style: PrimStyle, layerLinetype: string | undefined, unit = 1): string | null {
   const name = style === 'center' ? 'CENTER' : style === 'hidden' ? 'HIDDEN' : style === 'dashed' ? 'DASHED' : linetypeName(layerLinetype);
   const pattern = LINETYPES[name].pattern;
-  return pattern.length ? pattern.map((d) => f(Math.max(0.2, Math.abs(d)))).join(' ') : null;
+  return pattern.length ? pattern.map((d) => f(Math.max(0.2, Math.abs(d)) * unit)).join(' ') : null;
 }
 
 function polylinePath(points: { x: number; y: number }[], bulges: number[] | undefined, closed: boolean): string {
@@ -65,9 +72,9 @@ function polylinePath(points: { x: number; y: number }[], bulges: number[] | und
   return closed ? `${d} Z` : d;
 }
 
-function primitiveSvg(p: Primitive, stroke: string, width: number, layerLinetype: string | undefined, textFill: string): string {
+function primitiveSvg(p: Primitive, stroke: string, width: number, layerLinetype: string | undefined, textFill: string, unit = 1): string {
   const w = p.style === 'thin' ? width * 0.5 : width;
-  const dash = dashFor(p.style, p.style === 'continuous' ? layerLinetype : undefined);
+  const dash = dashFor(p.style, p.style === 'continuous' ? layerLinetype : undefined, unit);
   const strokeAttr = `stroke="${stroke}" stroke-width="${f(w)}"${dash ? ` stroke-dasharray="${dash}"` : ''} fill="none" stroke-linecap="round" stroke-linejoin="round"`;
   switch (p.kind) {
     case 'line':
@@ -135,13 +142,16 @@ export function generateSVG(
   layers: Layer[] = [],
   options: SvgExportOptions = {}
 ): string {
-  const padding = options.paddingMm ?? 20;
+  // world units per paper mm (1 when no plot scale is given)
+  const ratio = parseScaleRatio(options.scale);
+  const unit = ratio ? 1 / ratio : 1;
+  const padding = (options.paddingMm ?? 20) * unit;
   const isDark = (options.theme ?? 'dark') === 'dark';
   const bg = options.backgroundColor ?? (isDark ? '#07090e' : '#ffffff');
   const defaultStroke = isDark ? '#3ad0e6' : '#0f172a';
   const dimColor = isDark ? '#8a96a6' : '#475569';
   const textFill = isDark ? '#e7edf4' : '#0f172a';
-  const strokeWidth = options.defaultStrokeWidth ?? 0.5;
+  const strokeWidth = (options.defaultStrokeWidth ?? 0.5) * unit;
   const layerMap = new Map<string, Layer>(layers.map((l) => [l.id, l]));
 
   const shown = entities.filter((e) => e && e.isVisible !== false && e.geometry && isLayerShown(layerMap.get(e.layerId)));
@@ -149,9 +159,9 @@ export function generateSVG(
   const b = primitiveBounds(perEntity.flatMap((x) => x.prims)) ?? { minX: -50, minY: -50, maxX: 50, maxY: 50 };
   const { minX, minY, maxX, maxY } = b;
 
-  const tbHeight = options.includeTitleBlock ? 45 : 0;
-  const width = Math.max(20, maxX - minX + padding * 2);
-  const height = Math.max(20, maxY - minY + padding * 2 + tbHeight);
+  const tbHeight = options.includeTitleBlock ? 45 * unit : 0;
+  const width = Math.max(20 * unit, maxX - minX + padding * 2);
+  const height = Math.max(20 * unit, maxY - minY + padding * 2 + tbHeight);
   const originX = minX - padding;
 
   let svgElements = '';
@@ -163,11 +173,11 @@ export function generateSVG(
     const g = e.geometry;
     if (g.type === 'RECTANGLE' && Math.abs(g.rotation ?? 0) < 1e-9 && g.center) {
       // axis-aligned rectangles stay editable <rect> elements
-      const dash = dashFor('continuous', layer?.lineType);
+      const dash = dashFor('continuous', layer?.lineType, unit);
       svgElements += `    <rect x="${f(g.center.x - g.width / 2)}" y="${f(-(g.center.y + g.height / 2))}" width="${f(g.width)}" height="${f(g.height)}" stroke="${color}" stroke-width="${f(lw)}"${dash ? ` stroke-dasharray="${dash}"` : ''} fill="none" />\n`;
       continue;
     }
-    const parts = prims.map((p) => primitiveSvg(p, color, lw, layer?.lineType, textFill)).filter(Boolean);
+    const parts = prims.map((p) => primitiveSvg(p, color, lw, layer?.lineType, textFill, unit)).filter(Boolean);
     if (parts.length === 0) continue;
     svgElements += parts.length === 1 ? `    ${parts[0]}\n` : `    <g data-entity="${escapeXml(e.geometry.type)}">\n${parts.map((x) => `      ${x}`).join('\n')}\n    </g>\n`;
   }
@@ -175,15 +185,17 @@ export function generateSVG(
   // Optional ISO Title Block
   let titleBlockSvg = '';
   if (options.includeTitleBlock) {
-    const tbX = originX + 5;
-    const tbY = -(minY - padding + 5);
-    const tbW = width - 10;
+    // laid out in paper mm (local coords) and scaled into world units
+    const tbW = width / unit - 10;
     const tbH = 35;
+    const tbX = 0;
+    const tbY = 0;
+    const tbOrigin = `translate(${f(originX + 5 * unit)} ${f(-(minY - padding) - 5 * unit)}) scale(${f(unit)})`;
     const dateStr = new Date().toISOString().split('T')[0];
 
     titleBlockSvg = `
     <!-- ISO 7200 Title Block Overlay -->
-    <g id="iso-title-block">
+    <g id="iso-title-block" transform="${tbOrigin}">
       <rect x="${f(tbX)}" y="${f(tbY)}" width="${f(tbW)}" height="${tbH}" fill="${isDark ? '#0c1016' : '#f8fafc'}" stroke="${isDark ? '#243041' : '#cbd5e1'}" stroke-width="0.5" />
       <line x1="${f(tbX)}" y1="${f(tbY + 18)}" x2="${f(tbX + tbW)}" y2="${f(tbY + 18)}" stroke="${isDark ? '#243041' : '#cbd5e1'}" stroke-width="0.35" />
       <line x1="${f(tbX + tbW * 0.6)}" y1="${f(tbY)}" x2="${f(tbX + tbW * 0.6)}" y2="${f(tbY + 18)}" stroke="${isDark ? '#243041' : '#cbd5e1'}" stroke-width="0.35" />
@@ -195,11 +207,17 @@ export function generateSVG(
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!-- Generated by AluCAD OS - AluCAD Studio 2D Vector Engine (ISO 128) -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f(originX)} ${f(-(maxY + padding))} ${f(width)} ${f(height)}" width="${f(width)}mm" height="${f(height)}mm">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f(originX)} ${f(-(maxY + padding))} ${f(width)} ${f(height)}" width="${f(width / unit)}mm" height="${f(height / unit)}mm">
   <rect x="${f(originX)}" y="${f(-(maxY + padding))}" width="${f(width)}" height="${f(height)}" fill="${bg}" />
   <g id="alucad-drawing">
 ${svgElements}  </g>${titleBlockSvg}
 </svg>`;
+}
+
+function parseScaleRatio(s: string | undefined): number | null {
+  if (!s || s === 'FIT') return null;
+  const [a, b] = s.split(':').map(parseFloat);
+  return a > 0 && b > 0 ? a / b : null;
 }
 
 function escapeXml(unsafe: string): string {

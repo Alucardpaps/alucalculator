@@ -367,7 +367,7 @@ export default function AIAnalysisPage() {
             <button
               onClick={handleRunAnalysis}
               disabled={isRunning}
-              className="w-full py-4 bg-[var(--cyan)] hover:bg-[var(--cyan)]/80 text-black font-extrabold rounded-xl text-xs uppercase tracking-[0.2em] transition-all flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
+              className="w-full py-4 bg-[var(--cyan)] hover:bg-[var(--cyan)]/80 text-[var(--accent-ink)] font-extrabold rounded-xl text-xs uppercase tracking-[0.2em] transition-all flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
             >
               {isRunning ? (
                 <>

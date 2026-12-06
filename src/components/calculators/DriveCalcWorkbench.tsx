@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Box, ChevronDown, ChevronUp, Download, Info, Settings2, Zap } from 'lucide-react';
+import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
 import { CrossModuleBridge } from '@/system/crossModuleBridge';
 import { downloadOpenDriveLayoutSvg } from '@/engines/math/drive-loop-engine';
 import { beltDriveDxf, chainDriveDxf } from '@/export/dxf/schematics';
@@ -27,11 +29,13 @@ function CalcField({ field, value, accent, onChange, optionGroups }: {
     onChange: (k: string, v: number | string) => void;
     optionGroups?: { label: string; options: { label: string; value: string }[] }[];
 }) {
+    const { language } = useI18nStore();
+    const labelLang = language !== 'en' && t12(language, field.label) === field.label ? 'en' : undefined;
     const hasOptionGroups = optionGroups && optionGroups.length > 0;
     const hasOptions = hasOptionGroups || (field.options && field.options.length > 0);
     return (
         <div className="flex flex-col gap-1 group">
-            <label className="text-[10px] font-bold text-[var(--alu-dim)] uppercase tracking-wider group-focus-within:text-[var(--ink)] transition-colors">{field.label}</label>
+            <label className="text-[10px] font-bold text-[var(--alu-dim)] uppercase tracking-wider group-focus-within:text-[var(--ink)] transition-colors" lang={labelLang}>{t12(language, field.label)}</label>
             <div className="relative flex items-center bg-[var(--bg-1)] border border-[var(--line)] rounded-lg overflow-hidden focus-within:border-[var(--line)]" style={{ ['--tw-ring-color' as any]: accent }}>
                 {hasOptions ? (
                     <select
@@ -68,19 +72,26 @@ function CalcField({ field, value, accent, onChange, optionGroups }: {
                     </>
                 )}
             </div>
-            {field.description && <p className="text-[9px] leading-snug text-[var(--alu-dim)]">{field.description}</p>}
+            {field.description && <p className="text-[9px] leading-snug text-[var(--alu-dim)]">{t12(language, field.description)}</p>}
         </div>
     );
 }
 
-const GROUP_LABELS: Record<string, string> = {
-    selection: '1. Select Drive Type',
-    geometry: '2. Geometry',
-    load: '3. Load Case',
-    operating: '4. Operating Data',
+const GROUP_LABELS: Record<string, { en: string; tr: string }> = {
+    selection: { en: '1. Select Drive Type', tr: '1. Tahrik Tipini Seçin' },
+    geometry: { en: '2. Geometry', tr: '2. Geometri' },
+    load: { en: '3. Load Case', tr: '3. Yük Durumu' },
+    operating: { en: '4. Operating Data', tr: '4. Çalışma Verileri' },
 };
 
+/** Text from schema/engine data: translated when the t12 table has it, else marked English so CSS uppercase stays correct. */
+function DataText({ language, text }: { language: string; text: string }) {
+    const shown = t12(language, text);
+    return <span lang={language !== 'en' && shown === text ? 'en' : undefined}>{shown}</span>;
+}
+
 export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
+    const { language } = useI18nStore();
     const precision = useGlobalPrecision();
     const defaults = useMemo(() => {
         const d: Record<string, number | string> = {};
@@ -178,6 +189,11 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
         if (!isTimingBelt) return null;
         return resolveBeltProfile(String(values.beltProfile ?? 'htd-8m'), 'timing');
     }, [isTimingBelt, values.beltProfile]);
+    // Selected V / ribbed / flat profile: its id ('spa', 'a', 'pk', …) picks the ISO 4183 / ISO 9982 groove.
+    const selectedBeltProfile = useMemo(
+        () => resolveBeltProfile(String(values.beltProfile ?? 'a'), (values.beltType ?? 'classical-v') as BeltDriveKind),
+        [values.beltProfile, values.beltType],
+    );
 
     const beltGeometry = useMemo(() => {
         if (!isTimingBelt) {
@@ -276,6 +292,7 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                 d1: beltGeometry.d1,
                 d2: beltGeometry.d2,
                 C: isTimingBelt && beltGeometry.C_actual != null ? beltGeometry.C_actual : num(values.centerDist, 500),
+                section: selectedBeltProfile.id,
             });
         const blob = new Blob([dxf], { type: 'application/dxf' });
         const url = URL.createObjectURL(blob);
@@ -286,7 +303,7 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
-    }, [isChain, isTimingBelt, values, beltGeometry, outputs]);
+    }, [isChain, isTimingBelt, values, beltGeometry, outputs, selectedBeltProfile.id]);
 
     const handleExportTo3D = useCallback(() => {
         if (isChain) {
@@ -346,12 +363,12 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                 <div>
                     <h1 className="text-lg font-black tracking-tight uppercase">
                         {isChain ? (
-                            <>Roller <span style={{ color: accent }}>Chain Drive</span></>
+                            <>{t12(language, 'Roller', 'Makaralı')} <span style={{ color: accent }}>{t12(language, 'Chain Drive', 'Zincir Tahriki')}</span></>
                         ) : (
-                            <><span style={{ color: accent }}>Belt</span> Drive</>
+                            <><span style={{ color: accent }}>{t12(language, 'Belt', 'Kayış')}</span> {t12(language, 'Drive', 'Tahriki')}</>
                         )}
                     </h1>
-                    <p className="text-[9px] font-mono tracking-[0.2em] text-[var(--alu-dim)] uppercase">{schema.metadata.verifiedStandards?.join(' | ')}</p>
+                    <p lang="en" className="text-[9px] font-mono tracking-[0.2em] text-[var(--alu-dim)] uppercase">{schema.metadata.verifiedStandards?.join(' | ')}</p>
                 </div>
                 <div className="flex gap-2 items-center">
                     <button
@@ -382,7 +399,7 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                     </button>
                     {headerOutputs.map((o) => (
                         <div key={o.key} className="px-3 py-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg-1)] min-w-[96px]">
-                            <div className="text-[8px] font-bold text-[var(--alu-dim)] uppercase tracking-wider truncate">{o.label}</div>
+                            <div className="text-[9px] font-bold text-[var(--alu-dim)] uppercase tracking-wider truncate" lang={language !== 'en' && t12(language, o.label) === o.label ? 'en' : undefined}>{t12(language, o.label)}</div>
                             <div className="text-base font-black font-mono tabular-nums" style={{ color: accent }}>
                                 {outputs[o.key] != null ? formatEngineeringValue(Number(outputs[o.key]), (o as any).precision !== undefined ? (o as any).precision : precision, true) : '-'}
                                 <span className="text-[9px] text-[var(--alu-dim)] ml-1">{o.unit !== '-' ? o.unit : ''}</span>
@@ -402,7 +419,7 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                     <div className="space-y-3">
                         {groupedInputs.map(([group, fields]) => (
                             <section key={group} className="rounded-xl border border-[var(--line)] bg-[var(--bg-1)] p-3 space-y-2.5">
-                                <h2 className="text-[9px] font-black uppercase tracking-[0.18em]" style={{ color: accent }}>{GROUP_LABELS[group] ?? group}</h2>
+                                <h2 className="text-[9px] font-black uppercase tracking-[0.18em]" style={{ color: accent }}>{GROUP_LABELS[group] ? t12(language, GROUP_LABELS[group].en, GROUP_LABELS[group].tr) : group}</h2>
                                 {fields
                                     .filter((f) => {
                                         if (!isBelt) return true;
@@ -459,13 +476,13 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                     {schema.documentation?.assumptions && schema.documentation.assumptions.length > 0 && (
                         <div className="pt-1">
                             <button type="button" onClick={() => setAssumptionsOpen(!assumptionsOpen)} className="w-full flex items-center justify-between p-2 rounded-lg border border-[var(--line)] bg-[var(--bg-1)] text-[10px] font-bold text-[var(--alu-dim)] uppercase">
-                                <span className="flex items-center gap-2"><Info size={12} /> Assumptions</span>
+                                <span className="flex items-center gap-2"><Info size={12} /> {t12(language, 'Assumptions', 'Kabuller')}</span>
                                 {assumptionsOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                             </button>
                             {assumptionsOpen && (
                                 <div className="mt-2 space-y-2">
                                     {schema.documentation.assumptions.map((a) => (
-                                        <p key={a.id} className="text-[10px] text-[var(--alu-dim)] leading-relaxed border-l-2 pl-2" style={{ borderColor: `${accent}40` }}>{a.text}</p>
+                                        <p key={a.id} className="text-[10px] text-[var(--alu-dim)] leading-relaxed border-l-2 pl-2" style={{ borderColor: `${accent}40` }}><DataText language={language} text={a.text} /></p>
                                     ))}
                                 </div>
                             )}
@@ -523,9 +540,9 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                             flexHz={outputs.flexHz}
                             teethInMesh={outputs.teethInMesh}
                             pitch={selectedTimingProfile?.pitchMm}
-                            beltWidth={selectedTimingProfile?.topWidthMm}
-                            beltHeight={selectedTimingProfile?.heightMm}
-                            profileLabel={selectedTimingProfile?.label}
+                            beltWidth={selectedTimingProfile?.topWidthMm ?? selectedBeltProfile.topWidthMm}
+                            beltHeight={selectedTimingProfile?.heightMm ?? selectedBeltProfile.heightMm}
+                            profileLabel={selectedTimingProfile?.label ?? selectedBeltProfile.id}
                         />
                     )}
                 </main>
@@ -542,19 +559,19 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                                         ? 'border-amber-500/20 bg-amber-500/5 text-amber-400'
                                         : 'border-blue-500/20 bg-blue-500/5 text-blue-400'
                                 }`}>
-                                    <AlertTriangle size={13} className="shrink-0 mt-0.5" /> {w.message}
+                                    <AlertTriangle size={13} className="shrink-0 mt-0.5" /> <DataText language={language} text={w.message} />
                                 </div>
                             ))}
                         </div>
                     )}
                     <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-1)]/60 p-3">
                         <div className="text-[10px] font-black text-[var(--alu-dim)] uppercase tracking-[0.2em] mb-2.5 flex items-center gap-2">
-                            <Zap size={13} style={{ color: accent }} /> Engineering Results
+                            <Zap size={13} style={{ color: accent }} /> {t12(language, 'Engineering Results', 'Mühendislik Sonuçları')}
                         </div>
                         <div className="grid grid-cols-2 md:grid-cols-1 gap-2">
                             {visibleOutputs.map((o) => (
                                 <div key={o.key} className="flex items-baseline justify-between gap-2 rounded-lg bg-[var(--bg-1)] border border-[var(--line)] px-3 py-2">
-                                    <span className="text-[9px] font-bold text-[var(--alu-dim)] uppercase tracking-wider">{o.label}</span>
+                                    <span className="text-[9px] font-bold text-[var(--alu-dim)] uppercase tracking-wider" lang={language !== 'en' && t12(language, o.label) === o.label ? 'en' : undefined}>{t12(language, o.label)}</span>
                                     <span className="font-mono text-sm font-black tabular-nums whitespace-nowrap" style={{ color: accent }}>
                                         {outputs[o.key] != null ? formatEngineeringValue(Number(outputs[o.key]), (o as any).precision !== undefined ? (o as any).precision : precision, true) : '-'}
                                         <span className="text-[9px] text-[var(--alu-dim)] ml-1">{o.unit !== '-' ? o.unit : ''}</span>

@@ -119,9 +119,33 @@ const CANONICAL_ALIASES = {
   'kinematics': '/physics-kinematics',
   'chemistry-solver': '/chemistry-reactions',
   'converter': '/unit-converter',
-  'hardness-converter': '/unit-converter',
+  'hardness-converter': '/handbook',
+  'hardness': '/handbook',
   'pipe-friction-calc': '/pipe-friction',
-  'welding-calc': '/welding'
+  'welding-calc': '/welding',
+  'ball-screw': '/linear-motion',
+  'lead-screw': '/linear-motion',
+  'linear-guide': '/linear-motion',
+  'worm-gear': '/gears',
+  'bevel-gear': '/gears',
+  'hertz-contact': '/bearings',
+  'bolt-group': '/bolt-torque',
+  'weld-group': '/welding',
+  'coupling-selection': '/motor-selection-std',
+  'brake-clutch': '/motor-selection-std',
+  'cutting-force': '/machining-details',
+  'tool-life': '/machining-details',
+  'punching-force': '/sheet-metal',
+  'deep-drawing': '/sheet-metal',
+  'surface-roughness': '/handbook',
+  'coating-allowance': '/fits',
+  'section-properties': '/profile-weight',
+  'hydraulic-power-unit': '/cylinders',
+  'pneumatic-air-consumption': '/cylinders',
+  'valve-sizing': '/cylinders',
+  'servo-sizing': '/motor-selection-std',
+  'belt-conveyor': '/motor-selection-std',
+  'heat-exchanger': '/heat-sink'
 };
 
 // Master Canonical Tools Definition (Excluding OS utilities like settings/terminal)
@@ -178,7 +202,7 @@ const RAW_CANONICAL_TOOLS = [
   {
     id: 'flow',
     route: '/flow',
-    titleEn: 'Engineering Flow Engine (Node-RED/NX)',
+    titleEn: 'Engineering Flow Engine',
     titleTr: 'Görsel Mühendislik Akış Motoru',
     pillar: 'cad_design',
     badge: 'FLOW',
@@ -234,7 +258,7 @@ const RAW_CANONICAL_TOOLS = [
     iconName: 'Wrench',
     engineType: 'deterministic_solver',
     standards: ['VDI 2230 Blatt 1', 'ISO 898-1', 'ASME PCC-1'],
-    keywords: ['civata', 'tork', 'bolt', 'torque', 'fastener', 'vdi 2230', 'iso 898']
+    keywords: ['bolt group', 'eccentric load', 'cıvata grubu', 'eksantrik', 'civata', 'tork', 'bolt', 'torque', 'fastener', 'vdi 2230', 'iso 898']
   },
   {
     id: 'keyway-connection',
@@ -282,7 +306,7 @@ const RAW_CANONICAL_TOOLS = [
     iconName: 'CircleDot',
     engineType: 'deterministic_solver',
     standards: ['ISO 281:2007', 'ISO 76', 'DIN 622'],
-    keywords: ['rulman', 'bearing', 'skf', 'l10', 'l10h', 'iso 281']
+    keywords: ['hertz', 'contact stress', 'temas gerilmesi', 'rulman', 'bearing', 'skf', 'l10', 'l10h', 'iso 281']
   },
   {
     id: 'gears',
@@ -294,7 +318,7 @@ const RAW_CANONICAL_TOOLS = [
     iconName: 'Cog',
     engineType: 'deterministic_solver',
     standards: ['ISO 6336-1:2019', 'DIN 3990', 'AGMA 2001'],
-    keywords: ['disli', 'gear', 'pinion', 'spur', 'helical', 'iso 6336']
+    keywords: ['worm gear', 'sonsuz vida', 'bevel gear', 'konik dişli', 'disli', 'gear', 'pinion', 'spur', 'helical', 'iso 6336']
   },
   {
     id: 'planetary-gearbox',
@@ -316,7 +340,7 @@ const RAW_CANONICAL_TOOLS = [
     pillar: 'mechanical',
     iconName: 'Cog',
     engineType: 'deterministic_solver',
-    standards: ['DIN 3990', 'VDI 2736'],
+    standards: ['Gear train kinematics (z2/z1 ratio, speed, torque, stage efficiency)'],
     keywords: ['gearbox', 'reduktor', 'tasarim', 'mil', 'kademe']
   },
   {
@@ -376,7 +400,7 @@ const RAW_CANONICAL_TOOLS = [
     iconName: 'Zap',
     engineType: 'deterministic_solver',
     standards: ['IEC 60034-30', 'DIN EN 60034'],
-    keywords: ['motor', 'motor secimi', 'kw', 'hp', 'rpm', 'tork', 'iec']
+    keywords: ['coupling', 'kaplin', 'clutch', 'kavrama', 'brake', 'fren', 'motor', 'motor secimi', 'kw', 'hp', 'rpm', 'tork', 'iec', 'servo', 'servo sizing', 'inertia ratio', 'atalet orani', 'rms torque', 'conveyor', 'konveyor', 'bant konveyor', 'eytelwein', 'din 22101', 'iso 5048']
   },
   {
     id: 'vibration',
@@ -398,7 +422,29 @@ const RAW_CANONICAL_TOOLS = [
     iconName: 'BookOpen',
     engineType: 'deterministic_solver',
     standards: ['ISO / DIN / VDI / ASME Catalog'],
-    keywords: ['el kitabi', 'handbook', 'iso', 'din', 'astm', 'standart']
+    keywords: ['el kitabi', 'handbook', 'iso', 'din', 'astm', 'standart', 'surface roughness', 'yuzey puruzlulugu', 'ra', 'rz', 'n grade', 'iso 1302']
+  },
+  {
+    id: 'linear-motion',
+    route: '/linear-motion',
+    titleEn: 'Linear Motion: Power Screw, Ball Screw & Linear Guide',
+    titleTr: 'Doğrusal Hareket: Güç Vidası, Bilyalı Vida & Lineer Kızak',
+    pillar: 'mechanical',
+    iconName: 'Settings',
+    engineType: 'deterministic_solver',
+    standards: ['ISO 3408-5:2006', 'ISO 14728-1:2017', "Shigley's MED 10th ed. §8-2"],
+    keywords: ['power screw', 'lead screw', 'ball screw', 'linear guide', 'vidalı mil', 'bilyalı vida', 'trapez mil', 'lineer kızak', 'critical speed', 'buckling', 'self-locking', 'acme']
+  },
+  {
+    id: 'wire-rope',
+    route: '/wire-rope',
+    titleEn: 'Wire Rope & Lifting: Hoist Rope Selection and Rope Slings',
+    titleTr: 'Çelik Halat ve Kaldırma: Kaldırma Halatı Seçimi ve Halat Sapanlar',
+    pillar: 'mechanical',
+    iconName: 'Anchor',
+    engineType: 'deterministic_solver',
+    standards: ['FEM 1.001 Booklet 4 / ISO 4308-1:2003', 'EN 12385-4:2002+A1:2008', 'EN 13414-1:2003+A2:2008'],
+    keywords: ['wire rope', 'çelik halat', 'hoist rope', 'vinç halatı', 'crane', 'vinç', 'drum diameter', 'tambur çapı', 'sheave', 'makara', 'sling', 'sapan', 'zp', 'mechanism group', 'lifting', 'kaldırma']
   },
   {
     id: 'thread-stripping-area',
@@ -490,19 +536,19 @@ const RAW_CANONICAL_TOOLS = [
     iconName: 'Compass',
     engineType: 'deterministic_solver',
     standards: ['ISO 286-1', 'ISO 286-2', 'ANSI B4.2'],
-    keywords: ['tolerans', 'gecme', 'fits', 'iso 286', 'h7', 'g6', 'tolerance']
+    keywords: ['tolerans', 'gecme', 'fits', 'iso 286', 'h7', 'g6', 'tolerance', 'anodising', 'anodizing', 'eloksal', 'plating', 'kaplama payi', 'coating allowance']
   },
   {
     id: 'sheet-metal',
     route: '/sheet-metal',
-    titleEn: 'Sheet Metal Bending & Flat Pattern (DIN 6935)',
-    titleTr: 'Sac Büküm & Açınım Hesabı (DIN 6935)',
+    titleEn: 'Sheet Metal Bending & Flat Pattern (K-Factor)',
+    titleTr: 'Sac Büküm & Açınım Hesabı (K-Faktör)',
     pillar: 'materials_mfg',
     badge: 'DIN',
     iconName: 'Split',
     engineType: 'deterministic_solver',
-    standards: ['DIN 6935', 'K-Factor', 'Bend Deduction'],
-    keywords: ['sac', 'bukum', 'sheet metal', 'bend', 'k factor', 'din 6935']
+    standards: ['K-Factor bend allowance (empirical K table)', 'Bend Deduction'],
+    keywords: ['sac', 'bukum', 'sheet metal', 'bend', 'k factor', 'din 6935', 'punching', 'blanking', 'zimbalama', 'deep drawing', 'derin cekme', 'die clearance', 'blank diameter']
   },
   {
     id: 'machining-details',
@@ -513,7 +559,7 @@ const RAW_CANONICAL_TOOLS = [
     iconName: 'Scissors',
     engineType: 'deterministic_solver',
     standards: ['ISO 513', 'Taylor Tool Life Formula'],
-    keywords: ['talasli', 'machining', 'feed', 'speed', 'torna', 'freze', 'milling', 'turning']
+    keywords: ['talasli', 'machining', 'feed', 'speed', 'torna', 'freze', 'milling', 'turning', 'cutting force', 'kesme kuvveti', 'kienzle', 'spindle power', 'tool life', 'takim omru', 'taylor']
   },
   {
     id: 'machining-time',
@@ -535,7 +581,7 @@ const RAW_CANONICAL_TOOLS = [
     iconName: 'Flame',
     engineType: 'deterministic_solver',
     standards: ['AWS D1.1', 'Eurocode 3 EN 1993-1-8', 'ISO 2553'],
-    keywords: ['kaynak', 'weld', 'joint', 'throat', 'fillet', 'butt']
+    keywords: ['weld group', 'eccentric load', 'kaynak grubu', 'polar moment', 'kaynak', 'weld', 'joint', 'throat', 'fillet', 'butt']
   },
   {
     id: 'welding-fillet',
@@ -557,7 +603,7 @@ const RAW_CANONICAL_TOOLS = [
     iconName: 'Scale',
     engineType: 'deterministic_solver',
     standards: ['EN 755-9 Extruded Aluminum Tolerances'],
-    keywords: ['profil', 'agirlik', 'weight', 'aluminum', 'celik', 'mass']
+    keywords: ['profil', 'agirlik', 'weight', 'aluminum', 'celik', 'mass', 'section properties', 'kesit ozellikleri', 'moment of inertia', 'atalet momenti', 'centroid', 'polygon']
   },
   {
     id: 'cost-estimator',
@@ -659,7 +705,7 @@ const RAW_CANONICAL_TOOLS = [
     iconName: 'Flame',
     engineType: 'deterministic_solver',
     standards: ['Natural & Forced Convection Rth Formulas'],
-    keywords: ['heat sink', 'sogutucu', 'termal', 'rth', 'fin', 'convection']
+    keywords: ['heat sink', 'sogutucu', 'termal', 'rth', 'fin', 'convection', 'heat exchanger', 'isi degistirici', 'esanjor', 'lmtd', 'ntu', 'effectiveness']
   },
   {
     id: 'thermal-expansion',
@@ -725,7 +771,7 @@ const RAW_CANONICAL_TOOLS = [
     pillar: 'fluids_thermal_power',
     iconName: 'Thermometer',
     engineType: 'deterministic_solver',
-    standards: ['ASHRAE Fundamentals Handbook', 'EN 12831'],
+    standards: ['EN 12831 heat loss (U·A·ΔT + ventilation)', 'Simplified steady-state cooling estimate (not ASHRAE RTS/CLTD)'],
     keywords: ['hvac', 'thermal load', 'isitma', 'sogutma', 'ashrae', 'heat load']
   },
   {
@@ -816,7 +862,7 @@ const RAW_CANONICAL_TOOLS = [
     pillar: 'fluids_thermal_power',
     iconName: 'Cable',
     engineType: 'deterministic_solver',
-    standards: ['Butterworth / Chebyshev Polynomial Filters'],
+    standards: ['First-order passive RC filter (fc = 1/2πRC)'],
     keywords: ['filter', 'low pass', 'high pass', 'butterworth', 'chebyshev']
   },
   {
@@ -853,6 +899,19 @@ const RAW_CANONICAL_TOOLS = [
     engineType: 'deterministic_solver',
     standards: ['ASTM E140 Hardness Conversion', 'BIPM SI Units Guide'],
     keywords: ['birim', 'unit', 'donusturucu', 'sertlik', 'hardness', 'hrc', 'hb', 'vickers', 'psi', 'bar', 'mpa']
+  },
+  {
+    // One catalog entry for every single-formula calculator (see FOLDED_FORMULA_REDIRECTS
+    // in src/config/retiredModules.ts) — the group is counted once, not once per formula.
+    id: 'quick-formulas',
+    route: '/quick-formulas',
+    titleEn: 'Quick Formulas (Physics & Chemistry Reference)',
+    titleTr: 'Hızlı Formüller (Fizik & Kimya Referansı)',
+    pillar: 'science_theory',
+    iconName: 'Sigma',
+    engineType: 'deterministic_solver',
+    standards: ['Closed-form textbook relations (no design standard)'],
+    keywords: ['formula', 'formül', 'hooke', 'kinetic energy', 'newton', 'centripetal', 'ideal gas', 'specific gravity', 'reynolds', 'rocket', 'radioactive decay', 'molarity', 'quick', 'reference']
   },
   {
     id: 'physics-solver',
@@ -1120,8 +1179,36 @@ RAW_CANONICAL_TOOLS.forEach(t => {
   toolMap.set(t.route, t);
 });
 
-const CANONICAL_TOOLS = Array.from(toolMap.values());
+// Retired / hidden / folded ids come from ONE place: src/config/retiredModules.ts.
+// Anything listed there redirects away or is hidden from the hub, so it must not
+// be counted (or listed) as a public tool. Never hand-type the exclusion list here.
+function readRetiredConfig() {
+  const src = fs.readFileSync('./src/config/retiredModules.ts', 'utf8');
+  const block = (name, open, close) => {
+    const start = src.indexOf(`export const ${name}`);
+    if (start < 0) return '';
+    const from = src.indexOf(open, src.indexOf('=', start));
+    const to = src.indexOf(close, from);
+    if (from < 0 || to < 0) throw new Error(`Cannot parse ${name} in retiredModules.ts`);
+    return src.slice(from, to);
+  };
+  const keys = (text, re) => [...text.matchAll(re)].map(m => m[1]);
+  const retired = keys(block('RETIRED_MODULE_REDIRECTS', '{', '};'), /^\s*'([^']+)'\s*:/gm);
+  const folded = keys(block('FOLDED_FORMULA_REDIRECTS', '{', '};'), /^\s*'([^']+)'\s*:/gm);
+  const hidden = keys(block('HIDDEN_LITE_TYPES', '[', ']);'), /^\s*'([^']+)'\s*,/gm);
+  if (retired.length === 0 || hidden.length === 0) {
+    throw new Error('retiredModules.ts parsed empty — refusing to build inventory');
+  }
+  return { retired, folded, hidden };
+}
+const RETIRED_CONFIG = readRetiredConfig();
+const EXCLUDED_IDS = new Set([...RETIRED_CONFIG.retired, ...RETIRED_CONFIG.folded, ...RETIRED_CONFIG.hidden]);
+
+const ALL_DEFINED_TOOLS = Array.from(toolMap.values());
+const EXCLUDED_TOOLS = ALL_DEFINED_TOOLS.filter(t => EXCLUDED_IDS.has(t.id));
+const CANONICAL_TOOLS = ALL_DEFINED_TOOLS.filter(t => !EXCLUDED_IDS.has(t.id));
 const CANONICAL_TOOL_COUNT = CANONICAL_TOOLS.length;
+console.log(`Defined: ${ALL_DEFINED_TOOLS.length}, excluded via retiredModules.ts: ${EXCLUDED_TOOLS.length} (${EXCLUDED_TOOLS.map(t => t.id).join(', ')})`);
 
 console.log(`\nVerified Unique Canonical Engineering Tools: ${CANONICAL_TOOL_COUNT}`);
 
@@ -1139,7 +1226,7 @@ Object.entries(stats).forEach(([p, val]) => {
 
 // 1. Generate src/data/canonicalInventory.ts
 let ts = `/**
- * AluCalc OS — Canonical Inventory Single Source of Truth
+ * AluCAD OS — Canonical Inventory Single Source of Truth
  * 
  * Auto-generated by scripts/build_canonical_inventory.js
  * DO NOT EDIT DIRECTLY. Run \`node scripts/build_canonical_inventory.js\` to rebuild.
@@ -1186,7 +1273,9 @@ export const CANONICAL_TOOLS: readonly CanonicalToolEntry[] = ${JSON.stringify(C
 /**
  * EXACT CANONICAL CONSTANTS — Use everywhere instead of hardcoded numbers!
  */
-export const CANONICAL_TOOL_COUNT = ${CANONICAL_TOOL_COUNT};
+export const CANONICAL_TOOL_COUNT: number = CANONICAL_TOOLS.length;
+/** Tools backed by a deterministic solver engine (excludes CAD studios, academy, field, PWA). */
+export const CANONICAL_SOLVER_ENGINE_COUNT: number = CANONICAL_TOOLS.filter(t => t.engineType === 'deterministic_solver').length;
 export const CANONICAL_FIELD_TOOL_COUNT = 34;
 export const CANONICAL_ACADEMY_UNIT_COUNT = 15;
 

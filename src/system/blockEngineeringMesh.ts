@@ -227,14 +227,14 @@ export const BLOCK_ENGINEERING_MESH: Record<string, BlockMeshLink> = {
             const std = V_PULLEY_SPECS[profile] || V_PULLEY_SPECS['SPA'];
             const dp = Number(p.pitchDiameter) || 140;
             const grooves = Number(p.grooves) || 2;
-            const da = dp + 2 * (std.b - std.lp);
+            const da = dp + 2 * std.b; // ISO 4183: de = dd + 2·b min
             const B = (grooves - 1) * std.e + 2 * std.f;
             const n = 1450;
             const v = (Math.PI * dp * n) / 60000; // m/s
 
             return [
                 { id: 'dp', label: 'Pitch Diameter dp', labelTr: 'Hatve Çapı dp', value: dp.toFixed(1), unit: 'mm' },
-                { id: 'da', label: 'Outer Diameter da', labelTr: 'Dış Çap da', value: da.toFixed(1), unit: 'mm', formula: 'da = dp + 2·c' },
+                { id: 'da', label: 'Outer Diameter da', labelTr: 'Dış Çap da', value: da.toFixed(1), unit: 'mm', formula: 'de = dd + 2·b (ISO 4183)' },
                 { id: 'B', label: 'Total Face Width B', labelTr: 'Toplam Kasnak Genişliği B', value: B.toFixed(1), unit: 'mm', formula: 'B = (z-1)·e + 2·f' },
                 { id: 'v', label: 'Belt Speed v @1450rpm', labelTr: 'Kayış Hızı v', value: v.toFixed(2), unit: 'm/s', formula: 'v = π·dp·n / 60000' },
                 { id: 'grooves', label: 'Groove Count', labelTr: 'Kanal Sayısı', value: grooves },

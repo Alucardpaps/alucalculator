@@ -49,7 +49,7 @@ export default function NotFound() {
 
         <Link
           href="/"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-s)] bg-[var(--cyan)] text-black font-mono font-bold text-xs hover:bg-[var(--cyan-glow)] transition-colors"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-mono font-bold text-xs hover:bg-[var(--cyan-glow)] transition-colors"
         >
           <Home className="w-3.5 h-3.5" />
           <span>Return to Workstation</span>

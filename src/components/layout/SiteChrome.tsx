@@ -5,7 +5,18 @@ import { usePathname } from 'next/navigation';
 import { NavigationHeader } from '@/components/os/NavigationHeader';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
 import { DesktopSidebar } from '@/components/layout/DesktopSidebar';
+import dynamic from 'next/dynamic';
+import { getAdSlots } from '@/config/ads';
 import { useI18nStore, Language } from '@/store/i18nStore';
+
+/**
+ * Ad unit lives in its own chunk that is requested only on allow-listed routes. When no AdSense client id is
+ * switched off (NEXT_PUBLIC_ADS_DISABLED=1) the literal check below is folded to `false` at build time, so the
+ * chunk (and the ad host name) is not emitted at all.
+ */
+const AdSlot = process.env.NEXT_PUBLIC_ADS_DISABLED !== '1'
+  ? dynamic(() => import('@/components/ads/AdSlot').then((m) => m.AdSlot), { ssr: false })
+  : null;
 
 /** Routes where top navigation header is hidden to maximize viewport */
 const TOP_HEADER_EXCLUDED = ['/dashboard', '/engineering-test', '/admin'];
@@ -83,6 +94,8 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
           }`}
         >
           {children}
+          {/* Quiet ad unit: renders only on allow-listed reading routes (see src/config/ads.ts) */}
+          {AdSlot && !isStudioRoute && getAdSlots(pathname).length > 0 && <AdSlot />}
         </main>
       </div>
 

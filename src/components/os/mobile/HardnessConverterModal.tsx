@@ -188,32 +188,32 @@ export function HardnessConverterModal({ isOpen, onClose, ft: propFt, debugMode 
                     <div className="grid grid-cols-2 gap-3">
                         {inputScale !== 'hrc' && (
                             <div className="p-4 bg-slate-950/20 border border-white/5 rounded-xl text-center space-y-1">
-                                <span className="text-[8px] font-mono text-slate-500 block uppercase">Rockwell C (HRC)</span>
+                                <span className="text-[9px] font-mono text-slate-500 block uppercase">Rockwell C (HRC)</span>
                                 <span className="text-xl font-black font-mono text-slate-300">{hrcVal.toFixed(1)}</span>
                             </div>
                         )}
                         {inputScale !== 'hb' && (
                             <div className="p-4 bg-slate-950/20 border border-white/5 rounded-xl text-center space-y-1">
-                                <span className="text-[8px] font-mono text-slate-500 block uppercase">Brinell (HB)</span>
+                                <span className="text-[9px] font-mono text-slate-500 block uppercase">Brinell (HB)</span>
                                 <span className="text-xl font-black font-mono text-slate-300">{Math.round(hbVal)}</span>
                             </div>
                         )}
                         {inputScale !== 'hrb' && (
                             <div className="p-4 bg-slate-950/20 border border-white/5 rounded-xl text-center space-y-1">
-                                <span className="text-[8px] font-mono text-slate-500 block uppercase">Rockwell B (HRB)</span>
+                                <span className="text-[9px] font-mono text-slate-500 block uppercase">Rockwell B (HRB)</span>
                                 <span className="text-xl font-black font-mono text-slate-300">{hrbVal.toFixed(1)}</span>
                             </div>
                         )}
                         {inputScale !== 'hv' && (
                             <div className="p-4 bg-slate-950/20 border border-white/5 rounded-xl text-center space-y-1">
-                                <span className="text-[8px] font-mono text-slate-500 block uppercase">Vickers (HV)</span>
+                                <span className="text-[9px] font-mono text-slate-500 block uppercase">Vickers (HV)</span>
                                 <span className="text-xl font-black font-mono text-slate-300">{Math.round(hvVal)}</span>
                             </div>
                         )}
                         {inputScale !== 'mpa' && (
                             <div className="col-span-2 p-4 bg-slate-950/30 border border-white/5 rounded-2xl text-center space-y-1.5 relative overflow-hidden">
                                 <div className="absolute inset-0 pointer-events-none" />
-                                <span className="text-[8px] font-mono text-slate-500 block uppercase tracking-wider">Tensile Strength (Dayanım)</span>
+                                <span className="text-[9px] font-mono text-slate-500 block uppercase tracking-wider">Tensile Strength (Dayanım)</span>
                                 <div className="flex items-baseline justify-center gap-4">
                                     <span className="text-2xl font-black font-mono text-cyan-400">{Math.round(mpaVal)} <span className="text-xs font-normal text-slate-400">MPa</span></span>
                                     <span className="text-lg font-black font-mono text-slate-300">{Math.round(ksiVal)} <span className="text-xs font-normal text-slate-400">ksi</span></span>

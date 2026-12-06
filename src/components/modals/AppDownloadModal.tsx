@@ -63,7 +63,7 @@ export function AppDownloadModal({ isOpen, onClose }: AppDownloadModalProps) {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-[10px] font-mono font-black uppercase tracking-widest text-cyan-400">ALUCAD OS</span>
-                    <span className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">v{APP_APK_VERSION} STABLE</span>
+                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">v{APP_APK_VERSION} STABLE</span>
                   </div>
                   <h3 className="text-base sm:text-lg font-black text-white">
                     {t12(language, 'Mobile & Wear OS App Download Center', 'Mobil ve Akıllı Saat APK İndirme Merkezi')}

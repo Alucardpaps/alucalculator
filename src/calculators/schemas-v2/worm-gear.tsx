@@ -258,35 +258,35 @@ export const wormGearSchema: CalculatorSchemaV2 = {
                     {/* Engineering Data Summary Cards */}
                     <div className="flex-1 grid grid-cols-2 gap-2 w-full text-[10px]">
                         <div className="p-2.5 rounded-lg bg-black/40 border border-white/5 space-y-1">
-                            <div className="text-slate-500 uppercase text-[8px] font-bold">Mekanik Verim (η)</div>
+                            <div className="text-slate-500 uppercase text-[9px] font-bold">Mekanik Verim (η)</div>
                             <div className={`text-base font-bold ${eta < 50 ? 'text-red-400' : eta < 75 ? 'text-amber-400' : 'text-emerald-300'}`}>
                                 {eta.toFixed(1)} <span className="text-[10px] text-slate-500 font-normal">%</span>
                             </div>
-                            <div className="text-[8px] text-slate-500">Isı Kaybı: {Ploss.toFixed(2)} kW</div>
+                            <div className="text-[9px] text-slate-500">Isı Kaybı: {Ploss.toFixed(2)} kW</div>
                         </div>
 
                         <div className="p-2.5 rounded-lg bg-black/40 border border-white/5 space-y-1">
-                            <div className="text-slate-500 uppercase text-[8px] font-bold">Çıkış Torku (T₂)</div>
+                            <div className="text-slate-500 uppercase text-[9px] font-bold">Çıkış Torku (T₂)</div>
                             <div className="text-base font-bold text-cyan-300">
                                 {T2.toFixed(1)} <span className="text-[10px] text-slate-500 font-normal">Nm</span>
                             </div>
-                            <div className="text-[8px] text-slate-500">Kayma Hızı: {vs.toFixed(2)} m/s</div>
+                            <div className="text-[9px] text-slate-500">Kayma Hızı: {vs.toFixed(2)} m/s</div>
                         </div>
 
                         <div className="p-2.5 rounded-lg bg-black/40 border border-white/5 space-y-1">
-                            <div className="text-slate-500 uppercase text-[8px] font-bold">Helis Eğim Açısı (γ)</div>
+                            <div className="text-slate-500 uppercase text-[9px] font-bold">Helis Eğim Açısı (γ)</div>
                             <div className={`text-base font-bold ${gamma < 5 ? 'text-amber-400' : 'text-cyan-300'}`}>
                                 {gamma.toFixed(2)}°
                             </div>
-                            <div className="text-[8px] text-slate-500">{gamma < 5 ? 'Oto-Blokaj Riski' : 'Serbest Dönüş'}</div>
+                            <div className="text-[9px] text-slate-500">{gamma < 5 ? 'Oto-Blokaj Riski' : 'Serbest Dönüş'}</div>
                         </div>
 
                         <div className="p-2.5 rounded-lg bg-black/40 border border-white/5 space-y-1">
-                            <div className="text-slate-500 uppercase text-[8px] font-bold">Çark Taksimat Çapı</div>
+                            <div className="text-slate-500 uppercase text-[9px] font-bold">Çark Taksimat Çapı</div>
                             <div className="text-base font-bold text-white">
                                 Ø{d2.toFixed(1)} <span className="text-[10px] text-slate-500 font-normal">mm</span>
                             </div>
-                            <div className="text-[8px] text-slate-500">DIN 3975 Standart</div>
+                            <div className="text-[9px] text-slate-500">DIN 3975 Standart</div>
                         </div>
                     </div>
                 </div>

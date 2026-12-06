@@ -476,7 +476,7 @@ export const GearboxSchematic = ({ stages, activeStageIndex }: GearboxSchematicP
               </g>
               
               <text x="20" y="24" className="text-[10px] font-bold fill-cyan-400 uppercase tracking-wider" filter="url(#glowCyan)">FRONT VIEW (DIN 3960)</text>
-              <text x="20" y="38" className="text-[8.5px] fill-white/40 font-mono">Stage: {activeStageIndex + 1} • m={m}mm • zs={zs} zp={zp} zr={zr} • Mode: {mode.replace('_FIXED', '')} LOCKED</text>
+              <text x="20" y="38" className="text-[9px] fill-white/40 font-mono">Stage: {activeStageIndex + 1} • m={m}mm • zs={zs} zp={zp} zr={zr} • Mode: {mode.replace('_FIXED', '')} LOCKED</text>
             </svg>
           </div>
         )}

@@ -66,6 +66,11 @@ export const PORT_UNITS: Record<EngineeringPortType, string> = {
     temperature_c: '°C',
     temperature_k: 'K',
     effective_case_depth_mm: 'mm',
+    roughness_um: 'µm',
+    kinematic_viscosity_mm2_s: 'mm²/s',
+    spring_rate_n_mm: 'N/mm',
+    coil_count: 'n',
+    reliability_pct: '%',
 
     // Chemistry
     molar_mass_g_mol: 'g/mol',

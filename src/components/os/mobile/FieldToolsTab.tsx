@@ -125,7 +125,7 @@ export function FieldToolsTab({ t, ft, language, triggerToast }: FieldToolsTabPr
                                 <Wrench size={10} />
                                 {ft.fieldTelemetryStatus}
                             </span>
-                            <span className="text-[8px] font-mono text-slate-500">{ft.androidApk}</span>
+                            <span className="text-[9px] font-mono text-slate-500">{ft.androidApk}</span>
                         </div>
                         <div className="grid grid-cols-2 gap-2 text-[10px] font-mono text-slate-400">
                             <div className="flex items-center justify-between p-2 bg-black/20 rounded-lg">
@@ -156,7 +156,7 @@ export function FieldToolsTab({ t, ft, language, triggerToast }: FieldToolsTabPr
                             </div>
                             <div className="space-y-0.5">
                                 <h4 className="font-bold text-xs text-white">{ft.qrBarcode}</h4>
-                                <p className="text-[8px] text-slate-500 font-mono">{ft.scanProfilesBolts}</p>
+                                <p className="text-[9px] text-slate-500 font-mono">{ft.scanProfilesBolts}</p>
                             </div>
                         </button>
 
@@ -172,7 +172,7 @@ export function FieldToolsTab({ t, ft, language, triggerToast }: FieldToolsTabPr
                             </div>
                             <div className="space-y-0.5">
                                 <h4 className="font-bold text-xs text-white">{ft.spiritLevel}</h4>
-                                <p className="text-[8px] text-slate-500 font-mono">{ft.tiltAlignFrames}</p>
+                                <p className="text-[9px] text-slate-500 font-mono">{ft.tiltAlignFrames}</p>
                             </div>
                         </button>
 
@@ -188,7 +188,7 @@ export function FieldToolsTab({ t, ft, language, triggerToast }: FieldToolsTabPr
                             </div>
                             <div className="space-y-0.5">
                                 <h4 className="font-bold text-xs text-white">{ft.vibeAnalyzer}</h4>
-                                <p className="text-[8px] text-slate-500 font-mono">{ft.iso10816}</p>
+                                <p className="text-[9px] text-slate-500 font-mono">{ft.iso10816}</p>
                             </div>
                         </button>
 
@@ -204,7 +204,7 @@ export function FieldToolsTab({ t, ft, language, triggerToast }: FieldToolsTabPr
                             </div>
                             <div className="space-y-0.5">
                                 <h4 className="font-bold text-xs text-white">{ft.tapDrill}</h4>
-                                <p className="text-[8px] text-slate-500 font-mono">{ft.threadSizesTorque}</p>
+                                <p className="text-[9px] text-slate-500 font-mono">{ft.threadSizesTorque}</p>
                             </div>
                         </button>
 
@@ -220,7 +220,7 @@ export function FieldToolsTab({ t, ft, language, triggerToast }: FieldToolsTabPr
                             </div>
                             <div className="space-y-0.5">
                                 <h4 className="font-bold text-xs text-white">{ft.soundMeter || 'Sound Meter'}</h4>
-                                <p className="text-[8px] text-slate-500 font-mono">{ft.soundMeterDesc || 'Decibel & frequency'}</p>
+                                <p className="text-[9px] text-slate-500 font-mono">{ft.soundMeterDesc || 'Decibel & frequency'}</p>
                             </div>
                         </button>
 
@@ -236,7 +236,7 @@ export function FieldToolsTab({ t, ft, language, triggerToast }: FieldToolsTabPr
                             </div>
                             <div className="space-y-0.5">
                                 <h4 className="font-bold text-xs text-white">{ft.clinometer || 'Clinometer'}</h4>
-                                <p className="text-[8px] text-slate-500 font-mono">{ft.clinometerDesc || 'Camera slope & height'}</p>
+                                <p className="text-[9px] text-slate-500 font-mono">{ft.clinometerDesc || 'Camera slope & height'}</p>
                             </div>
                         </button>
 
@@ -252,7 +252,7 @@ export function FieldToolsTab({ t, ft, language, triggerToast }: FieldToolsTabPr
                             </div>
                             <div className="space-y-0.5">
                                 <h4 className="font-bold text-xs text-white">{ft.gpsSurveyor || 'GPS Surveyor'}</h4>
-                                <p className="text-[8px] text-slate-500 font-mono">{ft.gpsSurveyorDesc || 'Coordinates & Pusula'}</p>
+                                <p className="text-[9px] text-slate-500 font-mono">{ft.gpsSurveyorDesc || 'Coordinates & Pusula'}</p>
                             </div>
                         </button>
 
@@ -268,7 +268,7 @@ export function FieldToolsTab({ t, ft, language, triggerToast }: FieldToolsTabPr
                             </div>
                             <div className="space-y-0.5">
                                 <h4 className="font-bold text-xs text-white">{ft.hardnessConverter || 'Sertlik Çevirici'}</h4>
-                                <p className="text-[8px] text-slate-500 font-mono">{ft.hardnessConverterDesc || 'Metal hardness scales'}</p>
+                                <p className="text-[9px] text-slate-500 font-mono">{ft.hardnessConverterDesc || 'Metal hardness scales'}</p>
                             </div>
                         </button>
                     </div>
@@ -284,7 +284,7 @@ export function FieldToolsTab({ t, ft, language, triggerToast }: FieldToolsTabPr
                             <Wrench size={20} className="text-[var(--cyan)]" />
                             <div>
                                 <h4 className="font-semibold text-xs text-[var(--ink)]">ISO 898 torque</h4>
-                                <p className="text-[8px] text-[var(--alu-dim)] font-mono">4.8–12.9 screening</p>
+                                <p className="text-[9px] text-[var(--alu-dim)] font-mono">4.8–12.9 screening</p>
                             </div>
                         </button>
                         <button
@@ -297,7 +297,7 @@ export function FieldToolsTab({ t, ft, language, triggerToast }: FieldToolsTabPr
                             <Activity size={20} className="text-[var(--cyan)]" />
                             <div>
                                 <h4 className="font-semibold text-xs text-[var(--ink)]">O-ring ISO 3601</h4>
-                                <p className="text-[8px] text-[var(--alu-dim)] font-mono">Cord × ID → gland</p>
+                                <p className="text-[9px] text-[var(--alu-dim)] font-mono">Cord × ID → gland</p>
                             </div>
                         </button>
                     </div>

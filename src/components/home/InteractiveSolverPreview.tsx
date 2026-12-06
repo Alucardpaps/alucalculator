@@ -81,7 +81,7 @@ export function InteractiveSolverPreview() {
             onClick={() => setActiveTab('bolt')}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-s)] transition-all cursor-pointer ${
               activeTab === 'bolt'
-                ? 'bg-[var(--cyan)] text-[var(--bg-0)] font-bold shadow-sm'
+                ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold shadow-sm'
                 : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
             }`}
           >
@@ -107,7 +107,7 @@ export function InteractiveSolverPreview() {
             onClick={() => setActiveTab('beam')}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-s)] transition-all cursor-pointer ${
               activeTab === 'beam'
-                ? 'bg-[var(--cyan)] text-[var(--bg-0)] font-bold shadow-sm'
+                ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold shadow-sm'
                 : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
             }`}
           >
@@ -140,7 +140,7 @@ export function InteractiveSolverPreview() {
                     onClick={() => setSizeIndex(idx)}
                     className={`flex-1 py-1 rounded-[var(--radius-s)] text-[11px] font-mono font-semibold transition-all cursor-pointer ${
                       sizeIndex === idx
-                        ? 'bg-[var(--cyan)] text-[var(--bg-0)] shadow-sm'
+                        ? 'bg-[var(--cyan)] text-[var(--accent-ink)] shadow-sm'
                         : 'text-[var(--alu-dim)] hover:text-[var(--ink)] hover:bg-[var(--bg-2)]'
                     }`}
                   >
@@ -294,7 +294,7 @@ export function InteractiveSolverPreview() {
                     type="button"
                     onClick={() => setBeamSpan(s)}
                     className={`flex-1 py-1 rounded-[var(--radius-s)] text-[11px] font-mono font-semibold transition-all cursor-pointer ${
-                      beamSpan === s ? 'bg-[var(--cyan)] text-[var(--bg-0)]' : 'bg-[var(--bg-0)] text-[var(--alu-dim)] hover:text-[var(--ink)] border border-[var(--line)]'
+                      beamSpan === s ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'bg-[var(--bg-0)] text-[var(--alu-dim)] hover:text-[var(--ink)] border border-[var(--line)]'
                     }`}
                   >
                     {s}m
@@ -313,7 +313,7 @@ export function InteractiveSolverPreview() {
                     type="button"
                     onClick={() => setBeamLoad(f)}
                     className={`flex-1 py-1 rounded-[var(--radius-s)] text-[11px] font-mono font-semibold transition-all cursor-pointer ${
-                      beamLoad === f ? 'bg-[var(--cyan)] text-[var(--bg-0)]' : 'bg-[var(--bg-0)] text-[var(--alu-dim)] hover:text-[var(--ink)] border border-[var(--line)]'
+                      beamLoad === f ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'bg-[var(--bg-0)] text-[var(--alu-dim)] hover:text-[var(--ink)] border border-[var(--line)]'
                     }`}
                   >
                     {f}kN

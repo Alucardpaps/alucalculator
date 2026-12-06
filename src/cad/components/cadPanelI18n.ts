@@ -1531,7 +1531,7 @@ export const CAD_I18N_MAP: Record<string, { en: string; tr: string }> = {
     "tr": "Yeni Parça"
   },
   "Başlangıç / Bitiş": {
-    "en": "Başlangıç / Bitiş",
+    "en": "Start / End",
     "tr": "Başlangıç / Bitiş"
   },
   "Start / End": {
@@ -1539,7 +1539,7 @@ export const CAD_I18N_MAP: Record<string, { en: string; tr: string }> = {
     "tr": "Start / End"
   },
   "Ölçüler": {
-    "en": "Ölçüler",
+    "en": "Dimensions",
     "tr": "Ölçüler"
   },
   "Dimensions": {
@@ -1547,7 +1547,7 @@ export const CAD_I18N_MAP: Record<string, { en: string; tr: string }> = {
     "tr": "Dimensions"
   },
   "Ayarlar": {
-    "en": "Ayarlar",
+    "en": "Settings",
     "tr": "Ayarlar"
   },
   "Settings": {

@@ -33,6 +33,14 @@ export interface CanvasPalette {
   /** strong neutral stroke for reference geometry (belts, bores, rims) */
   strokeStrong: string;
   strokeSoft: string;
+  /** geometric constraint glyphs (horizontal, parallel, ...) */
+  constraintGeo: string;
+  /** driving dimension values */
+  constraintDim: string;
+  /** conflicting / unsatisfied constraints */
+  constraintBad: string;
+  /** redundant constraints and reference (driven) dimensions */
+  constraintSoft: string;
 }
 
 export const DARK_CANVAS: CanvasPalette = {
@@ -53,6 +61,10 @@ export const DARK_CANVAS: CanvasPalette = {
   cursor: 'rgba(255, 255, 255, 0.3)',
   strokeStrong: 'rgba(255, 255, 255, 0.8)',
   strokeSoft: 'rgba(255, 255, 255, 0.5)',
+  constraintGeo: '#5aa9ff',
+  constraintDim: '#ffcc00',
+  constraintBad: '#ff5d5d',
+  constraintSoft: '#9aa6b4',
 };
 
 export const LIGHT_CANVAS: CanvasPalette = {
@@ -73,6 +85,10 @@ export const LIGHT_CANVAS: CanvasPalette = {
   cursor: 'rgba(15, 23, 42, 0.35)',
   strokeStrong: 'rgba(15, 23, 42, 0.75)',
   strokeSoft: 'rgba(15, 23, 42, 0.45)',
+  constraintGeo: '#1d4ed8',
+  constraintDim: '#b45309',
+  constraintBad: '#dc2626',
+  constraintSoft: '#64748b',
 };
 
 let active: CanvasPalette = DARK_CANVAS;
@@ -89,6 +105,24 @@ export function setCanvasPalette(isLight: boolean): boolean {
   active = next;
   cache.clear();
   return true;
+}
+
+let accentKey = '';
+let accentValue = '';
+
+/**
+ * Snap-marker accent: the app's `--cyan` theme token, read from the document (cached per
+ * `data-theme`). Falls back to the palette's snap colour outside a browser.
+ */
+export function snapAccent(): string {
+  if (typeof document === 'undefined') return active.snap;
+  const root = document.documentElement;
+  const key = `${root.getAttribute('data-theme') ?? ''}|${active.isLight}`;
+  if (key !== accentKey) {
+    accentKey = key;
+    accentValue = getComputedStyle(root).getPropertyValue('--cyan').trim();
+  }
+  return accentValue || active.snap;
 }
 
 function parseHex(color: string): [number, number, number] | null {

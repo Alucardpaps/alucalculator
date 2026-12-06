@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { generateStructuredJSON } from '@/lib/gemini';
+import { generateStructuredJSON, hasAnalysisInput, describeInput } from '@/lib/gemini';
 
 // State models for AI-Assisted Assembly & Cloud Collaboration
 export interface FeatureBranch {
@@ -20,6 +20,8 @@ interface ManufacturingState {
     branches: FeatureBranch[];
     activeBranchId: string | null;
     fasteners: FastenerRecognition | null;
+    /** AI inference not available (no provider, no geometry data, or failure) */
+    fastenersUnavailable: boolean;
 }
 
 interface ManufacturingActions {
@@ -34,6 +36,7 @@ export const useManufacturingStore = create<ManufacturingState & ManufacturingAc
         branches: [{ id: 'main', branchName: 'main', commits: [], isMerged: false }],
         activeBranchId: 'main',
         fasteners: null,
+        fastenersUnavailable: false,
 
         createBranch: (name: string) => {
             const newBranch = { id: `branch-${Date.now()}`, branchName: name, commits: [], isMerged: false };
@@ -46,9 +49,14 @@ export const useManufacturingStore = create<ManufacturingState & ManufacturingAc
         },
         checkoutBranch: (id: string) => set({ activeBranchId: id }),
         triggerAiAssembly: async (geometryData: any) => {
-            set({ fasteners: { detected: 0, autoAssembled: false, confidence: 0 } });
+            set({ fasteners: null, fastenersUnavailable: false });
+            if (!hasAnalysisInput(geometryData)) {
+                set({ fastenersUnavailable: true });
+                return;
+            }
 
-            const prompt = `Act as a Kinematic Auto-Detection engine. Analyze the provided CAD assembly topology. Detect cylindrical holes spanning multiple bodies and perform auto-assembly of fasteners.`;
+            const prompt = `Act as a Kinematic Auto-Detection engine. Analyze the provided CAD assembly topology. Detect cylindrical holes spanning multiple bodies and perform auto-assembly of fasteners.
+Topology: ${describeInput(geometryData)}`;
             const schema = `{ "fasteners": { "detected": number, "autoAssembled": boolean, "confidence": number } }`;
 
             const aiResult = await generateStructuredJSON<{ fasteners: FastenerRecognition }>(prompt, schema);
@@ -56,10 +64,7 @@ export const useManufacturingStore = create<ManufacturingState & ManufacturingAc
             if (aiResult && aiResult.fasteners) {
                 set({ fasteners: aiResult.fasteners });
             } else {
-                // Fallback to deterministic simulation if no API key
-                setTimeout(() => {
-                    set({ fasteners: { detected: 42, autoAssembled: true, confidence: 99.8 } });
-                }, 1800);
+                set({ fastenersUnavailable: true });
             }
         }
     })

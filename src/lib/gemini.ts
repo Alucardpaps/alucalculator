@@ -1,56 +1,55 @@
 /**
- * Enterprise-grade client utility to securely fetch structured JSON data.
- * This function now routes through our secure Next.js Backend-For-Frontend (BFF)
- * so that all public visitors can use the AI without exposing the API key directly in their browsers.
+ * Structured-JSON helper for the legacy "AI analysis" stores.
+ *
+ * The site is a static export: there is no server route for AI. This runs entirely in the
+ * browser through the user's own AI connection (src/lib/ai). It returns `null` when no provider
+ * is connected, when the request fails, or when the reply is not valid JSON — callers must then
+ * show a "not available" state and never substitute made-up numbers.
+ *
+ * Whatever this returns is an AI estimate, not a calculated engineering value.
  */
+import { streamChat } from '@/lib/ai/providers';
+import { getActiveConnection } from '@/lib/ai/aiSettingsStore';
+
+/** True when `v` carries something to analyse (a non-empty object/array/string). */
+export function hasAnalysisInput(v: unknown): boolean {
+    if (v == null) return false;
+    if (typeof v === 'string') return v.trim().length > 0;
+    if (Array.isArray(v)) return v.length > 0;
+    if (typeof v === 'object') return Object.keys(v as object).length > 0;
+    return true;
+}
+
+/** Compact, size-capped JSON of the analysis input for inclusion in a prompt. */
+export function describeInput(v: unknown, maxChars = 6000): string {
+    try {
+        const s = JSON.stringify(v);
+        return s.length > maxChars ? s.slice(0, maxChars) + '…[truncated]' : s;
+    } catch {
+        return '[unserialisable input]';
+    }
+}
+
 export const generateStructuredJSON = async <T>(
     prompt: string,
-    schemaDescription: string = "Return ONLY valid JSON. No markdown formatting."
+    schemaDescription: string = 'Return ONLY valid JSON. No markdown formatting.'
 ): Promise<T | null> => {
+    const conn = getActiveConnection();
+    if (!conn.ready) return null;
     try {
-        // Send request to our Secure Server Proxy
-        let response = await fetch('/api/ai/gemini', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ prompt, schemaDescription })
-        }).catch(async (err) => {
-            console.warn("[Platform Kernel] /api/ai/gemini fetch error, trying PHP fallback:", err);
-            return await fetch('/api/ai/gemini/index.php', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ prompt, schemaDescription })
-            });
+        const raw = await streamChat({
+            ...conn,
+            temperature: 0.2,
+            maxTokens: 1500,
+            messages: [
+                { role: 'system', content: `Reply with ONLY one JSON object, no markdown. Schema: ${schemaDescription}` },
+                { role: 'user', content: prompt },
+            ],
         });
-
-        if (response.status === 404) {
-            console.warn("[Platform Kernel] /api/ai/gemini returned 404. Trying PHP fallback.");
-            response = await fetch('/api/ai/gemini/index.php', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ prompt, schemaDescription })
-            });
-        }
-
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            if (errorData.code === 'NO_API_KEY') {
-                console.warn("[Platform Kernel] API Key missing on server. Falling back to deterministic simulation algorithm.");
-                return null; // Triggers graceful fallback in the stores automatically
-            }
-            console.error(`[Platform Kernel] Proxy responded with HTTP ${response.status}`, errorData);
-            return null;
-        }
-
-        const data = await response.json();
-        return data as T;
+        const m = raw.match(/\{[\s\S]*\}/);
+        return m ? (JSON.parse(m[0]) as T) : null;
     } catch (error) {
-        console.error("[Platform Kernel] Cognitive Services Request Error:", error);
-        return null; // Fallback happens here too in case of a complete failure
+        console.warn('[AI] structured request failed:', error);
+        return null;
     }
 };

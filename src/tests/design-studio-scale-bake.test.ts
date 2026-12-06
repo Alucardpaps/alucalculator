@@ -56,9 +56,9 @@ describe('Design Studio Scale Baking & Instant3D Dimensions', () => {
     expect(bakedPart.name).toContain('160x80x20');
     expect(bakedPart.scale).toEqual({ x: 1, y: 1, z: 1 });
 
-    // Holes should also have scaled relative positions
-    expect(bakedPart.holes?.[0].x).toBe(80); // was 40
-    expect(bakedPart.holes?.[0].y).toBe(40); // was 20
+    // Holes scale with the part (the demo hole sits at the centre, x = y = 0)
+    expect(bakedPart.holes?.[0].x).toBe(0);
+    expect(bakedPart.holes?.[0].y).toBe(0);
     expect(bakedPart.holes?.[0].depth).toBe(20); // was 10
   });
 

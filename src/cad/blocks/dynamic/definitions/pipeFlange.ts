@@ -40,7 +40,7 @@ export const DYN_PIPE_FLANGE: DynamicBlockDef = {
     category: 'Piping',
     subcategory: 'Pipes & Flanges',
     subcategoryTr: 'Borular ve Flanşlar',
-    description: 'AutoCAD-grade dynamic pipe spool: select nominal DN size (EN 1092-1), stretch spool length, configure flange ends.',
+    description: 'Professional-grade dynamic pipe spool: select nominal DN size (EN 1092-1), stretch spool length, configure flange ends.',
     descriptionTr: 'Standart DN boru çapı seçilir, spool boyu esnetilir, flanş bağlantıları, alın görünüşü ve P&ID sembolü dinamik üretilir.',
     icon: '🚰',
     citation: {

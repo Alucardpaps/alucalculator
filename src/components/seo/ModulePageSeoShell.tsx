@@ -17,6 +17,8 @@ import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 import { RELATED_BY_CATEGORY, getModuleMethod } from '@/data/moduleMethodology';
 import type { ModuleSeoRecord } from '@/types/seo';
+import { ModuleConnectBar } from '@/components/os/ModuleConnectBar';
+import { CANONICAL_TOOLS } from '@/data/canonicalInventory';
 
 const ENGINEERING_WORKSTATION_SLUGS = new Set([
   'cylinders',
@@ -73,6 +75,17 @@ export function ModulePageSeoShell({ slug, seo }: { slug: string; seo: ModuleSeo
     .replace(/\s*—\s*AluCalc(\s*OS)?\s*$/i, '')
     .trim();
 
+  // Visible name follows the selected language (inventory TitleEn/TitleTr + t12 table); the English SEO record stays in static metadata.
+  const norm = (r: string) => r.replace(/[/]+$/, '');
+  const inv = CANONICAL_TOOLS.find((t) => norm(t.route) === norm(`/${slug}`) || (seo.canonicalSlug ? norm(t.route) === norm(seo.canonicalSlug) : false));
+  const displayTitle = inv ? t12(language, inv.titleEn, inv.titleTr) : t12(language, title);
+  const titleIsEnglish = language !== 'en' && displayTitle === title;
+  // Related-tool chips: inventory title in the UI language, else the t12 table, else English marked lang="en".
+  const relatedLabel = (r: { href: string; label: string }) => {
+    const hit = CANONICAL_TOOLS.find((t) => norm(t.route) === norm(r.href));
+    return hit ? t12(language, hit.titleEn, hit.titleTr) : t12(language, r.label);
+  };
+
   const method = getModuleMethod(slug);
   const primaryStandards = method.standards && method.standards.length > 0
     ? method.standards.slice(0, 2)
@@ -119,7 +132,7 @@ export function ModulePageSeoShell({ slug, seo }: { slug: string; seo: ModuleSeo
 
           {/* Active Tool Name */}
           <h1 className="text-[12px] sm:text-[13px] font-bold text-[var(--ink)] tracking-tight inline-flex items-center gap-1.5 font-tech">
-            <span>{title}</span>
+            <span lang={titleIsEnglish ? 'en' : undefined}>{displayTitle}</span>
           </h1>
 
           {/* Taxonomy Badge: Workstation vs Formula Solver */}
@@ -153,6 +166,10 @@ export function ModulePageSeoShell({ slug, seo }: { slug: string; seo: ModuleSeo
           ))}
         </div>
 
+        {/* AI + 3D/2D/Flow links derived from the registries (loaded on open); wraps on narrow screens */}
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 font-mono">
+          <ModuleConnectBar language={language} title={displayTitle} route={seo.canonicalSlug && seo.canonicalSlug !== "/" ? seo.canonicalSlug : `/${slug}/`} />
+        </div>
         {/* Right: Quick Jumps & Guide Triggers */}
         <div className="flex items-center gap-1.5 shrink-0 ml-auto font-mono">
           {/* Methodology & Formula Jump Button */}
@@ -194,7 +211,7 @@ export function ModulePageSeoShell({ slug, seo }: { slug: string; seo: ModuleSeo
                 href={r.href}
                 className="px-2 py-0.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-[var(--alu-dim)] hover:text-[var(--cyan)] hover:border-[var(--cyan)]/40 transition-colors whitespace-nowrap text-[10px]"
               >
-                {r.label}
+                <span lang={language !== 'en' && relatedLabel(r) === r.label ? 'en' : undefined}>{relatedLabel(r)}</span>
               </Link>
             ))}
           </div>
@@ -202,7 +219,7 @@ export function ModulePageSeoShell({ slug, seo }: { slug: string; seo: ModuleSeo
       )}
 
       {/* Hidden Description for SEO engines */}
-      <p className="sr-only">{seo.description}</p>
+      <p className="sr-only" lang="en">{seo.description}</p>
     </header>
   );
 }

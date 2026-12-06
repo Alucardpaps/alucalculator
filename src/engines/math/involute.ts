@@ -15,6 +15,8 @@
 // TYPES
 // ============================================
 
+import { generateInvoluteGear as generateKernelGear, assembleLoop } from '@/engines/gears';
+
 export interface Point2D {
     x: number;
     y: number;
@@ -206,19 +208,11 @@ export function calculateGearGeometry(params: GearParameters): GearGeometry {
             `Use profile shift x ≥ ${((minTeethNoUndercut - z) * Math.sin(alpha) ** 2 / 2).toFixed(2)} to avoid.`;
     }
 
-    // Generate tooth profile
-    const singleToothProfile = generateSingleToothProfile(
-        baseRadius,
-        dedendumRadius,
-        addendumRadius,
-        pitchRadius,
-        toothThicknessArc,
-        z,
-        alpha
-    );
-
-    // Generate full gear contour
-    const fullGearContour = generateFullGearContour(singleToothProfile, z);
+    // Tooth profile from the shared exact kernel (envelope of the ISO 53 rack: true involute,
+    // trochoidal root fillet, undercut). Scientific tier — Litvin & Fuentes, "Gear Geometry and
+    // Applied Theory" 2nd ed. ch. 6; data per DIN 3960 / ISO 21771. Tooth 0 is centred at
+    // angle π/z (same placement as the former analytic profile).
+    const { singleToothProfile, fullGearContour } = kernelToothContours(m, z, alphaDeg, x, haStar, hfStar);
 
     return {
         pitchRadius,
@@ -238,11 +232,41 @@ export function calculateGearGeometry(params: GearParameters): GearGeometry {
 // TOOTH PROFILE GENERATION
 // ============================================
 
+/** Exact single tooth (CCW, root → tip → root) and closed full contour from the kernel. */
+function kernelToothContours(
+    m: number,
+    z: number,
+    alphaDeg: number,
+    x: number,
+    haStar: number,
+    hfStar: number
+): { singleToothProfile: Point2D[]; fullGearContour: Point2D[] } {
+    const input = {
+        module: m,
+        z: Math.max(4, Math.round(z)),
+        alphaDeg,
+        x,
+        haStar,
+        cStar: Math.max(0, hfStar - haStar),
+    };
+    const tol = Math.max(0.0005, m * 0.004);
+    const res = generateKernelGear(input, tol);
+    const rot = Math.PI / input.z - Math.PI / 2;
+    const half = res.halfProfile;
+    const local = [...half, ...half.slice().reverse().map((p) => ({ x: -p.x, y: p.y }))];
+    const single = local.map((p) => rotatePoint(p, rot));
+    const full = assembleLoop(half, { z: input.z, tol, rotation: rot });
+    if (full.length > 0) full.push({ ...full[0] });
+    return { singleToothProfile: single, fullGearContour: full };
+}
+
 /**
+ * Former analytic single-tooth builder (kept for reference; no longer used for drawing —
+ * it joined the flank to the root with a plain arc and could not show undercut).
  * Generate a single tooth profile (both flanks + root + tip)
  * This produces a closed contour for one tooth
  */
-function generateSingleToothProfile(
+export function generateSingleToothProfileLegacy(
     baseRadius: number,
     rootRadius: number,
     tipRadius: number,
@@ -325,7 +349,7 @@ function generateSingleToothProfile(
 /**
  * Generate full gear contour by replicating single tooth
  */
-function generateFullGearContour(singleTooth: Point2D[], teethCount: number): Point2D[] {
+export function generateFullGearContourLegacy(singleTooth: Point2D[], teethCount: number): Point2D[] {
     const fullContour: Point2D[] = [];
     const angularPitch = (2 * Math.PI) / teethCount;
 

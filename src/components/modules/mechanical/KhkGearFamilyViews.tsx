@@ -221,7 +221,7 @@ export function KhkRackControls({ isTr, currentLang }: CommonViewProps) {
 
                 <div className="grid grid-cols-2 gap-2.5 text-[11px]">
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.gearModule} (mn)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.gearModule} (mn)</label>
                         <input
                             type="number"
                             step="any"
@@ -231,7 +231,7 @@ export function KhkRackControls({ isTr, currentLang }: CommonViewProps) {
                         />
                     </div>
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.pinionTeeth} (z₁)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.pinionTeeth} (z₁)</label>
                         <input
                             type="number"
                             step="1"
@@ -244,7 +244,7 @@ export function KhkRackControls({ isTr, currentLang }: CommonViewProps) {
 
                 <div className="grid grid-cols-2 gap-2.5 text-[11px]">
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.rackPitchHeight} (H)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.rackPitchHeight} (H)</label>
                         <input
                             type="number"
                             step="any"
@@ -254,7 +254,7 @@ export function KhkRackControls({ isTr, currentLang }: CommonViewProps) {
                         />
                     </div>
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.helixAngle} β (°)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.helixAngle} β (°)</label>
                         <input
                             type="number"
                             step="any"
@@ -267,7 +267,7 @@ export function KhkRackControls({ isTr, currentLang }: CommonViewProps) {
 
                 <div className="grid grid-cols-2 gap-2.5 text-[11px]">
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.profileShift} (x₁)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.profileShift} (x₁)</label>
                         <input
                             type="number"
                             step="0.01"
@@ -277,7 +277,7 @@ export function KhkRackControls({ isTr, currentLang }: CommonViewProps) {
                         />
                     </div>
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">RPM (n₁)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">RPM (n₁)</label>
                         <input
                             type="number"
                             step="any"
@@ -289,7 +289,7 @@ export function KhkRackControls({ isTr, currentLang }: CommonViewProps) {
                 </div>
 
                 <div>
-                    <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">Torque (T₁) Nm</label>
+                    <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">Torque (T₁) Nm</label>
                     <input
                         type="number"
                         step="any"
@@ -307,11 +307,11 @@ export function KhkRackControls({ isTr, currentLang }: CommonViewProps) {
                 </span>
                 <div className="grid grid-cols-2 gap-2">
                     <div className="p-2 rounded bg-[var(--bg-0)] border border-[var(--line)]">
-                        <span className="text-[8.5px] text-[var(--alu-dim)] block uppercase">{s.rackTravelPerRev}:</span>
+                        <span className="text-[9px] text-[var(--alu-dim)] block uppercase">{s.rackTravelPerRev}:</span>
                         <span className="text-sm font-black text-[var(--cyan)]">{formatEngineeringValue(calc.travelPerRevMm, precision, false)} mm</span>
                     </div>
                     <div className="p-2 rounded bg-[var(--bg-0)] border border-[var(--line)]">
-                        <span className="text-[8.5px] text-[var(--alu-dim)] block uppercase">{s.rackFeedForce}:</span>
+                        <span className="text-[9px] text-[var(--alu-dim)] block uppercase">{s.rackFeedForce}:</span>
                         <span className="text-sm font-black text-[var(--ok)]">{formatEngineeringValue(calc.feedForceN, precision, false)} N</span>
                     </div>
                 </div>
@@ -578,7 +578,7 @@ export function KhkRackView({ isTr, currentLang }: CommonViewProps) {
                         <button
                             type="button"
                             onClick={handleExport3D}
-                            className="px-2 py-1 rounded-lg bg-[#a855f7]/15 hover:bg-[#a855f7]/25 border border-[#a855f7]/40 text-[#c084fc] text-[10px] font-mono font-bold flex items-center gap-1 shadow-sm transition-all cursor-pointer"
+                            className="px-2 py-1 rounded-lg bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 border border-[var(--cyan)]/40 text-[var(--cyan)] text-[10px] font-mono font-bold flex items-center gap-1 shadow-sm transition-all cursor-pointer"
                             title={t("Export to 3D Design Studio", "1:1 3D CAD Tasarım Stüdyosuna Aktar")}
                         >
                             <Box size={11} />
@@ -928,7 +928,7 @@ export function KhkBevelControls({ isTr, currentLang }: CommonViewProps) {
 
                 <div className="grid grid-cols-2 gap-2.5 text-[11px]">
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.gearModule} (m)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.gearModule} (m)</label>
                         <input
                             type="number"
                             step="any"
@@ -938,7 +938,7 @@ export function KhkBevelControls({ isTr, currentLang }: CommonViewProps) {
                         />
                     </div>
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.bevelShaftAngle} Σ (°)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.bevelShaftAngle} Σ (°)</label>
                         <input
                             type="number"
                             step="any"
@@ -951,7 +951,7 @@ export function KhkBevelControls({ isTr, currentLang }: CommonViewProps) {
 
                 <div className="grid grid-cols-2 gap-2.5 text-[11px]">
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.pinionTeeth} (z₁)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.pinionTeeth} (z₁)</label>
                         <input
                             type="number"
                             step="1"
@@ -961,7 +961,7 @@ export function KhkBevelControls({ isTr, currentLang }: CommonViewProps) {
                         />
                     </div>
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.gearTeeth} (z₂)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.gearTeeth} (z₂)</label>
                         <input
                             type="number"
                             step="1"
@@ -973,7 +973,7 @@ export function KhkBevelControls({ isTr, currentLang }: CommonViewProps) {
                 </div>
 
                 <div>
-                    <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{t('Tooth Profile System', 'Diş Profili Standardı')}</label>
+                    <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{t('Tooth Profile System', 'Diş Profili Standardı')}</label>
                     <select
                         value={bevel.system}
                         onChange={(e) => setBevelParam('system', e.target.value as 'gleason' | 'standard')}
@@ -990,11 +990,11 @@ export function KhkBevelControls({ isTr, currentLang }: CommonViewProps) {
                 <span className="text-[10px] font-bold uppercase text-[var(--alu-dim)] block">{t('CONE GEOMETRY SUMMARY', 'KONİK AÇILARI ÖZETİ')}</span>
                 <div className="grid grid-cols-2 gap-2">
                     <div className="p-2 rounded bg-[var(--bg-0)] border border-[var(--line)]">
-                        <span className="text-[8.5px] text-[var(--alu-dim)] block uppercase">{t('Pinion Angle δ₁:', 'Pinyon Koni δ₁:')}</span>
+                        <span className="text-[9px] text-[var(--alu-dim)] block uppercase">{t('Pinion Angle δ₁:', 'Pinyon Koni δ₁:')}</span>
                         <span className="text-sm font-black text-[var(--cyan)]">{formatEngineeringValue(calc.delta1Deg, precision, false)}°</span>
                     </div>
                     <div className="p-2 rounded bg-[var(--bg-0)] border border-[var(--line)]">
-                        <span className="text-[8.5px] text-[var(--alu-dim)] block uppercase">{t('Gear Angle δ₂:', 'Çark Koni δ₂:')}</span>
+                        <span className="text-[9px] text-[var(--alu-dim)] block uppercase">{t('Gear Angle δ₂:', 'Çark Koni δ₂:')}</span>
                         <span className="text-sm font-black text-[var(--warn)]">{formatEngineeringValue(calc.delta2Deg, precision, false)}°</span>
                     </div>
                 </div>
@@ -1284,7 +1284,7 @@ export function KhkBevelView({ isTr, currentLang }: CommonViewProps) {
                         <button
                             type="button"
                             onClick={handleExport3D}
-                            className="px-2 py-1 rounded-lg bg-[#a855f7]/15 hover:bg-[#a855f7]/25 border border-[#a855f7]/40 text-[#c084fc] text-[10px] font-mono font-bold flex items-center gap-1 shadow-sm transition-all cursor-pointer"
+                            className="px-2 py-1 rounded-lg bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 border border-[var(--cyan)]/40 text-[var(--cyan)] text-[10px] font-mono font-bold flex items-center gap-1 shadow-sm transition-all cursor-pointer"
                             title={t("Export to 3D Design Studio", "1:1 3D CAD Tasarım Stüdyosuna Aktar")}
                         >
                             <Box size={11} />
@@ -1329,16 +1329,16 @@ export function KhkBevelView({ isTr, currentLang }: CommonViewProps) {
 
                     <svg viewBox={`${vbX.toFixed(1)} ${vbY.toFixed(1)} ${vbW.toFixed(1)} ${vbH.toFixed(1)}`} className="w-full h-full max-h-[500px]" preserveAspectRatio="xMidYMid meet">
                         <g opacity="0.35">
-                            <line x1={apexX} y1={vbY} x2={apexX} y2={vbY + vbH} stroke="#38bdf8" strokeWidth="1" strokeDasharray="16 4 3 4" />
-                            <line x1={vbX} y1={apexY} x2={vbX + vbW} y2={apexY} stroke="#38bdf8" strokeWidth="1" strokeDasharray="16 4 3 4" />
-                            <line x1={apexX} y1={apexY} x2={pxOut} y2={pyOut} stroke="#e6b84a" strokeWidth="1.2" strokeDasharray="6 3" />
-                            <line x1={apexX} y1={apexY} x2={mirX(pxOut)} y2={pyOut} stroke="#e6b84a" strokeWidth="1" strokeDasharray="4 2" opacity="0.6" />
-                            <line x1={apexX} y1={apexY} x2={pxOut} y2={mirY(pyOut)} stroke="#e6b84a" strokeWidth="1" strokeDasharray="4 2" opacity="0.6" />
+                            <line x1={apexX} y1={vbY} x2={apexX} y2={vbY + vbH} stroke="var(--cyan)" strokeWidth="1" strokeDasharray="16 4 3 4" />
+                            <line x1={vbX} y1={apexY} x2={vbX + vbW} y2={apexY} stroke="var(--cyan)" strokeWidth="1" strokeDasharray="16 4 3 4" />
+                            <line x1={apexX} y1={apexY} x2={pxOut} y2={pyOut} stroke="var(--alu)" strokeWidth="1.2" strokeDasharray="6 3" />
+                            <line x1={apexX} y1={apexY} x2={mirX(pxOut)} y2={pyOut} stroke="var(--alu)" strokeWidth="1" strokeDasharray="4 2" opacity="0.6" />
+                            <line x1={apexX} y1={apexY} x2={pxOut} y2={mirY(pyOut)} stroke="var(--alu)" strokeWidth="1" strokeDasharray="4 2" opacity="0.6" />
                         </g>
 
                         <g>
-                            <circle cx={apexX} cy={apexY} r="4" fill="#3dd68c" filter="url(#emeraldLaserGlow)" />
-                            <text x={apexX - 25} y={apexY + 16} fill="#3dd68c" fontSize="10" fontFamily="monospace" fontWeight="bold">Apex (O)</text>
+                            <circle cx={apexX} cy={apexY} r="4" fill="var(--ok)" filter="url(#emeraldLaserGlow)" />
+                            <text x={apexX - 25} y={apexY + 16} fill="var(--ok)" fontSize="10" fontFamily="monospace" fontWeight="bold">Apex (O)</text>
                         </g>
 
                         <g>
@@ -1355,20 +1355,20 @@ export function KhkBevelView({ isTr, currentLang }: CommonViewProps) {
                                     ${p2_root_out[0]},${p2_root_out[1]}
                                     ${p3_root_in[0]},${p3_root_in[1]}
                                 `}
-                                fill="#0c1016"
-                                stroke="#475569"
+                                fill="var(--bg-3)"
+                                stroke="var(--line)"
                                 strokeWidth="1.2"
                             />
                             <polygon
                                 points={`${p1_tip_out[0]},${p1_tip_out[1]} ${p2_root_out[0]},${p2_root_out[1]} ${p3_root_in[0]},${p3_root_in[1]} ${p4_tip_in[0]},${p4_tip_in[1]}`}
                                 fill="url(#metalPinionGrad)"
-                                stroke="#38bdf8"
+                                stroke="var(--cyan)"
                                 strokeWidth="1.4"
                             />
                             <polygon
                                 points={`${p1L[0]},${p1L[1]} ${p2L[0]},${p2L[1]} ${p3L[0]},${p3L[1]} ${p4L[0]},${p4L[1]}`}
                                 fill="url(#metalPinionGrad)"
-                                stroke="#38bdf8"
+                                stroke="var(--cyan)"
                                 strokeWidth="1.4"
                             />
                         </g>
@@ -1387,39 +1387,39 @@ export function KhkBevelView({ isTr, currentLang }: CommonViewProps) {
                                     ${g2_root_out[0]},${g2_root_out[1]}
                                     ${g3_root_in[0]},${g3_root_in[1]}
                                 `}
-                                fill="#0c1016"
-                                stroke="#475569"
+                                fill="var(--bg-3)"
+                                stroke="var(--line)"
                                 strokeWidth="1.2"
                             />
                             <polygon
                                 points={`${g1_tip_out[0]},${g1_tip_out[1]} ${g2_root_out[0]},${g2_root_out[1]} ${g3_root_in[0]},${g3_root_in[1]} ${g4_tip_in[0]},${g4_tip_in[1]}`}
                                 fill="url(#metalGearGrad)"
-                                stroke="#38bdf8"
+                                stroke="var(--cyan)"
                                 strokeWidth="1.4"
                             />
                             <polygon
                                 points={`${g1B[0]},${g1B[1]} ${g2B[0]},${g2B[1]} ${g3B[0]},${g3B[1]} ${g4B[0]},${g4B[1]}`}
                                 fill="url(#metalGearGrad)"
-                                stroke="#38bdf8"
+                                stroke="var(--cyan)"
                                 strokeWidth="1.4"
                             />
                         </g>
 
                         <g>
-                            <circle cx={pxOut} cy={pyOut} r="4.5" fill="#3dd68c" filter="url(#emeraldLaserGlow)" />
-                            <circle cx={pxOut} cy={pyOut} r="8" fill="none" stroke="#3dd68c" strokeWidth="0.8" opacity="0.6" />
-                            <text x={pxOut + 10} y={pyOut - 6} fill="#3dd68c" fontSize="10" fontFamily="monospace" fontWeight="bold">
+                            <circle cx={pxOut} cy={pyOut} r="4.5" fill="var(--ok)" filter="url(#emeraldLaserGlow)" />
+                            <circle cx={pxOut} cy={pyOut} r="8" fill="none" stroke="var(--ok)" strokeWidth="0.8" opacity="0.6" />
+                            <text x={pxOut + 10} y={pyOut - 6} fill="var(--ok)" fontSize="10" fontFamily="monospace" fontWeight="bold">
                                 {t('P (Pitch Point)', 'P (Kavrama Noktası)')}
                             </text>
                         </g>
 
                         {selectedDim === 'Re' && (
                             <g>
-                                <line x1={apexX} y1={apexY} x2={pxOut} y2={pyOut} stroke="#3dd68c" strokeWidth="2.5" filter="url(#emeraldLaserGlow)" />
-                                <circle cx={apexX} cy={apexY} r="4" fill="#3dd68c" />
-                                <circle cx={pxOut} cy={pyOut} r="4" fill="#3dd68c" />
-                                <rect x={(apexX + pxOut) / 2 - 50} y={(apexY + pyOut) / 2 - 14} width="100" height="24" rx="4" fill="#07090c" stroke="#3dd68c" strokeWidth="1.2" />
-                                <text x={(apexX + pxOut) / 2} y={(apexY + pyOut) / 2 + 2} textAnchor="middle" fill="#3dd68c" fontSize="10" fontFamily="monospace" fontWeight="bold">
+                                <line x1={apexX} y1={apexY} x2={pxOut} y2={pyOut} stroke="var(--ok)" strokeWidth="2.5" filter="url(#emeraldLaserGlow)" />
+                                <circle cx={apexX} cy={apexY} r="4" fill="var(--ok)" />
+                                <circle cx={pxOut} cy={pyOut} r="4" fill="var(--ok)" />
+                                <rect x={(apexX + pxOut) / 2 - 50} y={(apexY + pyOut) / 2 - 14} width="100" height="24" rx="4" fill="var(--bg-1)" stroke="var(--ok)" strokeWidth="1.2" />
+                                <text x={(apexX + pxOut) / 2} y={(apexY + pyOut) / 2 + 2} textAnchor="middle" fill="var(--ok)" fontSize="10" fontFamily="monospace" fontWeight="bold">
                                     Re = {formatEngineeringValue(calc.coneDistanceRe, precision, false)} mm
                                 </text>
                             </g>
@@ -1430,17 +1430,17 @@ export function KhkBevelView({ isTr, currentLang }: CommonViewProps) {
                                 <path
                                     d={`M ${apexX} ${apexY - 60} A 60 60 0 0 1 ${apexX + 60 * Math.sin(calc.delta1Deg * Math.PI / 180)} ${apexY - 60 * Math.cos(calc.delta1Deg * Math.PI / 180)}`}
                                     fill="none"
-                                    stroke="#38bdf8"
+                                    stroke="var(--cyan)"
                                     strokeWidth="2.5"
                                     filter="url(#neonLaserGlow)"
                                 />
-                                <rect x={apexX + 25} y={apexY - 80} width="95" height="20" rx="4" fill="#07090c" stroke="#38bdf8" strokeWidth="1.2" />
-                                <text x={apexX + 72} y={apexY - 66} textAnchor="middle" fill="#38bdf8" fontSize="9.5" fontFamily="monospace" fontWeight="bold">
+                                <rect x={apexX + 25} y={apexY - 80} width="95" height="20" rx="4" fill="var(--bg-1)" stroke="var(--cyan)" strokeWidth="1.2" />
+                                <text x={apexX + 72} y={apexY - 66} textAnchor="middle" fill="var(--cyan)" fontSize="9.5" fontFamily="monospace" fontWeight="bold">
                                     δ₁ = {formatEngineeringValue(calc.delta1Deg, precision, false)}°
                                 </text>
 
-                                <rect x={apexX + 80} y={apexY - 35} width="95" height="20" rx="4" fill="#07090c" stroke="#e6b84a" strokeWidth="1.2" />
-                                <text x={apexX + 127} y={apexY - 21} textAnchor="middle" fill="#e6b84a" fontSize="9.5" fontFamily="monospace" fontWeight="bold">
+                                <rect x={apexX + 80} y={apexY - 35} width="95" height="20" rx="4" fill="var(--bg-1)" stroke="var(--alu)" strokeWidth="1.2" />
+                                <text x={apexX + 127} y={apexY - 21} textAnchor="middle" fill="var(--alu)" fontSize="9.5" fontFamily="monospace" fontWeight="bold">
                                     δ₂ = {formatEngineeringValue(calc.delta2Deg, precision, false)}°
                                 </text>
                             </g>
@@ -1448,11 +1448,11 @@ export function KhkBevelView({ isTr, currentLang }: CommonViewProps) {
 
                         {selectedDim === 'd' && (
                             <g>
-                                <line x1={apexX - r1} y1={pyOut} x2={apexX + r1} y2={pyOut} stroke="#3ad0e6" strokeWidth="2" filter="url(#neonLaserGlow)" />
-                                <circle cx={apexX - r1} cy={pyOut} r="3" fill="#3ad0e6" />
-                                <circle cx={apexX + r1} cy={pyOut} r="3" fill="#3ad0e6" />
-                                <rect x={apexX - 45} y={pyOut - 24} width="90" height="20" rx="4" fill="#07090c" stroke="#3ad0e6" strokeWidth="1.2" />
-                                <text x={apexX} y={pyOut - 10} textAnchor="middle" fill="#3ad0e6" fontSize="10" fontFamily="monospace" fontWeight="bold">
+                                <line x1={apexX - r1} y1={pyOut} x2={apexX + r1} y2={pyOut} stroke="var(--cyan)" strokeWidth="2" filter="url(#neonLaserGlow)" />
+                                <circle cx={apexX - r1} cy={pyOut} r="3" fill="var(--cyan)" />
+                                <circle cx={apexX + r1} cy={pyOut} r="3" fill="var(--cyan)" />
+                                <rect x={apexX - 45} y={pyOut - 24} width="90" height="20" rx="4" fill="var(--bg-1)" stroke="var(--cyan)" strokeWidth="1.2" />
+                                <text x={apexX} y={pyOut - 10} textAnchor="middle" fill="var(--cyan)" fontSize="10" fontFamily="monospace" fontWeight="bold">
                                     d₁ = {formatEngineeringValue(calc.d1, precision, false)} mm
                                 </text>
                             </g>
@@ -1647,7 +1647,7 @@ export function KhkWormControls({ isTr, currentLang }: CommonViewProps) {
 
                 <div className="grid grid-cols-2 gap-2.5 text-[11px]">
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.wormAxialModule} (mx)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.wormAxialModule} (mx)</label>
                         <input
                             type="number"
                             step="any"
@@ -1657,7 +1657,7 @@ export function KhkWormControls({ isTr, currentLang }: CommonViewProps) {
                         />
                     </div>
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.wormStarts} (z₁)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.wormStarts} (z₁)</label>
                         <select
                             value={worm.wormStarts}
                             onChange={(e) => setWormParam('wormStarts', parseInt(e.target.value) || 1)}
@@ -1673,7 +1673,7 @@ export function KhkWormControls({ isTr, currentLang }: CommonViewProps) {
 
                 <div className="grid grid-cols-2 gap-2.5 text-[11px]">
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.wormWheelTeeth} (z₂)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.wormWheelTeeth} (z₂)</label>
                         <input
                             type="number"
                             step="1"
@@ -1683,7 +1683,7 @@ export function KhkWormControls({ isTr, currentLang }: CommonViewProps) {
                         />
                     </div>
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.wormDiameterFactor} (q)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.wormDiameterFactor} (q)</label>
                         <input
                             type="number"
                             step="any"
@@ -1696,7 +1696,7 @@ export function KhkWormControls({ isTr, currentLang }: CommonViewProps) {
 
                 <div className="grid grid-cols-2 gap-2.5 text-[11px]">
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.wormFrictionCoeff} (μ)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.wormFrictionCoeff} (μ)</label>
                         <input
                             type="number"
                             step="0.01"
@@ -1706,7 +1706,7 @@ export function KhkWormControls({ isTr, currentLang }: CommonViewProps) {
                         />
                     </div>
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">RPM (n₁)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">RPM (n₁)</label>
                         <input
                             type="number"
                             step="any"
@@ -1718,7 +1718,7 @@ export function KhkWormControls({ isTr, currentLang }: CommonViewProps) {
                 </div>
 
                 <div>
-                    <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">Torque (T₁) Nm</label>
+                    <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">Torque (T₁) Nm</label>
                     <input
                         type="number"
                         step="any"
@@ -1738,11 +1738,11 @@ export function KhkWormControls({ isTr, currentLang }: CommonViewProps) {
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-[10px]">
                     <div className="p-2 rounded bg-[var(--bg-0)] border border-[var(--line)]">
-                        <span className="text-[var(--alu-dim)] block text-[8.5px] uppercase">{s.wormLeadAngle}:</span>
+                        <span className="text-[var(--alu-dim)] block text-[9px] uppercase">{s.wormLeadAngle}:</span>
                         <span className="text-sm font-bold text-[var(--cyan)]">{formatEngineeringValue(calc.leadAngleGammaDeg, precision, false)}°</span>
                     </div>
                     <div className="p-2 rounded bg-[var(--bg-0)] border border-[var(--line)]">
-                        <span className="text-[var(--alu-dim)] block text-[8.5px] uppercase">{s.wormEfficiency}:</span>
+                        <span className="text-[var(--alu-dim)] block text-[9px] uppercase">{s.wormEfficiency}:</span>
                         <span className="text-sm font-bold text-[var(--ok)]">{formatEngineeringValue(calc.meshEfficiencyEta, precision, false)}%</span>
                     </div>
                 </div>
@@ -1882,7 +1882,7 @@ export function KhkWormView({ isTr, currentLang }: CommonViewProps) {
         const numThreads = Math.ceil(wormL / px) + 2;
         const tanGamma = Math.tan((gammaDeg * Math.PI) / 180);
         const ha1 = mx;
-        const hf1 = 1.2 * mx;
+        const hf1 = 1.25 * mx; // KHK Table 4.23: h = 2.25 mx
 
         // ACME thread teeth paths in true millimeters
         let threadSvg = '';
@@ -1922,7 +1922,7 @@ export function KhkWormView({ isTr, currentLang }: CommonViewProps) {
   <circle cx="${wheelX}" cy="${wheelY}" r="${(da2 / 2).toFixed(2)}" fill="none" stroke="#d97706" stroke-width="0.25" stroke-dasharray="3 1" />
   <circle cx="${wheelX}" cy="${wheelY}" r="${(d2 / 2).toFixed(2)}" fill="none" stroke="#dc2626" stroke-width="0.25" stroke-dasharray="8 2 1 2" />
   <circle cx="${wheelX}" cy="${wheelY}" r="${(df2 / 2).toFixed(2)}" fill="#f1f5f9" stroke="#000000" stroke-width="0.3" />
-  <path d="M ${(wheelX - d2 * 0.22).toFixed(2)} ${(wheelY - ri).toFixed(2)} A ${ri.toFixed(2)} ${ri.toFixed(2)} 0 0 1 ${(wheelX + d2 * 0.22).toFixed(2)} ${(wheelY - ri).toFixed(2)}" fill="none" stroke="#2563eb" stroke-width="0.4" stroke-dasharray="2 1" />
+  <!-- throat radius ri is centred on the worm axis (KHK Table 4.23); it is not visible in this view -->
 
   <!-- Wheel Hub, Bore & Keyway -->
   <circle cx="${wheelX}" cy="${wheelY}" r="${hubR2.toFixed(2)}" fill="#e2e8f0" stroke="#000000" stroke-width="0.3" />
@@ -2012,7 +2012,7 @@ export function KhkWormView({ isTr, currentLang }: CommonViewProps) {
                         <button
                             type="button"
                             onClick={handleExport3D}
-                            className="px-2 py-1 rounded-lg bg-[#a855f7]/15 hover:bg-[#a855f7]/25 border border-[#a855f7]/40 text-[#c084fc] text-[10px] font-mono font-bold flex items-center gap-1 shadow-sm transition-all cursor-pointer"
+                            className="px-2 py-1 rounded-lg bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 border border-[var(--cyan)]/40 text-[var(--cyan)] text-[10px] font-mono font-bold flex items-center gap-1 shadow-sm transition-all cursor-pointer"
                             title={t("Export to 3D Design Studio", "1:1 3D CAD Tasarım Stüdyosuna Aktar")}
                         >
                             <Box size={11} />
@@ -2389,7 +2389,7 @@ export function KhkScrewControls({ isTr, currentLang }: CommonViewProps) {
 
                 <div className="grid grid-cols-2 gap-2.5 text-[11px]">
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.gearModule} (mn)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.gearModule} (mn)</label>
                         <input
                             type="number"
                             step="any"
@@ -2399,7 +2399,7 @@ export function KhkScrewControls({ isTr, currentLang }: CommonViewProps) {
                         />
                     </div>
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">RPM (n₁)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">RPM (n₁)</label>
                         <input
                             type="number"
                             step="any"
@@ -2412,7 +2412,7 @@ export function KhkScrewControls({ isTr, currentLang }: CommonViewProps) {
 
                 <div className="grid grid-cols-2 gap-2.5 text-[11px]">
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.pinionTeeth} (z₁)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.pinionTeeth} (z₁)</label>
                         <input
                             type="number"
                             step="1"
@@ -2422,7 +2422,7 @@ export function KhkScrewControls({ isTr, currentLang }: CommonViewProps) {
                         />
                     </div>
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.gearTeeth} (z₂)</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.gearTeeth} (z₂)</label>
                         <input
                             type="number"
                             step="1"
@@ -2435,7 +2435,7 @@ export function KhkScrewControls({ isTr, currentLang }: CommonViewProps) {
 
                 <div className="grid grid-cols-2 gap-2.5 text-[11px]">
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.screwHelixPinion} β₁</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.screwHelixPinion} β₁</label>
                         <input
                             type="number"
                             step="any"
@@ -2445,7 +2445,7 @@ export function KhkScrewControls({ isTr, currentLang }: CommonViewProps) {
                         />
                     </div>
                     <div>
-                        <label className="text-[9.5px] uppercase text-[var(--alu-dim)] block mb-1">{s.screwHelixGear} β₂</label>
+                        <label className="text-[10px] uppercase text-[var(--alu-dim)] block mb-1">{s.screwHelixGear} β₂</label>
                         <input
                             type="number"
                             step="any"
@@ -2461,11 +2461,11 @@ export function KhkScrewControls({ isTr, currentLang }: CommonViewProps) {
                 <span className="text-[10px] font-bold uppercase text-[var(--alu-dim)] block">{t('CROSSED SHAFT KINEMATICS', 'ÇAPRAZ MİL KİNEMATİĞİ')}</span>
                 <div className="grid grid-cols-2 gap-2">
                     <div className="p-2 rounded bg-[var(--bg-0)] border border-[var(--line)]">
-                        <span className="text-[8.5px] text-[var(--alu-dim)] block uppercase">{s.screwShaftAngle}:</span>
+                        <span className="text-[9px] text-[var(--alu-dim)] block uppercase">{s.screwShaftAngle}:</span>
                         <span className="text-sm font-black text-[var(--cyan)]">{formatEngineeringValue(calc.shaftAngleSigmaDeg, precision, false)}°</span>
                     </div>
                     <div className="p-2 rounded bg-[var(--bg-0)] border border-[var(--line)]">
-                        <span className="text-[8.5px] text-[var(--alu-dim)] block uppercase">{s.screwSlidingVelocity}:</span>
+                        <span className="text-[9px] text-[var(--alu-dim)] block uppercase">{s.screwSlidingVelocity}:</span>
                         <span className="text-sm font-black text-[var(--ok)]">{formatEngineeringValue(calc.slidingVelocityVs, precision, false)} m/s</span>
                     </div>
                 </div>
@@ -2775,7 +2775,7 @@ export function KhkScrewView({ isTr, currentLang }: CommonViewProps) {
                         <button
                             type="button"
                             onClick={handleExport3D}
-                            className="px-2 py-1 rounded-lg bg-[#a855f7]/15 hover:bg-[#a855f7]/25 border border-[#a855f7]/40 text-[#c084fc] text-[10px] font-mono font-bold flex items-center gap-1 shadow-sm transition-all cursor-pointer"
+                            className="px-2 py-1 rounded-lg bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 border border-[var(--cyan)]/40 text-[var(--cyan)] text-[10px] font-mono font-bold flex items-center gap-1 shadow-sm transition-all cursor-pointer"
                             title={t("Export to 3D Design Studio", "1:1 3D CAD Tasarım Stüdyosuna Aktar")}
                         >
                             <Box size={11} />
@@ -3200,21 +3200,21 @@ export function KhkInternalInterferenceBanner({
                 <div className={`p-2 rounded-lg border ${
                     diag.involuteInterference.hasInterference ? 'bg-[var(--bad)]/10 border-[var(--bad)]/30 text-[var(--bad)]' : 'bg-[var(--bg-2)] border-[var(--line)] text-gray-300'
                 }`}>
-                    <span className="text-[8.5px] text-[var(--alu-dim)] block uppercase">{t('1. Involute Interference:', '1. İnvolüt Girişimi:')}</span>
+                    <span className="text-[9px] text-[var(--alu-dim)] block uppercase">{t('1. Involute Interference:', '1. İnvolüt Girişimi:')}</span>
                     <span className="font-bold">{involuteMsg}</span>
                 </div>
 
                 <div className={`p-2 rounded-lg border ${
                     diag.trochoidInterference.hasInterference ? 'bg-[var(--bad)]/10 border-[var(--bad)]/30 text-[var(--bad)]' : 'bg-[var(--bg-2)] border-[var(--line)] text-gray-300'
                 }`}>
-                    <span className="text-[8.5px] text-[var(--alu-dim)] block uppercase">{t('2. Trochoid Interference:', '2. Trochoid Girişimi:')}</span>
+                    <span className="text-[9px] text-[var(--alu-dim)] block uppercase">{t('2. Trochoid Interference:', '2. Trochoid Girişimi:')}</span>
                     <span className="font-bold">{trochoidMsg}</span>
                 </div>
 
                 <div className={`p-2 rounded-lg border ${
                     diag.trimmingInterference.hasInterference ? 'bg-[var(--warn)]/10 border-[var(--warn)]/30 text-[var(--warn)]' : 'bg-[var(--bg-2)] border-[var(--line)] text-gray-300'
                 }`}>
-                    <span className="text-[8.5px] text-[var(--alu-dim)] block uppercase">{t('3. Trimming Interference:', '3. Trimming Girişimi:')}</span>
+                    <span className="text-[9px] text-[var(--alu-dim)] block uppercase">{t('3. Trimming Interference:', '3. Trimming Girişimi:')}</span>
                     <span className="font-bold">{trimmingMsg}</span>
                 </div>
             </div>

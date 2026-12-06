@@ -48,10 +48,10 @@ export const VerdictBadge: React.FC<VerdictBadgeProps> = ({
       default:
         return {
           title: t12(language, 'AWAITING INPUT (INCOMPLETE)', 'GİRDİ BEKLENİYOR (TAMAMLANMADI)'),
-          badgeColor: 'border-[var(--alu-dim)]/40 bg-[#8a96a6]/10 text-[var(--alu-dim)]',
+          badgeColor: 'border-[var(--alu-dim)]/40 bg-[var(--alu-dim)]/10 text-[var(--alu-dim)]',
           icon: <HelpCircle size={16} className="text-[var(--alu-dim)] shrink-0" />,
           glow: '',
-          dot: 'bg-[#8a96a6]',
+          dot: 'bg-[var(--alu-dim)]',
         };
     }
   };

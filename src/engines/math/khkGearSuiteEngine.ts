@@ -15,6 +15,8 @@ export interface EngineMetadata {
     engineVersion: string;
     source: string;
     deterministic: boolean;
+    /** AGENTS.md §6 methodology tier. KHK Technical Reference = manufacturer handbook → Scientific. */
+    tier?: 'Normative' | 'Scientific' | 'Heuristic';
 }
 
 // =========================================================================
@@ -369,6 +371,11 @@ export interface KhkBevelGearResult {
     pitchApexToCrown1: number; // X1
     pitchApexToCrown2: number; // X2
     recommendedMaxFaceWidth: number; // Re / 3
+    /** Axial face length Xb and inner tip diameter di — only when faceWidthMm is given. */
+    axialFaceLengthXb1: number | null;
+    axialFaceLengthXb2: number | null;
+    innerTipDiameter1: number | null;
+    innerTipDiameter2: number | null;
 }
 
 export function calculateKhkBevelGear(params: KhkBevelGearParams): KhkBevelGearResult {
@@ -403,38 +410,47 @@ export function calculateKhkBevelGear(params: KhkBevelGearParams): KhkBevelGearR
     // Outer Cone Distance Re (KHK Table 4.16 Eq 6)
     const coneDistanceRe = d2 / (2 * Math.sin(delta2Rad));
 
-    // Addendum & Dedendum Calculation
-    let ha1 = 0;
-    let ha2 = 0;
-    let hf1 = 0;
-    let hf2 = 0;
+    // Addendum & dedendum (KHK Table 4.16 straight Gleason, Table 4.20 spiral Gleason,
+    // Table 4.17 standard). Gleason uses the equivalent ratio z2·cosδ1 / (z1·cosδ2),
+    // which reduces to u² only for Σ = 90°.
+    const cosD1 = Math.cos(delta1Rad);
+    const cosD2 = Math.cos(delta2Rad);
+    const eqRatio = (z2 * cosD1) / (z1 * cosD2);
+    const spiral = spiralAngleDeg > 0;
+    let ha1: number, ha2: number, hf1: number, hf2: number;
+    let thetaA1Rad: number, thetaA2Rad: number, thetaF1Rad: number, thetaF2Rad: number;
 
     if (system === 'gleason') {
-        // Gleason System (KHK Table 4.16 Eq 7 & 8):
-        // Balances pinion tooth root bending with gear tooth wear
-        if (Math.abs(z1 - z2) < 1e-4) {
-            // Miter gear (1:1)
-            ha1 = 1.0 * m;
-            ha2 = 1.0 * m;
+        if (spiral) {
+            // Table 4.20: ha2 = 0.46m + 0.39m / eqRatio, ha1 = 1.7m − ha2, hf = 1.888m − ha
+            ha2 = 0.46 * m + (0.39 * m) / eqRatio;
+            ha1 = 1.7 * m - ha2;
+            hf1 = 1.888 * m - ha1;
+            hf2 = 1.888 * m - ha2;
         } else {
-            ha2 = m * (0.54 + 0.46 / (u * u));
+            // Table 4.16: ha2 = 0.54m + 0.46m / eqRatio, ha1 = 2m − ha2, hf = 2.188m − ha
+            ha2 = 0.54 * m + (0.46 * m) / eqRatio;
             ha1 = 2.0 * m - ha2;
+            hf1 = 2.188 * m - ha1;
+            hf2 = 2.188 * m - ha2;
         }
-        hf1 = 2.188 * m - ha1;
-        hf2 = 2.188 * m - ha2;
+        // Gleason uniform-clearance tooth: the addendum angle of each member equals the
+        // dedendum angle of its mate (θa1 = θf2, θa2 = θf1) — not atan(ha / Re).
+        thetaF1Rad = Math.atan(hf1 / coneDistanceRe);
+        thetaF2Rad = Math.atan(hf2 / coneDistanceRe);
+        thetaA1Rad = thetaF2Rad;
+        thetaA2Rad = thetaF1Rad;
     } else {
-        // Standard Bevel (KHK Table 4.17): ha1 = ha2 = 1.0 * m, hf1 = hf2 = 1.25 * m
+        // Standard straight bevel (KHK Table 4.17): ha = 1.0m, hf = 1.25m, own-height angles.
         ha1 = 1.0 * m;
         ha2 = 1.0 * m;
         hf1 = 1.25 * m;
         hf2 = 1.25 * m;
+        thetaA1Rad = Math.atan(ha1 / coneDistanceRe);
+        thetaA2Rad = Math.atan(ha2 / coneDistanceRe);
+        thetaF1Rad = Math.atan(hf1 / coneDistanceRe);
+        thetaF2Rad = Math.atan(hf2 / coneDistanceRe);
     }
-
-    // Addendum and Dedendum angles (KHK Table 4.16 Eq 9 & 10)
-    const thetaA1Rad = Math.atan(ha1 / coneDistanceRe);
-    const thetaA2Rad = Math.atan(ha2 / coneDistanceRe);
-    const thetaF1Rad = Math.atan(hf1 / coneDistanceRe);
-    const thetaF2Rad = Math.atan(hf2 / coneDistanceRe);
 
     const thetaA1Deg = (thetaA1Rad * 180) / Math.PI;
     const thetaA2Deg = (thetaA2Rad * 180) / Math.PI;
@@ -457,10 +473,25 @@ export function calculateKhkBevelGear(params: KhkBevelGearParams): KhkBevelGearR
 
     const recommendedMaxFaceWidth = coneDistanceRe / 3;
 
+    // Axial face length Xb = b·cosδa / cosθa, inner tip diameter di = da − 2b·sinδa / cosθa
+    const faceTerms = (da: number, deltaADeg: number, thetaARad: number) => {
+        if (!(faceWidthMm && faceWidthMm > 0)) return { xb: null, di: null };
+        const dA = (deltaADeg * Math.PI) / 180;
+        return {
+            xb: (faceWidthMm * Math.cos(dA)) / Math.cos(thetaARad),
+            di: da - (2 * faceWidthMm * Math.sin(dA)) / Math.cos(thetaARad),
+        };
+    };
+    const face1 = faceTerms(da1, deltaA1Deg, thetaA1Rad);
+    const face2 = faceTerms(da2, deltaA2Deg, thetaA2Rad);
+
     return {
         metadata: {
-            standard: `KHK Table 4.16 (${system === 'gleason' ? 'Gleason System' : 'Standard'}) / AGMA 2005`,
-            engineVersion: '2.1.0-khk',
+            standard: system === 'gleason'
+                ? (spiral ? 'KHK Table 4.20 (Gleason spiral bevel)' : 'KHK Table 4.16 (Gleason straight bevel)')
+                : 'KHK Table 4.17 (standard straight bevel)',
+            engineVersion: '2.2.0-khk',
+            tier: 'Scientific',
             source: 'https://khkgears.net/new/gear_knowledge/gear_technical_reference/calculation_gear_dimensions.html',
             deterministic: true,
         },
@@ -493,6 +524,10 @@ export function calculateKhkBevelGear(params: KhkBevelGearParams): KhkBevelGearR
         pitchApexToCrown1,
         pitchApexToCrown2,
         recommendedMaxFaceWidth,
+        axialFaceLengthXb1: face1.xb,
+        axialFaceLengthXb2: face2.xb,
+        innerTipDiameter1: face1.di,
+        innerTipDiameter2: face2.di,
     };
 }
 
@@ -574,15 +609,15 @@ export function calculateKhkWormGear(params: KhkWormGearParams): KhkWormGearResu
     const axialPitchPxMm = Math.PI * mx;
     const leadPzMm = Math.PI * mx * z1;
 
-    // Worm Diameters (KHK Table 4.22 Eq 7 & 8)
-    const da1 = d1 + 2 * mx;
-    const df1 = d1 - 2.4 * mx; // 0.2 * mx clearance
-
-    // Worm Wheel Diameters (KHK Table 4.22 Eq 9, 10, 11)
-    const da2 = d2 + 2 * mx;       // Throat diameter
-    const df2 = d2 - 2.4 * mx;     // Throat root diameter
-    const de2 = da2 + mx;          // Outer diameter
-    const throatRadiusRi = a - da1 / 2; // Throat curvature radius
+    // Worm / wheel dimensions (KHK Table 4.23, axial module system, no profile shift):
+    // ha1 = ha2 = mx, whole depth h = 2.25·mx.
+    const h = 2.25 * mx;
+    const da1 = d1 + 2 * mx;            // worm tip
+    const df1 = da1 - 2 * h;            // worm root = d1 − 2.5·mx
+    const da2 = d2 + 2 * mx;            // wheel throat diameter dt
+    const df2 = da2 - 2 * h;            // wheel root = dt − 2h = d2 − 2.5·mx
+    const de2 = da2 + mx;               // wheel outside diameter (KHK "da2" = dt + mx)
+    const throatRadiusRi = d1 / 2 - mx; // throat radius ri = d1/2 − ha1 (KHK example: 44/2 − 3 = 19)
 
     // Sliding velocity at pitch point (KHK Section 4.6 Eq 4.15)
     // vs = (pi * d1 * n1) / (60000 * cos(gamma))
@@ -604,8 +639,9 @@ export function calculateKhkWormGear(params: KhkWormGearParams): KhkWormGearResu
 
     return {
         metadata: {
-            standard: 'KHK Table 4.22 / DIN 3975 / AGMA 6034',
-            engineVersion: '2.1.0-khk',
+            standard: 'KHK Table 4.23 (axial module worm pair) / DIN 3975',
+            engineVersion: '2.2.0-khk',
+            tier: 'Scientific',
             source: 'https://khkgears.net/new/gear_knowledge/gear_technical_reference/calculation_gear_dimensions.html',
             deterministic: true,
         },

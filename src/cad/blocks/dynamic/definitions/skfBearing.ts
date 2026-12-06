@@ -75,7 +75,7 @@ export const DYN_SKF_BEARING: DynamicBlockDef = {
     category: 'Mechanical',
     subcategory: 'Bearings & Power Transmission',
     subcategoryTr: 'Rulman ve Yataklama Sistemleri',
-    description: 'AutoCAD-grade dynamic rolling bearing: ISO 15 metric series 6000, 6200, 6300 with axial section and radial front views.',
+    description: 'Professional-grade dynamic rolling bearing: ISO 15 metric series 6000, 6200, 6300 with axial section and radial front views.',
     descriptionTr: 'ISO 15 ve DIN 625 normunda 6000, 6200, 6300 serisi derin kanallı ve makaralı rulmanlar; eksenel kesit ve radyal görünüş.',
     icon: '⚙️',
     calculatorRoute: '/bearings/',

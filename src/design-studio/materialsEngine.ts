@@ -1,6 +1,10 @@
 'use client';
 
+import { buildEngineMetadata } from '@/lib/calculations/engineTrace';
+import type { EngineMetadata } from '@/engine/project/ProjectSchema';
+import { DENSITY_CATALOG, DENSITY_CITATION } from '@/materials/densityCatalog';
 import { getCanonicalById } from '@/materials/canonical';
+import { resolvePartMaterial } from './partMaterial';
 
 export interface EngineeringMaterial {
   id: string;
@@ -60,7 +64,7 @@ const RAW_ENGINEERING_MATERIALS: EngineeringMaterial[] = [
     name: 'Stainless Steel 304 (1.4301)',
     nameTr: 'Paslanmaz Çelik 304 (Gıda & Kimya)',
     category: 'steel',
-    density: 7.93,
+    density: DENSITY_CATALOG['steel-304'].density,
     yieldStrength: 215,
     ultimateStrength: 505,
     elasticModulus: 193,
@@ -111,7 +115,7 @@ const RAW_ENGINEERING_MATERIALS: EngineeringMaterial[] = [
     name: 'Brass CuZn39Pb3 (C36000)',
     nameTr: 'Otomat Pirinci CuZn39Pb3 (Burç & Vana)',
     category: 'copper-brass',
-    density: 8.50,
+    density: DENSITY_CATALOG['brass-c360'].density,
     yieldStrength: 310,
     ultimateStrength: 450,
     elasticModulus: 105,
@@ -207,6 +211,7 @@ export const ENGINEERING_MATERIALS: EngineeringMaterial[] = RAW_ENGINEERING_MATE
 });
 
 export interface MassProperties {
+  metadata?: EngineMetadata;
   volumeMm3: number;
   volumeCm3: number;
   massGrams: number;
@@ -219,6 +224,10 @@ export interface MassProperties {
     height: number;
     depth: number;
   };
+  /** True when some mesh parts are left out (no volume) or have no material (volume only). */
+  partial?: boolean;
+  missingVolume?: string[];
+  missingMaterial?: string[];
   momentOfInertia: {
     ixx: number;
     iyy: number;
@@ -234,10 +243,21 @@ export function calculateAssemblyMassProperties(
     params: Record<string, number>;
     position: { x: number; y: number; z: number };
     materialId?: string;
+    name?: string;
+    kind?: string;
     scale?: { x: number; y: number; z: number };
+    /** Real solid volume (mm³) of mesh parts; null = mesh whose volume is not known (yet). */
+    volumeMm3?: number | null;
   }>,
   defaultMaterialId = 'al-6061-t6'
 ): MassProperties {
+  // Catalogue entry first, then grade from name / materialId / kind — steel and cast-iron
+  // ids missing from ENGINEERING_MATERIALS used to silently fall back to aluminium density.
+  const densityOf = (part: { materialId?: string; name?: string; kind?: string }): number => {
+    const cat = ENGINEERING_MATERIALS.find((m) => m.id === (part.materialId || (part.name || part.kind ? '' : defaultMaterialId)));
+    return cat ? cat.density : resolvePartMaterial(part).density;
+  };
+
   let totalVolMm3 = 0;
   let totalMassG = 0;
   let totalAreaMm2 = 0;
@@ -250,16 +270,42 @@ export function calculateAssemblyMassProperties(
   let minY = Infinity, maxY = -Infinity;
   let minZ = Infinity, maxZ = -Infinity;
 
+  const missingVolume: string[] = [];
+  const missingMaterial: string[] = [];
+
   parts.forEach((part) => {
     const p = part.params || {};
     const sx = part.scale?.x ?? 1;
     const sy = part.scale?.y ?? 1;
     const sz = part.scale?.z ?? 1;
 
+    // Meshes (imported / AI feature parts) carry their real solid volume; a mesh part with
+    // no known volume or no assigned material is left out and the total is marked partial.
+    if (part.volumeMm3 !== undefined) {
+      if (part.volumeMm3 === null || !(part.volumeMm3 > 0)) {
+        missingVolume.push(part.name || part.kind || '?');
+        return;
+      }
+      const vol = part.volumeMm3 * sx * sy * sz;
+      totalVolMm3 += vol;
+      // Imported meshes have no implied material; measured parametric solids (gears, pulleys)
+      // fall back to the same grade resolution as the primitive estimate below.
+      if (!part.materialId && (!part.kind || part.kind === 'imported-model')) {
+        missingMaterial.push(part.name || part.kind || '?');
+        return;
+      }
+      const massG = (vol / 1000) * densityOf(part);
+      totalMassG += massG;
+      weightedX += part.position.x * massG;
+      weightedY += part.position.y * massG;
+      weightedZ += part.position.z * massG;
+      return;
+    }
+
     // Approximate part dimensions in mm
     const w = (p.width || p.length || 40) * sx;
     const h = (p.height || 40) * sy;
-    const d = (p.depth || p.radius ? (p.radius || 20) * 2 : 20) * sz;
+    const d = (p.depth || (p.radius ? p.radius * 2 : 20)) * sz;
 
     // Bounding limits
     const px = part.position.x;
@@ -284,9 +330,7 @@ export function calculateAssemblyMassProperties(
       area = p.sectionAreaMm2 * 2 + peri * len;
     } else if (p.massPerM && (p.length || p.extrudeDepth)) {
       const lenM = ((p.length || p.extrudeDepth) * sy) / 1000;
-      const matForLin = ENGINEERING_MATERIALS.find((m) => m.id === (part.materialId || defaultMaterialId))
-        || ENGINEERING_MATERIALS[0];
-      vol = (p.massPerM * lenM * 1000) / Math.max(0.1, matForLin.density) * 1000;
+      vol = (p.massPerM * lenM * 1000) / Math.max(0.1, densityOf(part)) * 1000;
     } else if (p.radius && !p.width) {
       // Cylinder / Tube approx
       const r = (p.radius || 20) * sx;
@@ -295,11 +339,8 @@ export function calculateAssemblyMassProperties(
       area = 2 * Math.PI * r * len + 2 * Math.PI * r * r;
     }
 
-    const mat = ENGINEERING_MATERIALS.find((m) => m.id === (part.materialId || defaultMaterialId)) 
-      || ENGINEERING_MATERIALS[0];
-
     const volCm3 = vol / 1000; // 1 cm^3 = 1000 mm^3
-    const massG = volCm3 * mat.density;
+    const massG = volCm3 * densityOf(part);
 
     totalVolMm3 += vol;
     totalMassG += massG;
@@ -325,6 +366,14 @@ export function calculateAssemblyMassProperties(
   const izz = (1 / 12) * mKg * (width * width + height * height);
 
   return {
+    metadata: buildEngineMetadata({
+      moduleName: 'assembly-mass', engineVersion: '2', tier: 'Heuristic',
+      standardReference: DENSITY_CITATION,
+      methodologyCitation: 'Mass = volume × nominal density; primitive volume, surface and inertia estimates remain heuristic.',
+      assumptions: ['Nominal room-temperature densities; brass-c360 is the legacy id for CW614N, not UNS C36000.'],
+      input: { parts, defaultMaterialId }, result: { totalVolMm3, totalMassG },
+      warnings: [...missingVolume, ...missingMaterial],
+    }),
     volumeMm3: Math.round(totalVolMm3),
     volumeCm3: Number((totalVolMm3 / 1000).toFixed(2)),
     massGrams: Number(totalMassG.toFixed(1)),
@@ -341,6 +390,9 @@ export function calculateAssemblyMassProperties(
       height: Number(height.toFixed(1)),
       depth: Number(depth.toFixed(1)),
     },
+    partial: missingVolume.length > 0 || missingMaterial.length > 0,
+    missingVolume,
+    missingMaterial,
     momentOfInertia: {
       ixx: Number(ixx.toFixed(2)),
       iyy: Number(iyy.toFixed(2)),

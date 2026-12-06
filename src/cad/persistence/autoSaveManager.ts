@@ -21,6 +21,8 @@ class AutoSaveManager {
     };
 
     private debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    /** the 2D store changed on this page (false on /design-studio/, where it is never loaded) */
+    private cadTouched = false;
     private listeners: Set<(state: AutoSaveState) => void> = new Set();
     private isInitialized = false;
     private lastSavedHash = '';
@@ -77,7 +79,13 @@ class AutoSaveManager {
         try {
             const design = useDesignStore.getState();
             if (design) {
-                designParts = design.parts || [];
+                // Live THREE geometry cannot be structured-cloned into IndexedDB (DataCloneError);
+                // it is persisted separately in the CAD geometry store, keyed by part id.
+                designParts = (design.parts || []).map((p) => {
+                    if (!p.customGeometry) return p;
+                    const { customGeometry: _geometry, ...rest } = p;
+                    return rest;
+                });
                 designMates = design.mates || [];
                 designSubAssemblies = design.subAssemblies || [];
                 if (!name && design.projectName) projectName = design.projectName;
@@ -127,6 +135,27 @@ class AutoSaveManager {
         return project;
     }
 
+    /** Called by the 2D store subscription: the 2D drawing of this page is authoritative. */
+    public markCadTouched() {
+        this.cadTouched = true;
+    }
+
+    /**
+     * A page that never loaded the 2D editor (e.g. the Design Studio after "Send to 3D") has
+     * an empty 2D store; keep the 2D drawing of the last auto-save instead of overwriting it.
+     */
+    private async keepSaved2D(project: AluCadProjectFile): Promise<AluCadProjectFile> {
+        if (this.cadTouched || project.cad2d.entities.length) return project;
+        try {
+            const prev = await loadAutoSaveFromIndexedDb();
+            const cad2d = prev?.project?.cad2d;
+            if (!cad2d?.entities?.length) return project;
+            return { ...project, cad2d, metadata: { ...project.metadata, entityCount: cad2d.entities.length, bodyCount: cad2d.bodies?.length || 0 } };
+        } catch {
+            return project;
+        }
+    }
+
     /**
      * Marks state dirty and triggers debounced auto-save
      */
@@ -157,7 +186,7 @@ class AutoSaveManager {
         this.notify();
 
         try {
-            const project = this.createProjectSnapshot(this.state.activeFileName || undefined);
+            const project = await this.keepSaved2D(this.createProjectSnapshot(this.state.activeFileName || undefined));
             await saveAutoSaveToIndexedDb(project);
 
             this.state.status = this.state.activeFileName ? 'saved_pc_file' : 'saved_local_storage';
@@ -180,7 +209,7 @@ class AutoSaveManager {
     private saveNowSynchronously() {
         try {
             const project = this.createProjectSnapshot(this.state.activeFileName || undefined);
-            saveAutoSaveToIndexedDb(project);
+            this.keepSaved2D(project).then(saveAutoSaveToIndexedDb).catch(() => {});
         } catch {
             // best-effort on exit
         }

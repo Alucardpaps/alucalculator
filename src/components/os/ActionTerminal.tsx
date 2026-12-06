@@ -96,7 +96,7 @@ export function ActionTerminal({ className }: ActionTerminalProps) {
 
   return (
     <div className={cn(
-      "w-full h-full bg-black/80 backdrop-blur-xl border border-cyan-500/30 rounded-lg flex flex-col font-mono overflow-hidden relative",
+      "w-full h-full bg-black/80 border border-cyan-500/30 rounded-lg flex flex-col font-mono overflow-hidden relative",
       className
     )}>
       {/* Header */}

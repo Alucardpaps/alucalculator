@@ -14,6 +14,9 @@ import { getCopilotStrings, getCopilotEngineLocale, getCopilotResponseLanguage }
 import { getCopilotGameStrings, getTriviaQuestions } from '@/locales/copilotGameTranslations';
 import { AegisMascot, playMascotChirp } from './AegisMascot';
 import { useAegisStore, type AegisMessage } from '@/store/aegisStore';
+import { t12 } from '@/locales/t12';
+import { AegisFactsCard } from './AegisFactsCard';
+import { ParameterBusPanel } from '@/components/os/ParameterBusPanel';
 
 interface GameOption {
   label: string;
@@ -125,6 +128,7 @@ export type AICopilotOverlayProps = {
 export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = false }) => {
   const { language } = useI18nStore();
   const strings = getCopilotStrings(language);
+  const [showBus, setShowBus] = useState(false);
   const { isOpen, setIsOpen, greetingText, setGreetingText } = useCopilotStore();
   const pathname = usePathname() || '';
   const windows = useOSStore((s) => s.windows);
@@ -537,6 +541,17 @@ export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = f
             </p>
           </div>
         </div>
+        <button
+          type="button"
+          data-testid="bus-toggle"
+          onClick={() => setShowBus((v) => !v)}
+          aria-pressed={showBus}
+          title={t12(language, 'Connections — parameter bus', 'Bağlantılar — parametre veriyolu')}
+          className={`ml-auto mr-1 flex items-center gap-1 rounded-[var(--radius-s)] px-2 py-1 text-[10px] font-mono focus-visible:[box-shadow:var(--focus-ring)] ${showBus ? 'bg-[var(--accent-soft)] text-[var(--cyan)]' : 'text-[var(--alu-dim)] hover:bg-[var(--hover)] hover:text-[var(--ink)]'}`}
+        >
+          <Layers size={13} />
+          {t12(language, 'Connections', 'Bağlantılar')}
+        </button>
         {!embedded && (
           <button
             onClick={() => setIsOpen(false)}
@@ -547,9 +562,15 @@ export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = f
         )}
       </div>
 
+      {showBus && (
+        <div className="max-h-[45%] overflow-auto border-b border-[var(--line)] bg-[var(--bg-1)] px-4 py-2.5">
+          <ParameterBusPanel language={language} compact />
+        </div>
+      )}
+
       {/* Quick Presets Carousel with Games & Jokes */}
       <div className="px-4 py-2.5 border-b border-[var(--line)] bg-[var(--bg-1)] flex items-center gap-1.5 overflow-x-auto custom-scrollbar">
-        <span className="text-[8px] font-mono font-bold text-[var(--muted)] uppercase tracking-wider shrink-0">{strings.promptsLabel}</span>
+        <span className="text-[9px] font-mono font-bold text-[var(--muted)] uppercase tracking-wider shrink-0">{strings.promptsLabel}</span>
         {([
           ['/3d ', '🧊', language === 'tr' ? '3D model' : '3D model'],
           ['/2d ', '📐', language === 'tr' ? '2D çizim' : '2D drawing'],
@@ -572,19 +593,19 @@ export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = f
               onClick={() => handlePreset("Explain this standard")}
               className="text-[9px] font-mono bg-cyan-950/40 hover:bg-cyan-900/60 text-[var(--cyan)] px-2.5 py-1 rounded-full whitespace-nowrap border border-[var(--cyan)]/20 transition-colors shrink-0"
             >
-              📐 Explain this standard
+              📐 {t12(language, 'Explain this standard', 'Standardı açıkla')}
             </button>
             <button
               onClick={() => handlePreset("Check limits")}
               className="text-[9px] font-mono bg-amber-950/40 hover:bg-amber-900/60 text-amber-300 px-2.5 py-1 rounded-full whitespace-nowrap border border-amber-500/20 transition-colors shrink-0"
             >
-              ⚠️ Check limits
+              ⚠️ {t12(language, 'Check limits', 'Sınırları kontrol et')}
             </button>
             <button
               onClick={() => handlePreset("PASS/FAIL rationale")}
               className="text-[9px] font-mono bg-emerald-950/40 hover:bg-emerald-900/60 text-emerald-300 px-2.5 py-1 rounded-full whitespace-nowrap border border-emerald-500/20 transition-colors shrink-0"
             >
-              ✅ PASS/FAIL rationale
+              ✅ {t12(language, 'PASS/FAIL rationale', 'GEÇTİ/KALDI gerekçesi')}
             </button>
           </>
         ) : (
@@ -593,19 +614,19 @@ export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = f
               onClick={() => handlePreset("Explain standard")}
               className="text-[9px] font-mono bg-cyan-950/40 hover:bg-cyan-900/60 text-[var(--cyan)] px-2.5 py-1 rounded-full whitespace-nowrap border border-[var(--cyan)]/20 transition-colors shrink-0"
             >
-              📐 Explain standard
+              📐 {t12(language, 'Explain standard', 'Standardı açıkla')}
             </button>
             <button
               onClick={() => handlePreset("Audit calculation")}
               className="text-[9px] font-mono bg-purple-950/40 hover:bg-purple-900/60 text-purple-300 px-2.5 py-1 rounded-full whitespace-nowrap border border-purple-500/20 transition-colors shrink-0"
             >
-              🔍 Audit calculation
+              🔍 {t12(language, 'Audit calculation', 'Hesabı denetle')}
             </button>
             <button
               onClick={() => handlePreset("Check limits")}
               className="text-[9px] font-mono bg-amber-950/40 hover:bg-amber-900/60 text-amber-300 px-2.5 py-1 rounded-full whitespace-nowrap border border-amber-500/20 transition-colors shrink-0"
             >
-              ⚠️ Check limits
+              ⚠️ {t12(language, 'Check limits', 'Sınırları kontrol et')}
             </button>
           </>
         )}
@@ -656,6 +677,7 @@ export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = f
                   index % 2 === 1 ? <strong key={index} className={msg.sender === 'user' ? 'font-black' : (msg.intent?.showSupportButton ? 'text-red-400' : 'text-[var(--cyan)]')}>{part}</strong> : part
                 )}
               </div>
+              {msg.facts && <AegisFactsCard data={msg.facts} language={language} />}
 
               {msg.intent?.actionUrl && (
                 <div className="mt-3 pt-2 border-t border-[var(--line)]">
@@ -680,12 +702,12 @@ export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = f
               {msg.intent && !msg.intent.replyOverride && (
                 <div className="mt-2 pt-2 border-t border-[var(--line)] flex flex-wrap gap-1">
                   {msg.intent.materialType && (
-                    <span className="text-[8px] bg-[var(--bg-2)] text-[var(--muted)] px-1.5 py-0.5 rounded border border-[var(--line)] uppercase">
+                    <span className="text-[9px] bg-[var(--bg-2)] text-[var(--muted)] px-1.5 py-0.5 rounded border border-[var(--line)] uppercase">
                       Mat: {msg.intent.materialType}
                     </span>
                   )}
                   {msg.intent.forceApplied && (
-                    <span className="text-[8px] bg-[var(--bg-2)] text-[var(--muted)] px-1.5 py-0.5 rounded border border-[var(--line)]">
+                    <span className="text-[9px] bg-[var(--bg-2)] text-[var(--muted)] px-1.5 py-0.5 rounded border border-[var(--line)]">
                       Load: {msg.intent.forceApplied}N
                     </span>
                   )}
@@ -706,7 +728,7 @@ export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = f
                 </div>
               )}
 
-              <div suppressHydrationWarning className={`text-[8px] mt-1.5 text-right ${msg.sender === 'user' ? 'text-[var(--accent-ink)]/60' : 'text-[var(--muted)]'}`}>
+              <div suppressHydrationWarning className={`text-[9px] mt-1.5 text-right ${msg.sender === 'user' ? 'text-[var(--accent-ink)]/60' : 'text-[var(--muted)]'}`}>
                 {msg.timestamp}
               </div>
             </div>
@@ -767,8 +789,8 @@ export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = f
           </button>
         </div>
         <div className="flex items-center justify-between mt-2 px-1">
-          <span className="text-[8px] font-mono text-[var(--muted)]">{strings.pressEnter}</span>
-          <span className="text-[8px] font-mono text-[var(--cyan)]/60 flex items-center gap-1">
+          <span className="text-[9px] font-mono text-[var(--muted)]">{strings.pressEnter}</span>
+          <span className="text-[9px] font-mono text-[var(--cyan)]/60 flex items-center gap-1">
             <CheckCircle size={8} /> {strings.activeGovernance}
           </span>
         </div>

@@ -101,7 +101,7 @@ export const LinearEngineRenderer: React.FC<LinearEngineRendererProps> = ({ flow
                 <div className="flex items-center gap-1.5 mr-12 truncate max-w-[25%]">
                     <Layers size={18} className="text-blue-500" />
                     <div className="flex flex-col">
-                        <span className="text-[8px] font-black text-white/30 uppercase tracking-[0.2em]">{flow.id}</span>
+                        <span className="text-[9px] font-black text-white/30 uppercase tracking-[0.2em]">{flow.id}</span>
                         <h1 className="text-sm font-black tracking-tight truncate">{flow.name}</h1>
                     </div>
                 </div>
@@ -163,7 +163,7 @@ export const LinearEngineRenderer: React.FC<LinearEngineRendererProps> = ({ flow
                 </button>
 
                 <div className="flex flex-col items-center">
-                    <div className="text-[8px] font-black text-white/20 uppercase tracking-[0.4em]">Engine Output Verified</div>
+                    <div className="text-[9px] font-black text-white/20 uppercase tracking-[0.4em]">Engine Output Verified</div>
                     <div className="text-[10px] font-bold text-blue-500/50">STEP {currentStepIndex + 1} / {flow.steps.length}</div>
                 </div>
 

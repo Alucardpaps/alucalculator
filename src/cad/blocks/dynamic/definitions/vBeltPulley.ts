@@ -16,24 +16,31 @@
  * - 3D Solids: True multi-groove V-pulley solid
  */
 
-import { Point, CadEntity, createLineEntity, createRectangleEntity, createCircleEntity, createArcEntity } from '../../../kernel/types';
+import { CadEntity, createLineEntity, createCircleEntity, createPolylineEntity } from '../../../kernel/types';
 import { DynamicBlockDef, DynamicGrip, DynamicPart3DDef } from '../types';
+import { ISO4183_GROOVES, vGrooveGeometry, vGrooveRimContour, type VGrooveSection } from '../../../../engines/belts/vGroove';
+import { getDin6885Keyway } from '../../../../engines/math/gear-involute-factory';
 
 export interface VPulleyProfileSpec {
-    lp: number;   // Pitch width (mm)
-    b: number;    // Top width (mm)
-    h: number;    // Groove depth (mm)
+    lp: number;   // Datum width wd (mm)
+    b: number;    // Groove edge height above the datum line, b min (mm)
+    h: number;    // Total groove depth b + h min (mm)
     e: number;    // Groove spacing (mm)
-    f: number;    // Edge margin (mm)
+    f: number;    // Edge distance, f min (mm)
     minDd: number;
 }
 
-export const V_PULLEY_SPECS: Record<string, VPulleyProfileSpec> = {
-    'SPZ': { lp: 8.5,  b: 9.7,  h: 11.0, e: 12.0, f: 8.0,  minDd: 63 },
-    'SPA': { lp: 11.0, b: 12.7, h: 13.8, e: 15.0, f: 10.0, minDd: 90 },
-    'SPB': { lp: 14.0, b: 16.3, h: 17.5, e: 19.0, f: 12.5, minDd: 140 },
-    'SPC': { lp: 19.0, b: 22.0, h: 23.8, e: 25.5, f: 17.0, minDd: 224 }
-};
+/**
+ * Narrow V-belt grooves from ISO 4183:1995 Table 2 (exact kernel: src/engines/belts/vGroove.ts).
+ * Previous values used the BELT top width as b (9.7 / 12.7 / 16.3 / 22) and DIN-catalogue f values;
+ * outside diameter was dd + 0.45·b_top (SPA: dd + 5.7) instead of dd + 2·b min (SPA: dd + 5.5).
+ */
+export const V_PULLEY_SPECS: Record<string, VPulleyProfileSpec> = Object.fromEntries(
+    (['SPZ', 'SPA', 'SPB', 'SPC'] as const).map((k) => {
+        const r = ISO4183_GROOVES[k];
+        return [k, { lp: r.wd, b: r.bMin, h: r.bMin + r.hMin, e: r.e, f: r.fMin, minDd: r.ddMin }];
+    }),
+);
 
 export const DYN_V_BELT_PULLEY: DynamicBlockDef = {
     id: 'dyn_v_belt_pulley',
@@ -42,7 +49,7 @@ export const DYN_V_BELT_PULLEY: DynamicBlockDef = {
     category: 'Mechanical',
     subcategory: 'Gears & Power Transmission',
     subcategoryTr: 'Dişli ve Güç Aktarımı',
-    description: 'AutoCAD-grade dynamic narrow V-belt pulley: SPZ, SPA, SPB, SPC profiles with 1 to 6 grooves, axial section and front views.',
+    description: 'Professional-grade dynamic narrow V-belt pulley: SPZ, SPA, SPB, SPC profiles with 1 to 6 grooves, axial section and front views.',
     descriptionTr: 'DIN 2211 ve ISO 4183 normunda 1-6 kanallı SPZ, SPA, SPB, SPC dar V-kayış kasnakları; eksenel kesit ve ön görünüş.',
     icon: '⚡',
     calculatorRoute: '/belt-drive/',
@@ -126,19 +133,21 @@ export const DYN_V_BELT_PULLEY: DynamicBlockDef = {
         viewMode: 'axial_section'
     },
     generate2D: (params, basePoint = { x: 0, y: 0 }) => {
-        const profKey = String(params.profileType || 'SPA');
-        const spec = V_PULLEY_SPECS[profKey] || V_PULLEY_SPECS['SPA'];
+        const profKey = (String(params.profileType || 'SPA') in V_PULLEY_SPECS ? String(params.profileType || 'SPA') : 'SPA') as VGrooveSection;
+        const spec = V_PULLEY_SPECS[profKey];
         const grooves = Math.max(1, Math.min(6, Math.round(Number(params.grooves) || 2)));
         const dd = Math.max(spec.minDd, Number(params.datumDiameter) || 160);
-        const bore = Math.max(10, Math.min(dd * 0.6, Number(params.boreDiameter) || 28));
+        const g = vGrooveGeometry({ section: profKey, dd, grooves });
+        const bore = Math.max(10, Math.min(g.dr * 0.6, Number(params.boreDiameter) || 28));
         const viewMode = String(params.viewMode || 'axial_section');
 
-        const faceW = (grooves - 1) * spec.e + 2 * spec.f;
-        const da = dd + spec.b * 0.45; // Outside tip diameter
-        const df = dd - (spec.h - spec.b * 0.45) * 2; // Root diameter
-        const radOut = da / 2;
+        const faceW = g.faceWidth;
+        const radOut = g.de / 2;
         const radBore = bore / 2;
-        const radHub = Math.max(bore * 0.85, bore / 2 + 15);
+        // Hub boss: drafting proportion (not standardised), kept inside the groove root.
+        const radHub = Math.min(g.dr / 2 - 4, Math.max(bore * 0.85, bore / 2 + 15));
+        const hubW = faceW + 10;
+        const kw = getDin6885Keyway(bore);
 
         const entities: CadEntity[] = [];
         const layerRims = 'layer-mech';
@@ -148,97 +157,56 @@ export const DYN_V_BELT_PULLEY: DynamicBlockDef = {
         const colorBody = '#3ad0e6';
         const colorGroove = '#fb923c';
         const colorRef = '#64748b';
+        const P = (z: number, r: number) => ({ x: basePoint.x + z, y: basePoint.y + r });
 
         if (viewMode === 'axial_section') {
-            // Shaft Centerline
-            entities.push(createLineEntity(
-                { x: basePoint.x - faceW / 2 - 15, y: basePoint.y },
-                { x: basePoint.x + faceW / 2 + 15, y: basePoint.y },
-                layerRef,
-                colorRef
-            ));
-
-            // Upper Half Rim
-            entities.push(createRectangleEntity(
-                { x: basePoint.x, y: basePoint.y + (radOut + radHub) / 2 },
-                faceW,
-                radOut - radHub,
-                layerRims,
-                colorBody
-            ));
-
-            // Lower Half Rim
-            entities.push(createRectangleEntity(
-                { x: basePoint.x, y: basePoint.y - (radOut + radHub) / 2 },
-                faceW,
-                radOut - radHub,
-                layerRims,
-                colorBody
-            ));
-
-            // Individual V-Grooves (Upper Half notches)
-            for (let i = 0; i < grooves; i++) {
-                const gx = basePoint.x - faceW / 2 + spec.f + i * spec.e;
-                // V-Groove notch line indicators
-                entities.push(createLineEntity(
-                    { x: gx - spec.b / 2, y: basePoint.y + radOut },
-                    { x: gx, y: basePoint.y + radOut - spec.h },
-                    layerGrooves,
-                    colorGroove
-                ));
-                entities.push(createLineEntity(
-                    { x: gx + spec.b / 2, y: basePoint.y + radOut },
-                    { x: gx, y: basePoint.y + radOut - spec.h },
-                    layerGrooves,
-                    colorGroove
-                ));
-                // Lower half V-Grooves
-                entities.push(createLineEntity(
-                    { x: gx - spec.b / 2, y: basePoint.y - radOut },
-                    { x: gx, y: basePoint.y - radOut + spec.h },
-                    layerGrooves,
-                    colorGroove
-                ));
-                entities.push(createLineEntity(
-                    { x: gx + spec.b / 2, y: basePoint.y - radOut },
-                    { x: gx, y: basePoint.y - radOut + spec.h },
-                    layerGrooves,
-                    colorGroove
-                ));
+            // Shaft centre line
+            entities.push(createLineEntity(P(-hubW / 2 - 15, 0), P(hubW / 2 + 15, 0), layerRef, colorRef));
+            for (const sgn of [1, -1]) {
+                // Rim with the exact ISO 4183 grooves (trapezoid to h min, flat bottom), web, hub.
+                const rim = vGrooveRimContour(g).map((p) => P(p.z, sgn * p.r));
+                const web = Math.max(4, Math.min(faceW, 0.35 * faceW + 6));
+                const rimInner = g.dr / 2 - Math.max(4, 0.45 * g.h);
+                const outline = [
+                    ...rim,
+                    P(faceW / 2, sgn * rimInner),
+                    P(web / 2, sgn * rimInner),
+                    P(web / 2, sgn * radHub),
+                    P(hubW / 2, sgn * radHub),
+                    P(hubW / 2, sgn * radBore),
+                    P(-hubW / 2, sgn * radBore),
+                    P(-hubW / 2, sgn * radHub),
+                    P(-web / 2, sgn * radHub),
+                    P(-web / 2, sgn * rimInner),
+                    P(-faceW / 2, sgn * rimInner),
+                ];
+                entities.push(createPolylineEntity(outline, true, layerRims, colorBody));
+                // Datum line (dd) across the grooves
+                entities.push(createLineEntity(P(-faceW / 2, sgn * g.dd / 2), P(faceW / 2, sgn * g.dd / 2), layerGrooves, colorGroove));
             }
-
-            // Central Hub Boss
-            entities.push(createRectangleEntity(
-                { x: basePoint.x, y: basePoint.y + (radHub + radBore) / 2 },
-                faceW + 10,
-                radHub - radBore,
-                layerRims,
-                colorBody
-            ));
-            entities.push(createRectangleEntity(
-                { x: basePoint.x, y: basePoint.y - (radHub + radBore) / 2 },
-                faceW + 10,
-                radHub - radBore,
-                layerRims,
-                colorBody
-            ));
+            // Hub keyseat (DIN 6885-1, hub depth t2) in the upper half
+            entities.push(createPolylineEntity([
+                P(-hubW / 2, radBore), P(-hubW / 2, radBore + kw.depth), P(hubW / 2, radBore + kw.depth), P(hubW / 2, radBore),
+            ], false, layerRims, colorBody));
         } else {
-            // Front Radial View (Concentric Circles)
+            // Front view: outside diameter de, datum diameter dd (reference), groove root, hub, bore
             entities.push(createCircleEntity(basePoint, radOut, layerRims, colorBody));
-            entities.push(createCircleEntity(basePoint, dd / 2, layerRef, colorRef)); // Pitch circle
+            entities.push(createCircleEntity(basePoint, dd / 2, layerRef, colorRef));
+            entities.push(createCircleEntity(basePoint, g.dr / 2, layerGrooves, colorGroove));
             entities.push(createCircleEntity(basePoint, radHub, layerRims, colorBody));
-            entities.push(createCircleEntity(basePoint, radBore, layerRims, colorBody));
-
-            // Standard DIN 6885-1 Keyway notch on bore
-            const keyW = Math.max(4, Math.round(bore * 0.25));
-            const keyH = Math.max(3, Math.round(bore * 0.15));
-            entities.push(createRectangleEntity(
-                { x: basePoint.x, y: basePoint.y + radBore + keyH / 2 },
-                keyW,
-                keyH,
-                layerRims,
-                colorBody
-            ));
+            // Bore with DIN 6885-1 hub keyseat (width b, depth t2 from the bore)
+            const halfB = kw.width / 2;
+            const chord = Math.sqrt(Math.max(0, radBore * radBore - halfB * halfB));
+            const a0 = Math.atan2(chord, halfB); // right edge of the keyseat opening
+            const bore: { x: number; y: number }[] = [];
+            const start = Math.PI - a0, end = a0 + 2 * Math.PI; // bore arc outside the keyseat only
+            for (let i = 0; i <= 48; i++) {
+                const a = start + ((end - start) * i) / 48;
+                bore.push({ x: basePoint.x + radBore * Math.cos(a), y: basePoint.y + radBore * Math.sin(a) });
+            }
+            bore.push({ x: basePoint.x + halfB, y: basePoint.y + radBore + kw.depth });
+            bore.push({ x: basePoint.x - halfB, y: basePoint.y + radBore + kw.depth });
+            entities.push(createPolylineEntity(bore, true, layerRims, colorBody));
         }
 
         return entities;
@@ -263,7 +231,7 @@ export const DYN_V_BELT_PULLEY: DynamicBlockDef = {
                     form: 'v-belt',
                     beltProfile: profKey,
                     grooves,
-                    diameter: dd + spec.b * 0.45,
+                    diameter: dd + 2 * spec.b, // de = dd + 2·b min (ISO 4183)
                     pitchDiameter: dd,
                     bore,
                     depth: faceW

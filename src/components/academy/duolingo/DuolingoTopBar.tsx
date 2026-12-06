@@ -39,7 +39,7 @@ export function DuolingoTopBar() {
         <div>
           <div className="flex items-center gap-2">
             <span className="font-extrabold text-white tracking-wide text-xs sm:text-sm">
-              AluDuolingo
+              AluCAD Academy
             </span>
             <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-gradient-to-r from-amber-500/20 to-orange-500/20 text-amber-300 border border-amber-500/40">
               150 Sections · 10 Units

@@ -1,0 +1,22 @@
+{
+    "id": "alucalc.civil.accessible-ramp",
+    "version": "1.0.0",
+    "type": "accessible-ramp",
+    "category": "civil",
+    "title": "Accessible Ramp Slope & Landing Solver (NEW-011)",
+    "description": "Deterministic accessible ramp slope, run segmentation, landing, handrail, and curb compliance solver supporting US ADA 2010 §405, TR TS 9111:2011 / PAİY Md. 33, and DE DIN 18040-1:2010.",
+    "icon": "Accessibility",
+    "defaultSize": {
+        "width": 960,
+        "height": 740
+    },
+    "capabilities": [
+        "ramp-geometry",
+        "code-verification"
+    ],
+    "permissions": [
+        "project.read"
+    ],
+    "engineVersionRequired": ">=1.0.0",
+    "author": "AluCalc Engineering OS"
+}

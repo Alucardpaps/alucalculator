@@ -61,7 +61,7 @@ export function SigmaNestReportModal({
             {onDownloadMpg && (
               <button
                 onClick={onDownloadMpg}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono font-medium rounded bg-[var(--cyan)] text-[var(--bg-0)] hover:bg-[var(--cyan)] transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono font-medium rounded bg-[var(--cyan)] text-[var(--accent-ink)] hover:bg-[var(--cyan)] transition-colors"
                 title="ESSI CNC Hareket Programı (.MPG) İndir"
               >
                 <Download className="w-3.5 h-3.5" />

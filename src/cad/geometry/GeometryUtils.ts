@@ -85,6 +85,8 @@ export function distanceToEntity(point: Point, entity: CadEntity): number {
             return Math.min(distance(point, pStart), distance(point, pEnd));
         }
         case 'POLYLINE':
+            // arc (bulge) segments: exact curve through the shared primitive path
+            if (geom.bulges?.some((b) => b)) return distanceToPrimitives(point, geometryPrimitives(geom));
             // Min distance to any segment
             let minDist = Infinity;
             const vertices = geom.vertices;
@@ -185,6 +187,8 @@ export function offsetEntity(
             );
         }
         else if (geom.type === 'POLYLINE') {
+            // arc (bulge) segments are not offset here — the caller reports "cannot offset"
+            if (geom.bulges?.some((b) => Math.abs(b) > 1e-12)) return null;
             // Simple polyline offset
             const vertices = geom.vertices;
             const len = vertices.length;

@@ -199,7 +199,7 @@ export function SurfaceCutModal({ isOpen, onClose, selectedPart }: SurfaceCutMod
               type="button"
               onClick={resetPosition}
               className="p-1.5 rounded-xl text-slate-400 hover:text-cyan-400 hover:bg-white/10 transition-colors"
-              title="Konumu Sıfırla"
+              title={t12(language, 'Reset position', 'Konumu Sıfırla')}
             >
               <RotateCcw size={14} />
             </button>
@@ -255,7 +255,7 @@ export function SurfaceCutModal({ isOpen, onClose, selectedPart }: SurfaceCutMod
 
           {cutType === 'circle' && (
             <div>
-              <label className="text-[9px] text-slate-400 block mb-1">Havuz Çapı Ø (mm)</label>
+              <label className="text-[9px] text-slate-400 block mb-1">{t12(language, 'Pocket diameter Ø (mm)', 'Havuz Çapı Ø (mm)')}</label>
               <input type="number" value={cutDiameter} onChange={(e) => setCutDiameter(Number(e.target.value))} className="w-full p-2 rounded-xl bg-black/80 border border-cyan-500/30 text-cyan-300 font-bold text-center" />
             </div>
           )}
@@ -267,7 +267,7 @@ export function SurfaceCutModal({ isOpen, onClose, selectedPart }: SurfaceCutMod
                 <input type="number" value={slotLength} onChange={(e) => setSlotLength(Number(e.target.value))} className="w-full p-2 rounded-xl bg-black/80 border border-white/10 text-white font-bold text-center" />
               </div>
               <div>
-                <label className="text-[9px] text-slate-400 block mb-1">Kanal Genişliği (mm)</label>
+                <label className="text-[9px] text-slate-400 block mb-1">{t12(language, 'Slot width (mm)', 'Kanal Genişliği (mm)')}</label>
                 <input type="number" value={slotWidth} onChange={(e) => setSlotWidth(Number(e.target.value))} className="w-full p-2 rounded-xl bg-black/80 border border-white/10 text-white font-bold text-center" />
               </div>
             </div>
@@ -312,7 +312,7 @@ export function SurfaceCutModal({ isOpen, onClose, selectedPart }: SurfaceCutMod
               <input type="number" value={offsetY} onChange={(e) => setOffsetY(Number(e.target.value))} className="w-full p-2 rounded-xl bg-black/80 border border-white/10 text-white font-bold text-center" />
             </div>
             <div>
-              <label className="text-[9px] text-slate-400 block mb-1">Dönme Açısı θ (°)</label>
+              <label className="text-[9px] text-slate-400 block mb-1">{t12(language, 'Rotation angle θ (°)', 'Dönme Açısı θ (°)')}</label>
               <input type="number" value={cutAngle} onChange={(e) => setCutAngle(Number(e.target.value))} className="w-full p-2 rounded-xl bg-black/80 border border-white/10 text-white font-bold text-center" />
             </div>
           </div>

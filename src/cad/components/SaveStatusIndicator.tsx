@@ -12,9 +12,12 @@ import { Save, FolderOpen, HardDrive, CheckCircle2, AlertCircle, RefreshCw, File
 import { autoSaveManager } from '../persistence/autoSaveManager';
 import { AutoSaveState } from '../persistence/types';
 import { isFileSystemAccessSupported } from '../persistence/localFileSystem';
+import { useI18nStore } from '@/store/i18nStore';
+import { t12, t12f } from '@/locales/t12';
 
 /** compact: show only the status dot and the save button below the 2xl breakpoint */
 export function SaveStatusIndicator({ compact = false }: { compact?: boolean } = {}) {
+    const language = useI18nStore((s) => s.language);
     const [saveState, setSaveState] = useState<AutoSaveState>(autoSaveManager.getState());
     const [showMenu, setShowMenu] = useState(false);
     const [recoveryNotice, setRecoveryNotice] = useState<{
@@ -125,8 +128,8 @@ export function SaveStatusIndicator({ compact = false }: { compact?: boolean } =
                 }`}
                 title={
                     isPcFile
-                        ? `Yerel PC Dosyası: ${saveState.activeFileName}\nSon senkronizasyon: ${formatTime(saveState.lastSavedTimestamp)}`
-                        : `Tarayıcı Yerel Hafızasında Otomatik Kaydedildi (IndexedDB)\nSon kayıt: ${formatTime(saveState.lastSavedTimestamp)}`
+                        ? t12f(language, 'Local PC file: {file}\nLast sync: {time}', 'Yerel PC Dosyası: {file}\nSon senkronizasyon: {time}', { file: saveState.activeFileName ?? '', time: formatTime(saveState.lastSavedTimestamp) })
+                        : t12f(language, 'Auto-saved in browser local storage (IndexedDB)\nLast save: {time}', 'Tarayıcı Yerel Hafızasında Otomatik Kaydedildi (IndexedDB)\nSon kayıt: {time}', { time: formatTime(saveState.lastSavedTimestamp) })
                 }
             >
                 {/* Live Status Indicator Dot/Icon */}
@@ -141,10 +144,10 @@ export function SaveStatusIndicator({ compact = false }: { compact?: boolean } =
                 {/* Status Text */}
                 <span className={`truncate max-w-[120px] sm:max-w-[160px] ${compact ? 'hidden 2xl:inline' : ''}`}>
                     {saveState.status === 'saving'
-                        ? 'Kaydediliyor...'
+                        ? t12(language, 'Saving...', 'Kaydediliyor...')
                         : isPcFile
                         ? saveState.activeFileName
-                        : 'Oto-Kayıt: Güvende'}
+                        : t12(language, 'Auto-save: safe', 'Oto-Kayıt: Güvende')}
                 </span>
 
                 <span className="text-[9px] text-slate-400 opacity-60 group-hover:opacity-100">▼</span>
@@ -155,10 +158,10 @@ export function SaveStatusIndicator({ compact = false }: { compact?: boolean } =
                 type="button"
                 onClick={handleQuickSave}
                 className="flex items-center gap-1 px-2 py-1 rounded-[var(--radius-s)] bg-slate-800/80 hover:bg-cyan-950/60 border border-slate-700 hover:border-cyan-500/50 text-slate-200 hover:text-cyan-300 text-[10px] font-bold transition cursor-pointer"
-                title="Yerel PC'ye Kaydet (Ctrl+S)"
+                title={t12(language, 'Save to local PC (Ctrl+S)', "Yerel PC'ye Kaydet (Ctrl+S)")}
             >
                 <Save className="w-3 h-3" />
-                <span className="hidden sm:inline">Kaydet</span>
+                <span className="hidden sm:inline">{t12(language, 'Save', 'Kaydet')}</span>
             </button>
 
             {/* Dropdown Menu for Save As / Open / Disk Info */}
@@ -168,18 +171,18 @@ export function SaveStatusIndicator({ compact = false }: { compact?: boolean } =
                     <div className="absolute top-8 left-0 z-50 w-72 p-2 rounded-[var(--radius-m)] bg-[var(--bg-1)]/98 border border-[var(--line)] shadow-2xl text-white font-mono text-[11px] animate-in fade-in duration-100">
                         <div className="px-2 py-1.5 mb-1.5 border-b border-[var(--line)]">
                             <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--alu)]">
-                                Çizim Kayıt & Güvenlik Durumu
+                                {t12(language, 'Drawing save & safety status', 'Çizim Kayıt & Güvenlik Durumu')}
                             </div>
                             <div className="text-[10px] text-slate-400 mt-0.5">
                                 {isPcFile ? (
-                                    <span className="text-cyan-300 font-semibold">📁 Yerel PC: {saveState.activeFileName}</span>
+                                    <span className="text-cyan-300 font-semibold">📁 {t12(language, 'Local PC', 'Yerel PC')}: {saveState.activeFileName}</span>
                                 ) : (
-                                    <span className="text-emerald-400 font-semibold">🛡️ Tarayıcı Güvenli Belleğinde (Kayıp Olmaz)</span>
+                                    <span className="text-emerald-400 font-semibold">{t12(language, '🛡️ In secure browser storage (nothing is lost)', '🛡️ Tarayıcı Güvenli Belleğinde (Kayıp Olmaz)')}</span>
                                 )}
                             </div>
                             {saveState.lastSavedTimestamp && (
                                 <div className="text-[9px] text-slate-500 mt-0.5">
-                                    Son Kayıt: {formatTime(saveState.lastSavedTimestamp)}
+                                    {t12(language, 'Last save', 'Son Kayıt')}: {formatTime(saveState.lastSavedTimestamp)}
                                 </div>
                             )}
                         </div>
@@ -192,7 +195,7 @@ export function SaveStatusIndicator({ compact = false }: { compact?: boolean } =
                             >
                                 <span className="flex items-center gap-2">
                                     <Save className="w-3.5 h-3.5 text-cyan-400" />
-                                    <span>Kaydet</span>
+                                    <span>{t12(language, 'Save', 'Kaydet')}</span>
                                 </span>
                                 <kbd className="text-[9px] bg-slate-900 border border-slate-700 px-1.5 py-0.5 rounded text-slate-400">Ctrl+S</kbd>
                             </button>
@@ -204,7 +207,7 @@ export function SaveStatusIndicator({ compact = false }: { compact?: boolean } =
                             >
                                 <span className="flex items-center gap-2">
                                     <HardDrive className="w-3.5 h-3.5 text-amber-400" />
-                                    <span>Farklı Kaydet (Yerel PC)...</span>
+                                    <span>{t12(language, 'Save as (local PC)...', 'Farklı Kaydet (Yerel PC)...')}</span>
                                 </span>
                                 <kbd className="text-[9px] bg-slate-900 border border-slate-700 px-1.5 py-0.5 rounded text-slate-400">Ctrl+Shift+S</kbd>
                             </button>
@@ -216,7 +219,7 @@ export function SaveStatusIndicator({ compact = false }: { compact?: boolean } =
                             >
                                 <span className="flex items-center gap-2">
                                     <FolderOpen className="w-3.5 h-3.5 text-emerald-400" />
-                                    <span>Yerel PC'den Dosya Aç...</span>
+                                    <span>{t12(language, 'Open file from local PC...', "Yerel PC'den Dosya Aç...")}</span>
                                 </span>
                                 <kbd className="text-[9px] bg-slate-900 border border-slate-700 px-1.5 py-0.5 rounded text-slate-400">Ctrl+O</kbd>
                             </button>
@@ -224,9 +227,9 @@ export function SaveStatusIndicator({ compact = false }: { compact?: boolean } =
 
                         <div className="mt-2 pt-1.5 border-t border-[var(--line)] text-[9px] text-slate-500 px-1">
                             {isFileSystemAccessSupported() ? (
-                                <span>⚡ Yerel Dosya Sistemi API'si aktif: Seçtiğiniz klasöre doğrudan yazar.</span>
+                                <span>{t12(language, '⚡ Local File System API active: writes straight to the folder you choose.', "⚡ Yerel Dosya Sistemi API'si aktif: Seçtiğiniz klasöre doğrudan yazar.")}</span>
                             ) : (
-                                <span>📥 İndirme yöntemi ile yerel diske aktarılır.</span>
+                                <span>{t12(language, '📥 Saved to the local disk as a download.', '📥 İndirme yöntemi ile yerel diske aktarılır.')}</span>
                             )}
                         </div>
                     </div>
@@ -239,8 +242,8 @@ export function SaveStatusIndicator({ compact = false }: { compact?: boolean } =
                     <div className="flex items-center gap-2">
                         <span className="text-base">🔄</span>
                         <div>
-                            <span className="font-bold text-cyan-300">Önceki oturumunuz bulundu: </span>
-                            <span className="text-slate-300">{recoveryNotice.entityCount} nesne ({formatTime(recoveryNotice.timestamp)})</span>
+                            <span className="font-bold text-cyan-300">{t12(language, 'Previous session found: ', 'Önceki oturumunuz bulundu: ')}</span>
+                            <span className="text-slate-300">{t12f(language, '{n} objects ({time})', '{n} nesne ({time})', { n: recoveryNotice.entityCount, time: formatTime(recoveryNotice.timestamp) })}</span>
                         </div>
                     </div>
 
@@ -250,14 +253,14 @@ export function SaveStatusIndicator({ compact = false }: { compact?: boolean } =
                             onClick={handleRestoreRecovery}
                             className="px-2.5 py-1 rounded bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-[10px] transition cursor-pointer shadow-sm"
                         >
-                            Geri Yükle
+                            {t12(language, 'Restore', 'Geri Yükle')}
                         </button>
                         <button
                             type="button"
                             onClick={handleDismissRecovery}
                             className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white font-bold text-[10px] transition cursor-pointer"
                         >
-                            Yeni Başlat
+                            {t12(language, 'Start fresh', 'Yeni Başlat')}
                         </button>
                     </div>
                 </div>

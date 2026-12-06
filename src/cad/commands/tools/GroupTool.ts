@@ -13,7 +13,7 @@ export class GroupTool extends BaseCommand {
         if (store.selectedIds.length >= 2) {
             const gid = store.groupSelectedEntities();
             if (gid) {
-                this.setPrompt(`Group created (${store.selectedIds.length} entities bound).`);
+                this.setPrompt('Group created ({n} entities bound).', { n: store.selectedIds.length });
             }
             this.finish();
         } else {
@@ -27,7 +27,7 @@ export class GroupTool extends BaseCommand {
             if (store.selectedIds.length >= 2) {
                 const gid = store.groupSelectedEntities();
                 if (gid) {
-                    this.setPrompt(`Group created (${store.selectedIds.length} entities bound).`);
+                    this.setPrompt('Group created ({n} entities bound).', { n: store.selectedIds.length });
                 }
             } else {
                 this.setPrompt('Need at least 2 entities to create a group.');
@@ -42,7 +42,7 @@ export class GroupTool extends BaseCommand {
         if (entity) {
             selectEntity(entity.id, true);
             const count = selectedIds.includes(entity.id) ? selectedIds.length : selectedIds.length + 1;
-            this.setPrompt(`${count} entities selected. Press Enter to group:`);
+            this.setPrompt('{n} entities selected. Press Enter to group:', { n: count });
         }
     }
 }

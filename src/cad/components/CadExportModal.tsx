@@ -10,17 +10,18 @@
  */
 
 import React, { useState, useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useCadStore } from '../store/cadStore';
 import { flattenPrimitive, geometryPrimitives, primitiveBounds } from '../kernel/primitives';
 import { isLayerShown } from '../kernel/layers';
 import { generateDXF } from '../dxf/DxfGenerator';
-import { generatePDF } from '../export/PdfGenerator';
+import { generatePDF, type PdfPaperSize } from '../export/PdfGenerator';
 import { generateSVG } from '../export/SvgGenerator';
 import { generateGcode } from '../export/GcodeGenerator';
 import { CrossModuleBridge } from '@/system/crossModuleBridge';
 import { useI18nStore } from '@/store/i18nStore';
 import { getCadTranslations } from '@/locales/cadTranslations';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import {
     X,
     Download,
@@ -36,6 +37,7 @@ import {
     Image,
     Columns3
 } from 'lucide-react';
+import { modalScrimClass, modalPanelClass, modalHeaderClass, modalIconTileClass, modalTitleClass, modalBadgeClass, modalSubtitleClass, iconButtonClass } from '@/components/ui/ModalShell';
 
 interface CadExportModalProps {
     isOpen: boolean;
@@ -46,7 +48,7 @@ interface CadExportModalProps {
 type ExportFormat = 'PDF' | 'DXF' | 'SVG' | 'GCODE' | 'JSON' | 'IMAGE';
 
 export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadExportModalProps) {
-    const { entities, layers, units: cadUnits } = useCadStore();
+    const { entities, layers, units: cadUnits } = useCadStore(useShallow((s) => ({ entities: s.entities, layers: s.layers, units: s.units })));
     const language = useI18nStore((s) => s.language);
     const tCad = useMemo(() => getCadTranslations(language), [language]);
     const [format, setFormat] = useState<ExportFormat>(initialFormat);
@@ -67,9 +69,10 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
     // FORMAT SPECIFIC CONFIG
     // ─────────────────────────────────────────────────────────────
     // PDF Config
-    const [paperSize, setPaperSize] = useState<'A4' | 'A3' | 'A2' | 'A1'>('A4');
+    const [paperSize, setPaperSize] = useState<PdfPaperSize>('A4');
     const [orientation, setOrientation] = useState<'LANDSCAPE' | 'PORTRAIT'>('LANDSCAPE');
-    const [scale, setScale] = useState<'FIT' | '1:1' | '1:2' | '1:5' | '1:10' | '2:1'>('FIT');
+    const [scale, setScale] = useState<string>('FIT');
+    const [svgScale, setSvgScale] = useState<string>('NONE');
     const [colorMode, setColorMode] = useState<'MONOCHROME' | 'COLOR'>('MONOCHROME');
     const [showTitleBlock, setShowTitleBlock] = useState(true);
 
@@ -156,7 +159,8 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
                         material,
                         designer,
                         company,
-                        scale,
+                        // FIT on a roll picks a standard scale itself; let the plotter write it
+                        scale: scale === 'FIT' ? undefined : scale,
                     }
                 });
                 downloadBlob(new Blob([pdfBytes as any], { type: 'application/pdf' }), `${safeName}_${drawingNumber}.pdf`);
@@ -183,6 +187,7 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
                     material,
                     author: designer,
                     company,
+                    scale: svgScale === 'NONE' ? undefined : svgScale,
                 });
                 downloadBlob(new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' }), `${safeName}_vector.svg`);
                 setExportSuccess('Scalable Vector Graphic (SVG) downloaded');
@@ -248,30 +253,30 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 animate-in fade-in select-none font-mono">
-            <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-xl border border-[var(--line)] bg-[var(--bg-1)] shadow-2xl overflow-hidden text-[var(--ink)]">
+        <div className={`${modalScrimClass} animate-in fade-in select-none font-mono`}>
+            <div className={`${modalPanelClass} relative w-full max-w-4xl max-h-[92vh]`}>
                 
                 {/* ─── HEADER BAR ─── */}
-                <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--line)] bg-[var(--bg-0)]">
+                <div className={modalHeaderClass}>
                     <div className="flex items-center gap-3">
-                        <div className="p-1.5 rounded-lg bg-[var(--cyan)]/15 text-[var(--cyan)] border border-[var(--cyan)]/30">
+                        <div className={modalIconTileClass}>
                             <Download size={18} />
                         </div>
                         <div>
-                            <h2 className="text-sm font-bold tracking-wider text-[var(--ink)] flex items-center gap-2">
+                            <h2 className={modalTitleClass}>
                                 {t12(language, 'ALUCAD EXPORT CENTER', 'ALUCAD DIŞA AKTARMA MERKEZİ')}
-                                <span className="px-2 py-0.5 rounded text-[10px] bg-[var(--line-strong)] text-[var(--cyan)] border border-[var(--cyan)]/40">
+                                <span className={modalBadgeClass}>
                                     ISO / DIN / CAM
                                 </span>
                             </h2>
-                            <p className="text-[11px] text-[var(--alu-dim)]">
+                            <p className={modalSubtitleClass}>
                                 {tCad.exportModal.subtitle}
                             </p>
                         </div>
                     </div>
                     <button
                         onClick={onClose}
-                        className="p-1.5 rounded-lg hover:bg-white/10 text-[var(--alu-dim)] hover:text-white transition-all"
+                        className={iconButtonClass}
                         title={tCad.exportModal.cancelBtn}
                     >
                         <X size={18} />
@@ -539,6 +544,10 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
                                             <option value="A3">A3 (297 × 420 mm)</option>
                                             <option value="A2">A2 (420 × 594 mm)</option>
                                             <option value="A1">A1 (594 × 841 mm)</option>
+                                            <option value="A0">A0 (841 × 1189 mm)</option>
+                                            <option value="ROLL_A1">{t12(language, 'A1 roll (594 mm wide, length to fit)', 'A1 rulo (594 mm en, boy çizime göre)')}</option>
+                                            <option value="ROLL_A0">{t12(language, 'A0 roll (841 mm wide, length to fit)', 'A0 rulo (841 mm en, boy çizime göre)')}</option>
+                                            <option value="ROLL_914">{t12(language, '36" roll (914 mm wide, length to fit)', '36" rulo (914 mm en, boy çizime göre)')}</option>
                                         </select>
                                     </div>
 
@@ -566,10 +575,21 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
                                             <option value="1:2">1:2 ({t12(language, 'Half Scale 50%', 'Yarı Boyut 50%')})</option>
                                             <option value="1:5">1:5 (20%)</option>
                                             <option value="1:10">1:10 (10%)</option>
+                                            <option value="1:20">1:20</option>
+                                            <option value="1:50">1:50</option>
+                                            <option value="1:100">1:100</option>
+                                            <option value="1:200">1:200</option>
+                                            <option value="1:500">1:500</option>
                                             <option value="2:1">2:1 ({t12(language, 'Enlarged 200%', 'Büyütme 200%')})</option>
                                         </select>
                                     </div>
                                 </div>
+
+                                <p className="text-[10px] leading-snug text-[var(--muted)]">
+                                    {paperSize.startsWith('ROLL')
+                                        ? t12(language, 'Roll plot: the sheet is as long as the drawing at the chosen scale (Fit picks the largest standard scale across the roll). Drawings longer than about 5 m are split into consecutive segments with match lines.', "Rulo çıktı: pafta boyu seçilen ölçekte çizim kadar uzar (Sığdır, rulo enine sığan en büyük standart ölçeği seçer). Yaklaşık 5 m'den uzun çizimler eşleşme çizgili ardışık parçalara bölünür.")
+                                        : t12(language, 'A fixed scale that does not fit the sheet is tiled over several pages with 10 mm overlap and match lines.', 'Paftaya sığmayan sabit ölçek, 10 mm bindirmeli ve eşleşme çizgili birden çok sayfaya bölünür.')}
+                                </p>
 
                                 <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-[var(--line)] text-xs">
                                     <label className="flex items-center gap-2 cursor-pointer">
@@ -600,7 +620,7 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
                                             onClick={() => setColorMode('COLOR')}
                                             className={`px-2 py-0.5 rounded text-[10px] ${
                                                 colorMode === 'COLOR'
-                                                    ? 'bg-[var(--cyan)] text-black font-bold'
+                                                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold'
                                                     : 'bg-[var(--bg-0)] text-[var(--alu-dim)]'
                                             }`}
                                         >
@@ -682,6 +702,20 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
                                         >
                                             <option value="dark">{t12(language, 'Dark Chassis (#07090e)', 'Koyu Şase (#07090e)')}</option>
                                             <option value="light">{t12(language, 'White Blueprint Sheet (#ffffff)', 'Beyaz Teknik Resim Kağıdı (#ffffff)')}</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-[10px] text-[var(--alu-dim)] mb-1">{t12(language, 'PRINT SCALE', 'BASKI ÖLÇEĞİ')}</label>
+                                        <select
+                                            value={svgScale}
+                                            onChange={(e) => setSvgScale(e.target.value)}
+                                            className="w-full px-2.5 py-1.5 rounded bg-[var(--bg-0)] border border-[var(--line)] text-[var(--ink)] focus:border-[var(--cyan)] focus:outline-none"
+                                        >
+                                            <option value="NONE">{t12(language, 'Drawing units (1 unit = 1 mm)', 'Çizim birimi (1 birim = 1 mm)')}</option>
+                                            {['1:1', '1:2', '1:5', '1:10', '1:20', '1:50', '1:100', '1:200', '1:500'].map((v) => (
+                                                <option key={v} value={v}>{v} {t12(language, '(true paper size)', '(gerçek kağıt boyu)')}</option>
+                                            ))}
                                         </select>
                                     </div>
 
@@ -807,7 +841,7 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
                                 type="button"
                                 onClick={handleDownload}
                                 disabled={isExporting}
-                                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[var(--cyan)] to-[#0ea5e9] text-[var(--bg-0)] font-black text-xs uppercase tracking-widest hover:brightness-110 active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[var(--cyan)] to-[var(--cyan)] text-[var(--bg-0)] font-black text-xs uppercase tracking-widest hover:brightness-110 active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                             >
                                 {isExporting ? (
                                     <>
@@ -817,7 +851,7 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
                                 ) : (
                                     <>
                                         <Download size={16} />
-                                        <span>{t12(language, `GENERATE & DOWNLOAD ${format}`, `${format} DOSYASINI OLUŞTUR & İNDİR`)}</span>
+                                        <span>{t12f(language, 'GENERATE & DOWNLOAD {format}', '{format} DOSYASINI OLUŞTUR & İNDİR', { format })}</span>
                                     </>
                                 )}
                             </button>

@@ -24,7 +24,7 @@ export const DYN_PARKING_BAY: DynamicBlockDef = {
     category: 'Civil',
     subcategory: 'Vehicles & Site Planning',
     subcategoryTr: 'Vaziyet Planı ve Otopark',
-    description: 'AutoCAD-grade dynamic parking bay: 90°, 60°, 45° angles, accessible bays, and linear array grip to multiply bays.',
+    description: 'Professional-grade dynamic parking bay: 90°, 60°, 45° angles, accessible bays, and linear array grip to multiply bays.',
     descriptionTr: '90° dik, 60° ve 45° açılı park yerleri, engelli araç parkı ve araç sayısı arttıkça kendini çoğaltan dinamik dizi.',
     icon: '🚗',
     citation: {

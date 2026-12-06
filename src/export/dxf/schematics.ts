@@ -502,12 +502,14 @@ export function beltDriveDxf(input: {
     d2: number;
     C: number;
     belts?: number;
+    /** ISO 4183 groove section (default SPA) — sets the rim diameter de = dd + 2·b. */
+    section?: string;
 }): string {
     const r1 = input.d1 / 2;
     const r2 = input.d2 / 2;
     const C = input.C;
-    const p1 = calculatePulleySpecs({ type: 'v-belt', datumDiameter: input.d1 });
-    const p2 = calculatePulleySpecs({ type: 'v-belt', datumDiameter: input.d2 });
+    const p1 = calculatePulleySpecs({ type: 'v-belt', datumDiameter: input.d1, beltSection: input.section });
+    const p2 = calculatePulleySpecs({ type: 'v-belt', datumDiameter: input.d2, beltSection: input.section });
     const dxf = new DxfWriter();
     dxf.addCircle(0, 0, r1, 'PITCH_CIRCLE');
     dxf.addCircle(C, 0, r2, 'PITCH_CIRCLE');

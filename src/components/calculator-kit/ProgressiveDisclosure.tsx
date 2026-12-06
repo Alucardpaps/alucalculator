@@ -52,7 +52,7 @@ export const ProgressiveDisclosure: React.FC<ProgressiveDisclosureProps> = ({
                       ? 'border-[var(--cyan)]/40 bg-[var(--cyan)]/10 text-[var(--cyan)]'
                       : section.id === 'assembly'
                       ? 'border-[var(--std)]/40 bg-[var(--std)]/10 text-[var(--std)]'
-                      : 'border-[var(--alu-dim)]/40 bg-[#8a96a6]/10 text-[var(--alu-dim)]'
+                      : 'border-[var(--alu-dim)]/40 bg-[var(--alu-dim)]/10 text-[var(--alu-dim)]'
                   }`}
                 >
                   {section.kicker}

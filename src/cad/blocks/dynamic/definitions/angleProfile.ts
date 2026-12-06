@@ -57,7 +57,7 @@ export const DYN_ANGLE_PROFILE: DynamicBlockDef = {
     category: 'Structural',
     subcategory: 'Angles & Channels',
     subcategoryTr: 'Köşebentler ve Çelik Profiller',
-    description: 'AutoCAD-grade dynamic equal and unequal structural angles with exact corner fillets, center of gravity cx/cy, section, and 3D extrusion.',
+    description: 'Professional-grade dynamic equal and unequal structural angles with exact corner fillets, center of gravity cx/cy, section, and 3D extrusion.',
     descriptionTr: 'DIN EN 10056 ve ISO 657-1 normunda eşit ve çeşitkenar köşebent profiller; iç kavisler, ağırlık merkezi ve sehim hesabı.',
     icon: '📐',
     calculatorRoute: '/calculators/beam-deflection/',

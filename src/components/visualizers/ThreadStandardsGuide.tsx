@@ -1,4 +1,5 @@
 'use client';
+import { taperAngleLabels } from '@/lib/fastener/taperAngle';
 
 import React, { useState, useRef } from 'react';
 import {
@@ -680,7 +681,7 @@ export const ThreadStandardsGuide: React.FC<ThreadStandardsGuideProps> = ({
 
                                 {/* 1:16 taper callout */}
                                 <line x1="190" y1="90" x2="280" y2="83" stroke="var(--warn, #fbbf24)" strokeWidth="1.2" />
-                                <text x="235" y="105" textAnchor="middle" fill="var(--warn, #fbbf24)" fontSize="10.5" fontWeight="800">{t12(language, 'Taper Angle 1:16 (1°47\')', 'Konik Eğim 1:16 (1°47\')')}</text>
+                                <text x="235" y="105" textAnchor="middle" fill="var(--warn, #fbbf24)" fontSize="10.5" fontWeight="800">{taperAngleLabels(1 / 16, language).chip}</text>
 
                                 <text x="190" y="235" textAnchor="middle" fill="var(--ok, #10b981)" fontSize="11" fontWeight="800">{t12(language, 'Sealing Principle:', 'Sızdırmazlık Prensibi:')}</text>
                                 <text x="190" y="250" textAnchor="middle" fill="var(--ink, #f8fafc)" fontSize="10">{t12(language, 'Thread crests and roots lock by axial wedging.', 'Diş kret ve kökleri eksenel sıkışmayla kilitlenir.')}</text>
@@ -871,7 +872,7 @@ export const ThreadStandardsGuide: React.FC<ThreadStandardsGuideProps> = ({
                                     <ArrowLeftRight size={16} className="text-sky-400" />
                                     <span>{t12(language, 'Male & Female Thread Assembly Engagement & Fit Analysis (ISO 965 Fit)', 'Erkek ve Dişi Diş Montaj Kavraması & Boşluk Analizi (ISO 965 Fit)')}</span>
                                 </h4>
-                                <p className="text-[11.5px] text-slate-400">
+                                <p className="text-[12px] text-slate-400">
                                     {t12(language, 'Under tensile preload, active load flanks bear in compression. Crest and root gaps (c) prevent jamming.', 'Civata çekme yükü altındayken aktif taşıyıcı yan yüzeyler (load flank) basma teması yapar. Kret ve köklerde sıkışmayı önleyen radyal boşluk (c) kalır.')}
                                 </p>
                             </div>

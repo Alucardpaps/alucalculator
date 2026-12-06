@@ -283,7 +283,7 @@ export function DuolingoLearningPath({ departments, onSwitchToCurriculum }: Prop
               </span>
             </div>
             <div className="text-[11px] font-mono text-emerald-300/80 mt-0.5">
-              100+ units · Duolingo-style · 12 langs
+              100+ units · gamified learning path · 12 langs
             </div>
           </div>
         </div>
@@ -318,7 +318,7 @@ export function DuolingoLearningPath({ departments, onSwitchToCurriculum }: Prop
               AEGIS GAMIFIED PRACTICE PATH
             </span>
             <span className="px-2 py-0.5 rounded bg-emerald-500 text-black text-[9px] font-black uppercase tracking-wider">
-              DUOLINGO MODE
+              LEARNING PATH
             </span>
           </div>
           <div className="text-[11px] font-mono text-slate-400 mt-0.5">
@@ -490,21 +490,21 @@ export function DuolingoLearningPath({ departments, onSwitchToCurriculum }: Prop
                 <div className="flex items-center justify-center gap-1 text-amber-400 text-xs font-black">
                   <Flame size={13} /> {streak}
                 </div>
-                <div className="text-[8px] font-mono text-slate-500 uppercase mt-0.5">STREAK (DAYS)</div>
+                <div className="text-[9px] font-mono text-slate-500 uppercase mt-0.5">STREAK (DAYS)</div>
               </div>
 
               <div className="p-2.5 rounded-xl bg-black/40 border border-white/5 text-center">
                 <div className="flex items-center justify-center gap-1 text-rose-400 text-xs font-black">
                   <Heart size={13} className="fill-rose-500" /> {hearts}/{maxHearts}
                 </div>
-                <div className="text-[8px] font-mono text-slate-500 uppercase mt-0.5">HEARTS</div>
+                <div className="text-[9px] font-mono text-slate-500 uppercase mt-0.5">HEARTS</div>
               </div>
 
               <div className="p-2.5 rounded-xl bg-black/40 border border-white/5 text-center">
                 <div className="flex items-center justify-center gap-1 text-amber-300 text-xs font-black">
                   <Star size={13} className="fill-amber-400" /> {xp}
                 </div>
-                <div className="text-[8px] font-mono text-slate-500 uppercase mt-0.5">XP</div>
+                <div className="text-[9px] font-mono text-slate-500 uppercase mt-0.5">XP</div>
               </div>
             </div>
 

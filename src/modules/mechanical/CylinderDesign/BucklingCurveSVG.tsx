@@ -121,7 +121,7 @@ export function BucklingCurveSVG({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-1.5 text-xs">
                 <div className="flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-[var(--cyan)] " />
-                    <span className="font-bold text-white uppercase tracking-wider">
+                    <span className="font-bold text-[var(--ink)] uppercase tracking-wider">
                         {t12(language, 'Euler & Tetmajer Buckling Characteristic', 'Euler & Tetmajer Burkulma Karakteristiği')}
                     </span>
                     <span className="text-[10px] px-1.5 py-0.2 rounded bg-[var(--std)]/15 text-[var(--std)] border border-[var(--std)]/30">
@@ -361,7 +361,7 @@ export function BucklingCurveSVG({
                         {bucklingRegime === 'euler_elastic' 
                             ? t12(language, 'In Euler elastic buckling regime', 'Euler elastik burkulma rejiminde') 
                             : t12(language, 'In Tetmajer inelastic buckling regime', 'Tetmajer plastik burkulma rejiminde')}
-                        {', '}Lk = <strong className="text-white">{bucklingLengthLk} mm</strong>
+                        {', '}Lk = <strong className="text-[var(--ink)]">{bucklingLengthLk} mm</strong>
                     </span>
                 </div>
             </div>

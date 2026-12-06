@@ -128,7 +128,7 @@ export const MassPropertiesHUD: React.FC<MassPropertiesHUDProps> = ({
       {/* Real-time Dimensional Inputs */}
       <div className="py-3 grid grid-cols-3 gap-2 border-b border-white/5 relative z-10">
         <div>
-          <label className="block text-[8px] text-slate-400 uppercase mb-0.5">W (mm)</label>
+          <label className="block text-[9px] text-slate-400 uppercase mb-0.5">W (mm)</label>
           <input
             type="number"
             value={width}
@@ -137,7 +137,7 @@ export const MassPropertiesHUD: React.FC<MassPropertiesHUDProps> = ({
           />
         </div>
         <div>
-          <label className="block text-[8px] text-slate-400 uppercase mb-0.5">H (mm)</label>
+          <label className="block text-[9px] text-slate-400 uppercase mb-0.5">H (mm)</label>
           <input
             type="number"
             value={height}
@@ -146,7 +146,7 @@ export const MassPropertiesHUD: React.FC<MassPropertiesHUDProps> = ({
           />
         </div>
         <div>
-          <label className="block text-[8px] text-slate-400 uppercase mb-0.5">L (mm)</label>
+          <label className="block text-[9px] text-slate-400 uppercase mb-0.5">L (mm)</label>
           <input
             type="number"
             value={length}
@@ -159,13 +159,13 @@ export const MassPropertiesHUD: React.FC<MassPropertiesHUDProps> = ({
       {/* Primary Calculated Metrics */}
       <div className="py-3 grid grid-cols-2 gap-3 border-b border-white/5 relative z-10">
         <div className="bg-black/30 p-2 rounded-xl border border-white/5">
-          <span className="block text-[8px] text-slate-500 uppercase">Total Mass</span>
+          <span className="block text-[9px] text-slate-500 uppercase">Total Mass</span>
           <div className="text-sm font-black text-white tracking-tight mt-0.5">
             {massKg.toFixed(3)} <span className="text-[9px] font-normal text-slate-400">kg</span>
           </div>
         </div>
         <div className="bg-black/30 p-2 rounded-xl border border-white/5">
-          <span className="block text-[8px] text-slate-500 uppercase">Volume</span>
+          <span className="block text-[9px] text-slate-500 uppercase">Volume</span>
           <div className="text-sm font-black text-[var(--cyan)] tracking-tight mt-0.5">
             {volumeCm3.toLocaleString(undefined, { maximumFractionDigits: 1 })} <span className="text-[9px] font-normal text-slate-400">cm³</span>
           </div>
@@ -174,24 +174,24 @@ export const MassPropertiesHUD: React.FC<MassPropertiesHUDProps> = ({
 
       {/* Spatial Center of Gravity Telemetry */}
       <div className="pt-3 space-y-2 relative z-10">
-        <span className="block text-[8px] text-slate-400 uppercase tracking-wider">Center of Gravity (CoG) Vector</span>
+        <span className="block text-[9px] text-slate-400 uppercase tracking-wider">Center of Gravity (CoG) Vector</span>
         <div className="grid grid-cols-3 gap-1.5 text-center">
           <div className="bg-white/5 rounded p-1 border border-white/5">
-            <span className="block text-[7px] text-red-400">X</span>
+            <span className="block text-[9px] text-red-400">X</span>
             <span className="text-[9px] font-bold text-white">{cogX.toFixed(1)}</span>
           </div>
           <div className="bg-white/5 rounded p-1 border border-white/5">
-            <span className="block text-[7px] text-green-400">Y</span>
+            <span className="block text-[9px] text-green-400">Y</span>
             <span className="text-[9px] font-bold text-white">{cogY.toFixed(1)}</span>
           </div>
           <div className="bg-white/5 rounded p-1 border border-white/5">
-            <span className="block text-[7px] text-blue-400">Z</span>
+            <span className="block text-[9px] text-blue-400">Z</span>
             <span className="text-[9px] font-bold text-white">{cogZ.toFixed(1)}</span>
           </div>
         </div>
 
         {/* Inertia Preview */}
-        <div className="flex items-center justify-between text-[8px] text-slate-500 pt-1">
+        <div className="flex items-center justify-between text-[9px] text-slate-500 pt-1">
           <span>Ixx: {ixx.toExponential(2)}</span>
           <span>Iyy: {iyy.toExponential(2)}</span>
           <span>Izz: {izz.toExponential(2)}</span>
@@ -201,7 +201,7 @@ export const MassPropertiesHUD: React.FC<MassPropertiesHUDProps> = ({
       {/* Active Shader Overlay Banner if FEA Mode is ON */}
       {feaActive && (
         <div className="mt-3 p-1.5 rounded-lg bg-gradient-to-r from-red-500/20 via-orange-500/20 to-blue-500/20 border border-orange-500/30 text-center relative z-10">
-          <span className="text-[8px] font-bold text-orange-300 uppercase tracking-widest block animate-pulse">
+          <span className="text-[9px] font-bold text-orange-300 uppercase tracking-widest block animate-pulse">
             ⚠️ FEA Stress Shaders Active
           </span>
         </div>

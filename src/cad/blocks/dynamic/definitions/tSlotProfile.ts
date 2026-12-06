@@ -20,7 +20,7 @@ export const DYN_TSLOT_PROFILE: DynamicBlockDef = {
     category: 'Structural',
     subcategory: 'Aluminum Extrusions',
     subcategoryTr: 'Alüminyum Profiller & T-Kanal',
-    description: 'AutoCAD-grade dynamic aluminum extrusion: 2020 through 9090 modular T-Slot/Sigma profiles with exact slot shoulders, bores, and live deflection metrics.',
+    description: 'Professional-grade dynamic aluminum extrusion: 2020 through 9090 modular T-Slot/Sigma profiles with exact slot shoulders, bores, and live deflection metrics.',
     descriptionTr: 'DIN EN 12020 normunda 2020-9090 modüler alüminyum sigma profiller; T-kanallı kesit, boyuna esnetme ve canlı sehim hesabı.',
     icon: '⚡',
     calculatorRoute: '/calculators/beam-deflection/',

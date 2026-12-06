@@ -201,7 +201,7 @@ formatEngineeringValue(i.totalWeight, precision, false),formatEngineeringValue(i
                                     )}
                                 </div>
                                 <div className="flex items-center gap-2">
-                                    <span className="px-1.5 py-0.5 rounded bg-white/5 text-[8px] font-bold text-slate-400 uppercase tracking-widest border border-white/5">
+                                    <span className="px-1.5 py-0.5 rounded bg-white/5 text-[9px] font-bold text-slate-400 uppercase tracking-widest border border-white/5">
                                         {item.type === 'calculation' ? 'Engineering Analysis' : item.category}
                                     </span>
                                     <span className="text-[9px] text-slate-500 font-mono">
@@ -231,13 +231,13 @@ formatEngineeringValue(i.totalWeight, precision, false),formatEngineeringValue(i
                         {item.type === 'calculation' ? (
                             <div className="mt-4 pt-4 border-t border-white/5 grid grid-cols-2 gap-4">
                                 <div className="space-y-1">
-                                    <span className="block text-[8px] font-bold text-slate-600 uppercase">Snapshot Date</span>
+                                    <span className="block text-[9px] font-bold text-slate-600 uppercase">Snapshot Date</span>
                                     <span className="text-[10px] text-slate-400 font-mono flex items-center gap-1">
                                         <Clock size={10} /> {new Date(item.timestamp).toLocaleDateString()}
                                     </span>
                                 </div>
                                 <div className="text-right">
-                                    <span className="block text-[8px] font-bold text-slate-600 uppercase mb-1">Key Result</span>
+                                    <span className="block text-[9px] font-bold text-slate-600 uppercase mb-1">Key Result</span>
                                     <div className="flex items-center justify-end gap-2 text-blue-400 font-mono font-black text-xs">
                                         {Object.entries(item.snapshot?.outputs || {}).slice(0, 1).map(([k, v]: any) => (
                                             <span key={k}>{typeof v === 'number' ?formatEngineeringValue(v, precision, false) : v}</span>
@@ -249,7 +249,7 @@ formatEngineeringValue(i.totalWeight, precision, false),formatEngineeringValue(i
                         ) : (
                             <div className="grid grid-cols-4 gap-3 pt-4 border-t border-white/5">
                                 <div className="col-span-1">
-                                    <span className="block text-[8px] font-bold text-slate-600 uppercase mb-2">Quantity</span>
+                                    <span className="block text-[9px] font-bold text-slate-600 uppercase mb-2">Quantity</span>
                                     <div className="flex items-center gap-2">
                                         <button onClick={() => handleQuantityChange(item.id, item.quantity, -1)} className="w-5 h-5 rounded bg-white/5 flex items-center justify-center hover:bg-white/10 text-white transition-colors"><Minus size={10} /></button>
                                         <span className="text-xs font-black text-white w-4 text-center">{item.quantity}</span>
@@ -257,15 +257,15 @@ formatEngineeringValue(i.totalWeight, precision, false),formatEngineeringValue(i
                                     </div>
                                 </div>
                                 <div>
-                                    <span className="block text-[8px] font-bold text-slate-600 uppercase mb-2">Unit Cost</span>
+                                    <span className="block text-[9px] font-bold text-slate-600 uppercase mb-2">Unit Cost</span>
                                     <span className="text-[11px] font-bold text-slate-400 font-mono">${formatEngineeringValue((item.costPerUnit), precision, false)}</span>
                                 </div>
                                 <div>
-                                    <span className="block text-[8px] font-bold text-slate-600 uppercase mb-2">Line Wt</span>
+                                    <span className="block text-[9px] font-bold text-slate-600 uppercase mb-2">Line Wt</span>
                                     <span className="text-[11px] font-black text-white font-mono">{formatEngineeringValue(item.totalWeight, precision, false)}kg</span>
                                 </div>
                                 <div className="text-right">
-                                    <span className="block text-[8px] font-bold text-slate-600 uppercase mb-2">Line Cost</span>
+                                    <span className="block text-[9px] font-bold text-slate-600 uppercase mb-2">Line Cost</span>
                                     <span className="text-[11px] font-black text-emerald-400 font-mono">${formatEngineeringValue(item.totalCost, precision, false)}</span>
                                 </div>
                             </div>

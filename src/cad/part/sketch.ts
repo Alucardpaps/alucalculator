@@ -26,16 +26,72 @@ export type SkEntity =
   /** counter-clockwise from p1 to p2 around centre c */
   | { id: string; type: 'arc'; c: string; p1: string; p2: string; construction?: boolean; blockInstanceId?: string; blockId?: string };
 
+/**
+ * Relations (geometric) and dimensions. Every dimension may be a reference (driven)
+ * dimension: `ref: true` means it only displays the measured value and is not solved for.
+ */
 export type SkConstraint =
   | { id: string; type: 'horizontal' | 'vertical'; line: string }
-  | { id: string; type: 'length'; line: string; value: number }
-  | { id: string; type: 'diameter' | 'radius'; entity: string; value: number }
+  | { id: string; type: 'length'; line: string; value: number; ref?: boolean }
+  | { id: string; type: 'diameter' | 'radius'; entity: string; value: number; ref?: boolean }
   /** signed horizontal / vertical distance from point a to point b (b − a) */
-  | { id: string; type: 'dx' | 'dy'; a: string; b: string; value: number }
+  | { id: string; type: 'dx' | 'dy'; a: string; b: string; value: number; ref?: boolean }
   | { id: string; type: 'equal'; a: string; b: string }
   | { id: string; type: 'perpendicular' | 'parallel'; a: string; b: string }
   /** Diametric dimension: full diameter (2x perpendicular distance) from a centerline to a point */
-  | { id: string; type: 'diameter_dim'; centerline: string; point: string; value: number };
+  | { id: string; type: 'diameter_dim'; centerline: string; point: string; value: number; ref?: boolean }
+  /** two points on one horizontal / vertical line (align) */
+  | { id: string; type: 'horizontal_pts' | 'vertical_pts'; a: string; b: string }
+  /** point lies on a line (infinite), circle or arc */
+  | { id: string; type: 'coincident'; point: string; entity: string }
+  /** lines on one infinite line / circles-arcs with one centre / tangent curves */
+  | { id: string; type: 'collinear' | 'concentric' | 'tangent'; a: string; b: string }
+  /** point fixed at the stored position */
+  | { id: string; type: 'fix'; point: string; x: number; y: number }
+  /** points a and b mirror images about a line */
+  | { id: string; type: 'symmetric'; a: string; b: string; line: string }
+  /** point at the midpoint of a line */
+  | { id: string; type: 'midpoint'; point: string; line: string }
+  /** aligned point–point distance */
+  | { id: string; type: 'distance'; a: string; b: string; value: number; ref?: boolean }
+  /** perpendicular distance from a point to a line */
+  | { id: string; type: 'p2l'; point: string; line: string; value: number; ref?: boolean }
+  /** distance between two parallel lines (line b kept parallel to line a) */
+  | { id: string; type: 'l2l'; a: string; b: string; value: number; ref?: boolean }
+  /** angle between two lines, degrees (0–180, measured between their directions) */
+  | { id: string; type: 'angle'; a: string; b: string; value: number; ref?: boolean };
+
+export type SkConstraintType = SkConstraint['type'];
+
+/** Constraint types that carry a value (dimensions). */
+export const SK_DIMENSION_TYPES: readonly SkConstraintType[] = ['length', 'diameter', 'radius', 'dx', 'dy', 'diameter_dim', 'distance', 'p2l', 'l2l', 'angle'];
+export const isSkDimension = (c: SkConstraint): c is Extract<SkConstraint, { value: number }> => SK_DIMENSION_TYPES.includes(c.type);
+/** True for a reference (driven) dimension. */
+export const isSkReference = (c: SkConstraint) => isSkDimension(c) && !!(c as { ref?: boolean }).ref;
+
+/** Point ids a constraint refers to directly. */
+export function constraintPointIds(c: SkConstraint): string[] {
+  switch (c.type) {
+    case 'dx': case 'dy': case 'horizontal_pts': case 'vertical_pts': case 'distance': return [c.a, c.b];
+    case 'diameter_dim': return [c.point];
+    case 'coincident': case 'fix': case 'midpoint': case 'p2l': return [c.point];
+    case 'symmetric': return [c.a, c.b];
+    default: return [];
+  }
+}
+
+/** Entity ids a constraint refers to directly. */
+export function constraintEntityIds(c: SkConstraint): string[] {
+  switch (c.type) {
+    case 'horizontal': case 'vertical': case 'length': return [c.line];
+    case 'diameter': case 'radius': return [c.entity];
+    case 'diameter_dim': return [c.centerline];
+    case 'coincident': return [c.entity];
+    case 'symmetric': case 'midpoint': case 'p2l': return [c.line];
+    case 'equal': case 'perpendicular': case 'parallel': case 'collinear': case 'concentric': case 'tangent': case 'l2l': case 'angle': return [c.a, c.b];
+    default: return [];
+  }
+}
 
 export interface Sketch {
   id: string;
@@ -72,15 +128,8 @@ export function pruneOrphanPoints(s: Sketch): Sketch {
   for (const id of Object.keys(s.points)) if (used.has(id)) points[id] = s.points[id];
   const entIds = new Set(s.entities.map((e) => e.id));
   const ptOk = (id: string) => !!points[id];
-  const constraints = s.constraints.filter((c) => {
-    switch (c.type) {
-      case 'horizontal': case 'vertical': case 'length': return entIds.has(c.line);
-      case 'diameter': case 'radius': return entIds.has(c.entity);
-      case 'dx': case 'dy': return ptOk(c.a) && ptOk(c.b);
-      case 'diameter_dim': return entIds.has(c.centerline) && ptOk(c.point);
-      default: return entIds.has(c.a) && entIds.has(c.b);
-    }
-  });
+  const constraints = s.constraints.filter((c) =>
+    constraintEntityIds(c).every((id) => entIds.has(id)) && constraintPointIds(c).every(ptOk));
   return { ...s, points, constraints };
 }
 
@@ -111,11 +160,14 @@ export function mergePoints(s: Sketch, from: string, into: string): Sketch {
       { ...e, c: rp(e.c), p1: rp(e.p1), p2: rp(e.p2) }
     ))
     .filter((e) => !(e.type === 'line' && e.p1 === e.p2));
-  const constraints = s.constraints.map((c) => (
-    c.type === 'dx' || c.type === 'dy' ? { ...c, a: rp(c.a), b: rp(c.b) } :
-    c.type === 'diameter_dim' ? { ...c, point: rp(c.point) } :
-    c
-  ));
+  const constraints = s.constraints.map((c): SkConstraint => {
+    switch (c.type) {
+      case 'dx': case 'dy': case 'horizontal_pts': case 'vertical_pts': case 'distance': case 'symmetric': return { ...c, a: rp(c.a), b: rp(c.b) };
+      case 'diameter_dim': case 'coincident': case 'fix': case 'midpoint': case 'p2l': return { ...c, point: rp(c.point) };
+      default: return c;
+    }
+  // point relations that collapsed onto one point say nothing any more
+  }).filter((c) => !((c.type === 'horizontal_pts' || c.type === 'vertical_pts' || c.type === 'distance') && c.a === c.b));
   const points = { ...s.points };
   delete points[from];
   return pruneOrphanPoints({ ...s, entities, constraints, points });
@@ -134,7 +186,27 @@ export interface SolveResult {
   /** max residual in mm after solving */
   residual: number;
   converged: boolean;
+  /** PlaneGCS diagnosis (present when the WASM solver handled this solve) */
+  report?: SketchStatusReport;
 }
+
+/** Solver diagnosis shared with the 2D CAD (see src/cad/constraints/sketchSolver.ts). */
+export interface SketchStatusReport {
+  status: 'empty' | 'solved' | 'redundant' | 'conflict' | 'failed';
+  dof: number;
+  conflicting: string[];
+  redundant: string[];
+  unsatisfied: string[];
+}
+
+type ExternalSolver = (s: Sketch, opts: SolveOptions) => SolveResult | null;
+let externalSolver: ExternalSolver | null = null;
+/**
+ * Registers the PlaneGCS sketch solver (src/cad/part/sketchGcs.ts). Until then — and for
+ * sketches with rigid dynamic blocks — the relaxation solver below is used.
+ */
+export function registerSketchSolver(fn: ExternalSolver | null) { externalSolver = fn; }
+export const hasExternalSketchSolver = () => externalSolver !== null;
 
 function lineOf(s: Sketch, id: string) {
   const e = s.entities.find((x) => x.id === id);
@@ -148,6 +220,15 @@ function lineOf(s: Sketch, id: string) {
  * with residual > 0 and are reported as not converged.
  */
 export function solveSketch(input: Sketch, opts: SolveOptions = {}): SolveResult {
+  if (externalSolver) {
+    const r = externalSolver(input, opts);
+    if (r) return r;
+  }
+  return relaxSketch(input, opts);
+}
+
+/** Relaxation fallback (handles the original relation set; new relations need PlaneGCS). */
+export function relaxSketch(input: Sketch, opts: SolveOptions = {}): SolveResult {
   const s = cloneSketch(input);
   const P = s.points;
   const locked = opts.locked ?? new Set<string>();
@@ -205,6 +286,7 @@ export function solveSketch(input: Sketch, opts: SolveOptions = {}): SolveResult
   const residuals = (): number => {
     let r = 0;
     for (const c of s.constraints) {
+      if (isSkReference(c)) continue;
       if (c.type === 'horizontal' || c.type === 'vertical') {
         const l = lineOf(s, c.line); if (!l) continue;
         r = Math.max(r, Math.abs(c.type === 'horizontal' ? P[l.p2].y - P[l.p1].y : P[l.p2].x - P[l.p1].x));
@@ -235,6 +317,7 @@ export function solveSketch(input: Sketch, opts: SolveOptions = {}): SolveResult
 
   for (let it = 0; it < iters; it++) {
     for (const c of s.constraints) {
+      if (isSkReference(c)) continue;
       switch (c.type) {
         case 'horizontal':
         case 'vertical': {
@@ -336,12 +419,19 @@ export function solveSketch(input: Sketch, opts: SolveOptions = {}): SolveResult
 
 // ─────────────────────── degrees of freedom (status) ───────────────────────
 
-/** Rough DOF count (Inventor's "n dimensions needed"): 2 per free point + 1 per circle − constraints. */
+/**
+ * DOF: exact from PlaneGCS when it is loaded (rank diagnosis), otherwise a rough count
+ * (2 per free point + 1 per circle − 1 per driving constraint).
+ */
 export function remainingDof(s: Sketch): number {
+  if (externalSolver) {
+    const r = externalSolver(s, {});
+    if (r?.report) return r.report.dof;
+  }
   let dof = 0;
   for (const p of Object.values(s.points)) if (!p.fixed) dof += 2;
   for (const e of s.entities) { if (e.type === 'circle') dof += 1; if (e.type === 'arc') dof -= 1; }
-  for (const c of s.constraints) dof -= c.type === 'equal' ? 1 : 1;
+  for (const c of s.constraints) if (!isSkReference(c)) dof -= c.type === 'symmetric' || c.type === 'fix' || c.type === 'collinear' || c.type === 'concentric' ? 2 : 1;
   return Math.max(0, dof);
 }
 

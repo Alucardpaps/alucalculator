@@ -290,7 +290,7 @@ export const TopNodeRibbon: React.FC<TopNodeRibbonProps> = ({ onNodeAdded }) => 
                         left: `${menuPosition.left}px`,
                         top: `${menuPosition.top}px`,
                         borderColor: activeMeta.border,
-                        boxShadow: `0 20px 45px rgba(0,0,0,0.85), 0 0 15px ${activeMeta.bg}`,
+                        boxShadow: 'var(--shadow-2)',
                     }}
                     className="absolute w-[330px] max-w-[92vw] bg-[var(--bg-1)] border border-[var(--line)] rounded-xl shadow-2xl z-50 flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-100"
                 >
@@ -408,7 +408,7 @@ export const TopNodeRibbon: React.FC<TopNodeRibbonProps> = ({ onNodeAdded }) => 
                                                     <Check size={11} /> {t12(language, 'Added', 'Eklendi')}
                                                 </span>
                                             ) : item.iso ? (
-                                                <span className="text-[8px] font-mono px-1.5 py-0.2 rounded bg-cyan-950/80 border border-cyan-500/30 text-cyan-300 font-bold">
+                                                <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-cyan-950/80 border border-cyan-500/30 text-cyan-300 font-bold">
                                                     {item.iso}
                                                 </span>
                                             ) : (

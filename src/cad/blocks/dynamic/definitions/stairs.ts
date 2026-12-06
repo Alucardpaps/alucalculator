@@ -18,7 +18,7 @@ export const DYN_STAIRS: DynamicBlockDef = {
     category: 'Architectural',
     subcategory: 'Circulation & Stairs',
     subcategoryTr: 'Dolaşım ve Merdivenler',
-    description: 'AutoCAD-grade parametric stairs calculated via Blondel ergonomic rule (2h + s = 63cm).',
+    description: 'Professional-grade parametric stairs calculated via Blondel ergonomic rule (2h + s = 63cm).',
     descriptionTr: 'DIN 18065 ve Blondel ergonomi kuralına (2h + s = 63 cm) göre hesaplanan dinamik basamak dizilimi.',
     icon: '🪜',
     citation: {

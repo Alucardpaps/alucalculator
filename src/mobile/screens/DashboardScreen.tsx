@@ -70,15 +70,15 @@ export function DashboardScreen({
         <h2 className="text-xl font-bold text-white truncate">{projectName}</h2>
         <div className="grid grid-cols-3 gap-3 mt-4 pt-4 border-t border-white/5">
           <div>
-            <span className="block text-[8px] font-mono text-slate-500 uppercase">{m.bomCount}</span>
+            <span className="block text-[9px] font-mono text-slate-500 uppercase">{m.bomCount}</span>
             <span className="text-md font-mono font-bold text-cyan-300">{bomCount}</span>
           </div>
           <div>
-            <span className="block text-[8px] font-mono text-slate-500 uppercase">{m.totalWeight}</span>
+            <span className="block text-[9px] font-mono text-slate-500 uppercase">{m.totalWeight}</span>
             <span className="text-md font-mono font-bold text-purple-300">{totalWeight.toFixed(1)} kg</span>
           </div>
           <div>
-            <span className="block text-[8px] font-mono text-slate-500 uppercase">{m.totalCost}</span>
+            <span className="block text-[9px] font-mono text-slate-500 uppercase">{m.totalCost}</span>
             <span className="text-md font-mono font-bold text-emerald-300">${totalCost.toFixed(0)}</span>
           </div>
         </div>

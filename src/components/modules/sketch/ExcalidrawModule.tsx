@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useOSStore } from '@/store/osStore';
+import { loadScene, saveScene, sceneSignature, type SketchElement, type SketchFile } from '@/lib/sketchpad/sketchStore';
 import '@excalidraw/excalidraw/index.css';
 
 // Safer dynamic import with type casting to bypass strict checks during rapid iteration
@@ -30,6 +31,51 @@ export function ExcalidrawModule() {
     // So we'll fetch/load it dynamically or pass null if failed.
     const [libraryItems, setLibraryItems] = useState<any[]>([]);
 
+    // Shared scene (same localStorage key as the VR sketch wall), read once on mount.
+    const [saved] = useState(() => (typeof window === 'undefined' ? null : loadScene()));
+    const apiRef = useRef<any>(null);
+    const lastSig = useRef(saved ? sceneSignature(saved.elements) : '0:0');
+    const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const pending = useRef<{ elements: SketchElement[]; files: Record<string, SketchFile> } | null>(null);
+
+    const flush = () => {
+        if (saveTimer.current) clearTimeout(saveTimer.current);
+        saveTimer.current = null;
+        const p = pending.current;
+        pending.current = null;
+        if (p) saveScene(p.elements, p.files);
+    };
+
+    // Debounced autosave; skipped when nothing but the view changed.
+    const handleChange = (elements: readonly any[], _appState: unknown, files: Record<string, SketchFile>) => {
+        const sig = sceneSignature(elements);
+        if (sig === lastSig.current) return;
+        lastSig.current = sig;
+        pending.current = { elements: elements as SketchElement[], files: files ?? {} };
+        if (saveTimer.current) clearTimeout(saveTimer.current);
+        saveTimer.current = setTimeout(flush, 800);
+    };
+
+    // A board edited in another tab (or the VR wall) replaces this one.
+    useEffect(() => {
+        const onStorage = (e: StorageEvent) => {
+            if (e.key !== 'alucad-sketchpad-scene-v1') return;
+            const api = apiRef.current;
+            const scene = loadScene();
+            if (!api || !scene) return;
+            lastSig.current = sceneSignature(scene.elements);
+            const f = Object.values(scene.files);
+            if (f.length) api.addFiles?.(f);
+            api.updateScene?.({ elements: scene.elements });
+        };
+        window.addEventListener('storage', onStorage);
+        return () => {
+            window.removeEventListener('storage', onStorage);
+            flush();
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
     // Ensure component only mounts on client
     useEffect(() => {
         setCompMounted(true);
@@ -50,7 +96,13 @@ export function ExcalidrawModule() {
         <div className="w-full h-full relative" style={{ isolation: 'isolate' }}>
             <Excalidraw
                 theme={excalidrawTheme}
+                excalidrawAPI={(api: unknown) => {
+                    apiRef.current = api;
+                }}
+                onChange={handleChange}
                 initialData={{
+                    elements: saved?.elements ?? [],
+                    files: saved?.files ?? {},
                     appState: {
                         viewBackgroundColor: viewBackgroundColor,
                         currentItemStrokeColor: strokeColor,

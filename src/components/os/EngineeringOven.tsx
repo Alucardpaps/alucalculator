@@ -50,7 +50,7 @@ export function EngineeringOven({ onClose, className }: EngineeringOvenProps) {
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.95, y: 20 }}
       className={cn(
-        "w-[300px] bg-[var(--bg-0)]/95 backdrop-blur-2xl border border-orange-500/30 rounded-xl overflow-hidden shadow-[0_20px_50px_rgba(255,87,34,0.15)]",
+        "w-[300px] bg-[var(--bg-0)]/95 border border-orange-500/30 rounded-xl overflow-hidden shadow-[0_20px_50px_rgba(255,87,34,0.15)]",
         className
       )}
     >

@@ -10,7 +10,7 @@ import { getModuleMethod } from '@/data/moduleMethodology';
 import { ModulePageSeoShell } from '@/components/seo/ModulePageSeoShell';
 import { SolverTransparencyDrawer } from '@/components/solvers/SolverTransparencyDrawer';
 import { StaticWorkedExample } from '@/components/solvers/StaticWorkedExample';
-import { RETIRED_MODULE_REDIRECTS } from '@/config/retiredModules';
+import { RETIRED_MODULE_REDIRECTS, FOLDED_FORMULA_REDIRECTS } from '@/config/retiredModules';
 import { MathFormula } from '@/components/ui/MathFormula';
 
 
@@ -336,7 +336,7 @@ export default async function ModernModuleRouterPage({ params }: { params: Promi
   const moduleSlug = resolvedParams.module.toLowerCase();
   
   if (moduleSlug === 'tolerance-stackup') {
-    redirect('/fits');
+    redirect('/fits/?tab=stack-up');
   }
   if (moduleSlug === '3-phase-power') {
     redirect('/three-phase-power');
@@ -356,6 +356,11 @@ export default async function ModernModuleRouterPage({ params }: { params: Promi
   if (moduleSlug === 'thread-geometry' || moduleSlug === 'thread-standards') {
     redirect('/bolt-torque');
   }
+  // One-formula calculators live inside the Quick formulas tool; the old URL stays valid.
+  const foldedTarget = FOLDED_FORMULA_REDIRECTS[moduleSlug];
+  if (foldedTarget) {
+    redirect(foldedTarget);
+  }
   const retiredTarget = RETIRED_MODULE_REDIRECTS[moduleSlug];
   if (retiredTarget) {
     redirect(retiredTarget);
@@ -374,12 +379,13 @@ export default async function ModernModuleRouterPage({ params }: { params: Promi
         <WindowContent type={type} />
       </div>
       <SolverTransparencyDrawer solverId={moduleSlug} />
-      <section className="shrink-0 border-t border-[var(--line)] bg-[var(--bg-1)]" aria-label="Calculation methodology">
+      {/* Static, English-only methodology text: lang="en" keeps CSS uppercase and screen readers correct in other UI languages. */}
+      <section lang="en" className="shrink-0 border-t border-[var(--line)] bg-[var(--bg-1)]" aria-label="Calculation methodology">
         <details className="mx-auto max-w-[1400px] px-3 py-2 sm:px-4">
           <summary className="cursor-pointer list-none text-[10px] font-semibold uppercase tracking-wider text-[var(--alu-dim)]/50 hover:text-[var(--alu-dim)] [&::-webkit-details-marker]:hidden">
             <span className="inline-flex items-center gap-2">
               <span className="text-[var(--alu-dim)]/40">▸</span>
-              Formula · assumptions · example
+              <span lang="en">Formula · assumptions · example</span>
               <span className="font-mono font-normal normal-case tracking-normal text-[var(--alu-dim)]/50">
                 ({method.standards.slice(0, 3).join(' · ')})
               </span>
@@ -394,7 +400,7 @@ export default async function ModernModuleRouterPage({ params }: { params: Promi
               <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--alu-dim)]">{method.formulaNote}</p>
             </div>
             <div className="work-panel rounded-[var(--radius-s)] p-3 bg-[var(--bg-2)] border border-[var(--line)]">
-              <h2 className="work-label !mb-1.5">Assumptions</h2>
+              <h2 lang="en" className="work-label !mb-1.5">Assumptions</h2>
               <ul className="space-y-1">
                 {method.assumptions.map((a) => (
                   <li key={a} className="text-[11px] leading-snug text-[var(--alu-dim)]">· {a}</li>

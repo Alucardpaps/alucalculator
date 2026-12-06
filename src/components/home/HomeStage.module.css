@@ -1,23 +1,55 @@
 /*
- * Home stage — AeGiS hovers over a slowly turning rotary table.
+ * Home stage — AeGiS hovers over a heavy, machined display pedestal.
  *
- * The dial is drawn flat (SVG) and tilted into perspective with a CSS 3-D transform.
- * Only the inner rotor turns, and it turns as an HTML box (composited transform), so the
- * motion costs no SVG repaints. Colours come from theme tokens; reduced motion stops it.
+ * The pedestal (DisplayPedestal.tsx) is one static SVG in a fixed oblique projection.
+ * Its emitter top sits on the mascot's ground-shadow line. Only the emitter halo and the
+ * light column move, as HTML layers animated with opacity (composited, no SVG repaint).
+ * Colours come from the --pd-* tokens below, derived from the theme and the mascot's
+ * shell tokens, so the base reads as the same material as AeGiS in every theme.
  */
 
 .stage {
-  --dial-size: 300px;
+  --dial-size: 300px; /* pedestal width */
   --dial-lift: 9px; /* mascot ground shadow sits ~3.8 % of its height above its box */
+  /* pedestal height below the emitter top, down to the plinth's front edge: (60 + 31) / 504 of its
+     width (DisplayPedestal viewBox units). The soft floor shadow spills into the gap under the stage. */
+  --ped-solid: calc(var(--dial-size) * 0.1806);
+
+  --pd-top: var(--ag-shell);
+  --pd-top-hi: color-mix(in oklab, var(--ag-shell) 55%, var(--ag-shell-hi));
+  --pd-wall: color-mix(in oklab, var(--ag-shell) 45%, var(--ag-shell-lo));
+  --pd-wall-hi: var(--ag-shell);
+  --pd-wall-lo: var(--ag-shell-lo);
+  --pd-band: var(--ag-shell-hi);
+  --pd-edge: color-mix(in oklab, var(--ag-outline) 70%, transparent);
+  --pd-lip: var(--ag-shell-hi);
+  --pd-well: color-mix(in oklab, var(--ag-shell-lo) 75%, var(--bg-0));
+  --pd-mesh: color-mix(in oklab, var(--ag-shell) 75%, var(--ag-shell-lo));
+  --pd-hole: var(--ag-outline);
+  --pd-tick: color-mix(in oklab, var(--ag-shell-lo) 70%, var(--ag-shell));
+  --pd-shadow: var(--ag-shadow);
+
   position: relative;
   isolation: isolate;
   display: flex;
   justify-content: center;
   width: 100%;
-  /* room for the near half of the tilted dial */
-  padding-bottom: calc(var(--dial-size) * 0.1);
-  /* the page's one entrance: AeGiS settles onto the table, the table opens under it */
+  /* room for the pedestal below the mascot's ground line */
+  padding-bottom: calc(var(--ped-solid) - var(--dial-lift));
+  /* the page's one entrance: AeGiS settles onto the pedestal */
   animation: home-stage-in 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* light themes: a brushed, light-alloy base instead of dark anodised metal */
+:global(:root[data-theme='light']) .stage,
+:global(:root[data-theme='paper']) .stage {
+  --pd-top: color-mix(in oklab, var(--ag-shell) 70%, var(--ag-shell-hi));
+  --pd-top-hi: var(--ag-shell-hi);
+  --pd-wall: color-mix(in oklab, var(--ag-shell) 40%, var(--ag-shell-lo));
+  --pd-well: color-mix(in oklab, var(--ag-shell-lo) 70%, var(--ag-shell));
+  --pd-mesh: color-mix(in oklab, var(--ag-shell) 60%, var(--ag-shell-hi));
+  --pd-tick: var(--ag-shell-lo);
+  --pd-shadow: color-mix(in oklab, var(--ink) 26%, transparent);
 }
 
 @keyframes home-stage-in {
@@ -33,38 +65,39 @@
 
 @media (min-width: 640px) {
   .stage {
-    --dial-size: 360px;
+    --dial-size: 380px;
     --dial-lift: 11px;
   }
 }
 
 @media (min-width: 1024px) {
   .stage {
-    --dial-size: 420px;
+    --dial-size: 430px;
     --dial-lift: 13px;
   }
 }
 
-.dial {
+.pedestal {
   position: absolute;
   left: 50%;
-  top: calc(100% - var(--dial-size) * 0.1 - var(--dial-lift));
+  /* puts the emitter top (36.11 % down the box) on the mascot's ground line */
+  top: calc(100% - var(--ped-solid));
   z-index: -1;
   width: var(--dial-size);
-  aspect-ratio: 1;
-  transform: translate(-50%, -50%) perspective(1200px) rotateX(75deg);
+  aspect-ratio: 504 / 180;
+  transform: translate(-50%, -36.11%);
   pointer-events: none;
-  animation: home-dial-in 1100ms cubic-bezier(0.2, 0.8, 0.2, 1) 150ms both;
+  animation: home-ped-in 900ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms both;
 }
 
-@keyframes home-dial-in {
+@keyframes home-ped-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -50%) perspective(1200px) rotateX(75deg) scale(0.78);
+    transform: translate(-50%, -30%) scale(0.94);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, -50%) perspective(1200px) rotateX(75deg) scale(1);
+    transform: translate(-50%, -36.11%);
   }
 }
 
@@ -76,22 +109,74 @@
   overflow: visible;
 }
 
-.rotor {
+/* SVG paints */
+.pTop { fill: var(--pd-top); }
+.pWall { fill: var(--pd-wall); }
+.pWallLo { fill: var(--pd-wall-lo); }
+.pBand { fill: var(--pd-band); }
+.pWell { fill: var(--pd-well); }
+.pLip { fill: var(--pd-lip); }
+.pHole { fill: var(--pd-hole); }
+.pGear { fill: var(--pd-wall); stroke: var(--pd-edge); stroke-width: 1; }
+.pLensCore { fill: color-mix(in oklab, var(--cyan) 35%, white); }
+.pEdge { stroke: var(--pd-edge); stroke-width: 1; stroke-linejoin: round; }
+.pVent { fill: none; stroke: var(--pd-hole); stroke-width: 2.4; stroke-linecap: round; }
+.pTick { fill: none; stroke: var(--pd-tick); stroke-width: 1.2; stroke-linecap: round; }
+.pMesh { fill: none; stroke: var(--pd-mesh); stroke-width: 1.6; }
+.pLipHi { fill: none; stroke: var(--pd-band); stroke-width: 1.6; }
+
+.sShadow { stop-color: var(--pd-shadow); }
+.sCyan { stop-color: var(--cyan); }
+.sCyanCore { stop-color: color-mix(in oklab, var(--cyan) 40%, white); }
+.sTop { stop-color: var(--pd-top); }
+.sTopHi { stop-color: var(--pd-top-hi); }
+.sWall { stop-color: var(--pd-wall); }
+.sWallHi { stop-color: var(--pd-wall-hi); }
+.sWallLo { stop-color: var(--pd-wall-lo); }
+.sBand { stop-color: var(--pd-band); }
+
+/* emitter light: a soft halo on the cap and a faint column rising into AeGiS */
+.halo,
+.beam {
   position: absolute;
-  inset: 0;
-  animation: home-dial-turn 160s linear infinite;
+  left: 50%;
+  pointer-events: none;
+  animation: home-emitter 4.8s ease-in-out infinite alternate;
 }
 
-@keyframes home-dial-turn {
+.halo {
+  top: 36.11%;
+  width: 30%;
+  aspect-ratio: 1 / 0.34;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--cyan) 42%, transparent), transparent);
+}
+
+.beam {
+  bottom: 63.89%;
+  width: 15%;
+  height: 120%;
+  transform: translateX(-50%);
+  border-radius: 50% 50% 0 0 / 30% 30% 0 0;
+  background: linear-gradient(to top, color-mix(in oklab, var(--cyan) 16%, transparent), transparent 85%);
+  filter: blur(6px);
+}
+
+@keyframes home-emitter {
+  from {
+    opacity: 0.55;
+  }
   to {
-    transform: rotate(360deg);
+    opacity: 1;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .stage,
-  .dial,
-  .rotor {
+  .pedestal,
+  .halo,
+  .beam {
     animation: none;
   }
 }
@@ -119,7 +204,7 @@
     width: 264px;
   }
   .stage {
-    --dial-size: 360px;
+    --dial-size: 370px;
     --dial-lift: 10px;
   }
 }
@@ -133,7 +218,7 @@
   padding-bottom: 40px;
 }
 .title {
-  margin-top: 32px;
+  margin-top: 28px;
   font-size: 30px;
 }
 .lede {
@@ -148,9 +233,10 @@
 
 @media (min-width: 640px) {
   .page {
-    padding-top: 24px;
+    padding-top: 16px;
   }
   .title {
+    margin-top: 22px; /* the pedestal's floor shadow fills this gap */
     font-size: 44px;
   }
 }

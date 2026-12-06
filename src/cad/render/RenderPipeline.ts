@@ -18,13 +18,15 @@
 
 import type { Point, Viewport, CadEntity, Layer, SnapResult as SnapIndicator, CadUnit } from '../kernel/types';
 import { isEntityShown, layerOf, screenDash } from '../kernel/layers';
+import { textLod } from './textLod';
 import { SpatialIndex } from '../geometry/SpatialIndex';
 import { worldToScreen, calculateGridSpacing } from '../kernel/CoordinateSystem';
 import * as parametric from './parametricDraw';
 import { DynamicBlockEngine } from '../blocks/dynamic/DynamicBlockEngine';
 import { DynamicBlockRegistry } from '../blocks/dynamic/registry';
-import { pathEllipse, pathPolygon, pathRectangle, pathSpline, drawHatch } from './shapePaths';
-import { canvasPalette, displayColor } from './canvasTheme';
+import { pathEllipse, pathPolygon, pathPolyline, pathRectangle, pathSpline, drawHatch } from './shapePaths';
+import { canvasPalette, displayColor, snapAccent } from './canvasTheme';
+import { drawSnapMarker } from './snapMarkers';
 
 // ============================================
 // TYPES
@@ -285,14 +287,18 @@ class GeometryLayer extends RenderLayer {
                 case 'POLYLINE': {
                     if (g.vertices.length < 2) break;
                     ctx.beginPath();
-                    const first = worldToScreen(g.vertices[0]);
-                    ctx.moveTo(first.x, first.y);
-                    for (let i = 1; i < g.vertices.length; i++) {
-                        const p = worldToScreen(g.vertices[i]);
-                        ctx.lineTo(p.x, p.y);
+                    const widthPx = pathPolyline(ctx, g, worldToScreen);
+                    if (widthPx > ctx.lineWidth) {
+                        // constant-width polyline (PLINE W): stroke at its true drawing width
+                        ctx.save();
+                        ctx.lineWidth = widthPx;
+                        ctx.lineJoin = 'miter';
+                        ctx.lineCap = 'butt';
+                        ctx.stroke();
+                        ctx.restore();
+                    } else {
+                        ctx.stroke();
                     }
-                    if (g.closed) ctx.closePath();
-                    ctx.stroke();
                     break;
                 }
 
@@ -428,13 +434,26 @@ class GeometryLayer extends RenderLayer {
                 case 'TEXT': {
                     const gText = g as any;
                     const pos = worldToScreen(gText.position);
-                    const fontSize = Math.max(10, (gText.fontSize || 14) * zoom);
+                    const textStr = gText.content || 'Text';
+                    const lod = textLod(gText.fontSize, zoom, textStr);
+                    if (lod.mode === 'greek') {
+                        // too small to read at this zoom: a faint bar where the text sits
+                        ctx.save();
+                        ctx.translate(pos.x, pos.y);
+                        if (gText.rotation) ctx.rotate(-gText.rotation);
+                        const gx = gText.justification === 'center' ? -lod.widthPx / 2 : gText.justification === 'right' ? -lod.widthPx : 0;
+                        ctx.globalAlpha = 0.35;
+                        ctx.fillStyle = color;
+                        ctx.fillRect(gx, lod.px * 0.3, lod.widthPx, Math.max(1, lod.px * 0.4));
+                        ctx.restore();
+                        break;
+                    }
+                    const fontSize = lod.px;
                     const fontWeight = gText.bold ? 'bold' : 'normal';
                     const fontStyle = gText.italic ? 'italic' : 'normal';
                     ctx.save();
                     ctx.font = `${fontStyle} ${fontWeight} ${fontSize}px ${gText.fontFamily || '"JetBrains Mono", Arial, monospace'}`;
-                    
-                    const textStr = gText.content || 'Text';
+
                     const metrics = ctx.measureText(textStr);
                     const textW = metrics.width;
                     const textH = fontSize;
@@ -676,8 +695,17 @@ class GeometryLayer extends RenderLayer {
 
 export interface OverlayState {
     snapIndicator: SnapIndicator | null;
+    /** Translated tooltip next to the snap marker (Start point / Midpoint / On line …) */
+    snapLabel: string | null;
     selectionBox: { start: Point; end: Point } | null;
-    constraintGlyphs: Array<{ position: Point; type: string; entityIds: string[] }>;
+    constraintGlyphs: Array<{
+        position: Point;
+        type: string;
+        entityIds: string[];
+        value?: number;
+        /** ok | conflict (conflicting / unsatisfied / unsupported) | redundant | reference (driven dimension) */
+        state?: 'ok' | 'conflict' | 'redundant' | 'reference' | 'selected';
+    }>;
     sketchState: 'under-defined' | 'fully-defined' | 'over-defined';
     previewEntity: CadEntity | null;
 }
@@ -685,6 +713,7 @@ export interface OverlayState {
 class OverlayLayer extends RenderLayer {
     overlayState: OverlayState = {
         snapIndicator: null,
+        snapLabel: null,
         selectionBox: null,
         constraintGlyphs: [],
         sketchState: 'under-defined',
@@ -748,13 +777,7 @@ class OverlayLayer extends RenderLayer {
                     const gPoly = g as any;
                     if (!gPoly.vertices || gPoly.vertices.length < 2) break;
                     ctx.beginPath();
-                    const first = worldToScreen(gPoly.vertices[0]);
-                    ctx.moveTo(first.x, first.y);
-                    for (let i = 1; i < gPoly.vertices.length; i++) {
-                        const p = worldToScreen(gPoly.vertices[i]);
-                        ctx.lineTo(p.x, p.y);
-                    }
-                    if (gPoly.closed) ctx.closePath();
+                    pathPolyline(ctx, gPoly, worldToScreen);
                     ctx.stroke();
                     break;
                 }
@@ -1028,53 +1051,8 @@ class OverlayLayer extends RenderLayer {
 
         // --- Snap indicator ---
         if (this.overlayState.snapIndicator) {
-            const sp = worldToScreen(this.overlayState.snapIndicator.point);
-            const size = 6;
-
-            ctx.strokeStyle = canvasPalette().snap;
-            ctx.lineWidth = 1.5;
-
-            switch (this.overlayState.snapIndicator.mode) {
-                case 'END':
-                    ctx.strokeRect(sp.x - size, sp.y - size, size * 2, size * 2);
-                    break;
-                case 'MID':
-                    ctx.beginPath();
-                    ctx.moveTo(sp.x, sp.y - size);
-                    ctx.lineTo(sp.x + size, sp.y + size);
-                    ctx.lineTo(sp.x - size, sp.y + size);
-                    ctx.closePath();
-                    ctx.stroke();
-                    break;
-                case 'CEN':
-                    ctx.beginPath();
-                    ctx.arc(sp.x, sp.y, size, 0, Math.PI * 2);
-                    ctx.stroke();
-                    break;
-                case 'INT':
-                    ctx.beginPath();
-                    ctx.moveTo(sp.x - size, sp.y - size);
-                    ctx.lineTo(sp.x + size, sp.y + size);
-                    ctx.moveTo(sp.x + size, sp.y - size);
-                    ctx.lineTo(sp.x - size, sp.y + size);
-                    ctx.stroke();
-                    break;
-                case 'PER':
-                    ctx.beginPath();
-                    ctx.moveTo(sp.x - size, sp.y);
-                    ctx.lineTo(sp.x, sp.y);
-                    ctx.lineTo(sp.x, sp.y - size);
-                    ctx.stroke();
-                    break;
-                default:
-                    ctx.beginPath();
-                    ctx.moveTo(sp.x, sp.y - size);
-                    ctx.lineTo(sp.x + size, sp.y);
-                    ctx.lineTo(sp.x, sp.y + size);
-                    ctx.lineTo(sp.x - size, sp.y);
-                    ctx.closePath();
-                    ctx.stroke();
-            }
+            const snap = this.overlayState.snapIndicator;
+            drawSnapMarker(ctx, worldToScreen(snap.point), snap, snapAccent(), canvasPalette().labelBg, this.overlayState.snapLabel);
         }
 
         // --- Selection box ---
@@ -1107,8 +1085,11 @@ class OverlayLayer extends RenderLayer {
             const type = glyph.type.toUpperCase();
             const size = 6;
 
-            const isGeo = ['HORIZONTAL', 'VERTICAL', 'PARALLEL', 'PERPENDICULAR', 'TANGENT', 'FIXED'].includes(type);
-            ctx.fillStyle = isGeo ? '#3b82f6' : '#f59e0b';
+            const isGeo = !['DISTANCE', 'ANGLE', 'RADIUS', 'DIAMETER'].includes(type);
+            const pal = canvasPalette();
+            ctx.fillStyle = glyph.state === 'selected' ? pal.selection : glyph.state === 'conflict' ? pal.constraintBad
+                : glyph.state === 'redundant' || glyph.state === 'reference' ? pal.constraintSoft
+                : isGeo ? pal.constraintGeo : pal.constraintDim;
             ctx.strokeStyle = ctx.fillStyle;
             ctx.lineWidth = 1.5;
 
@@ -1162,8 +1143,10 @@ class OverlayLayer extends RenderLayer {
                     ctx.textBaseline = 'middle';
                     const label = type === 'DIAMETER' ? '⌀' : type === 'RADIUS' ? 'R' : '';
                     const suffix = type === 'ANGLE' ? '°' : '';
-                    const val = (glyph as any).value !== undefined ? (glyph as any).value.toFixed(1) : '';
-                    ctx.fillText(`${label}${val}${suffix}`, sp.x + size + 8, sp.y);
+                    const val = glyph.value !== undefined ? glyph.value.toFixed(2) : '';
+                    const text = `${label}${val}${suffix}`;
+                    // reference (driven) dimensions are shown in parentheses, as in drawings
+                    ctx.fillText(glyph.state === 'reference' ? `(${text})` : text, sp.x + size + 8, sp.y);
                     break;
                 default:
                     ctx.font = '10px monospace';
@@ -1378,8 +1361,9 @@ export class RenderPipeline {
     }
 
     /** Update snap indicator (called on mouse move) */
-    setSnapIndicator(snap: SnapIndicator | null): void {
+    setSnapIndicator(snap: SnapIndicator | null, label: string | null = null): void {
         this.overlayLayer.overlayState.snapIndicator = snap;
+        this.overlayLayer.overlayState.snapLabel = snap ? label : null;
     }
 
     /** Update selection box (called during drag-select) */

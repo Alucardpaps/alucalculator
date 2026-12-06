@@ -227,7 +227,7 @@ export const BOMPanel = () => {
       {/* Header */}
       <div
         className="px-4 py-3 border-b"
-        style={{ borderColor: 'rgba(255,255,255,0.06)' }}
+        style={{ borderColor: 'var(--line)' }}
       >
         <h2 className="text-[10px] font-bold text-white/50 uppercase tracking-[0.2em] font-mono">
           Bill of Materials
@@ -264,7 +264,7 @@ export const BOMPanel = () => {
       {bom.totalComponents > 0 && (
         <div
           className="px-4 py-3 border-t space-y-3"
-          style={{ borderColor: 'rgba(255,255,255,0.06)' }}
+          style={{ borderColor: 'var(--line)' }}
         >
           {/* Total row */}
           <div className="flex justify-between items-baseline">
@@ -289,7 +289,7 @@ export const BOMPanel = () => {
           </div>
 
           {/* Divider */}
-          <div className="h-px" style={{ background: 'rgba(255,255,255,0.06)' }} />
+          <div className="h-px" style={{ background: 'var(--line)' }} />
 
           {/* Health */}
           <HealthBar />

@@ -44,7 +44,7 @@ import {
 } from '@/design-studio/directModelingEngine';
 import { triggerCameraView } from '@/design-studio/cadCameraDispatcher';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 
 interface DirectFaceModelingBarProps {
   activeFace: SurfaceFace | null;
@@ -124,11 +124,7 @@ export function DirectFaceModelingBar({
     store.updatePart(selectedPart.id, { name: res.updatedName });
 
     onNotification?.(
-      t12(
-        language,
-        `Direct Push-Pull: ${res.axisKey} ${deltaMm > 0 ? '+' : ''}${deltaMm}mm (${res.newVal}mm)`,
-        `Doğrudan Yüzey Çekme/İtme: ${res.axisKey} ${deltaMm > 0 ? '+' : ''}${deltaMm}mm (${res.newVal}mm)`
-      )
+      t12f(language, 'Direct Push-Pull: {axisKey} {deltaMm}{deltaMm2}mm ({newVal}mm)', 'Doğrudan Yüzey Çekme/İtme: {axisKey} {deltaMm}{deltaMm2}mm ({newVal}mm)', { axisKey: res.axisKey, deltaMm: deltaMm > 0 ? '+' : '', deltaMm2: deltaMm, newVal: res.newVal })
     );
   };
 
@@ -162,11 +158,7 @@ export function DirectFaceModelingBar({
 
     setShowBoltMenu(false);
     onNotification?.(
-      t12(
-        language,
-        `Stamped 4x ${boltSize} ISO Bolt Pattern (DIN 912)`,
-        `4x ${boltSize} ISO Cıvata Paterni Eklendi (DIN 912)`
-      )
+      t12f(language, 'Stamped 4x {boltSize} ISO Bolt Pattern (DIN 912)', '4x {boltSize} ISO Cıvata Paterni Eklendi (DIN 912)', { boltSize })
     );
   };
 
@@ -183,10 +175,11 @@ export function DirectFaceModelingBar({
     });
     setShowHoleMenu(false);
     onNotification?.(
-      t12(
+      t12f(
         language,
-        `Drilled centered ${sizeStr} (${hType}) hole on ${effectiveFace.toUpperCase()}`,
-        `${faceLabelTr[effectiveFace]} merkezine ${sizeStr} (${hType}) delik açıldı`
+        'Drilled centered {size} ({type}) hole on {face}',
+        '{face} merkezine {size} ({type}) delik açıldı',
+        { size: sizeStr, type: hType, face: t12(language, effectiveFace.toUpperCase(), faceLabelTr[effectiveFace]) }
       )
     );
   };
@@ -200,11 +193,7 @@ export function DirectFaceModelingBar({
     setShowHoleMenu(false);
     onNotification?.(
       next
-        ? t12(
-            language,
-            `Click-to-Drill ACTIVE (${selectedBolt} ${selectedHoleType}): Click any point on the 3D part surface!`,
-            `Tıkla-Del AKTİF (${selectedBolt} ${selectedHoleType}): 3B parça yüzeyinde istediğiniz noktaya tıklayın!`
-          )
+        ? t12f(language, 'Click-to-Drill ACTIVE ({selectedBolt} {selectedHoleType}): Click any point on the 3D part surface!', 'Tıkla-Del AKTİF ({selectedBolt} {selectedHoleType}): 3B parça yüzeyinde istediğiniz noktaya tıklayın!', { selectedBolt, selectedHoleType })
         : t12(language, 'Click-to-Drill mode exited', 'Tıkla-Del modundan çıkıldı')
     );
   };
@@ -228,11 +217,7 @@ export function DirectFaceModelingBar({
     });
 
     onNotification?.(
-      t12(
-        language,
-        `Generated ${pockets.length} Isogrid Lightweight Pockets (~35% Mass Saved)`,
-        `${pockets.length} Adet Isogrid Hafifletme Cebi Açıldı (~%35 Kütle Tasarrufu)`
-      )
+      t12f(language, 'Generated {n} Isogrid Lightweight Pockets (~35% Mass Saved)', '{n} Adet Isogrid Hafifletme Cebi Açıldı (~%35 Kütle Tasarrufu)', { n: pockets.length })
     );
   };
 
@@ -260,10 +245,11 @@ export function DirectFaceModelingBar({
     }
     setShowSlotMenu(false);
     onNotification?.(
-      t12(
+      t12f(
         language,
-        `Cut ${cutKind.toUpperCase()} (${slotW}×${slotL}×${slotD}mm) on ${effectiveFace.toUpperCase()}`,
-        `${faceLabelTr[effectiveFace]} yüzeyine ${cutKind.toUpperCase()} (${slotW}×${slotL}×${slotD}mm) açıldı`
+        'Cut {kind} ({w}×{l}×{d}mm) on {face}',
+        '{face} yüzeyine {kind} ({w}×{l}×{d}mm) açıldı',
+        { kind: cutKind.toUpperCase(), w: slotW, l: slotL, d: slotD, face: t12(language, effectiveFace.toUpperCase(), faceLabelTr[effectiveFace]) }
       )
     );
   };
@@ -347,19 +333,16 @@ export function DirectFaceModelingBar({
     const matches = detectSynchronousCoplanarFaces(selectedPart, effectiveFace, store.parts);
     if (matches.length === 0) {
       onNotification?.(
-        t12(
+        t12f(
           language,
-          `NX Live Rules: No coplanar faces found in assembly for ${effectiveFace.toUpperCase()}`,
-          `NX Senkron Kurallar: ${faceLabelTr[effectiveFace]} ile eş düzlemli başka yüzey bulunamadı`
+          'NX Live Rules: No coplanar faces found in assembly for {face}',
+          'NX Senkron Kurallar: {face} ile eş düzlemli başka yüzey bulunamadı',
+          { face: t12(language, effectiveFace.toUpperCase(), faceLabelTr[effectiveFace]) }
         )
       );
     } else {
       onNotification?.(
-        t12(
-          language,
-          `NX Live Rules: Found ${matches.length} coplanar face(s)! (e.g. ${matches[0].partName})`,
-          `NX Senkron Kurallar: ${matches.length} adet eş düzlemli yüzey bulundu! (örn: ${matches[0].partName})`
-        )
+        t12f(language, 'NX Live Rules: Found {n} coplanar face(s)! (e.g. {matches})', 'NX Senkron Kurallar: {n} adet eş düzlemli yüzey bulundu! (örn: {matches})', { n: matches.length, matches: matches[0].partName })
       );
     }
   };
@@ -519,7 +502,7 @@ export function DirectFaceModelingBar({
             type="button"
             onClick={() => handleCornerBolts(selectedBolt)}
             className="px-2 py-1 rounded-l-[var(--radius-s)] bg-amber-500/15 hover:bg-amber-500/25 border-y border-l border-amber-500/40 text-amber-300 font-bold text-[10px] flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
-            title={t12(language, `Add 4x ${selectedBolt} corner bolts`, `4 Köşeye ${selectedBolt} cıvata ekle`)}
+            title={t12f(language, 'Add 4x {selectedBolt} corner bolts', '4 Köşeye {selectedBolt} cıvata ekle', { selectedBolt })}
           >
             <Zap size={11} className="text-amber-400 shrink-0" />
             <span>4x {selectedBolt}</span>
@@ -568,10 +551,10 @@ export function DirectFaceModelingBar({
                 ? 'bg-[var(--cyan)] text-slate-950 border-[var(--cyan)]'
                 : 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/40 text-sky-300'
             }`}
-            title={t12(language, `Drill ${selectedBolt} hole at face center`, `Yüzey merkezine ${selectedBolt} delik aç`)}
+            title={t12f(language, 'Drill {selectedBolt} hole at face center', 'Yüzey merkezine {selectedBolt} delik aç', { selectedBolt })}
           >
             <CircleDot size={11} className={clickToPlaceHole ? 'text-slate-950' : 'text-sky-400'} />
-            <span>{t12(language, `Hole ${selectedBolt}`, `Delik ${selectedBolt}`)}</span>
+            <span>{t12f(language, 'Hole {selectedBolt}', 'Delik {selectedBolt}', { selectedBolt })}</span>
           </button>
           <button
             type="button"
@@ -709,7 +692,7 @@ export function DirectFaceModelingBar({
               </div>
               <div className="grid grid-cols-3 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[9px] text-slate-400">
-                  <span>Genişlik W</span>
+                  <span>{t12(language, 'Width W', 'Genişlik W')}</span>
                   <input
                     type="number"
                     value={slotW}
@@ -770,7 +753,7 @@ export function DirectFaceModelingBar({
               ? 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/40 text-rose-300'
               : 'bg-[var(--bg-2)] border-[var(--line)] text-slate-500 hover:text-slate-300'
           }`}
-          title={t12(language, 'Siemens NX Delete Face & Auto-Heal', 'Siemens NX Yüzey Sil ve Otomatik Onar')}
+          title={t12(language, 'Delete Face & Auto-Heal', 'Yüzey Sil ve Otomatik Onar')}
         >
           <Trash2 size={11} className={hasFeaturesOnFace ? 'text-rose-400' : 'text-slate-500'} />
           <span className="hidden lg:inline">{t12(language, 'Del & Heal', 'Sil & Onar')}</span>

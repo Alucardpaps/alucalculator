@@ -10,7 +10,7 @@ export default function SandboxPage() {
     <div className="min-h-screen bg-neutral-900 text-neutral-100 p-8 font-sans">
       <div className="max-w-6xl mx-auto space-y-8">
         <header className="space-y-4">
-          <h1 className="text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-500">
+          <h1 className="text-4xl font-bold text-[var(--ink)]">
             Euler-Bernoulli Beam Theory Sandbox
           </h1>
           <p className="text-lg text-neutral-400">Interactive 3D visualization and theoretical foundations.</p>

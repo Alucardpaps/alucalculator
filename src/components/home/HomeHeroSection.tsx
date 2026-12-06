@@ -11,7 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { AegisHeroCard } from '@/components/home/AegisHeroCard';
 import { solverCount } from '@/lib/registry/calculatorRegistry';
 
@@ -70,7 +70,7 @@ export function HomeHeroSection() {
 
           <div className="relative z-10 space-y-4">
             {/* Calm Overline Badge */}
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] text-[10.5px] font-mono font-bold uppercase tracking-[0.16em] text-[var(--cyan)]">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] text-[11px] font-mono font-bold uppercase tracking-[0.16em] text-[var(--cyan)]">
               <Sparkles size={12} className="text-[var(--warn)]" />
               <span>
                 {t12(
@@ -82,7 +82,7 @@ export function HomeHeroSection() {
             </div>
 
             {/* Artistic High-Contrast Headline */}
-            <h1 className="text-2xl sm:text-3xl xl:text-[38px] 2xl:text-[42px] font-bold font-tech tracking-tight text-[var(--ink)] leading-[1.14]">
+            <h1 className="text-2xl sm:text-3xl xl:text-4xl font-bold font-tech tracking-tight text-[var(--ink)] leading-[1.14]">
               {t12(
                 language,
                 'The Art of Deterministic ',
@@ -99,18 +99,14 @@ export function HomeHeroSection() {
 
             {/* Calm, Concise Description */}
             <p className="text-xs sm:text-sm text-[var(--alu)] leading-relaxed max-w-2xl">
-              {t12(
-                language,
-                `Model parametric 3D assemblies, draft 2D technical drawings, and run ${solverCount} normative ISO, DIN, and VDI engineering calculations in a single, distraction-free workspace.`,
-                `Karmaşadan uzak, sade bir çalışma alanında 3B parametrik montajlar tasarlayın, 2B teknik çizim yapın ve ${solverCount} adet standart ISO, DIN ve VDI mühendislik hesabını anında doğrulayın.`
-              )}
+              {t12f(language, "Model parametric 3D assemblies, draft 2D technical drawings, and run {n} normative ISO, DIN, and VDI engineering calculations in a single, distraction-free workspace.", "Karmaşadan uzak, sade bir çalışma alanında 3B parametrik montajlar tasarlayın, 2B teknik çizim yapın ve {n} adet standart ISO, DIN ve VDI mühendislik hesabını anında doğrulayın.", { n: solverCount })}
             </p>
 
             {/* 3 Unmistakable Primary Action Buttons */}
             <div data-tour="home-cta-bar" className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 href="/design-studio"
-                className="inline-flex items-center justify-center gap-2.5 h-11 px-5 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--bg-0)] font-mono text-xs sm:text-sm font-bold uppercase tracking-wider hover:brightness-110 transition-all shadow-lg"
+                className="inline-flex items-center justify-center gap-2.5 h-11 px-5 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-mono text-xs sm:text-sm font-bold uppercase tracking-wider hover:brightness-110 transition-all shadow-lg"
               >
                 <Box size={15} />
                 <span>{t12(language, 'Open 3D CAD Studio', '3B Tasarım Stüdyosunu Aç')}</span>
@@ -122,7 +118,7 @@ export function HomeHeroSection() {
                 className="inline-flex items-center justify-center gap-2 h-11 px-4.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line-strong)] hover:border-[var(--cyan)] text-[var(--ink)] font-mono text-xs sm:text-sm font-bold uppercase transition-colors"
               >
                 <Calculator size={15} className="text-[var(--cyan)]" />
-                <span>{t12(language, `${solverCount} Engineering Solvers`, `${solverCount} Mühendislik Çözücüsü`)}</span>
+                <span>{t12f(language, "{n} Engineering Solvers", "{n} Mühendislik Çözücüsü", { n: solverCount })}</span>
               </Link>
 
               <Link

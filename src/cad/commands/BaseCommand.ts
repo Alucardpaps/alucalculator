@@ -2,6 +2,7 @@
 import { Command } from './types';
 import { Point } from '../kernel/types';
 import { useCadStore } from '../store/cadStore';
+import { cadPrompt } from './cadPrompt';
 
 export abstract class BaseCommand implements Command {
     public abstract id: string;
@@ -41,6 +42,12 @@ export abstract class BaseCommand implements Command {
     abstract onPointInput(point: Point): void;
 
     onValueInput(value: string): void {
+        // Right-click / double-click on the canvas send "ENTER": same as an empty Enter
+        const word = value.trim().toUpperCase();
+        if (word === '' || word === 'ENTER') {
+            this.onKeyInput('Enter');
+            return;
+        }
         // Try to parse "x,y" coordinates
         const parts = value.split(',');
         if (parts.length === 2) {
@@ -56,12 +63,16 @@ export abstract class BaseCommand implements Command {
 
         console.warn('Invalid coordinate format:', value);
         // We could also notify the user via a toaster or the command prompt state
-        useCadStore.getState().setCommandPrompt(`Invalid point: ${value}`);
+        useCadStore.getState().setCommandPrompt(cadPrompt('Invalid point: {value}', { value }));
     }
 
     onKeyInput(key: string): void {
         if (key === 'Escape') {
             this.cancel();
+        } else if (key === 'Enter') {
+            // AutoCAD: Enter / right-click ends a command that has nothing pending to confirm
+            useCadStore.getState().setPreviewEntity(null);
+            this.finish();
         }
     }
 
@@ -69,7 +80,13 @@ export abstract class BaseCommand implements Command {
         // Default: no preview
     }
 
-    protected setPrompt(prompt: string): void {
+    /**
+     * Shows a command-line prompt. `key` is an English t12 key looked up in the active UI
+     * language; `{name}` placeholders are filled from `vars`. Text that is already translated
+     * has no table entry and passes through unchanged.
+     */
+    protected setPrompt(key: string, vars: Record<string, string | number> = {}): void {
+        const prompt = cadPrompt(key, vars);
         const st = useCadStore.getState();
         if (st.commandPrompt !== prompt || st.commandState !== 'AWAITING_POINT') {
             st.setCommandState('AWAITING_POINT');

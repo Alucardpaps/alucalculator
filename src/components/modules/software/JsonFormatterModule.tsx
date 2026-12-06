@@ -118,7 +118,7 @@ export default function JsonFormatterModule() {
                 <div
                     className="p-2 rounded text-xs"
                     style={{
-                        backgroundColor: 'rgba(244, 67, 54, 0.1)',
+                        backgroundColor: 'var(--bad-soft)',
                         color: 'var(--color-os-danger)',
                         border: '1px solid var(--color-os-danger)',
                     }}

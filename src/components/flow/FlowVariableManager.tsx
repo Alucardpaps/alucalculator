@@ -41,7 +41,6 @@ export const FlowVariableManager = () => {
                             // If value differs, update it
                             // valid check for NaN equality if needed, but usually strict equality is fine
                             if (newInputs[key] !== variable.value) {
-                                console.log(`[FlowVariableManager] Updating ${node.id}.${key} from ${newInputs[key]} to ${variable.value} (${varName})`);
                                 newInputs[key] = variable.value;
                                 hasChanges = true;
                             }

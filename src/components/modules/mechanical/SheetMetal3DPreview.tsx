@@ -247,7 +247,7 @@ function CutoutsOverlay({
                             onApplyRemedy('relief_slit', cutout.id);
                             setExpandedCutoutId(null);
                           }}
-                          className="px-1.5 py-0.5 rounded bg-emerald-950 hover:bg-emerald-800 border border-emerald-500/80 text-[8.5px] font-bold text-emerald-200 cursor-pointer shadow"
+                          className="px-1.5 py-0.5 rounded bg-emerald-950 hover:bg-emerald-800 border border-emerald-500/80 text-[9px] font-bold text-emerald-200 cursor-pointer shadow"
                           title={isTr ? 'Lazer Rahatlatma Yarığı Ekle' : 'Add Laser Relief Slit'}
                         >
                           ⚡ {isTr ? 'Yarık Aç' : 'Add Slit'}
@@ -259,7 +259,7 @@ function CutoutsOverlay({
                             onApplyRemedy('offset_safe', cutout.id);
                             setExpandedCutoutId(null);
                           }}
-                          className="px-1.5 py-0.5 rounded bg-cyan-950 hover:bg-cyan-800 border border-cyan-500/80 text-[8.5px] font-bold text-cyan-200 cursor-pointer shadow"
+                          className="px-1.5 py-0.5 rounded bg-cyan-950 hover:bg-cyan-800 border border-cyan-500/80 text-[9px] font-bold text-cyan-200 cursor-pointer shadow"
                           title={isTr ? 'Güvenli Mesafeye Ötele' : 'Shift to Safe Distance'}
                         >
                           📐 {isTr ? 'Ötele' : 'Shift'}
@@ -271,7 +271,7 @@ function CutoutsOverlay({
                             onApplyRemedy('pre_compensate', cutout.id);
                             setExpandedCutoutId(null);
                           }}
-                          className="px-1.5 py-0.5 rounded bg-violet-950 hover:bg-violet-800 border border-violet-500/80 text-[8.5px] font-bold text-violet-200 cursor-pointer shadow"
+                          className="px-1.5 py-0.5 rounded bg-violet-950 hover:bg-violet-800 border border-violet-500/80 text-[9px] font-bold text-violet-200 cursor-pointer shadow"
                           title={isTr ? 'Açınımda Ters Kompanzasyon Uygula' : 'Apply Inverted Pre-compensation'}
                         >
                           🔄 {isTr ? 'Ters Komp.' : 'Pre-Comp'}
@@ -495,11 +495,11 @@ function SheetMetalMesh({
                   const targetIdx = spec.bends.length > 0 ? spec.bends.length : 0;
                   onSelectEdge(targetIdx, 'radius_curved');
                 }}
-                className="group px-2.5 py-1 rounded bg-[var(--bg-2)]/95 hover:bg-amber-950 border border-amber-500/80 hover:border-amber-400 text-[9.5px] font-mono font-bold text-amber-300 flex items-center gap-1.5 shadow-2xl transition-all cursor-pointer whitespace-nowrap active:scale-95"
+                className="group px-2.5 py-1 rounded bg-[var(--bg-2)]/95 hover:bg-amber-950 border border-amber-500/80 hover:border-amber-400 text-[10px] font-mono font-bold text-amber-300 flex items-center gap-1.5 shadow-2xl transition-all cursor-pointer whitespace-nowrap active:scale-95"
                 title={isTr ? 'Kavisli / Radius Kenar Bükümü Ekle (Derin Çekme Pres Kalıbı Gerektirir)' : 'Add Curved / Radius Edge Bend (Requires Stamping Die)'}
               >
                 <span>🌟 🥣 {isTr ? 'Radius/Kase Bükümü' : 'Curved/Bowl Bend'}</span>
-                <span className="text-[8px] px-1 rounded bg-amber-500/20 text-amber-200 border border-amber-500/40">
+                <span className="text-[9px] px-1 rounded bg-amber-500/20 text-amber-200 border border-amber-500/40">
                   {isTr ? '⚠️ Kalıp Şart' : '⚠️ Mould Req'}
                 </span>
               </button>
@@ -536,7 +536,7 @@ function SheetMetalMesh({
                 <Html position={[0, badgeY, zZ]} center style={{ pointerEvents: 'none' }}>
                   <div className="px-2 py-0.5 rounded bg-cyan-950/95 border-2 border-cyan-400 text-[10px] font-mono font-black text-cyan-200 whitespace-nowrap shadow-2xl flex items-center gap-1">
                     <span>✂️ z: {z.toFixed(0)}mm</span>
-                    <span className="text-[8.5px] font-normal text-cyan-300">
+                    <span className="text-[9px] font-normal text-cyan-300">
                       ({isTr ? 'Büküm Genişliği' : 'Flange Width'})
                     </span>
                   </div>
@@ -841,7 +841,7 @@ export function SheetMetal3DPreview({
 
         {/* Press Brake Collision Hazard Banner */}
         {viewMode === 'press_brake' && stepCollision && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-lg px-3 py-1.5 rounded-lg bg-red-950/95 border-2 border-red-500 text-red-200 font-mono text-[10.5px] font-bold shadow-2xl flex items-center gap-2 animate-bounce">
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-lg px-3 py-1.5 rounded-lg bg-red-950/95 border-2 border-red-500 text-red-200 font-mono text-[11px] font-bold shadow-2xl flex items-center gap-2 animate-bounce">
             <ShieldAlert className="w-5 h-5 text-red-400 shrink-0" />
             <div>
               <div className="uppercase tracking-wider font-black text-red-300">

@@ -18,8 +18,11 @@
  * - NEMA ICS 16-2001 (Motor Mounts)
  */
 
+import { buildEngineMetadata } from '@/lib/calculations/engineTrace';
+import type { EngineMetadata } from '@/engine/project/ProjectSchema';
+import { DENSITY_CATALOG, DENSITY_CITATION } from '@/materials/densityCatalog';
 import { type DesignKind, type DesignPart, type Point2D } from '@/design-studio/designStore';
-import { type HoleItem, type SurfaceCutItem, ISO_METRIC_HOLES } from '@/design-studio/holeStandards';
+import { type HoleItem, type SurfaceCutItem, type SurfaceFace, ISO_METRIC_HOLES } from '@/design-studio/holeStandards';
 import { generateAssemblyStep } from '@/engines/cad/StepBRepExporter';
 import { exportPartsToSTL } from '@/design-studio/exporter';
 import { streamChat, PROVIDERS, type AIFileAttachment } from '@/lib/ai/providers';
@@ -73,6 +76,25 @@ export interface GeneratedCadSolid {
     tier: 'normative' | 'scientific' | 'heuristic';
     source: string;
   };
+  /** Schema / geometry warnings that remained after the AI repair round (shown to the user). */
+  aiWarnings?: import('./ai/aiCadSchema').AiCadIssue[];
+  /** Informational notes, e.g. "120mm" strings converted to numbers. */
+  aiNotes?: string[];
+  /** Automatic repair rounds run for this answer (0 or 1). */
+  aiRepairRounds?: number;
+  /** FORMAT C answer: the AI edited the existing scene instead of creating a new solid. */
+  sceneEdit?: AiSceneEdit;
+  /** Position that rests a single solid on the floor (local bounding-box bottom at y = 0). */
+  groundedPosition?: { x: number; y: number; z: number };
+  /** FORMAT D: feature-based part evaluated by the Part Studio kernel (editable PartDoc, mm geometry). */
+  featurePart?: {
+    partDoc: import('@/cad/part/features').PartDoc;
+    geometryMm: import('three').BufferGeometry;
+    volumeMm3: number;
+    record: AiGenerationRecord;
+    /** FORMAT D source, stored as params.aiFeatureSource so follow-up prompts can edit it. */
+    source: Record<string, unknown>;
+  };
 }
 
 /**
@@ -96,10 +118,10 @@ function polygonAreaMm2(pts: Point2D[]): number {
 const MATERIAL_DENSITIES: Record<string, { name: string; density: number }> = {
   'al-6061-t6': { name: 'Alüminyum 6061-T6', density: 2.70 },
   'al-7075-t6': { name: 'Alüminyum 7075-T6 (Aerospace)', density: 2.81 },
-  'steel-304': { name: 'Paslanmaz Çelik 304 (1.4301)', density: 7.93 },
+  'steel-304': { name: 'Paslanmaz Çelik 304 (1.4301)', density: DENSITY_CATALOG['steel-304'].density },
   'steel-s235': { name: 'Yapı Çeliği S235JR (St37)', density: 7.85 },
   'steel-4140': { name: 'Islah Çeliği 4140 (42CrMo4)', density: 7.85 },
-  'brass-c360': { name: 'Otomat Pirinci CuZn39Pb3', density: 8.50 },
+  'brass-c360': { name: 'Otomat Pirinci CuZn39Pb3', density: DENSITY_CATALOG['brass-c360'].density },
   'ti-6al-4v': { name: 'Titanyum Grade 5 Ti-6Al-4V', density: 4.43 },
 };
 
@@ -363,13 +385,13 @@ function calculateMassKg(kind: DesignKind, params: Record<string, number>, densi
   if (kind === 'box' || kind === 'plate') {
     volumeMm3 = w * h * d;
   } else if (kind === 'cylinder' || kind === 'keyway-shaft' || kind === 'd-shaft') {
+    // axial length: normalizePartParams sets depth = diameter for cylinders, so read length first
     const r = dia / 2;
-    volumeMm3 = Math.PI * r * r * d;
-  } else if (kind === 'tube') {
+    volumeMm3 = Math.PI * r * r * (params.length || d);
+  } else if (kind === 'tube' || kind === 'washer') {
     const rOuter = dia / 2;
-    const wall = params.wall || 3;
-    const rInner = Math.max(0, rOuter - wall);
-    volumeMm3 = Math.PI * (rOuter * rOuter - rInner * rInner) * d;
+    const rInner = params.innerDiameter ? params.innerDiameter / 2 : Math.max(0, rOuter - (params.wall || 3));
+    volumeMm3 = Math.PI * (rOuter * rOuter - rInner * rInner) * (params.length || d);
   } else if (kind === 'pulley' || kind === 'gear-blank') {
     const r = dia / 2;
     const bore = params.bore || dia * 0.25;
@@ -1074,7 +1096,30 @@ export function buildOfficeWorkstationAssemblySolid(
   };
 }
 
+/** Kinds that stand upright with thickness along Z (geometryFactory): their machined face is "front". */
+const UPRIGHT_PLATE_KINDS = new Set<DesignKind>(['plate', 'slot-plate', 'wedge']);
+
+/**
+ * Holes and cuts of upright plates on the "top" face (or without a face) land in the plate's thin
+ * top edge: the local keyword builder wrote NEMA / flange plate holes that way. Moves them to the
+ * plate's large "front" face, where x/y are the plate's width/height coordinates they were written in.
+ */
+function plateFeaturesOnFrontFace<T extends { kind: DesignKind; holes?: HoleItem[]; cuts?: SurfaceCutItem[] }>(p: T): T {
+  if (!UPRIGHT_PLATE_KINDS.has(p.kind)) return p;
+  const toFront = <F extends { face?: SurfaceFace }>(x: F): F => (!x.face || x.face === 'top' ? { ...x, face: 'front' as SurfaceFace } : x);
+  return { ...p, holes: p.holes?.map(toFront), cuts: p.cuts?.map(toFront) };
+}
+
+/**
+ * Local keyword-based solid builder (no AI). Results are not AI-generated and are labelled so in
+ * the UI (aiSynthesized is unset).
+ */
 export function generateSolidFromPrompt(prompt: string): GeneratedCadSolid {
+  const raw = plateFeaturesOnFrontFace(generateSolidFromPromptRaw(prompt));
+  return raw.assemblyParts ? { ...raw, assemblyParts: raw.assemblyParts.map((p) => plateFeaturesOnFrontFace(p)) } : raw;
+}
+
+function generateSolidFromPromptRaw(prompt: string): GeneratedCadSolid {
   const text = prompt.trim();
   const lower = text.toLowerCase();
   const dims = extractDimensions(text);
@@ -1943,6 +1988,14 @@ export function mapToValidDesignKind(rawKind?: string, rawName?: string): Design
   return 'box';
 }
 
+/** "M10" / "m12x1.5" → 10 / 12 (mm); undefined when not a metric size string. */
+function metricSizeMm(size: unknown): number | undefined {
+  if (typeof size === 'number' && Number.isFinite(size) && size > 0) return size; // normalizePartParams already turned "M10" into 10
+  if (typeof size !== 'string') return undefined;
+  const m = size.trim().match(/^M\s*(\d+(?:\.\d+)?)/i);
+  return m ? parseFloat(m[1]) : undefined;
+}
+
 /**
  * Normalizes parameters across any CAD primitive, cleaning unit strings ("200mm"),
  * mapping alias keys (height -> length for cylinders, thickness -> depth for plates),
@@ -2085,10 +2138,13 @@ export function normalizePartParams(
     }
 
     case 'hex-bolt': {
-      const nomDia = cleanNumber(p.nominalDiameter ?? p.threadDiameter ?? p.diameter ?? p.m, 8);
+      // "size": "M10" is accepted as the nominal diameter (it used to be ignored, so M8 was drawn)
+      const nomDia = cleanNumber(p.nominalDiameter ?? p.threadDiameter ?? p.diameter ?? metricSizeMm(p.size) ?? p.m, 8);
       const len = cleanNumber(p.length ?? p.l, 30);
       p.nominalDiameter = nomDia;
       p.threadDiameter = nomDia;
+      // geometryFactory reads `diameter` for the bolt shank and head
+      p.diameter = nomDia;
       p.length = len;
       p.headDiameter = cleanNumber(p.headDiameter, nomDia * 1.6);
       p.headHeight = cleanNumber(p.headHeight, nomDia * 0.65);
@@ -2096,9 +2152,10 @@ export function normalizePartParams(
     }
 
     case 'hex-nut': {
-      const nomDia = cleanNumber(p.nominalDiameter ?? p.threadDiameter ?? p.innerDiameter ?? p.m, 8);
+      const nomDia = cleanNumber(p.nominalDiameter ?? p.threadDiameter ?? p.innerDiameter ?? p.diameter ?? metricSizeMm(p.size) ?? p.m, 8);
       p.nominalDiameter = nomDia;
       p.innerDiameter = nomDia;
+      p.diameter = nomDia;
       p.depth = cleanNumber(p.depth ?? p.height, nomDia * 0.8);
       p.headSize = cleanNumber(p.headSize ?? p.widthAcrossFlats, nomDia * 1.6);
       break;
@@ -2152,75 +2209,382 @@ export function normalizePartParams(
 }
 
 /**
- * Resilient JSON parser for LLM outputs.
- * Handles markdown backticks, trailing commas, single-line/multi-line comments,
- * and stringified numeric units ("100mm").
+ * Resilient JSON parser for LLM outputs (also used by the 2D CAD and Flow generators).
+ * Delegates to extractJson(): code fences, prose around the JSON, comments, trailing
+ * commas and unit strings ("100mm") are tolerated. Throws AiJsonParseError, whose
+ * `truncated` flag is true when the answer was cut off (unclosed braces).
  */
-export function robustParseAiJson(rawText: string): any {
-  if (!rawText || typeof rawText !== 'string') {
-    throw new Error('Empty raw AI response');
-  }
-
-  let text = rawText.replace(/^\uFEFF/, '').trim();
-
-  // Extract markdown block if present
-  const codeBlockMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (codeBlockMatch && codeBlockMatch[1]) {
-    text = codeBlockMatch[1].trim();
-  } else {
-    const firstBrace = text.indexOf('{');
-    const firstBracket = text.indexOf('[');
-    let startIdx = -1;
-    let endChar = '}';
-    if (firstBrace !== -1 && (firstBracket === -1 || firstBrace < firstBracket)) {
-      startIdx = firstBrace;
-      endChar = '}';
-    } else if (firstBracket !== -1) {
-      startIdx = firstBracket;
-      endChar = ']';
-    }
-
-    if (startIdx !== -1) {
-      const lastIdx = text.lastIndexOf(endChar);
-      if (lastIdx > startIdx) {
-        text = text.slice(startIdx, lastIdx + 1).trim();
-      }
-    }
-  }
-
-  // Remove single-line and multi-line comments
-  let sanitized = text
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/(^|[^:])\/\/[^\r\n]*/g, '$1');
-
-  // Strip numeric units (e.g. : "100mm" -> : 100)
-  sanitized = sanitized.replace(/:\s*"(-?\d+(?:\.\d+)?)\s*(?:mm|cm|m|deg|rad|px|in|inch|inches)?"/gi, ': $1');
-
-  // Remove trailing commas before } or ]
-  sanitized = sanitized.replace(/,\s*([}\]])/g, '$1');
-
-  try {
-    return JSON.parse(sanitized);
-  } catch {
-    // Fallback: attempt direct parse on text
-    return JSON.parse(text);
+export class AiJsonParseError extends Error {
+  readonly truncated: boolean;
+  constructor(message: string, truncated: boolean) {
+    super(message);
+    this.name = 'AiJsonParseError';
+    this.truncated = truncated;
   }
 }
 
-import { MASTER_AI_CAD_TRAINING_PROMPT } from './training/AegisCadTrainingKnowledge';
-import { groundAndAlignAssembly } from './AegisSpatialGrounding';
+export function robustParseAiJson(rawText: string): any {
+  if (!rawText || typeof rawText !== 'string') throw new AiJsonParseError('Empty raw AI response', false);
+  const r = extractJson(rawText);
+  if (!r.ok) throw new AiJsonParseError(r.error, r.truncated);
+  return r.value;
+}
 
-const AI_CAD_SYSTEM_PROMPT = MASTER_AI_CAD_TRAINING_PROMPT;
+import { MASTER_AI_CAD_TRAINING_PROMPT } from './training/AegisCadTrainingKnowledge';
+import {
+  type AiCadDoc,
+  type AiCadIssue,
+  type AiPart,
+  type ScenePartLike,
+  applyEditsToScene,
+  describeSceneForAi,
+  extractJson,
+  localBounds,
+} from './ai/aiCadSchema';
+import { runAiCadPipeline, type AiCadChat, type AiCadPipelineResult } from './ai/aiCadPipeline';
+import { featurePartParams, featurePartToSource, type AiFeaturePart, type StandardResolution } from './ai/aiFeaturePart';
+import type { FeatureBuild } from './ai/aiFeatureBuild';
+import { planAttachments, AiCadUnsupportedInputError } from './ai/aiCadVision';
+
+const AI_CAD_SYSTEM_PROMPT = MASTER_AI_CAD_TRAINING_PROMPT + `
+
+OUTPUT FIDELITY CONTRACT:
+- A new object request is a new design even when CURRENT SCENE is nonempty. Use FORMAT C only when the user refers to or asks to modify existing parts. FORMAT D is also valid for a new design.
+- Never substitute a box for a detailed object merely because it is difficult. For machined single parts prefer FORMAT D: construct the actual outline/revolved section and subtract the requested features.
+- For factory layouts, primitive envelopes are acceptable as layout representations. Explicitly describe them as envelopes, not detailed machines. Preserve equipment counts and placement from the reference.
+- For dimensioned drawings, first reconcile each part's width, height, depth and local axes. A 120 mm horizontal dimension must not become plate thickness. Hole coordinates are relative to the chosen local face centre, before the part's world rotation.
+- Assemble shafts and their bores on the same axis; do not scatter components unless an exploded view is requested. Do not claim mates were created when only positions were supplied.
+- Preserve material designations from drawings. If a grade is unavailable, omit materialId and report the original grade as unverified; never silently substitute another grade.
+- Enumerate omitted or unsupported features in explanation. Never claim a simplified assembly is a complete reproduction. Do not invent unreadable dimensions or assert that unsupported operations were performed.
+`;
+
+
+/** Output budget for one 3D answer. Truncation is detected (stop reason / unclosed JSON) and repaired once. */
+export const AI_CAD_MAX_OUTPUT_TOKENS = 8000;
+
+export { AiCadUnsupportedInputError };
+
+const DEFAULT_PART_COLORS = ['#0284c7', '#38bdf8', '#0f172a', '#475569', '#f59e0b', '#94a3b8', '#10b981', '#6366f1'];
+const MAT_COLORS: Record<string, string> = {
+  'al-6061-t6': '#38bdf8',
+  'al-7075-t6': '#7dd3fc',
+  'steel-304': '#e2e8f0',
+  'steel-s235': '#64748b',
+  'steel-4140': '#475569',
+  'brass-c360': '#fbbf24',
+  'ti-6al-4v': '#a1a1aa',
+};
+
+function aiPartToDesignPart(p: AiPart, idx: number, seed: string): DesignPart {
+  return {
+    id: `ai-part-${seed}-${idx}`,
+    name: p.name,
+    kind: p.kind as DesignKind,
+    params: normalizePartParams(p.kind as DesignKind, p.params),
+    outer: p.outer && p.outer.length >= 3 ? p.outer : undefined,
+    inner: p.inner && p.inner.length > 0 ? p.inner : undefined,
+    solidOp: p.solidOp === 'revolve' ? 'revolve' : undefined,
+    position: { ...p.position },
+    rotation: { ...p.rotation },
+    scale: { x: 1, y: 1, z: 1 },
+    color: p.color || (p.materialId && MAT_COLORS[p.materialId]) || DEFAULT_PART_COLORS[idx % DEFAULT_PART_COLORS.length],
+    visible: true,
+    locked: false,
+    parentId: null,
+    materialId: p.materialId,
+    holes: p.holes.map((h) => ({ ...h })) as HoleItem[],
+    cuts: p.cuts.map((c) => ({ ...c })) as SurfaceCutItem[],
+  };
+}
+
+function partMassKg(part: DesignPart, fallbackDensity: number): number {
+  const density = (part.materialId && MATERIAL_DENSITIES[part.materialId]?.density) || fallbackDensity;
+  if (part.kind === 'profile' && part.outer && part.outer.length >= 3 && part.solidOp !== 'revolve') {
+    const net = Math.max(0, polygonAreaMm2(part.outer) - (part.inner || []).reduce((s, l) => s + polygonAreaMm2(l), 0));
+    return ((net * Number(part.params.extrudeDepth || 0)) / 1000) * density / 1000;
+  }
+  return calculateMassKg(part.kind, part.params, density);
+}
+
+export interface AiSceneEdit {
+  /** Complete new scene part list (edited + untouched + added, removed parts dropped). */
+  parts: DesignPart[];
+  changedIds: string[];
+  addedIds: string[];
+  removedIds: string[];
+  /** Feature parts rebuilt by the kernel from their edited FORMAT D source, by part id. */
+  featureRebuilds?: Record<string, FeatureRebuild>;
+}
+
+export type FeatureRebuild = NonNullable<GeneratedCadSolid['featurePart']> & {
+  name: string;
+  params: Record<string, number>;
+  materialId?: string;
+  materialName?: string;
+  color: string;
+  standards: string[];
+};
+
+/** Mass, record, params and standards of a kernel-built feature part (shared by new parts and edits). */
+function featureResult(part: AiFeaturePart, build: FeatureBuild, ctx: BuildSolidContext, warnings: AiCadIssue[], repairRounds: number, docStandards: string[]) {
+  const mat = part.materialId && MATERIAL_DENSITIES[part.materialId] ? { id: part.materialId, ...MATERIAL_DENSITIES[part.materialId] } : null;
+  const massKg = mat ? Number(((build.volumeMm3 / 1000) * mat.density / 1000).toFixed(4)) : undefined;
+  const methodology = `Feature part: LLM interpretation via ${ctx.providerLabel}, evaluated by the Part Modeler feature kernel (mesh CSG); standard sizes from repo tables (see standards); mass = kernel volume × density${repairRounds > 0 ? `; ${repairRounds} automatic repair round` : ''}. Heuristic Tier overall: verify before production.`;
+  const record: AiGenerationRecord = {
+    metadata: buildEngineMetadata({
+      moduleName: 'ai-feature-mass', engineVersion: '2', tier: 'Heuristic',
+      standardReference: DENSITY_CITATION,
+      methodologyCitation: 'Feature kernel mesh volume × nominal density. Scientific Tier density data; heuristic mesh construction.',
+      assumptions: ['Nominal room-temperature density; verify geometry before production.'],
+      input: { materialId: mat?.id, density: mat?.density, volumeMm3: build.volumeMm3 },
+      result: { massKg }, warnings: warnings.map(w => w.message),
+    }),
+    schema: 'aegis-feature-part/1',
+    createdAt: ctx.now ?? new Date().toISOString(),
+    provider: ctx.providerLabel,
+    prompt: (ctx.prompt ?? '').slice(0, 2000),
+    repairRounds,
+    materialId: mat?.id,
+    densityGCm3: mat?.density,
+    volumeMm3: Math.round(build.volumeMm3),
+    massKg,
+    standards: part.resolutions,
+    warnings: warnings.map((w) => `${w.path ? `${w.path}: ` : ''}${w.message}`),
+    methodology,
+  };
+  const stdLabels = part.resolutions.map((r) => r.source.split(' — ')[0]);
+  return {
+    record,
+    params: featurePartParams(part),
+    materialId: mat?.id,
+    materialName: mat?.name,
+    color: (mat && MAT_COLORS[mat.id]) || '#94a3b8',
+    standards: Array.from(new Set([...docStandards, ...stdLabels])),
+    featurePart: { partDoc: build.partDoc, geometryMm: build.geometryMm, volumeMm3: build.volumeMm3, record, source: featurePartToSource(part) },
+  };
+}
+
+
+export interface BuildSolidContext {
+  providerLabel: string;
+  prompt?: string;
+  scene?: DesignPart[];
+  extraWarnings?: AiCadIssue[];
+  attachmentsCount?: number;
+  /** Deterministic id seed (tests); defaults to the current time. */
+  idSeed?: string;
+  /** Kernel result for a FORMAT D answer (from buildFeaturePart in the repair loop). */
+  featureBuild?: FeatureBuild | null;
+  /** Kernel results by part (new parts and feature-part edits). */
+  featureBuilds?: WeakMap<AiFeaturePart, FeatureBuild>;
+  /** Fixed timestamp for the generation record (tests). */
+  now?: string;
+}
+
+/** Traceable record stored on every AI feature part (params.aiGeneration). */
+export interface AiGenerationRecord {
+  metadata?: EngineMetadata;
+  schema: 'aegis-feature-part/1';
+  createdAt: string;
+  provider: string;
+  prompt: string;
+  repairRounds: number;
+  materialId?: string;
+  densityGCm3?: number;
+  volumeMm3: number;
+  massKg?: number;
+  standards: StandardResolution[];
+  warnings: string[];
+  methodology: string;
+}
 
 /**
- * ✨ Synthesizes a custom 3D CAD solid using the active AI provider configured on /ai-connect
- * Supports text prompts, part photos/sketches (PNG/JPG/WEBP), and 2D technical drawing PDFs (.pdf).
+ * Turns a validated AI document into the studio's GeneratedCadSolid. Nothing is invented:
+ * standards/explanations come from the answer or stay empty, and mass is computed per part.
+ */
+export function buildSolidFromAiDoc(
+  result: Pick<AiCadPipelineResult, 'doc' | 'warnings' | 'notes' | 'repairRounds'>,
+  ctx: BuildSolidContext,
+): GeneratedCadSolid {
+  const doc: AiCadDoc = result.doc;
+  const seed = ctx.idSeed ?? Date.now().toString(36);
+  const fallbackMat = extractMaterial(ctx.prompt || '');
+  const warnings = [...(ctx.extraWarnings ?? []), ...result.warnings];
+  const methodology = {
+    tier: 'heuristic' as const,
+    source: `LLM interpretation via ${ctx.providerLabel}; answer validated against the AeGiS CAD schema and bounding-box sanity checks${result.repairRounds > 0 ? ` (${result.repairRounds} automatic repair round)` : ''}; mass from primitive volume × density. Verify dimensions and standards before production.`,
+  };
+  const common = {
+    aiSynthesized: true,
+    providerLabel: ctx.providerLabel,
+    methodology,
+    aiWarnings: warnings,
+    aiNotes: result.notes,
+    aiRepairRounds: result.repairRounds,
+    standards: doc.standards,
+  };
+  const explanation = (fallbackEn: string, fallbackTr: string) => ({
+    tr: doc.explanation.tr || fallbackTr,
+    en: doc.explanation.en || fallbackEn,
+  });
+
+  if (doc.format === 'feature') {
+    const build = ctx.featureBuild ?? ctx.featureBuilds?.get(doc.part);
+    if (!build) throw new Error('FORMAT D answer without a kernel build');
+    const fr = featureResult(doc.part, build, ctx, warnings, result.repairRounds, doc.standards);
+    return {
+      ...common,
+      methodology: { tier: 'heuristic', source: fr.record.methodology },
+      standards: fr.standards,
+      name: doc.name || doc.part.name,
+      kind: 'imported-model' as DesignKind,
+      params: fr.params,
+      holes: [],
+      color: fr.color,
+      materialId: fr.materialId ?? '',
+      materialName: fr.materialName,
+      estimatedMassKg: fr.record.massKg,
+      featurePart: fr.featurePart,
+      explanation: explanation(`Feature-based part (${build.partDoc.features.filter((f) => f.type !== 'sketch').length} features) generated by ${ctx.providerLabel}.`, `${ctx.providerLabel} ile özellik tabanlı parça üretildi.`),
+      features: doc.features.length ? doc.features : build.partDoc.features.filter((f) => f.type !== 'sketch').map((f) => f.name),
+    };
+  }
+
+  if (doc.format === 'edit') {
+    const scene = ctx.scene ?? [];
+    const applied = applyEditsToScene(scene, doc, (k, p) => normalizePartParams(k as DesignKind, p));
+    const added = doc.add.map((p, i) => aiPartToDesignPart(p, i, `${seed}-add`));
+    const featureRebuilds: Record<string, FeatureRebuild> = {};
+    for (const e of doc.edits) {
+      if (!e.featurePart) continue;
+      const build = ctx.featureBuilds?.get(e.featurePart);
+      if (!build) throw new Error(`feature edit of ${e.targetId} without a kernel build`);
+      const fr = featureResult(e.featurePart, build, ctx, warnings, result.repairRounds, doc.standards);
+      featureRebuilds[e.targetId] = { ...fr.featurePart, name: e.featurePart.name, params: fr.params, materialId: fr.materialId, materialName: fr.materialName, color: fr.color, standards: fr.standards };
+    }
+    const sceneEdit: AiSceneEdit = {
+      parts: [...applied.parts, ...added],
+      changedIds: applied.changedIds,
+      addedIds: added.map((a) => a.id),
+      removedIds: applied.removedIds,
+      ...(Object.keys(featureRebuilds).length ? { featureRebuilds } : {}),
+    };
+
+    const first = applied.parts.find((p) => applied.changedIds.includes(p.id)) ?? added[0];
+    const summaryEn = `${applied.changedIds.length} part(s) changed, ${added.length} added, ${applied.removedIds.length} removed`;
+    return {
+      ...common,
+      name: doc.name || 'AI scene edit',
+      kind: (first?.kind ?? 'box') as DesignKind,
+      params: first?.params ?? {},
+      holes: [],
+      color: first?.color ?? '#38bdf8',
+      materialId: first?.materialId ?? fallbackMat.id,
+      materialName: fallbackMat.name,
+      sceneEdit,
+      explanation: explanation(summaryEn, `${applied.changedIds.length} parça değişti, ${added.length} eklendi, ${applied.removedIds.length} silindi`),
+      features: doc.features.length ? doc.features : [summaryEn],
+    };
+  }
+
+  if (doc.format === 'assembly') {
+    const parts = doc.parts.map((p, i) => aiPartToDesignPart(p, i, seed));
+    const mass = parts.reduce((s, p) => s + partMassKg(p, fallbackMat.density), 0);
+    return {
+      ...common,
+      name: doc.name || `AI assembly (${parts.length} parts)`,
+      kind: parts[0].kind,
+      params: parts[0].params,
+      holes: [],
+      color: parts[0].color,
+      materialId: parts[0].materialId ?? fallbackMat.id,
+      materialName: fallbackMat.name,
+      estimatedMassKg: Number(mass.toFixed(3)),
+      assemblyParts: parts,
+      explanation: explanation(`${parts.length}-part assembly generated by ${ctx.providerLabel}.`, `${ctx.providerLabel} ile ${parts.length} parçalı montaj üretildi.`),
+      features: doc.features.length ? doc.features : [`${parts.length} parts`],
+    };
+  }
+
+  // FORMAT B — single solid
+  const p = doc.part;
+  const kind = p.kind as DesignKind;
+  const matId = p.materialId ?? fallbackMat.id;
+  const mat = MATERIAL_DENSITIES[matId] ? { id: matId, ...MATERIAL_DENSITIES[matId] } : fallbackMat;
+  const params = normalizePartParams(kind, p.params);
+  if (kind === 'profile' && p.outer && p.outer.length >= 3) {
+    const xs = p.outer.map((q) => q.x);
+    const ys = p.outer.map((q) => q.y);
+    params.width = params.width || Math.round(Math.max(...xs) - Math.min(...xs));
+    params.height = params.height || Math.round(Math.max(...ys) - Math.min(...ys));
+  }
+  const holes = p.holes.map((h) => ({ ...h })) as HoleItem[];
+  const cuts = p.cuts.map((c) => ({ ...c })) as SurfaceCutItem[];
+  const asPart = aiPartToDesignPart(p, 0, seed);
+  const lb = localBounds(p);
+  return {
+    ...common,
+    name: doc.name || p.name,
+    kind,
+    params,
+    outer: p.outer,
+    inner: p.inner,
+    solidOp: kind === 'profile' ? (p.solidOp ?? 'extrude') : undefined,
+    holes,
+    cuts: cuts.length ? cuts : undefined,
+    color: p.color || MAT_COLORS[mat.id] || '#38bdf8',
+    materialId: mat.id,
+    materialName: mat.name,
+    estimatedMassKg: Number(partMassKg(asPart, mat.density).toFixed(3)),
+    dfm: analyzeDfm(kind, params, holes, cuts),
+    // rest the part on the floor: its local bounding-box bottom goes to y = 0
+    groundedPosition: { x: 0, y: lb ? -lb.min[1] : 0, z: 0 },
+    explanation: explanation(`Solid generated by ${ctx.providerLabel}.`, `${ctx.providerLabel} ile katı model üretildi.`),
+    features: doc.features,
+  };
+}
+
+/**
+ * Regenerates a FORMAT D answer in the Part Studio kernel (lazy import: Three.js + CSG) and
+ * returns kernel errors as issues for the repair round. Successful builds are kept in `builds`.
+ */
+export async function featurePostCheck(doc: AiCadDoc, builds: WeakMap<AiFeaturePart, FeatureBuild>): Promise<AiCadIssue[]> {
+  const parts: { part: AiFeaturePart; path: string }[] =
+    doc.format === 'feature'
+      ? [{ part: doc.part, path: '' }]
+      : doc.format === 'edit'
+        ? doc.edits.flatMap((e, i) => (e.featurePart ? [{ part: e.featurePart, path: `edits[${i}].part` }] : []))
+        : [];
+  if (!parts.length) return [];
+  const { buildFeaturePart } = await import('./ai/aiFeatureBuild');
+  const out: AiCadIssue[] = [];
+  for (const { part, path } of parts) {
+    const { build, issues } = buildFeaturePart(part);
+    if (build) builds.set(part, build);
+    out.push(...issues.map((i) => (path ? { ...i, path: `${path}: ${i.path}` } : i)));
+  }
+  return out;
+}
+
+export interface GenerateSolidWithAIOptions {
+  /** Current scene; when non-empty it is described to the model so follow-ups edit it (FORMAT C). */
+  scene?: DesignPart[];
+  /** 'repairing' is reported before the automatic repair round. */
+  onStatus?: (status: 'repairing') => void;
+}
+
+/**
+ * ✨ Generates or edits 3D CAD geometry with the AI provider connected on /ai-connect.
+ * Text prompts, images (PNG/JPG/WEBP) and PDF drawings; see planAttachments() for what
+ * each provider really receives. Throws AiCadGenerationError / AiCadUnsupportedInputError
+ * with the reason instead of returning a substitute model.
  */
 export async function generateSolidWithAI(
   prompt: string,
   attachments: AIFileAttachment[] = [],
   signal?: AbortSignal,
-  onDelta?: (chunk: string) => void
+  onDelta?: (chunk: string) => void,
+  options: GenerateSolidWithAIOptions = {},
 ): Promise<GeneratedCadSolid> {
   const conn = getActiveConnection();
   const providerMeta = PROVIDERS[conn.provider];
@@ -2231,282 +2595,64 @@ export async function generateSolidWithAI(
     );
   }
 
+  const plan = planAttachments(conn.provider, conn.model, attachments, prompt);
+  if (plan.blocking) throw new AiCadUnsupportedInputError(plan.blocking.code, plan.blocking.message);
+
+  const scene = (options.scene ?? []).filter((p) => p.kind !== 'imported-model' || !!p.params?.aiFeatureSource);
   const attachmentSummary =
     attachments.length > 0
       ? `\nAttached files (${attachments.length}): ${attachments.map((a) => `${a.name} (${a.mimeType})`).join(', ')}`
       : '';
-
+  const sceneBlock =
+    scene.length > 0
+      ? `\n\nCURRENT SCENE (mm; position = bounding-box centre). If the request changes, moves, resizes, drills or removes any of these parts, answer with FORMAT C and refer to parts by "id". Answer with FORMAT A, B or D for a new, separate design.\n${describeSceneForAi(scene as ScenePartLike[])}`
+      : '';
   const userMessageContent =
     (prompt.trim() ||
-      'Yüklenen görsel / 2D PDF teknik resimdeki parçanın tüm ölçülerini, deliklerini, konturunu ve malzemesini analiz ederek 3B CAD katı modelini çiz.') +
-    attachmentSummary;
+      'Analyse the attached image / PDF drawing (dimensions, holes, outline, material) and model the part as 3D CAD JSON.') +
+    attachmentSummary +
+    sceneBlock;
 
-  const rawText = await streamChat({
-    provider: conn.provider,
-    model: conn.model,
-    apiKey: conn.apiKey,
-    baseUrl: conn.baseUrl,
-    temperature: 0.15,
-    maxTokens: 3800,
-    signal,
-    onDelta,
+  const chat: AiCadChat = async (messages, round) => {
+    if (round > 0) options.onStatus?.('repairing');
+    let stopReason: string | undefined;
+    const text = await streamChat({
+      provider: conn.provider,
+      model: conn.model,
+      apiKey: conn.apiKey,
+      baseUrl: conn.baseUrl,
+      temperature: 0.15,
+      maxTokens: AI_CAD_MAX_OUTPUT_TOKENS,
+      signal,
+      onDelta,
+      onStop: (r) => {
+        stopReason = r;
+      },
+      messages,
+    });
+    return { text, stopReason };
+  };
+
+  const builds = new WeakMap<AiFeaturePart, FeatureBuild>();
+  const result = await runAiCadPipeline({
     messages: [
       { role: 'system', content: AI_CAD_SYSTEM_PROMPT },
-      {
-        role: 'user',
-        content: userMessageContent,
-        attachments: attachments.length > 0 ? attachments : undefined,
-      },
+      { role: 'user', content: userMessageContent, attachments: attachments.length > 0 ? attachments : undefined },
     ],
+    chat,
+    validate: {
+      scene: scene as ScenePartLike[],
+      mapKind: (k, n) => mapToValidDesignKind(k, n),
+    },
+    postCheck: async (doc) => featurePostCheck(doc, builds),
   });
 
-  let parsed: any;
-  try {
-    parsed = robustParseAiJson(rawText);
-  } catch {
-    // Fallback: combine prompt + extracted PDF text + AI text numbers into deterministic synthesizer
-    const combinedPrompt = [
-      prompt,
-      ...attachments.map((a) => a.extractedText || a.name),
-      rawText,
-    ]
-      .filter(Boolean)
-      .join(' ');
-    const fallback = generateSolidFromPrompt(combinedPrompt);
-    return {
-      ...fallback,
-      aiSynthesized: true,
-      providerLabel: `${providerMeta.name} (${conn.model})`,
-      methodology: {
-        tier: 'heuristic',
-        source: `AI response was not valid JSON; fell back to local keyword parser on prompt + extracted PDF text. Verify before production.`,
-      },
-    };
-  }
-
-  const kind: DesignKind = mapToValidDesignKind(parsed.kind, parsed.name);
-  const matInfo =
-    MATERIAL_DENSITIES[parsed.materialId] ?
-      { id: parsed.materialId, ...MATERIAL_DENSITIES[parsed.materialId] } :
-      extractMaterial(prompt + ' ' + (parsed.materialId || ''));
-
-  const matColorMap: Record<string, string> = {
-    'al-6061-t6': '#38bdf8',
-    'al-7075-t6': '#7dd3fc',
-    'steel-304': '#e2e8f0',
-    'steel-s235': '#64748b',
-    'steel-4140': '#475569',
-    'brass-c360': '#fbbf24',
-    'ti-6al-4v': '#a1a1aa',
-  };
-
-  const outer: Point2D[] | undefined = Array.isArray(parsed.outer)
-    ? parsed.outer
-        .map((pt: any) => ({ x: Number(pt?.x) || 0, y: Number(pt?.y) || 0 }))
-        .filter((pt: Point2D) => Number.isFinite(pt.x) && Number.isFinite(pt.y))
-    : undefined;
-
-  const inner: Point2D[][] | undefined = Array.isArray(parsed.inner)
-    ? parsed.inner
-        .map((loop: any) =>
-          Array.isArray(loop)
-            ? loop.map((pt: any) => ({ x: Number(pt?.x) || 0, y: Number(pt?.y) || 0 }))
-            : []
-        )
-        .filter((loop: Point2D[]) => loop.length >= 3)
-    : undefined;
-
-  // Compute bounding box from outer contour if kind === 'profile'
-  let bboxW = 100;
-  let bboxH = 80;
-  if (outer && outer.length >= 3) {
-    const xs = outer.map((p) => p.x);
-    const ys = outer.map((p) => p.y);
-    bboxW = Math.max(10, Math.round(Math.max(...xs) - Math.min(...xs)));
-    bboxH = Math.max(10, Math.round(Math.max(...ys) - Math.min(...ys)));
-  }
-
-  const rawParams = parsed.params && typeof parsed.params === 'object' ? parsed.params : {};
-  const normalizedParams = normalizePartParams(kind, rawParams);
-  const depthVal = Number(normalizedParams.extrudeDepth || normalizedParams.depth || normalizedParams.length || 15);
-  const params: Record<string, any> = {
-    width: Number(normalizedParams.width || bboxW),
-    height: Number(normalizedParams.height || bboxH),
-    depth: depthVal,
-    length: Number(normalizedParams.length || depthVal),
-    extrudeDepth: depthVal,
-    ...normalizedParams,
-  };
-
-  const holes: HoleItem[] = Array.isArray(parsed.holes)
-    ? parsed.holes.map((h: any, idx: number) => ({
-        id: String(h?.id || `ai-hole-${idx + 1}`),
-        size: typeof h?.size === 'string' && /^M\d+/i.test(h.size) ? h.size.toUpperCase() : 'M8',
-        x: Number(h?.x) || 0,
-        y: Number(h?.y) || 0,
-        type:
-          h?.type === 'tap' || h?.type === 'counterbore' || h?.type === 'countersink'
-            ? h.type
-            : 'clearance',
-      }))
-    : [];
-
-  const cuts: SurfaceCutItem[] = Array.isArray(parsed.cuts)
-    ? parsed.cuts.map((c: any, idx: number) => ({
-        id: String(c?.id || `ai-cut-${idx + 1}`),
-        type: c?.type === 'circle' || c?.type === 'slot' ? c.type : 'rect',
-        face: c?.face || 'top',
-        x: Number(c?.x) || 0,
-        y: Number(c?.y) || 0,
-        diameter: c?.diameter ? Number(c.diameter) : undefined,
-        width: c?.width ? Number(c.width) : undefined,
-        length: c?.length ? Number(c.length) : undefined,
-        depth: Number(c?.depth || depthVal),
-        isThroughAll: Boolean(c?.isThroughAll),
-      }))
-    : [];
-
-  const dfm = analyzeDfm(kind, params, holes, cuts);
-  const isExtrudedProfile =
-    kind === 'profile' && outer && outer.length >= 3 && (parsed.solidOp ?? 'extrude') === 'extrude';
-  let massKg = isExtrudedProfile
-    ? (() => {
-        const netAreaMm2 = Math.max(
-          0,
-          polygonAreaMm2(outer!) - (inner || []).reduce((s, loop) => s + polygonAreaMm2(loop), 0)
-        );
-        // mm³ → cm³ (/1000) × g/cm³ → g (/1000) → kg
-        return Number((((netAreaMm2 * depthVal) / 1000) * matInfo.density / 1000).toFixed(3));
-      })()
-    : calculateMassKg(kind, params, matInfo.density);
-
-  // ─────────────────────────────────────────────────────────
-  // Multi-part Assembly Parsing (100% Dynamic AI Synthesis)
-  // ─────────────────────────────────────────────────────────
-  let assemblyParts: DesignPart[] | undefined = undefined;
-  const DEFAULT_PART_COLORS = ['#0284c7', '#38bdf8', '#0f172a', '#475569', '#f59e0b', '#94a3b8', '#10b981', '#6366f1'];
-
-  const rawParts: any[] | null =
-    Array.isArray(parsed.parts)
-      ? parsed.parts
-      : Array.isArray(parsed.assembly)
-        ? parsed.assembly
-        : Array.isArray(parsed.components)
-          ? parsed.components
-          : Array.isArray(parsed.assemblyParts)
-            ? parsed.assemblyParts
-            : Array.isArray(parsed.elements)
-              ? parsed.elements
-              : Array.isArray(parsed.items)
-                ? parsed.items
-                : Array.isArray(parsed.solids)
-                  ? parsed.solids
-                  : Array.isArray(parsed.objects)
-                    ? parsed.objects
-                    : Array.isArray(parsed)
-                      ? parsed
-                      : null;
-
-  if (rawParts && rawParts.length > 0) {
-    assemblyParts = rawParts.map((p: any, idx: number) => {
-      const pKind: DesignKind = mapToValidDesignKind(p.kind, p.name);
-      const rawPParams = p.params && typeof p.params === 'object' ? p.params : {};
-      const pParams = normalizePartParams(pKind, rawPParams);
-
-      const pOuter = Array.isArray(p.outer)
-        ? p.outer.map((pt: any) => ({ x: cleanNumber(pt?.x), y: cleanNumber(pt?.y) }))
-        : undefined;
-      const pInner = Array.isArray(p.inner)
-        ? p.inner.map((loop: any) =>
-            Array.isArray(loop)
-              ? loop.map((pt: any) => ({ x: cleanNumber(pt?.x), y: cleanNumber(pt?.y) }))
-              : []
-          )
-        : undefined;
-
-      return {
-        id: `ai-part-${Date.now().toString(36)}-${idx}`,
-        name: String(p.name || `Parça ${idx + 1}`),
-        kind: pKind,
-        params: pParams,
-        outer: pOuter && pOuter.length >= 3 ? pOuter : undefined,
-        inner: pInner && pInner.length > 0 ? pInner : undefined,
-        solidOp:
-          p.solidOp === 'revolve' || p.solidOp === 'loft' || p.solidOp === 'helix'
-            ? p.solidOp
-            : undefined,
-        position: {
-          x: cleanNumber(p.position?.x, 0),
-          y: cleanNumber(p.position?.y, 0),
-          z: cleanNumber(p.position?.z, 0),
-        },
-        rotation: {
-          x: cleanNumber(p.rotation?.x, 0),
-          y: cleanNumber(p.rotation?.y, 0),
-          z: cleanNumber(p.rotation?.z, 0),
-        },
-        scale: { x: 1, y: 1, z: 1 },
-        color: p.color || DEFAULT_PART_COLORS[idx % DEFAULT_PART_COLORS.length],
-        visible: true,
-        locked: false,
-        parentId: null,
-        holes: Array.isArray(p.holes) ? p.holes : [],
-        cuts: Array.isArray(p.cuts) ? p.cuts : [],
-      };
-    });
-    // Heal and ground the assembly to eliminate floating slabs and misaligned surface accessories
-    assemblyParts = groundAndAlignAssembly(assemblyParts);
-    massKg = Number((assemblyParts.length * 1.75).toFixed(1));
-  }
-
-  const generatedName = String(parsed.name || (assemblyParts ? `AI Çok Parçalı CAD Montajı (${assemblyParts.length} Parça)` : `AI Özel CAD Parçası (${params.width}x${params.height}x${params.depth}mm)`));
-
-  const featuresList = [
-    ...(Array.isArray(parsed.features) && parsed.features.length > 0 ? parsed.features.map(String) : ['AI Özel CAD Sentezi']),
-    ...(assemblyParts && assemblyParts.length > 0 ? [`${assemblyParts.length} Parçalı Dinamik Montaj`] : [`${matInfo.name}`, 'ISO 10303-21 STEP Hazır']),
-  ];
-
-  return {
-    name: generatedName,
-    kind: kind === 'profile' && (!outer || outer.length < 3) ? 'plate' : kind,
-    params,
-    outer: outer && outer.length >= 3 ? outer : undefined,
-    inner: inner && inner.length > 0 ? inner : undefined,
-    solidOp:
-      parsed.solidOp === 'revolve' || parsed.solidOp === 'loft' || parsed.solidOp === 'helix'
-        ? parsed.solidOp
-        : outer && outer.length >= 3
-          ? 'extrude'
-          : undefined,
-    holes,
-    cuts: cuts.length > 0 ? cuts : undefined,
-    color: parsed.color || matColorMap[matInfo.id] || '#38bdf8',
-    materialId: matInfo.id,
-    materialName: matInfo.name,
-    estimatedMassKg: massKg,
-    assemblyParts,
-    standards: Array.isArray(parsed.standards) && parsed.standards.length > 0
-      ? parsed.standards.map(String)
-      : assemblyParts
-        ? ['ISO 9409-1 (Takım Flanşları)', 'ISO 9283 (Robot Performansı)', 'ISO 10218-1']
-        : ['ISO 2768-mK (Genel Talaşlı İmalat)', 'ISO 10303-21 (STEP B-Rep)'],
-    dfm,
-    explanation: {
-      tr: String(
-        parsed.explanation?.tr ||
-          `${providerMeta.name} (${conn.model}) ile ${attachments.length > 0 ? 'yüklenen teknik resim/görsel ve ' : ''}metin verisi analiz edilerek ${assemblyParts ? `${assemblyParts.length} parçalı robotik montaj` : 'özel 3B katı model'} üretildi.`
-      ),
-      en: String(
-        parsed.explanation?.en ||
-          `Custom 3D ${assemblyParts ? `${assemblyParts.length}-part assembly` : 'solid'} synthesized via ${providerMeta.name} (${conn.model}) from ${attachments.length > 0 ? 'uploaded technical drawing/image and ' : ''}prompt specification.`
-      ),
-    },
-    features: Array.from(new Set(featuresList)),
-    aiSynthesized: true,
+  return buildSolidFromAiDoc(result, {
     providerLabel: `${providerMeta.name} · ${conn.model}`,
-    methodology: {
-      tier: 'heuristic',
-      source: `LLM interpretation via ${providerMeta.name} (${conn.model}); mass by kinematics/shoelace area × density; DFM by local rule set. Verify dimensions and standards before production.`,
-    },
-  };
+    prompt,
+    scene,
+    attachmentsCount: attachments.length,
+    extraWarnings: plan.notices,
+    featureBuilds: builds,
+  });
 }

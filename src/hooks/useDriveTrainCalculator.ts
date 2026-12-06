@@ -422,6 +422,11 @@ export const useDriveTrainCalculator = () => {
             ZE: iso.ZE,
             YF1: iso.YF1,
             YF2: iso.YF2,
+            YS1: iso.YS1,
+            YS2: iso.YS2,
+            KHalpha: iso.KHalpha,
+            kvRegime: iso.kvRegime,
+            resonanceRatioN: iso.resonanceRatioN,
             Ybeta: iso.Ybeta,
             KHbeta: iso.KHbeta,
             isoStatus: iso.status,
@@ -460,6 +465,9 @@ export const useDriveTrainCalculator = () => {
         selectedPower, setSelectedPower,
         selectedPoles, setSelectedPoles,
         motor,
+        /** pinion speed and torque fed to ISO 6336 (shared with the page adapter / Flow) */
+        motorSpeed,
+        motorTorque,
 
         // Application (YR)
         loadClass, setLoadClass,

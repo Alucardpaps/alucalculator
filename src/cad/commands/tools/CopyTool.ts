@@ -6,6 +6,7 @@ import { Transformer } from '../../kernel/Transformer';
 import { sub } from '../../kernel/GeometryKernel';
 import { GhostRenderer } from '../../render/GhostRenderer';
 import { findEntityAtPoint } from '../../geometry/GeometryUtils';
+import { cadPrompt } from '../cadPrompt';
 
 export class CopyTool extends BaseCommand {
     public id = 'COPY';
@@ -21,10 +22,10 @@ export class CopyTool extends BaseCommand {
         const { selectedIds } = useCadStore.getState();
         if (selectedIds.length > 0) {
             this.state = 'PICK_BASE';
-            this.setPrompt('📍 Adım 2: Kopyalama temel noktasını (Base Point) seçin:');
+            this.setPrompt('📍 Step 2: Specify the copy base point:');
         } else {
             this.state = 'SELECT_OBJECTS';
-            this.setPrompt('🔵 Adım 1: Kopyalanacak nesneleri seçin (Tıklayın, bitince Enter\'a basın):');
+            this.setPrompt('🔵 Step 1: Select objects to copy (click, press Enter when done):');
         }
         this.basePoint = null;
         this.currentPoint = null;
@@ -39,17 +40,17 @@ export class CopyTool extends BaseCommand {
             if (entity) {
                 store.toggleSelection(entity.id);
                 const count = useCadStore.getState().selectedIds.length;
-                this.setPrompt(`🔵 ${count} nesne seçildi. Bitince Enter'a basın veya temel noktayı seçmek için tıklayın:`);
+                this.setPrompt('🔵 {n} objects selected. Press Enter when done or click to pick the base point:', { n: count });
             } else if (store.selectedIds.length > 0) {
                 this.state = 'PICK_BASE';
                 this.basePoint = point;
                 this.state = 'SPECIFY_DESTINATION';
-                this.setPrompt('🟣 Adım 3: Hedef konumu seçin (veya panelden ΔX, ΔY girin):');
+                this.setPrompt('🟣 Step 3: Specify the target location (or enter ΔX, ΔY in the panel):');
             }
         } else if (this.state === 'PICK_BASE') {
             this.basePoint = point;
             this.state = 'SPECIFY_DESTINATION';
-            this.setPrompt('🟣 Adım 3: Hedef konumu seçin (veya panelden ΔX, ΔY girin):');
+            this.setPrompt('🟣 Step 3: Specify the target location (or enter ΔX, ΔY in the panel):');
         } else if (this.state === 'SPECIFY_DESTINATION') {
             if (this.basePoint) {
                 const vector = sub(point, this.basePoint);
@@ -69,7 +70,7 @@ export class CopyTool extends BaseCommand {
 
             const dist = Math.hypot(vector.x, vector.y);
             useCadStore.setState({
-                commandPrompt: `🟣 ΔX: ${vector.x >= 0 ? '+' : ''}${vector.x.toFixed(1)}  ΔY: ${vector.y >= 0 ? '+' : ''}${vector.y.toFixed(1)} (L: ${dist.toFixed(1)} mm) | Tıklayarak kopyalayın`
+                commandPrompt: cadPrompt('🟣 ΔX: {v}{x}  ΔY: {v2}{y} (L: {dist} mm) | Click to copy', { v: vector.x >= 0 ? '+' : '', x: vector.x.toFixed(1), v2: vector.y >= 0 ? '+' : '', y: vector.y.toFixed(1), dist: dist.toFixed(1) })
             });
         }
     }
@@ -82,9 +83,9 @@ export class CopyTool extends BaseCommand {
                 const { selectedIds } = useCadStore.getState();
                 if (selectedIds.length > 0) {
                     this.state = 'PICK_BASE';
-                    this.setPrompt('📍 Adım 2: Kopyalama temel noktasını (Base Point) seçin:');
+                    this.setPrompt('📍 Step 2: Specify the copy base point:');
                 } else {
-                    this.setPrompt('En az 1 nesne seçmelisiniz:');
+                    this.setPrompt('Select at least 1 object:');
                 }
             } else if (this.state === 'SPECIFY_DESTINATION' && this.basePoint && this.currentPoint) {
                 this.applyCopy(sub(this.currentPoint, this.basePoint));

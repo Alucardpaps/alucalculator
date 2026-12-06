@@ -197,6 +197,33 @@ html {
   }
 }
 
+/* ── Legibility floor ──
+   ~6000 call sites use text-[8px]/[9px]/[10px]. On 1366×768 / 1600×900 monitors (≈20") that is unreadable.
+   Unlayered rules win over Tailwind's @layer utilities, so one place raises the floor site-wide.
+   Scales with the user's --font-scale preference. */
+.text-\[8px\] { font-size: calc(10px * var(--font-scale, 1)); }
+.text-\[9px\] { font-size: calc(10.5px * var(--font-scale, 1)); }
+.text-\[10px\] { font-size: calc(11px * var(--font-scale, 1)); }
+
+/* Two consent dialogs never stack on top of each other: the cookie/ads one waits for the privacy one. */
+body:has([data-consent-privacy]) [data-cookie-banner] { display: none; }
+
+/* Touch targets on coarse pointers (phones/tablets) */
+@media (pointer: coarse) and (max-width: 1024px) {
+  button:not(.touch-compact),
+  select,
+  [role="tab"],
+  [role="menuitem"],
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+    min-height: 36px;
+  }
+}
+
+/* Tables never push the page wider than the viewport */
+@media (max-width: 768px) {
+  body { overflow-x: clip; }
+}
+
 html,
 body {
   @apply h-full w-full;
@@ -681,3 +708,22 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* 3D studio: short content fade when the work mode changes (veil fades out; nothing remounts) */
+@keyframes mode-veil { from { opacity: 0.85; } to { opacity: 0; } }
+.mode-fade-veil { background: var(--bg-0); animation: mode-veil 120ms ease-out forwards; }
+@media (prefers-reduced-motion: reduce) { .mode-fade-veil { display: none; } }
+
+/* A hosted workspace panel that used to float over its viewport, now living in a shell region */
+.region-flat > div { position: static !important; width: 100% !important; max-height: none !important; box-shadow: none !important; border-width: 0 !important; border-radius: 0 !important; }
+
+/* Hosted Part Studio tools in the single shell ribbon: icon-only (label stays in the tooltip), one row */
+.ribbon-compact .ps-label { display: none; }
+.ribbon-compact button { flex-direction: row; min-width: 28px; padding: 3px 5px; }
+.ribbon-compact .ps-group { flex-direction: row; align-items: center; padding: 0 2px; }
+.ribbon-compact > div[class*="h-9"] { height: 20px; }
+
+
+/* Freeform pieces hosted in the shell regions: fill the region instead of keeping their own widths/borders */
+.region-fit > aside, .region-fit > div { width: 100% !important; max-width: none !important; border-width: 0 !important; flex: 1 1 auto; min-height: 0; }
+.region-ribbon-flat > div { border-width: 0 !important; background: transparent !important; padding: 0 !important; overflow: visible !important; }

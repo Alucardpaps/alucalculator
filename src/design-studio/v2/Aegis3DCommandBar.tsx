@@ -45,7 +45,8 @@ import {
 } from '@/lib/ai/providers';
 import { useAISettings, useAIReady } from '@/lib/ai/aiSettingsStore';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
+import { aiWarningSuffix, applyAiFeaturePart, applyAiSceneEdit, formatAiCadError, sceneForAi } from './aiCadResultUi';
 
 interface Aegis3DCommandBarProps {
   isOpen: boolean;
@@ -110,6 +111,32 @@ export function Aegis3DCommandBar({
   ];
 
   const addGeneratedSolidToStore = (generated: GeneratedCadSolid) => {
+    if (generated.featurePart) {
+      applyAiFeaturePart(generated);
+      setTimeout(() => triggerCameraView('fit'), 100);
+      onNotification?.(
+        t12f(language, '⚡ 3D Solid Model Generated: {name}{massNote}{dfmNote}', '⚡ 3B Katı Model Üretildi: {name}{massNote}{dfmNote}', {
+          name: generated.name,
+          massNote: generated.estimatedMassKg ? ` · ${generated.estimatedMassKg} kg` : '',
+          dfmNote: '',
+        }) + aiWarningSuffix(generated, language)
+      );
+      onClose();
+      return;
+    }
+    if (generated.sceneEdit) {
+      const r = applyAiSceneEdit(generated);
+      setTimeout(() => triggerCameraView('fit'), 100);
+      onNotification?.(
+        t12f(language, 'AI edit applied: {changed} changed, {added} added, {removed} removed', 'AI düzenlemesi uygulandı: {changed} değişti, {added} eklendi, {removed} silindi', {
+          changed: r?.changed ?? 0,
+          added: r?.added ?? 0,
+          removed: r?.removed ?? 0,
+        }) + aiWarningSuffix(generated, language)
+      );
+      onClose();
+      return;
+    }
     const store = useDesignStore.getState();
     store.pushHistory();
 
@@ -124,9 +151,7 @@ export function Aegis3DCommandBar({
       }
       setTimeout(() => triggerCameraView('fit'), 100);
       onNotification?.(
-        language === 'tr'
-          ? `⚡ "${generated.name}" (${assemblyParts.length} parçalı montaj) 3B çalışma alanına eklendi!`
-          : `⚡ "${generated.name}" (${assemblyParts.length} parts assembly) added to 3D scene!`
+        t12f(language, '⚡ "{name}" ({n} parts assembly) added to 3D scene!', '⚡ "{name}" ({n} parçalı montaj) 3B çalışma alanına eklendi!', { name: generated.name, n: assemblyParts.length })
       );
       onClose();
       return;
@@ -141,7 +166,7 @@ export function Aegis3DCommandBar({
       outer: generated.outer,
       inner: generated.inner,
       solidOp: generated.solidOp,
-      position: { x: 0, y: 0, z: 0 },
+      position: generated.groundedPosition ?? { x: 0, y: 0, z: 0 },
       rotation: { x: 0, y: 0, z: 0 },
       scale: { x: 1, y: 1, z: 1 },
       color: generated.color,
@@ -168,9 +193,8 @@ export function Aegis3DCommandBar({
     const dfmNote = generated.dfm ? ` (DFM: %${generated.dfm.score})` : '';
     const massNote = generated.estimatedMassKg ? ` · ${generated.estimatedMassKg} kg` : '';
     onNotification?.(
-      language === 'tr'
-        ? `⚡ 3B Katı Model Üretildi: ${generated.name}${massNote}${dfmNote}`
-        : `⚡ 3D Solid Model Generated: ${generated.name}${massNote}${dfmNote}`
+      t12f(language, '⚡ 3D Solid Model Generated: {name}{massNote}{dfmNote}', '⚡ 3B Katı Model Üretildi: {name}{massNote}{dfmNote}', { name: generated.name, massNote, dfmNote }) +
+        (generated.aiSynthesized ? aiWarningSuffix(generated, language) : '')
     );
     onClose();
   };
@@ -194,11 +218,11 @@ export function Aegis3DCommandBar({
     if (!input.trim() && attachments.length === 0) return;
     setIsAiBusy(true);
     try {
-      const generated = await generateSolidWithAI(input, attachments);
+      const generated = await generateSolidWithAI(input, attachments, undefined, undefined, { scene: sceneForAi() });
       addGeneratedSolidToStore(generated);
-    } catch (err: any) {
+    } catch (err: unknown) {
       onNotification?.(
-        err?.message ||
+        formatAiCadError(err, language) ||
           t12(
             language,
             'AI synthesis failed. Check /ai-connect settings.',
@@ -245,18 +269,14 @@ export function Aegis3DCommandBar({
 
     if (!res.recognized) {
       onNotification?.(
-        t12(
-          language,
-          `Command not recognized: "${finalCmd}"`,
-          `Komut anlaşılamadı: "${finalCmd}"`
-        )
+        t12f(language, 'Command not recognized: "{finalCmd}"', 'Komut anlaşılamadı: "{finalCmd}"', { finalCmd })
       );
       return;
     }
 
     if (res.action === 'operator' && res.details?.operator) {
       onTriggerOperator?.(res.details.operator);
-      onNotification?.(language === 'tr' ? res.messageTr : res.messageEn);
+      onNotification?.(t12(language, res.messageEn, res.messageTr));
       onClose();
       return;
     }
@@ -319,7 +339,7 @@ export function Aegis3DCommandBar({
       store.duplicateSelectedPart();
     }
 
-    onNotification?.(language === 'tr' ? res.messageTr : res.messageEn);
+    onNotification?.(t12(language, res.messageEn, res.messageTr));
     onClose();
   };
 
@@ -352,12 +372,12 @@ export function Aegis3DCommandBar({
                   ? 'bg-[var(--ok)]/15 border-[var(--ok)]/40 text-[var(--ok)]'
                   : 'bg-[var(--warn)]/15 border-[var(--warn)]/40 text-[var(--warn)]'
               }`}
-              title="AI Sağlayıcı ve API Anahtarı Ayarları (/ai-connect)"
+              title={t12(language, 'AI provider and API key settings (/ai-connect)', 'AI Sağlayıcı ve API Anahtarı Ayarları (/ai-connect)')}
             >
               <KeyRound size={10} />
               <span>{isAiReady ? `${activeProviderMeta.name.split(' ')[0]} (${activeModel})` : 'API Bağla'}</span>
             </Link>
-            <span className="px-1.5 py-0.5 rounded bg-[var(--bg-2)] border border-[var(--line)]">ESC: Çıkış</span>
+            <span className="px-1.5 py-0.5 rounded bg-[var(--bg-2)] border border-[var(--line)]">{t12(language, 'ESC: Exit', 'ESC: Çıkış')}</span>
             <button
               onClick={onClose}
               className="p-1 rounded text-[var(--alu-dim)] hover:text-[var(--ink)] cursor-pointer"
@@ -378,11 +398,7 @@ export function Aegis3DCommandBar({
             onKeyDown={handleKeyDown}
             placeholder={
               selectedPart
-                ? t12(
-                    language,
-                    `Command for ${selectedPart.name} or attach 2D PDF / Image...`,
-                    `${selectedPart.name} için komut yazın veya Görsel / 2D PDF ekleyin...`
-                  )
+                ? t12f(language, 'Command for {name} or attach 2D PDF / Image...', '{name} için komut yazın veya Görsel / 2D PDF ekleyin...', { name: selectedPart.name })
                 : t12(
                     language,
                     'Type command or attach Image/2D PDF (e.g. 120x80x15, M6 bolt)...',
@@ -478,7 +494,7 @@ export function Aegis3DCommandBar({
             )}
             <div className="flex-1 min-w-0">
               <span className="font-bold">
-                {language === 'tr' ? preview.messageTr : preview.messageEn}
+                {t12(language, preview.messageEn, preview.messageTr)}
               </span>
             </div>
             {preview.recognized && (

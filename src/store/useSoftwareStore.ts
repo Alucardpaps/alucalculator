@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { generateStructuredJSON } from '@/lib/gemini';
+import { generateStructuredJSON, hasAnalysisInput, describeInput } from '@/lib/gemini';
 
 // State models for Drawing QA & GD&T Agents
 export interface GDTError {
@@ -13,6 +13,8 @@ interface SoftwareState {
     activeQAAgentId: string | null;
     gdtErrors: GDTError[];
     isReviewingDrawing: boolean;
+    /** no AI provider, no drawing data, or the request failed — show "not available", never made-up findings */
+    reviewUnavailable: boolean;
 }
 
 interface SoftwareActions {
@@ -25,12 +27,19 @@ export const useSoftwareStore = create<SoftwareState & SoftwareActions>()(
         activeQAAgentId: null,
         gdtErrors: [],
         isReviewingDrawing: false,
+        reviewUnavailable: false,
 
         startQAAgent: (agentId) => set({ activeQAAgentId: agentId }),
         runGDTReview: async (drawingData, referenceModel) => {
-            set({ isReviewingDrawing: true });
+            set({ isReviewingDrawing: true, reviewUnavailable: false, gdtErrors: [] });
+            if (!hasAnalysisInput(drawingData)) {
+                set({ isReviewingDrawing: false, reviewUnavailable: true });
+                return;
+            }
 
-            const prompt = `Act as an expert GD&T (ASME Y14.5) inspector. Analyze the provided technical drawing against the 3D model. Identify 2 critical GD&T discrepancies. Respond using ultra-professional advanced engineering terminology.`;
+            const prompt = `Act as an expert GD&T (ASME Y14.5) inspector. Analyze the provided technical drawing against the 3D model. Identify GD&T discrepancies, only if the data supports them; return an empty list otherwise.
+Drawing data: ${describeInput(drawingData)}
+Reference model: ${describeInput(referenceModel)}`;
             const schema = `{ "errors": [ { "id": "gdt-xx", "entityId": "string", "issue": "string", "suggestion": "string" } ] }`;
 
             const aiResult = await generateStructuredJSON<{ errors: GDTError[] }>(prompt, schema);
@@ -38,26 +47,7 @@ export const useSoftwareStore = create<SoftwareState & SoftwareActions>()(
             if (aiResult && aiResult.errors) {
                 set({ isReviewingDrawing: false, gdtErrors: aiResult.errors });
             } else {
-                // Fallback to deterministic simulation if no API key is provided
-                setTimeout(() => {
-                    set({
-                        isReviewingDrawing: false,
-                        gdtErrors: [
-                            {
-                                id: 'gdt-01',
-                                entityId: 'Node-Dim-14x',
-                                issue: 'Profile of a surface (ASME Y14.5) boundary definition missing on critical compound curvature.',
-                                suggestion: 'Apply Profile of a Surface [0.2] referencing primary Datums [A, B, C] to lock spatial degrees of freedom.'
-                            },
-                            {
-                                id: 'gdt-02',
-                                entityId: 'Hole-Pattern-Beta',
-                                issue: 'Positional tolerance deviation detected against 3D Model Based Definition (MBD) true diametric center.',
-                                suggestion: 'Re-calculate Maximum Material Boundary (MMB) modifiers to ensure deterministic clearance.'
-                            }
-                        ]
-                    });
-                }, 2500);
+                set({ isReviewingDrawing: false, reviewUnavailable: true });
             }
         }
     })

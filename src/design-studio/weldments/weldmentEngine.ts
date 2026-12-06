@@ -9,7 +9,7 @@
  */
 
 import type { DesignPart, Point3D } from '../designStore';
-import type { WeldBead, WeldCalculationReport, WeldFillerWire, WeldJointType } from './weldmentTypes';
+import type { WeldBead, WeldCalculationReport, WeldFillerWire, WeldJointType, WeldProcess } from './weldmentTypes';
 
 // Material Densities (g/cm³)
 const FILLER_DENSITIES: Record<WeldFillerWire, number> = {
@@ -30,6 +30,93 @@ const MATERIAL_STRENGTH_MAP: Record<WeldFillerWire, { fu: number; betaW: number 
 };
 
 /**
+ * Thermal efficiency factor k per process (EN 1011-1:2009 Table 1, ISO 4063 numbers).
+ * Methodology Tier: Normative.
+ */
+export const PROCESS_THERMAL_EFFICIENCY: Record<WeldProcess, number> = {
+  '111': 0.8, // MMA / stick
+  '121': 1.0, // SAW
+  '131': 0.8, // MIG
+  '135': 0.8, // MAG
+  '141': 0.6, // TIG
+};
+
+/**
+ * Throat thickness a from the weld size field.
+ * - Fillet / seam: size is the leg length z, a = z · cos 45° ≈ 0.7071 z (ISO 2553:2019 §6, EN 1993-1-8 §4.5.2).
+ * - Butt / bevel / plug: size is the penetration (plate) thickness, full-penetration a = t (EN 1993-1-8 §4.7.1).
+ * Methodology Tier: Normative.
+ */
+export function throatFromSize(type: WeldJointType, sizeMm: number): number {
+  const f = type === 'fillet' || type === 'seam' ? 0.7071 : 1;
+  return Math.round(sizeMm * f * 10) / 10;
+}
+
+/** Inverse of {@link throatFromSize}: the size field that gives throat a. */
+export function sizeFromThroat(type: WeldJointType, throatMm: number): number {
+  const f = type === 'fillet' || type === 'seam' ? 0.7071 : 1;
+  return Math.round((throatMm / f) * 10) / 10;
+}
+
+/** Editing limits for a weld bead (mm / degrees). */
+export const WELD_LIMITS = {
+  sizeMm: { min: 2, max: 50 },
+  lengthMm: { min: 5, max: 5000 },
+  grooveAngleDeg: { min: 0, max: 90 },
+  rootOpeningMm: { min: 0, max: 10 },
+  segmentLengthMm: { min: 5, max: 1000 },
+  pitchMm: { min: 10, max: 2000 },
+} as const;
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * Normalises an edit to a weld bead so the stored bead stays consistent:
+ * clamps numeric fields to {@link WELD_LIMITS}, keeps leg size z and throat a in step
+ * (an explicit throat wins and back-computes the size), recomputes a when the type
+ * changes, and keeps the intermittent pitch longer than the segment.
+ * Pure — returns the next bead without touching any store.
+ * Methodology Tier: Normative (ISO 2553:2019, EN 1993-1-8:2005 §4.5).
+ */
+export function applyWeldBeadEdit(bead: WeldBead, patch: Partial<WeldBead>): WeldBead {
+  const next: WeldBead = { ...bead, ...patch };
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+
+  if (num(patch.throatThicknessA) !== undefined) {
+    const a = num(patch.throatThicknessA)!;
+    const z = clamp(sizeFromThroat(next.type, a), WELD_LIMITS.sizeMm.min, WELD_LIMITS.sizeMm.max);
+    next.legSizeMm = z;
+    next.throatThicknessA = throatFromSize(next.type, z);
+  } else if (patch.legSizeMm !== undefined || patch.type !== undefined) {
+    const z = clamp(num(next.legSizeMm) ?? 5, WELD_LIMITS.sizeMm.min, WELD_LIMITS.sizeMm.max);
+    next.legSizeMm = z;
+    next.throatThicknessA = throatFromSize(next.type, z);
+  }
+
+  if (patch.lengthMm !== undefined) {
+    next.lengthMm = clamp(num(patch.lengthMm) ?? bead.lengthMm, WELD_LIMITS.lengthMm.min, WELD_LIMITS.lengthMm.max);
+  }
+  if (patch.grooveAngleDeg !== undefined) {
+    next.grooveAngleDeg = clamp(num(patch.grooveAngleDeg) ?? 60, WELD_LIMITS.grooveAngleDeg.min, WELD_LIMITS.grooveAngleDeg.max);
+  }
+  if (patch.rootOpeningMm !== undefined) {
+    next.rootOpeningMm = clamp(num(patch.rootOpeningMm) ?? 0, WELD_LIMITS.rootOpeningMm.min, WELD_LIMITS.rootOpeningMm.max);
+  }
+  // A butt / bevel weld needs groove data; give sensible ISO 9692-1 defaults when switching to it.
+  if ((next.type === 'butt' || next.type === 'bevel') && patch.type !== undefined) {
+    if (next.grooveAngleDeg === undefined) next.grooveAngleDeg = next.type === 'bevel' ? 45 : 60;
+    if (next.rootOpeningMm === undefined) next.rootOpeningMm = 2;
+  }
+  if (next.intermittent) {
+    const seg = clamp(num(next.segmentLengthMm) ?? 40, WELD_LIMITS.segmentLengthMm.min, WELD_LIMITS.segmentLengthMm.max);
+    const pitch = clamp(num(next.pitchMm) ?? seg * 2, WELD_LIMITS.pitchMm.min, WELD_LIMITS.pitchMm.max);
+    next.segmentLengthMm = seg;
+    next.pitchMm = Math.max(pitch, seg + 5);
+  }
+  return next;
+}
+
+/**
  * Calculates deterministic mass, volume, and load-bearing capacity for a weld bead.
  * Methodology Tier: Normative (EN 1993-1-8:2005 Clause 4.5.3, ISO 2553:2019).
  */
@@ -39,14 +126,17 @@ export function calculateWeldProperties(bead: WeldBead): WeldCalculationReport {
   const L = bead.lengthMm || 100;
 
   // Intermittent weld factor
-  let totalLength = L;
+  let runLength = L;
   if (bead.intermittent && bead.segmentLengthMm && bead.pitchMm && bead.pitchMm > 0) {
     const numSegments = Math.max(1, Math.floor(L / bead.pitchMm));
-    totalLength = numSegments * bead.segmentLengthMm;
+    runLength = numSegments * bead.segmentLengthMm;
   }
+  // ISO 2553 §8: a weld on both sides of the joint deposits two runs of the same length.
+  const runs = bead.side === 'both' ? 2 : 1;
+  const totalLength = runLength * runs;
 
-  // Effective length deducting end crater loss (EN 1993-1-8 Clause 4.5.1: Leff = L - 2a)
-  const effectiveLength = Math.max(0, totalLength - 2 * a);
+  // Effective length deducting end crater loss per run (EN 1993-1-8 Clause 4.5.1: Leff = L - 2a)
+  const effectiveLength = Math.max(0, runLength - 2 * a) * runs;
 
   // Cross sectional area (mm²)
   let areaMm2 = 0;
@@ -77,9 +167,10 @@ export function calculateWeldProperties(bead: WeldBead): WeldCalculationReport {
   const fvw_d = fu / (Math.sqrt(3) * betaW * gammaM2); // MPa (N/mm²)
   const designResistanceKn = (fvw_d * a * effectiveLength) / 1000;
 
-  // Typical Heat Input (kJ/mm) per EN 1011-1
-  // Q = η * (U * I * 60) / (v * 1000) -> approximated for typical automated MIG pass
-  const heatInputKjPerMm = Math.round((0.8 * (24 * 180 * 60) / (300 * 1000)) * 100) / 100; // ~0.69 kJ/mm
+  // Typical Heat Input (kJ/mm) per EN 1011-1:2009 Clause 19: Q = k * (U * I * 60) / (v * 1000)
+  // for a reference pass (24 V, 180 A, 300 mm/min); k is the process thermal efficiency.
+  const k = PROCESS_THERMAL_EFFICIENCY[bead.process || '135'] ?? 0.8;
+  const heatInputKjPerMm = Math.round((k * (24 * 180 * 60) / (300 * 1000)) * 100) / 100; // ~0.69 kJ/mm for MAG
   const hazWidthMm = Math.round((1.5 + 0.3 * z) * 10) / 10;
 
   return {

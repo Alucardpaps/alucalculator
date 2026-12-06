@@ -73,7 +73,7 @@ export function CylinderReportModal({
                         </span>
                         <button
                             onClick={onClose}
-                            className="p-1 rounded text-[var(--alu-dim)] hover:text-white hover:bg-[var(--bg-3)] transition-colors"
+                            className="p-1 rounded text-[var(--alu-dim)] hover:text-[var(--ink)] hover:bg-[var(--bg-3)] transition-colors"
                         >
                             <X size={16} />
                         </button>
@@ -85,7 +85,7 @@ export function CylinderReportModal({
                     {/* Official Certificate Header */}
                     <div className="p-3 rounded bg-[var(--bg-0)] border border-[var(--line)] flex flex-wrap items-center justify-between gap-3">
                         <div className="space-y-0.5">
-                            <div className="text-[13px] font-bold text-white tracking-wide">
+                            <div className="text-[13px] font-bold text-[var(--ink)] tracking-wide">
                                 ALUCALC INDUSTRIAL ENGINEERING OPERATING SYSTEM
                             </div>
                             <div className="text-[10px] text-[var(--alu-dim)]">
@@ -103,7 +103,7 @@ export function CylinderReportModal({
                             </div>
                             <div className="px-2.5 py-1 rounded border border-[var(--line)] bg-[var(--bg-2)] text-center">
                                 <div className="text-[10px] text-[var(--alu-dim)]">{t12(language, 'TOTAL MASS', 'TOPLAM KÜTLE')}</div>
-                                <div className="text-xs font-bold text-white">{result.totalCylinderMassKg} kg</div>
+                                <div className="text-xs font-bold text-[var(--ink)]">{result.totalCylinderMassKg} kg</div>
                             </div>
                         </div>
                     </div>
@@ -116,15 +116,15 @@ export function CylinderReportModal({
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px]">
                             <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)]">
                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Bore Dia (ØD):', 'Anma Çapı (ØD):')}</span>
-                                <div className="text-white font-bold text-xs">Ø{result.tubeInnerDiaD} mm (H8)</div>
+                                <div className="text-[var(--ink)] font-bold text-xs">Ø{result.tubeInnerDiaD} mm (H8)</div>
                             </div>
                             <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)]">
                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Rod Dia (Ød):', 'Mil Çapı (Ød):')}</span>
-                                <div className="text-white font-bold text-xs">Ø{result.rodSelfWeightKg > 0 ? (result.tubeInnerDiaD >= 80 ? 45 : 28) : 45} mm (f7)</div>
+                                <div className="text-[var(--ink)] font-bold text-xs">Ø{result.billOfMaterials.find((p) => p.partNumber === 2)?.outerDiaMm ?? '—'} mm (f7)</div>
                             </div>
                             <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)]">
                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Closed / Open Length:', 'Kapalı / Açık Boy:')}</span>
-                                <div className="text-white font-bold text-xs">{result.closedLengthMm} / {result.extendedLengthMm} mm</div>
+                                <div className="text-[var(--ink)] font-bold text-xs">{result.closedLengthMm} / {result.extendedLengthMm} mm</div>
                             </div>
                             <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)]">
                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Tube Wall Thickness (t):', 'Boru Et Kalınlığı (t):')}</span>
@@ -149,7 +149,7 @@ export function CylinderReportModal({
                             </div>
                             <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)]">
                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Push Speed & Time:', 'İlerleme Hızı & Süre:')}</span>
-                                <div className="text-white font-bold text-xs">{formatEngineeringValue(result.pushSpeedMPerSec, precision, true)} m/s ({formatEngineeringValue(result.pushStrokeTimeSec, precision, true)} s)</div>
+                                <div className="text-[var(--ink)] font-bold text-xs">{formatEngineeringValue(result.pushSpeedMPerSec, precision, true)} m/s ({formatEngineeringValue(result.pushStrokeTimeSec, precision, true)} s)</div>
                             </div>
                             <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)]">
                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Hydraulic Power Demand:', 'Hidrolik Güç Talebi:')}</span>
@@ -166,7 +166,7 @@ export function CylinderReportModal({
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px]">
                             <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)]">
                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Hoop Stress (σ_t):', 'Çeper Gerilmesi (Hoop):')}</span>
-                                <div className="text-white font-bold text-xs">{result.tubeHoopStressMPa} MPa (SF: {result.tubeYieldSafetyFactor})</div>
+                                <div className="text-[var(--ink)] font-bold text-xs">{result.tubeHoopStressMPa} MPa (SF: {result.tubeYieldSafetyFactor})</div>
                             </div>
                             <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)]">
                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Tube Burst Pressure:', 'Boru Patlama Basıncı:')}</span>
@@ -174,7 +174,7 @@ export function CylinderReportModal({
                             </div>
                             <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)]">
                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Slenderness λ / Trans λ_g:', 'Narinlik λ / Geçiş λ_g:')}</span>
-                                <div className="text-white font-bold text-xs">λ = {result.rodSlendernessRatio} (λ_g = {result.transitionSlendernessLambdaG})</div>
+                                <div className="text-[var(--ink)] font-bold text-xs">λ = {result.rodSlendernessRatio} (λ_g = {result.transitionSlendernessLambdaG})</div>
                             </div>
                             <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)]">
                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Buckling Safety (SF):', 'Burkulma Emniyeti (SF):')}</span>
@@ -193,11 +193,11 @@ export function CylinderReportModal({
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px]">
                             <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)]">
                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Barrel Construction:', 'Gövde Konstrüksiyonu:')}</span>
-                                <div className="text-white font-bold text-xs">{result.barrelConnectionStyle}</div>
+                                <div className="text-[var(--ink)] font-bold text-xs">{result.barrelConnectionStyle}</div>
                             </div>
                             <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)]">
                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Port Size (ISO 6149):', 'Port Ölçüsü (ISO 6149):')}</span>
-                                <div className="text-white font-bold text-xs">{result.recommendedPortSize} ({result.portFluidVelocityMPerSec.toFixed(2)} m/s)</div>
+                                <div className="text-[var(--ink)] font-bold text-xs">{result.recommendedPortSize} ({result.portFluidVelocityMPerSec.toFixed(2)} m/s)</div>
                             </div>
                             <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)]">
                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Peak Cushioning Pressure:', 'Yastıklama Tepe Basıncı:')}</span>
@@ -232,7 +232,7 @@ export function CylinderReportModal({
                     <div className="flex items-center gap-2">
                         <button
                             onClick={onCopyReport}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[var(--bg-3)] hover:bg-[var(--line)] text-white font-bold transition-colors"
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[var(--bg-3)] hover:bg-[var(--line)] text-[var(--ink)] font-bold transition-colors"
                         >
                             {copied ? <Check size={13} className="text-[var(--ok)]" /> : <Copy size={13} />}
                             <span>{copied ? t12(language, 'Copied', 'Kopyalandı') : t12(language, 'Copy Text Report', 'Metin Raporu Kopyala')}</span>
@@ -246,7 +246,7 @@ export function CylinderReportModal({
                         </button>
                         <button
                             onClick={handlePrint}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[var(--cyan)] hover:bg-[var(--cyan-dim)] text-black font-bold transition-colors"
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[var(--cyan)] hover:bg-[var(--cyan-dim)] text-[var(--accent-ink)] font-bold transition-colors"
                         >
                             <Printer size={13} />
                             <span>{t12(language, 'Print / PDF', 'Yazdır / PDF')}</span>

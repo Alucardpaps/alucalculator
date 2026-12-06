@@ -163,7 +163,7 @@ export const SmartInputField: React.FC<SmartInputFieldProps> = ({
           onKeyDown={handleKeyDown}
           step={step}
           placeholder="0.00"
-          className="w-full min-w-0 bg-transparent px-3 py-2 text-sm font-mono text-[var(--ink)] placeholder-[#475569] outline-none disabled:cursor-not-allowed disabled:opacity-50"
+          className="w-full min-w-0 bg-transparent px-3 py-2 text-sm font-mono text-[var(--ink)] placeholder-[var(--muted)] outline-none disabled:cursor-not-allowed disabled:opacity-50"
         />
 
         {/* Unit Dropdown or Static Symbol */}

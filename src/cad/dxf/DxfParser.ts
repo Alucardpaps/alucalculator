@@ -4,7 +4,9 @@
  * Entities: LINE, CIRCLE, ARC, ELLIPSE (full and partial), LWPOLYLINE / POLYLINE (bulges,
  * closing bulge, clockwise bulges), SPLINE (true B-spline → polyline), POINT, TEXT,
  * MTEXT, INSERT (block references: nested, scaled, rotated, mirrored, arrays) and
- * DIMENSION (imported as the geometry of its dimension block).
+ * DIMENSION: linear (rotated / aligned) dimensions become AluCAD DIMENSION entities with
+ * their measured value, text override and tolerances; other dimension types (angular,
+ * radial, diameter, ordinate) are imported as the geometry of their dimension block.
  *
  * - $INSUNITS is honoured: inch, foot, cm, m … drawings land in millimetres.
  * - Colours: explicit ACI / true colour, BYLAYER (layer colour), BYBLOCK (insert colour).
@@ -16,6 +18,7 @@
 import DxfParserLib from 'dxf-parser';
 import {
     CadEntity,
+    DimensionGeometry,
     Layer,
     Point,
     createArcEntity,
@@ -24,6 +27,7 @@ import {
     createLineEntity,
     createPointEntity,
     createPolylineEntity,
+    type PolylineGeometry,
     createTextEntity,
 } from '../kernel/types';
 import { DEFAULT_LAYER } from '../kernel/constants';
@@ -65,6 +69,9 @@ interface RawEntity {
     colorIndex?: number;
     inPaperSpace?: boolean;
     vertices?: Array<{ x: number; y: number; bulge?: number; splineControlPoint?: boolean }>;
+    width?: number;
+    startWidth?: number;
+    endWidth?: number;
     center?: { x: number; y: number };
     radius?: number;
     startAngle?: number;
@@ -98,8 +105,14 @@ interface RawEntity {
     height?: number;
     halign?: number;
     attachmentPoint?: number;
+    dimensionType?: number;
+    anchorPoint?: { x: number; y: number };
+    middleOfText?: { x: number; y: number };
+    linearOrAngularPoint1?: { x: number; y: number };
+    linearOrAngularPoint2?: { x: number; y: number };
+    angle?: number;
     directionVector?: { x: number; y: number };
-    // DIMENSION
+    // DIMENSION (block = anonymous graphics block; the rest are definition points)
     block?: string;
 }
 
@@ -302,6 +315,25 @@ export function parseDXF(dxfContent: string): DxfParseResult {
                         const verts = (e.vertices ?? []).filter((v) => !v.splineControlPoint);
                         if (verts.length < 2) break;
                         let closed = !!e.shape;
+                        if (similar) {
+                            // exact: keep arc segments as bulges (mirrored transforms flip their sense)
+                            const flip = mirrored ? -1 : 1;
+                            let vs = verts.map((v) => apply(local, v));
+                            let bulges = verts.map((v) => flip * (v.bulge ?? 0));
+                            if (!closed && vs.length > 2 && dist(vs[0], vs[vs.length - 1]) < 1e-9) {
+                                vs = vs.slice(0, -1);
+                                bulges = bulges.slice(0, -1);
+                                closed = true;
+                            }
+                            if (!closed) bulges = bulges.slice(0, -1);
+                            const ent = createPolylineEntity(vs, closed, layerId, color);
+                            const g = ent.geometry as PolylineGeometry;
+                            if (bulges.some((b) => Math.abs(b) > 1e-12)) g.bulges = bulges;
+                            const w = e.width ?? (e.startWidth !== undefined && e.startWidth === e.endWidth ? e.startWidth : undefined);
+                            if (w && w > 0) g.width = w * s;
+                            entities.push(ent);
+                            break;
+                        }
                         const pts = polylinePoints(verts, closed);
                         if (!closed && pts.length > 2 && dist(pts[0], pts[pts.length - 1]) < 1e-9) {
                             pts.pop();
@@ -379,6 +411,14 @@ export function parseDXF(dxfContent: string): DxfParseResult {
                         break;
                     }
                     case 'DIMENSION': {
+                        const linear = similar ? linearDimension(e, local) : null;
+                        if (linear) {
+                            entities.push({
+                                id: newEntityId(), layerId, color, isVisible: true, isSelected: false,
+                                geometry: linear,
+                            } as CadEntity);
+                            break;
+                        }
                         // the dimension's appearance lives in an anonymous block in world coordinates
                         const block = e.block ? dxf!.blocks?.[e.block] : undefined;
                         if (block?.entities && depth <= 8) visit(block.entities, m, depth + 1, layerName, color);
@@ -402,6 +442,54 @@ export function parseDXF(dxfContent: string): DxfParseResult {
     }
     if (entities.length === 0) warnings.push('No supported DXF entities (LINE, CIRCLE, ARC, ELLIPSE, POLYLINE, SPLINE, TEXT, INSERT)');
     return { entities, layers, unitScale, warnings };
+}
+
+const newEntityId = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `ent_${Math.random().toString(36).slice(2, 11)}`);
+
+/**
+ * Linear DIMENSION (type 0 rotated/horizontal/vertical, 1 aligned) → AluCAD DIMENSION geometry.
+ * Group codes: 13/14 extension line origins, 10 point on the dimension line, 50 rotation,
+ * 1 text override ("<>" = measured value, "\S+a^-b;" = stacked tolerance).
+ * AluCAD dimensions are aligned with start → end, so a rotated dimension keeps its first
+ * origin and moves the second one onto the measuring direction (same value and dimension
+ * line). Returns null for other types or incomplete data.
+ */
+function linearDimension(e: RawEntity, m: Affine): DimensionGeometry | null {
+    const kind = (e.dimensionType ?? 0) & 7;
+    if (kind !== 0 && kind !== 1) return null;
+    if (!e.linearOrAngularPoint1 || !e.linearOrAngularPoint2 || !e.anchorPoint) return null;
+    const p1 = apply(m, e.linearOrAngularPoint1);
+    const p2 = apply(m, e.linearOrAngularPoint2);
+    const dl = apply(m, e.anchorPoint);
+    let end = p2;
+    if (kind === 0) {
+        const dirW = applyLinear(m, { x: Math.cos(((e.angle ?? 0) * Math.PI) / 180), y: Math.sin(((e.angle ?? 0) * Math.PI) / 180) });
+        const L = Math.hypot(dirW.x, dirW.y) || 1;
+        const ux = dirW.x / L, uy = dirW.y / L;
+        const t = (p2.x - p1.x) * ux + (p2.y - p1.y) * uy;
+        end = { x: p1.x + ux * t, y: p1.y + uy * t };
+    }
+    const len = Math.hypot(end.x - p1.x, end.y - p1.y);
+    if (!(len > 1e-9)) return null;
+    const nx = -(end.y - p1.y) / len, ny = (end.x - p1.x) / len;
+    const offset = (dl.x - p1.x) * nx + (dl.y - p1.y) * ny;
+    const mid = { x: (p1.x + end.x) / 2, y: (p1.y + end.y) / 2 };
+    const geometry: DimensionGeometry = {
+        type: 'DIMENSION', start: p1, end, value: len, offset,
+        textPoint: { x: mid.x + nx * offset, y: mid.y + ny * offset },
+    };
+    let override = (e.text ?? '').trim();
+    const tol = /\\S([^^;]*)\^([^;]*);/.exec(override);
+    if (tol) {
+        const up = parseFloat(tol[1]), lo = parseFloat(tol[2]);
+        if (Number.isFinite(up)) geometry.tolUpper = up;
+        if (Number.isFinite(lo)) geometry.tolLower = lo;
+        override = override.replace(tol[0], '').trim();
+    }
+    if (override && override !== '<>') {
+        geometry.text = cleanText(override.replace('<>', len.toFixed(2)), true);
+    }
+    return geometry;
 }
 
 /** @deprecated Use parseDXF().entities */

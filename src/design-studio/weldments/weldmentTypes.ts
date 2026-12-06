@@ -7,6 +7,8 @@
 
 import type { SurfaceCutItem, HoleItem } from '../holeStandards';
 import type { Point3D } from '../designStore';
+import type { WeldJointRef } from './weldJoint';
+export type { WeldJointRef };
 
 export type WeldJointType = 'fillet' | 'butt' | 'seam' | 'bevel' | 'plug';
 
@@ -16,6 +18,18 @@ export type WeldFillerWire =
   | 'AlSi5_4043'    // Aluminum Silicon alloy for 6000 series (AWS A5.10 ER4043)
   | 'AlMg5_5356'    // Aluminum Magnesium alloy for marine/chassis (AWS A5.10 ER5356)
   | 'ER308L';       // Austenitic Stainless Steel (EN ISO 14343-A)
+
+/**
+ * ISO 2553:2019 §8 — which side of the joint the weld is on, relative to the arrow line.
+ * 'both' = symmetrical weld on arrow and other side (e.g. a double fillet on a T-joint).
+ */
+export type WeldSide = 'arrow' | 'other' | 'both';
+
+/**
+ * ISO 4063:2023 welding process reference numbers.
+ * 111 MMA (stick) · 121 SAW · 131 MIG · 135 MAG · 141 TIG.
+ */
+export type WeldProcess = '111' | '121' | '131' | '135' | '141';
 
 export interface WeldBead {
   id: string;
@@ -43,9 +57,19 @@ export interface WeldBead {
   segmentLengthMm?: number; // Bead segment length (e.g. 40 mm)
   pitchMm?: number;         // Center-to-center pitch (e.g. 80 mm)
 
+  // Joint side (ISO 2553 §8) and process (ISO 4063). Omitted = arrow side, MAG 135.
+  side?: WeldSide;
+  process?: WeldProcess;
+
   // Material & Aesthetics
   material: WeldFillerWire;
   color?: string;           // Amber metallic '#f59e0b' or stainless steel '#cbd5e1'
+
+  /**
+   * Face-based joint: the two faces the user picked and the joint line between them
+   * (member-A local frame). When set the bead follows the members and ignores position/rotation.
+   */
+  joint?: WeldJointRef;
 
   // Post-Weld Machining: Cuts & Holes directly slicing through this weld bead
   cuts?: SurfaceCutItem[];

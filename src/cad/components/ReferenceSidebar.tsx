@@ -110,15 +110,15 @@ export function ReferenceSidebar() {
                         <div className="p-4 border-t border-white/5 grid grid-cols-3 gap-2">
                             <button className="flex flex-col items-center gap-1 p-2 bg-white/[0.02] rounded-md hover:bg-white/[0.05] transition-colors">
                                 <Calculator size={14} className="text-cyan-500" />
-                                <span className="text-[8px] text-slate-500 uppercase">Calc</span>
+                                <span className="text-[9px] text-slate-500 uppercase">Calc</span>
                             </button>
                             <button className="flex flex-col items-center gap-1 p-2 bg-white/[0.02] rounded-md hover:bg-white/[0.05] transition-colors">
                                 <Scale size={14} className="text-cyan-500" />
-                                <span className="text-[8px] text-slate-500 uppercase">Mass</span>
+                                <span className="text-[9px] text-slate-500 uppercase">Mass</span>
                             </button>
                             <button className="flex flex-col items-center gap-1 p-2 bg-white/[0.02] rounded-md hover:bg-white/[0.05] transition-colors">
                                 <HelpCircle size={14} className="text-cyan-500" />
-                                <span className="text-[8px] text-slate-500 uppercase">Docs</span>
+                                <span className="text-[9px] text-slate-500 uppercase">Docs</span>
                             </button>
                         </div>
                     </motion.div>

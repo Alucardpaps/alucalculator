@@ -424,11 +424,11 @@ export function FactorySimulation() {
               <span className="text-xs font-bold text-[var(--ink)] tracking-wider uppercase">
                 {t12(language, 'Factory Digital Twin', 'Fabrika Dijital İkizi')}
               </span>
-              <span className="px-1.5 py-0.5 rounded text-[8.5px] font-bold bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 uppercase">
+              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 uppercase">
                 ● {t12(language, 'SIM ACTIVE', 'SİMÜLASYON AKTİF')}
               </span>
             </div>
-            <span className="text-[9.5px] text-[var(--alu-dim)]">
+            <span className="text-[10px] text-[var(--alu-dim)]">
               ISO 22400 · VDI 2860 · 2D DWG Synthesizer · Sims-Style Placement
             </span>
           </div>
@@ -458,7 +458,7 @@ export function FactorySimulation() {
             }`}
           >
             <Compass size={12} />
-            <span>{t12(language, '2D Layout (AutoCAD)', '2D Kat Planı (DWG/CAD)')}</span>
+            <span>{t12(language, '2D Layout (CAD)', '2D Kat Planı (DWG/CAD)')}</span>
           </button>
         </div>
 
@@ -490,14 +490,14 @@ export function FactorySimulation() {
           <div className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] flex items-center gap-1.5">
             <Gauge size={13} className="text-[var(--cyan)]" />
             <div>
-              <span className="text-[8px] text-[var(--alu-dim)] uppercase block">OEE</span>
+              <span className="text-[9px] text-[var(--alu-dim)] uppercase block">OEE</span>
               <span className="font-bold text-[var(--cyan)]">{telemetry.oeePercent}%</span>
             </div>
           </div>
           <div className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] flex items-center gap-1.5">
             <CheckCircle2 size={13} className="text-emerald-400" />
             <div>
-              <span className="text-[8px] text-[var(--alu-dim)] uppercase block">PARTS</span>
+              <span className="text-[9px] text-[var(--alu-dim)] uppercase block">PARTS</span>
               <span className="font-bold text-emerald-400">{telemetry.totalPartsProduced}</span>
             </div>
           </div>
@@ -575,7 +575,7 @@ export function FactorySimulation() {
             <span>{t12(language, 'PLC & SENSOR INJECTION SLIDERS:', 'PLC VE SENSÖR VERİ ENJEKSİYONU:')}</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 text-[9.5px]">
+          <div className="flex flex-wrap items-center gap-4 text-[10px]">
             {/* Robot J1 Angle */}
             <div className="flex items-center gap-1.5">
               <span className="text-[var(--alu-dim)]">Robot J1:</span>
@@ -663,7 +663,7 @@ export function FactorySimulation() {
           <div className="w-full h-full bg-[var(--bg-0)] relative flex flex-col items-center justify-center p-4 overflow-hidden">
             <div className="absolute top-3 left-4 z-10 flex items-center gap-2">
               <span className="text-xs font-bold text-cyan-400">
-                {t12(language, '📐 2D AutoCAD Layout Blueprint (Top-Down)', '📐 2D AutoCAD Kat Planı (Kuşbakışı)')}
+                {t12(language, '📐 2D CAD Layout Blueprint (Top-Down)', '📐 2D CAD Kat Planı (Kuşbakışı)')}
               </span>
               <span className="text-[9px] text-[var(--alu-dim)]">
                 {t12(language, 'Click component to select · Snaps to 500mm grid', 'Bileşene tıklayarak seçin · 500mm ızgaraya kilitlenir')}
@@ -748,8 +748,8 @@ export function FactorySimulation() {
 
         {/* ─── 3D CAMERA FLOATING PRESET HUD ─── */}
         {activeTab === '3d' && (
-          <div className="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-1 bg-[var(--bg-1)]/90 border border-[var(--line)] p-1 rounded-[var(--radius-s)] text-[9.5px]">
-            <span className="text-[var(--alu-dim)] px-1 uppercase text-[8px]">KAMERA:</span>
+          <div className="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-1 bg-[var(--bg-1)]/90 border border-[var(--line)] p-1 rounded-[var(--radius-s)] text-[10px]">
+            <span className="text-[var(--alu-dim)] px-1 uppercase text-[9px]">KAMERA:</span>
             <button
               type="button"
               onClick={() => handleCameraPreset('iso')}
@@ -818,15 +818,15 @@ export function FactorySimulation() {
 
               <div className="grid grid-cols-3 gap-2 text-center text-[10px]">
                 <div className="p-1 rounded bg-[var(--bg-2)] border border-[var(--line)]">
-                  <span className="text-[8px] text-[var(--alu-dim)] block">X</span>
+                  <span className="text-[9px] text-[var(--alu-dim)] block">X</span>
                   <span className="font-bold text-white">{selectedComp.placement.x} mm</span>
                 </div>
                 <div className="p-1 rounded bg-[var(--bg-2)] border border-[var(--line)]">
-                  <span className="text-[8px] text-[var(--alu-dim)] block">Z</span>
+                  <span className="text-[9px] text-[var(--alu-dim)] block">Z</span>
                   <span className="font-bold text-white">{selectedComp.placement.z} mm</span>
                 </div>
                 <div className="p-1 rounded bg-[var(--bg-2)] border border-[var(--line)]">
-                  <span className="text-[8px] text-[var(--alu-dim)] block">AÇI</span>
+                  <span className="text-[9px] text-[var(--alu-dim)] block">AÇI</span>
                   <span className="font-bold text-cyan-300">{selectedComp.placement.rotationY}°</span>
                 </div>
               </div>

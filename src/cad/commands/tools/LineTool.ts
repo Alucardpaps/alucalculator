@@ -12,6 +12,8 @@ import { Point, CadEntity, createLineEntity } from '../../kernel/types';
 import { distance, normalize, sub, add, scale } from '../../kernel/GeometryKernel';
 import { useCadStore } from '../../store/cadStore';
 import { LineMode } from '../../catalog/constructionMethods';
+import { cadPrompt } from '../cadPrompt';
+import { constrainOrthoPolar } from '../orthoPolar';
 
 export class LineTool extends BaseCommand {
     public id: string;
@@ -100,7 +102,7 @@ export class LineTool extends BaseCommand {
                 this.setPrompt('Specify next point (or distance):');
             } else {
                 // XLINE / RAY keep the same root point for fanning multiple rays
-                this.setPrompt(`Created ${this.displayName}. Specify next through point (or Esc):`);
+                this.setPrompt('Created {name}. Specify next through point (or Esc):', { name: this.displayName });
             }
             state.setPreviewEntity(null);
         }
@@ -108,6 +110,7 @@ export class LineTool extends BaseCommand {
 
     onValueInput(value: string): void {
         const trimmed = value.trim();
+        if (trimmed === '' || trimmed.toUpperCase() === 'ENTER') { this.onKeyInput('Enter'); return; }
 
         // Polar relative: [@]distance<angle (degrees)
         if (trimmed.includes('<') && this.rootPoint) {
@@ -117,9 +120,10 @@ export class LineTool extends BaseCommand {
             const angleDeg = parseFloat(parts[1].trim());
             if (!isNaN(dist) && !isNaN(angleDeg)) {
                 const angleRad = (angleDeg * Math.PI) / 180;
+                // world Y points up: angles run counter-clockwise from +X (AutoCAD convention)
                 this.onPointInput({
                     x: this.rootPoint.x + dist * Math.cos(angleRad),
-                    y: this.rootPoint.y - dist * Math.sin(angleRad),
+                    y: this.rootPoint.y + dist * Math.sin(angleRad),
                 });
                 return;
             }
@@ -186,7 +190,7 @@ export class LineTool extends BaseCommand {
             return;
         }
 
-        useCadStore.getState().setCommandPrompt(`Invalid: ${value}. Use distance, x,y or dist<angle`);
+        useCadStore.getState().setCommandPrompt(cadPrompt('Invalid: {v}. Use distance, x,y or dist<angle', { v: value }));
     }
 
     public computeEndpoints(p1: Point, p2: Point): { pStart: Point; pEnd: Point } {
@@ -228,7 +232,7 @@ export class LineTool extends BaseCommand {
 
         const d = distance(this.rootPoint, this.currentPoint);
         const angleRad = Math.atan2(this.currentPoint.y - this.rootPoint.y, this.currentPoint.x - this.rootPoint.x);
-        let angleDeg = (-angleRad * 180) / Math.PI;
+        let angleDeg = (angleRad * 180) / Math.PI;
         if (angleDeg < 0) angleDeg += 360;
 
         ctx.save();
@@ -267,34 +271,6 @@ export class LineTool extends BaseCommand {
     }
 
     private constrainToOrthoOrPolar(from: Point, to: Point): Point {
-        const state = useCadStore.getState();
-        if (state.orthoEnabled) {
-            const dx = Math.abs(to.x - from.x);
-            const dy = Math.abs(to.y - from.y);
-            return dx > dy ? { x: to.x, y: from.y } : { x: from.x, y: to.y };
-        }
-        if (state.polarTrackingEnabled) {
-            const dx = to.x - from.x;
-            const dy = to.y - from.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist < 1e-4) return to;
-
-            const angleRad = Math.atan2(dy, dx);
-            let angleDeg = (angleRad * 180) / Math.PI;
-            if (angleDeg < 0) angleDeg += 360;
-
-            const increment = state.polarAngleIncrement || 45;
-            const snapAngleDeg = Math.round(angleDeg / increment) * increment;
-            const snapAngleRad = (snapAngleDeg * Math.PI) / 180;
-
-            const diff = Math.abs(angleDeg - snapAngleDeg);
-            if (diff <= 6 || Math.abs(diff - 360) <= 6) {
-                return {
-                    x: from.x + dist * Math.cos(snapAngleRad),
-                    y: from.y + dist * Math.sin(snapAngleRad),
-                };
-            }
-        }
-        return to;
+        return constrainOrthoPolar(from, to);
     }
 }

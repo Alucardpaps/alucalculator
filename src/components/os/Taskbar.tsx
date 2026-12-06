@@ -59,7 +59,7 @@ export function Taskbar() {
                     </div>
                     <div className="flex flex-col">
                         <span className="text-[10px] font-black text-gray-100 uppercase tracking-widest">{formatTime(time)}</span>
-                        <span className="text-[7px] font-black text-cyan-500/60 uppercase tracking-[0.3em]">OS CORE V6.2</span>
+                        <span className="text-[9px] font-black text-cyan-500/60 uppercase tracking-[0.3em]">OS CORE V6.2</span>
                     </div>
                 </div>
 
@@ -114,7 +114,7 @@ export function Taskbar() {
                 <div className="flex items-center gap-2 border-l border-white/5 pl-4 ml-2">
                     <button 
                         onClick={() => useOSStore.getState().openWindow('engineering-selection')}
-                        className="p-3 bg-cyan-500/10 border border-cyan-500/20 rounded-2xl text-cyan-400 hover:bg-cyan-500 hover:text-white transition-all"
+                        className="p-3 bg-cyan-500/10 border border-cyan-500/20 rounded-2xl text-cyan-400 hover:bg-cyan-500 hover:text-[var(--accent-ink)] transition-all"
                         title="Open Database"
                     >
                         <Database size={16} />

@@ -6,6 +6,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import type { FieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { getFieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
+import { sensorReadout, hasSensorValue, NO_READING } from '@/lib/fieldSensors/readingDisplay';
 
 interface VibrationAnalyzerModalProps {
     isOpen: boolean;
@@ -62,6 +64,8 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
 
     // Simulator states (for testing / desktop)
     const [isSimulated, setIsSimulated] = useState(false);
+    const [sensorError, setSensorError] = useState(false);
+    const [gotReading, setGotReading] = useState(false);
     const [simRPM, setSimRPM] = useState<number>(3000);
     const [simVibeState, setSimVibeState] = useState<'healthy' | 'misaligned' | 'bearing_fault' | 'critical_unbalance'>('healthy');
 
@@ -70,6 +74,9 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
     
     // Waveform history buffer
     const historyRef = useRef<{x: number, y: number, z: number}[]>([]);
+    // No number and no ISO zone without a real reading or an explicit simulation.
+    const readingState = { gotReading, simulated: isSimulated, error: sensorError };
+    const showValues = hasSensorValue(readingState);
     const maxHistoryPoints = 150;
 
     // Check device motion support
@@ -84,7 +91,7 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                 }
             } else {
                 setPermissionState('unsupported');
-                setIsSimulated(true);
+                setSensorError(true);
             }
         }
 
@@ -104,14 +111,12 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                     startMeasurement();
                 } else {
                     setPermissionState('denied');
-                    setIsSimulated(true);
-                    startMeasurement();
+                    setSensorError(true);
                 }
             } catch (e) {
                 console.error('iOS Motion permission request failed:', e);
                 setPermissionState('denied');
-                setIsSimulated(true);
-                startMeasurement();
+                setSensorError(true);
             }
         } else {
             setPermissionState('granted');
@@ -129,7 +134,8 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
         if (isSimulated) return;
 
         const acc = e.acceleration || e.accelerationIncludingGravity;
-        if (!acc) return;
+        if (!acc || (acc.x == null && acc.y == null && acc.z == null)) return;
+        setGotReading(true);
 
         let rawX = acc.x || 0;
         let rawY = acc.y || 0;
@@ -306,9 +312,27 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                 animationFrameRef.current = requestAnimationFrame(drawLoop);
             };
             animationFrameRef.current = requestAnimationFrame(drawLoop);
+        } else if (isSimulated) {
+            // Simulation only after an explicit user action (see the simulator panel)
+            setTimeout(() => {
+                animationFrameRef.current = requestAnimationFrame(runSimulationLoop);
+            }, 100);
         } else {
-            // Run simulation mode
+            setIsMeasuring(false);
+            setSensorError(true);
+        }
+    };
+
+    const toggleSimulation = () => {
+        stopMeasurement();
+        setGotReading(false);
+        if (isSimulated) {
+            setIsSimulated(false);
+        } else {
+            setSensorError(false);
             setIsSimulated(true);
+            setIsMeasuring(true);
+            historyRef.current = [];
             setTimeout(() => {
                 animationFrameRef.current = requestAnimationFrame(runSimulationLoop);
             }, 100);
@@ -361,7 +385,7 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                             />
                             
                             {/* Graph Channels Legend overlay */}
-                            <div className="absolute top-6 left-6 flex gap-3 text-[8px] font-mono select-none">
+                            <div className="absolute top-6 left-6 flex gap-3 text-[9px] font-mono select-none">
                                 <span className="flex items-center gap-1"><div className="w-2 h-0.5 bg-[var(--bad)]"></div>{ft.accXAxis}</span>
                                 <span className="flex items-center gap-1"><div className="w-2 h-0.5 bg-[var(--ok)]"></div>{ft.accYAxis}</span>
                                 <span className="flex items-center gap-1"><div className="w-2 h-0.5 bg-[var(--std)]"></div>{ft.accZAxis}</span>
@@ -370,11 +394,11 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                             {/* Measurement Status badge */}
                             <div className="absolute top-6 right-6 select-none">
                                 {isMeasuring ? (
-                                    <span className="flex items-center gap-1 text-[8px] font-mono font-bold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded-full animate-pulse">
+                                    <span className="flex items-center gap-1 text-[9px] font-mono font-bold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded-full animate-pulse">
                                         {ft.analyzing}
                                     </span>
                                 ) : (
-                                    <span className="text-[8px] font-mono font-bold text-slate-500 bg-slate-900 border border-white/5 px-2 py-0.5 rounded-full">
+                                    <span className="text-[9px] font-mono font-bold text-slate-500 bg-slate-900 border border-white/5 px-2 py-0.5 rounded-full">
                                         {ft.standby}
                                     </span>
                                 )}
@@ -387,43 +411,43 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                             {/* Class selector & diagnostics numbers */}
                             <div className="grid grid-cols-3 gap-3">
                                 <div className="p-3 bg-slate-950/20 border border-white/5 rounded-xl text-center space-y-1 col-span-2">
-                                    <span className="text-[8px] font-mono text-slate-500 uppercase tracking-wider block">{ft.rmsVibrationVelocity}</span>
+                                    <span className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block">{ft.rmsVibrationVelocity}</span>
                                     <span className={`text-xl font-bold font-mono tracking-tight ${velocityRMS > 4.5 ? 'text-red-400 animate-pulse' : 'text-cyan-400'}`}>
-                                        {velocityRMS.toFixed(2)} mm/s
+                                        {sensorReadout(velocityRMS, readingState, 2)} mm/s
                                     </span>
-                                    <span className="text-[8px] text-slate-500 block">{ft.evaluatedIso10816}</span>
+                                    <span className="text-[9px] text-slate-500 block">{ft.evaluatedIso10816}</span>
                                 </div>
                                 <div className="p-3 bg-slate-950/20 border border-white/5 rounded-xl text-center space-y-1">
-                                    <span className="text-[8px] font-mono text-slate-500 uppercase tracking-wider block">{ft.freqPeak}</span>
+                                    <span className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block">{ft.freqPeak}</span>
                                     <span className="text-xl font-bold font-mono text-slate-300">
-                                        {vibrationFrequency.toFixed(0)} Hz
+                                        {sensorReadout(vibrationFrequency, readingState, 0)} Hz
                                     </span>
-                                    <span className="text-[8px] text-slate-500 block">({(vibrationFrequency * 60).toFixed(0)} RPM)</span>
+                                    <span className="text-[9px] text-slate-500 block">({sensorReadout(vibrationFrequency * 60, readingState, 0)} RPM)</span>
                                 </div>
                             </div>
 
                             {/* Diagnostics ISO severity zone message */}
-                            <div className={`p-4 rounded-2xl border transition-all duration-300 flex items-center justify-between ${diagnosticResult.color}`}>
+                            <div className={`p-4 rounded-2xl border transition-all duration-300 flex items-center justify-between ${showValues ? diagnosticResult.color : 'text-[var(--muted)] border-[var(--line)] bg-[var(--bg-2)]'}`}>
                                 <div className="space-y-1">
-                                    <span className="text-[8px] font-mono font-bold block uppercase tracking-wider">{ft.iso10816Diagnosis}</span>
+                                    <span className="text-[9px] font-mono font-bold block uppercase tracking-wider">{ft.iso10816Diagnosis}</span>
                                     <h4 className="font-extrabold text-sm text-white leading-tight">
-                                        {diagnosticResult.label}
+                                        {showValues ? diagnosticResult.label : NO_READING}
                                     </h4>
                                     <p className="text-[9px] text-slate-400 leading-snug">
-                                        {diagnosticResult.zone === 'A' && ft.zoneADesc}
-                                        {diagnosticResult.zone === 'B' && ft.zoneBDesc}
-                                        {diagnosticResult.zone === 'C' && ft.zoneCDesc}
-                                        {diagnosticResult.zone === 'D' && ft.zoneDDesc}
+                                        {showValues && diagnosticResult.zone === 'A' && ft.zoneADesc}
+                                        {showValues && diagnosticResult.zone === 'B' && ft.zoneBDesc}
+                                        {showValues && diagnosticResult.zone === 'C' && ft.zoneCDesc}
+                                        {showValues && diagnosticResult.zone === 'D' && ft.zoneDDesc}
                                     </p>
                                 </div>
                                 <div className="p-2.5 rounded-full bg-black/40 border border-white/5 text-center font-mono font-bold text-sm shrink-0 w-10 h-10 flex items-center justify-center">
-                                    {diagnosticResult.zone}
+                                    {showValues ? diagnosticResult.zone : NO_READING}
                                 </div>
                             </div>
 
                             {/* Machine Class Selection */}
                             <div className="p-4 bg-slate-950/20 border border-white/5 rounded-2xl space-y-3">
-                                <label className="text-[8px] font-mono font-bold text-slate-500 uppercase tracking-wider block">{ft.isoMachineClassification}</label>
+                                <label className="text-[9px] font-mono font-bold text-slate-500 uppercase tracking-wider block">{ft.isoMachineClassification}</label>
                                 <div className="flex gap-2">
                                     {[
                                         { id: 'ClassI', label: ft.classI, desc: ft.classIDesc },
@@ -440,26 +464,44 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                                             className={`flex-1 p-2 border rounded-xl text-center transition-all ${motorClass === cls.id ? 'bg-cyan-500/15 border-cyan-500 text-cyan-400' : 'bg-transparent border-white/5 text-slate-400'}`}
                                         >
                                             <span className="block text-xs font-bold">{cls.label}</span>
-                                            <span className="text-[7px] font-mono text-slate-500 block">{cls.desc}</span>
+                                            <span className="text-[9px] font-mono text-slate-500 block">{cls.desc}</span>
                                         </button>
                                     ))}
                                 </div>
                             </div>
 
                             {/* Sensor permissions and developer simulation block */}
-                            {debugMode && isSimulated && (
+                            {(sensorError || (isMeasuring && !isSimulated && !gotReading)) && !isSimulated && (
+                                <div role="alert" className="p-3 border border-[var(--bad)] text-[var(--bad)] rounded-xl text-[11px]">
+                                    {t12(language, 'No motion sensor reading (missing sensor or permission denied). No vibration value is shown.', 'Hareket sensörü okuması yok (sensör yok veya izin reddedildi). Titreşim değeri gösterilmiyor.')}
+                                </div>
+                            )}
+                            {isSimulated && (
+                                <div role="status" className="p-3 border border-[var(--warn)] text-[var(--warn)] rounded-xl text-[11px] font-bold">
+                                    {t12(language, 'Simulation — not a measurement. Values are generated from the motor profile below.', 'Simülasyon — ölçüm değildir. Değerler aşağıdaki motor profilinden üretilir.')}
+                                </div>
+                            )}
+
+                            {(debugMode || isSimulated) && (
                                 <div className="p-4 bg-slate-950/60 border border-yellow-500/10 rounded-2xl space-y-4">
                                     <div className="flex items-center justify-between pb-1 border-b border-white/5">
-                                        <span className="text-[8px] font-mono font-bold text-yellow-500 uppercase tracking-wider flex items-center gap-1">
+                                        <span className="text-[9px] font-mono font-bold text-yellow-500 uppercase tracking-wider flex items-center gap-1">
                                             <Settings size={10} />
                                             {ft.motorSimulatorPanel}
                                         </span>
-                                        <span className="text-[8px] font-mono text-slate-500">{ft.noGyroDetected}</span>
+                                        <button
+                                            onClick={toggleSimulation}
+                                            className="px-2 py-1 border border-[var(--line)] rounded text-[10px] cursor-pointer"
+                                        >
+                                            {isSimulated
+                                                ? t12(language, 'Stop simulation', 'Simülasyonu durdur')
+                                                : t12(language, 'Start simulation (not a measurement)', 'Simülasyonu başlat (ölçüm değil)')}
+                                        </button>
                                     </div>
                                     
                                     <div className="grid grid-cols-2 gap-3">
                                         <div className="space-y-1 text-[10px] font-mono">
-                                            <label className="text-slate-500 block text-[8px] uppercase tracking-wider">{ft.rpmSizing}</label>
+                                            <label className="text-slate-500 block text-[9px] uppercase tracking-wider">{ft.rpmSizing}</label>
                                             <select 
                                                 value={simRPM} 
                                                 onChange={e => setSimRPM(Number(e.target.value))}
@@ -471,7 +513,7 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                                             </select>
                                         </div>
                                         <div className="space-y-1 text-[10px] font-mono">
-                                            <label className="text-slate-500 block text-[8px] uppercase tracking-wider">{ft.vibrationState}</label>
+                                            <label className="text-slate-500 block text-[9px] uppercase tracking-wider">{ft.vibrationState}</label>
                                             <select 
                                                 value={simVibeState} 
                                                 onChange={e => setSimVibeState(e.target.value as any)}
@@ -511,7 +553,7 @@ export function VibrationAnalyzerModal({ isOpen, onClose, ft: propFt, debugMode 
                             ) : (
                                 <button
                                     onClick={startMeasurement}
-                                    className="flex-1 py-3.5 bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 "
+                                    className="flex-1 py-3.5 bg-cyan-500 hover:bg-cyan-400 text-[var(--accent-ink)] font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 "
                                 >
                                     <Play size={14} className="fill-black" />
                                     {ft.startDiagnostics}

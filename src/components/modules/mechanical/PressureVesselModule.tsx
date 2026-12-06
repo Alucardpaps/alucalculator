@@ -9,6 +9,9 @@ import {
 import { useGlobalPrecision, formatEngineeringValue } from '@/components/calculator-kit/precisionUtils';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
+import { asmeHeads, en13445, en13445DesignStress, pressureVesselMetadata } from '@/lib/mechanical/pressureVesselEngine';
+import { usePageAdapter } from '@/lib/ai/pageAdapter';
+import { vesselReading } from '@/lib/ai/pageAdapters';
 
 // -------------------------------------------------------------
 // ASME Section VIII Div 1 Steel Material Catalog (UG-23)
@@ -18,16 +21,17 @@ interface VesselMaterial {
   name: string;
   spec: string;
   syMpa: number; // Yield strength (MPa)
+  rmMpa: number; // Minimum tensile strength (MPa), ASME II-A — feeds the EN 13445-3 §6.2.1 design stress
   sMpa: number;  // ASME Max Allowable Stress (MPa) at design temp <= 40°C
   density: number; // kg/m^3
 }
 
 const ASME_MATERIALS: VesselMaterial[] = [
-  { id: 'sa516_70', name: 'ASME SA-516 Gr. 70', spec: 'Carbon Steel (Moderate/Low Temp)', syMpa: 260, sMpa: 138, density: 7850 },
-  { id: 'sa516_60', name: 'ASME SA-516 Gr. 60', spec: 'Carbon Steel (Low Temp Service)', syMpa: 220, sMpa: 118, density: 7850 },
-  { id: 'sa240_304', name: 'ASME SA-240 Type 304', spec: 'Austenitic Stainless Steel', syMpa: 205, sMpa: 115, density: 7930 },
-  { id: 'sa240_316', name: 'ASME SA-240 Type 316L', spec: 'Corrosion Resistant Stainless', syMpa: 170, sMpa: 108, density: 7980 },
-  { id: 'sa387_11', name: 'ASME SA-387 Gr. 11', spec: 'Low Alloy Cr-Mo (High Temp)', syMpa: 310, sMpa: 147, density: 7850 },
+  { id: 'sa516_70', name: 'ASME SA-516 Gr. 70', spec: 'Carbon Steel (Moderate/Low Temp)', syMpa: 260, rmMpa: 485, sMpa: 138, density: 7850 },
+  { id: 'sa516_60', name: 'ASME SA-516 Gr. 60', spec: 'Carbon Steel (Low Temp Service)', syMpa: 220, rmMpa: 415, sMpa: 118, density: 7850 },
+  { id: 'sa240_304', name: 'ASME SA-240 Type 304', spec: 'Austenitic Stainless Steel', syMpa: 205, rmMpa: 515, sMpa: 115, density: 7930 },
+  { id: 'sa240_316', name: 'ASME SA-240 Type 316L', spec: 'Corrosion Resistant Stainless', syMpa: 170, rmMpa: 485, sMpa: 108, density: 7980 },
+  { id: 'sa387_11', name: 'ASME SA-387 Gr. 11', spec: 'Low Alloy Cr-Mo (High Temp)', syMpa: 310, rmMpa: 515, sMpa: 147, density: 7850 },
 ];
 
 export default function PressureVesselModule() {
@@ -136,6 +140,30 @@ export default function PressureVesselModule() {
   }, [designPressureMpa, innerRadiusMm, nominalThicknessMm, corrosionAllowanceMm, jointEfficiency, activeMaterial, vesselType]);
 
   // -------------------------------------------------------------
+  // EN 13445-3 §6.2.1 / §7 — same inputs, European design-by-formula
+  // -------------------------------------------------------------
+  // live values → parameter bus, AeGiS page context and the Bağla bar; P may follow a linked pressure
+  const liveReading = useMemo(
+    () =>
+      vesselReading({
+        P: designPressureMpa, R: innerRadiusMm, t: nominalThicknessMm, CA: corrosionAllowanceMm, E: jointEfficiency,
+        S: activeMaterial.sMpa, shell: shellResults,
+      }),
+    [designPressureMpa, innerRadiusMm, nominalThicknessMm, corrosionAllowanceMm, jointEfficiency, activeMaterial, shellResults],
+  );
+  usePageAdapter(liveReading, (key, value) => {
+    if (key === 'P') setDesignPressureMpa(value);
+  });
+
+  const enResults = useMemo(() => {
+    const f = en13445DesignStress(activeMaterial.syMpa, activeMaterial.rmMpa);
+    const input = { P: Math.max(0.01, designPressureMpa), Di: 2 * Math.max(10, innerRadiusMm), f, z: jointEfficiency, c: Math.max(0, corrosionAllowanceMm) };
+    const r = en13445(input);
+    const shell = vesselType === 'cylinder' ? r.cylinder : r.sphere;
+    return { f, ...r, shell, metadata: pressureVesselMetadata(input, { shell, torispherical: r.torispherical.e, hemispherical: r.hemispherical }) };
+  }, [designPressureMpa, innerRadiusMm, corrosionAllowanceMm, jointEfficiency, activeMaterial, vesselType]);
+
+  // -------------------------------------------------------------
   // Tab 2: Formed Heads Calculation (UG-32 & UG-34)
   // -------------------------------------------------------------
   const headResults = useMemo(() => {
@@ -146,24 +174,12 @@ export default function PressureVesselModule() {
     const E = jointEfficiency;
     const S = activeMaterial.sMpa;
 
-    // 1. 2:1 Semi-Ellipsoidal Head (ASME UG-32(d))
-    // t = (P * D) / (2 * S * E - 0.2 * P) + CA
-    const tEllip = (P * D) / Math.max(1, 2 * S * E - 0.2 * P) + CA;
-
-    // 2. ASME Torispherical (Flanged & Dished) Head (UG-32(e))
-    // Crown radius L = D, Knuckle r = 0.06D, M = 0.25 * (3 + sqrt(L/r)) = 1.54
-    // t = (0.885 * P * L) / (S * E - 0.1 * P) + CA
-    const L = D;
-    const tTori = (0.885 * P * L) / Math.max(1, S * E - 0.1 * P) + CA;
-
-    // 3. Hemispherical Head (UG-32(f))
-    // t = (P * R) / (2 * S * E - 0.2 * P) + CA
-    const tHemi = (P * R) / Math.max(1, 2 * S * E - 0.2 * P) + CA;
-
-    // 4. Flat Unstayed Head (UG-34(c)(2))
-    // t = d * sqrt(C * P / (S * E)) + CA, C = 0.33 for welded flat plate
-    const C = 0.33;
-    const tFlat = D * Math.sqrt((C * P) / Math.max(1, S * E)) + CA;
+    // ASME UG-32(d)(e)(f) and UG-34 — formulas in src/lib/mechanical/pressureVesselEngine.ts
+    const asme = asmeHeads({ P, D, S, E, c: CA });
+    const tEllip = asme.ellipsoidal;
+    const tTori = asme.torispherical;   // crown L = D, knuckle r = 0.06D
+    const tHemi = asme.hemispherical;
+    const tFlat = asme.flat;
 
     return [
       {
@@ -172,16 +188,18 @@ export default function PressureVesselModule() {
         nameTr: '2:1 Yarı Eliptik Bombe',
         standard: 'ASME UG-32(d)',
         thicknessMm: tEllip,
+        enThicknessMm: enResults.ellipsoidal,
         volumeEconomyEn: 'Standard industrial economy (Best balance of depth & cost)',
         volumeEconomyTr: 'Standart endüstriyel optimum (Derinlik ve maliyet dengesi)',
         depthMm: D / 4,
       },
       {
         type: 'torispherical',
-        nameEn: 'ASME Torispherical (Klöpper)',
-        nameTr: 'Torisferik Bombe (Flanşlı & Bombeli)',
+        nameEn: 'Torispherical F&D (R = D, r = 0.06D)',
+        nameTr: 'Torisferik Bombe (R = D, r = 0.06D)',
         standard: 'ASME UG-32(e)',
         thicknessMm: tTori,
+        enThicknessMm: enResults.torispherical.e as number | null,
         volumeEconomyEn: 'Shallower depth, but requires ~77% greater thickness than ellipsoidal',
         volumeEconomyTr: 'Daha az derinlik, ancak eliptiğe göre ~%77 daha fazla et kalınlığı ister',
         depthMm: 0.194 * D,
@@ -192,6 +210,7 @@ export default function PressureVesselModule() {
         nameTr: 'Yarım Küre (Hemisferik) Bombe',
         standard: 'ASME UG-32(f)',
         thicknessMm: tHemi,
+        enThicknessMm: enResults.hemispherical as number | null,
         volumeEconomyEn: 'Thinnest required wall (50% of cylinder shell), highest fabrication depth',
         volumeEconomyTr: 'En ince et kalınlığı (gövdenin yarısı), en yüksek imalat derinliği',
         depthMm: R,
@@ -202,12 +221,13 @@ export default function PressureVesselModule() {
         nameTr: 'Düz Kaynaklı Bombe / Kapak',
         standard: 'ASME UG-34',
         thicknessMm: tFlat,
+        enThicknessMm: enResults.flat,
         volumeEconomyEn: 'Very thick plate needed due to pure bending stress; low-pressure only',
         volumeEconomyTr: 'Salt eğilme gerilmesi nedeniyle çok kalın plaka gerektirir; düşük basınç içindir',
         depthMm: 0,
       },
     ];
-  }, [designPressureMpa, innerRadiusMm, corrosionAllowanceMm, jointEfficiency, activeMaterial]);
+  }, [designPressureMpa, innerRadiusMm, corrosionAllowanceMm, jointEfficiency, activeMaterial, enResults]);
 
   // -------------------------------------------------------------
   // Tab 3: MAWP & Hydrostatic Test (UG-99)
@@ -269,8 +289,8 @@ export default function PressureVesselModule() {
             <p className="text-xs text-slate-400 font-mono">
               {t12(
                 language,
-                'UG-27 cylindrical & spherical shells, UG-32 formed heads & UG-99 hydrostatic test pressure',
-                'UG-27 silindirik & küresel gövde, UG-32 bombeler ve UG-99 hidrostatik test basıncı'
+                'UG-27 shells, UG-32 formed heads, UG-99 test pressure · EN 13445-3 §7 shells and ends',
+                'UG-27 gövde, UG-32 bombeler, UG-99 test basıncı · EN 13445-3 §7 gövde ve bombeler'
               )}
             </p>
           </div>
@@ -481,6 +501,27 @@ export default function PressureVesselModule() {
                 </div>
               </div>
 
+              {/* EN 13445-3 comparison */}
+              <div className="p-4 rounded-[var(--radius-m)] bg-[var(--bg-1)] border border-[var(--line)] grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono">
+                <div>
+                  <div className="text-[10px] uppercase text-[var(--alu-dim)]">{t12(language, 'EN 13445-3 required wall e', 'EN 13445-3 gereken et e')}</div>
+                  <div className={`text-xl font-bold tabular-nums mt-1 ${nominalThicknessMm >= enResults.shell ? 'text-[var(--ok)]' : 'text-[var(--bad)]'}`}>
+                    {Number.isFinite(enResults.shell) ? enResults.shell.toFixed(2) : '—'} <span className="text-xs text-[var(--muted)]">mm</span>
+                  </div>
+                  <div className="text-[10px] text-[var(--muted)] mt-1">{vesselType === 'cylinder' ? '§7.4.2: e = P·Di/(2fz − P) + c' : '§7.4.3: e = P·Di/(4fz − P) + c'}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase text-[var(--alu-dim)]">{t12(language, 'Nominal design stress f', 'Nominal tasarım gerilmesi f')}</div>
+                  <div className="text-xl font-bold tabular-nums mt-1 text-[var(--ink)]">{enResults.f.toFixed(1)} <span className="text-xs text-[var(--muted)]">MPa</span></div>
+                  <div className="text-[10px] text-[var(--muted)] mt-1">§6.2.1: min(Rp0.2/1.5, Rm/2.4) · Rm {activeMaterial.rmMpa}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase text-[var(--alu-dim)]">ASME UG-27 / EN 13445-3</div>
+                  <div className="text-xl font-bold tabular-nums mt-1 text-[var(--cyan)]">{shellResults.reqThicknessMm.toFixed(2)} / {Number.isFinite(enResults.shell) ? enResults.shell.toFixed(2) : '—'} <span className="text-xs text-[var(--muted)]">mm</span></div>
+                  <div className="text-[10px] text-[var(--muted)] mt-1">{t12(language, 'Weld joint coefficient z = E', 'Kaynak bağlantı katsayısı z = E')} = {jointEfficiency}</div>
+                </div>
+              </div>
+
               {/* Status Banner */}
               <div
                 className={`p-4 rounded-xl border flex items-center gap-3 ${
@@ -532,7 +573,7 @@ export default function PressureVesselModule() {
                     style={{
                       width: '160px',
                       height: '160px',
-                      backgroundColor: 'rgba(239, 68, 68, 0.08)',
+                      backgroundColor: 'var(--bad-soft)',
                     }}
                   >
                     <div className="text-center font-mono">
@@ -577,6 +618,19 @@ export default function PressureVesselModule() {
                       <div className="text-2xl font-mono font-black text-cyan-400 mt-3">
                         {head.thicknessMm.toFixed(2)} <span className="text-xs font-sans text-slate-400">mm</span>
                       </div>
+                      <div className="mt-1 flex items-baseline justify-between gap-2 font-mono text-[11px]">
+                        <span className="text-[var(--alu-dim)]">EN 13445-3</span>
+                        {head.enThicknessMm != null ? (
+                          <span className="font-bold tabular-nums text-[var(--ink)]">{head.enThicknessMm.toFixed(2)} mm</span>
+                        ) : (
+                          <span className="text-[var(--muted)]" title={t12(language, 'Not implemented here: §7.5.4 (ellipsoidal) and §10 (flat ends) need further coefficients.', 'Burada uygulanmadı: §7.5.4 (eliptik) ve §10 (düz kapak) ek katsayılar gerektirir.')}>—</span>
+                        )}
+                      </div>
+                      {head.type === 'torispherical' && (
+                        <div className="font-mono text-[10px] text-[var(--muted)]">
+                          es {enResults.torispherical.es.toFixed(1)} · ey {enResults.torispherical.ey.toFixed(1)} (β {enResults.torispherical.beta.toFixed(3)}) · eb {enResults.torispherical.eb.toFixed(1)}
+                        </div>
+                      )}
                       <div className="text-[10px] text-slate-400 mt-2 leading-relaxed">
                         {language === 'tr' ? head.volumeEconomyTr : head.volumeEconomyEn}
                       </div>

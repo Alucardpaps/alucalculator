@@ -206,7 +206,12 @@ async function staleWhileRevalidate(request, cacheName) {
         return networkResponse;
     });
 
-    return cachedResponse || fetchPromise;
+    if (cachedResponse) {
+        // background refresh only: a failed network fetch must not surface as an unhandled rejection
+        fetchPromise.catch(() => {});
+        return cachedResponse;
+    }
+    return fetchPromise;
 }
 
 /**

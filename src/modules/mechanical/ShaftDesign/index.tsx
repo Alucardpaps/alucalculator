@@ -7,7 +7,10 @@
 
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { ROD_TO_SHAFT_KEY } from '@/system/cylinderSolids';
+import { startShaftBusSync, shaftBusValues, linkShaftTo3D } from './busAdapter';
+import { registerPageContext } from '@/lib/ai/copilotEngine';
 import { 
     useShaftDesignStore 
 } from './store';
@@ -120,8 +123,40 @@ export default function ShaftDesignModule() {
         loadPreset
     } = useShaftDesignStore();
 
+    // parameter bus: publish the solved shaft; give AeGiS the live values
+    useEffect(() => {
+        const stop = startShaftBusSync(useShaftDesignStore);
+        const off = registerPageContext(() => {
+            const v = shaftBusValues(useShaftDesignStore.getState());
+            return v ? `SHAFT (/shafts, DIN 743): bearing seat Ø${v.d} mm, max Ø${v.dBody} mm, L=${v.L} mm, T=${v.T} N·m, F=${v.F} N, n=${v.rpm} rpm, material ${v.matId}, min SF ${v.minSF.toFixed(2)}` : null;
+        });
+        return () => { stop(); off(); };
+    }, []);
+
     const [copied, setCopied] = useState(false);
     const [inspectorOpen, setInspectorOpen] = useState(true);
+
+    // A cylinder's piston rod handed over from /cylinders ("Rod → Shaft"): load its segments once.
+    useEffect(() => {
+        let raw: string | null = null;
+        try { raw = sessionStorage.getItem(ROD_TO_SHAFT_KEY); sessionStorage.removeItem(ROD_TO_SHAFT_KEY); } catch { raw = null; }
+        if (!raw) return;
+        try {
+            const data = JSON.parse(raw) as { segments?: import('./engine').ShaftSegment[]; t?: number };
+            if (!Array.isArray(data.segments) || data.segments.length === 0 || Date.now() - (data.t ?? 0) > 600000) return;
+            const totalLength = data.segments.reduce((a, s) => a + s.length, 0);
+            const st = useShaftDesignStore.getState();
+            useShaftDesignStore.setState({
+                segments: data.segments,
+                totalLength,
+                selectedSegmentId: data.segments[0].id,
+                supportAPos: Math.round(data.segments[0].length / 2),
+                supportBPos: Math.round(totalLength - (data.segments[data.segments.length - 1].length || 20)),
+                radialLoads: st.radialLoads.map((l) => ({ ...l, position: Math.min(l.position, totalLength - 1) })),
+            });
+            useShaftDesignStore.getState().recalculate();
+        } catch { /* ignore a malformed hand-off */ }
+    }, []);
     const [selectedPreset, setSelectedPreset] = useState<string>('default');
     const [showUnderplot, setShowUnderplot] = useState(true);
     const [detailModalOpen, setDetailModalOpen] = useState(false);
@@ -694,7 +729,7 @@ ${critList}
                         </button>
 
                         <button
-                            onClick={() => transferShaftToDesignStudio(segments, 'Kademeli Mil')}
+                            onClick={() => { linkShaftTo3D(); transferShaftToDesignStudio(segments, 'Kademeli Mil'); }}
                             className="px-2 py-1 rounded bg-[var(--cyan)]/20 hover:bg-[var(--cyan)]/30 border border-[var(--cyan)]/50 text-[11px] font-mono text-[var(--cyan)] flex items-center gap-1 font-bold transition-colors"
                             title={t12(language, 'Transfer Shaft to 3D CAD Studio', "Mili 3D CAD Stüdyo'ya Aktar")}
                         >
@@ -1565,7 +1600,7 @@ ${critList}
                                                 </div>
 
                                                 {/* Calculated Gear Telemetry */}
-                                                <div className="p-1.5 rounded bg-[var(--bg-2)] border border-[var(--line)] space-y-1 text-[9.5px]">
+                                                <div className="p-1.5 rounded bg-[var(--bg-2)] border border-[var(--line)] space-y-1 text-[10px]">
                                                     <div className="flex justify-between">
                                                         <span className="text-[var(--alu-dim)]">{t12(language, 'Pitch Dia d₀:', 'Taksimat Çapı d₀:')}</span>
                                                         <span className="text-[var(--warn)] font-bold">Ø{feat.pitchDiameter} mm</span>
@@ -1897,7 +1932,7 @@ ${critList}
                                         L₁₀h ≈ {((supportABearing?.lifeHoursL10h || 0) / 1000).toFixed(1)}k {t12(language, 'hrs', 'sa')}
                                     </span>
                                 </div>
-                                <div className="grid grid-cols-2 gap-1 text-[9.5px] text-[var(--alu-dim)]">
+                                <div className="grid grid-cols-2 gap-1 text-[10px] text-[var(--alu-dim)]">
                                     <div>{t12(language, 'Size:', 'Boyut:')} Ø{supportABearing?.boreDia}×Ø{supportABearing?.outerDia}×{supportABearing?.width} mm</div>
                                     <div>{t12(language, 'Dynamic C:', 'Dinamik C:')} {supportABearing?.dynamicLoadRatingKN} kN</div>
                                     <div>{t12(language, 'Reaction Ra:', 'Tepki Ra:')} {Math.round(supportABearing?.reactionForceN || result?.supportReactions.RaN || 0)} N</div>
@@ -1935,7 +1970,7 @@ ${critList}
                                         L₁₀h ≈ {((supportBBearing?.lifeHoursL10h || 0) / 1000).toFixed(1)}k {t12(language, 'hrs', 'sa')}
                                     </span>
                                 </div>
-                                <div className="grid grid-cols-2 gap-1 text-[9.5px] text-[var(--alu-dim)]">
+                                <div className="grid grid-cols-2 gap-1 text-[10px] text-[var(--alu-dim)]">
                                     <div>{t12(language, 'Size:', 'Boyut:')} Ø{supportBBearing?.boreDia}×Ø{supportBBearing?.outerDia}×{supportBBearing?.width} mm</div>
                                     <div>{t12(language, 'Dynamic C:', 'Dinamik C:')} {supportBBearing?.dynamicLoadRatingKN} kN</div>
                                     <div>{t12(language, 'Reaction Rb:', 'Tepki Rb:')} {Math.round(supportBBearing?.reactionForceN || result?.supportReactions.RbN || 0)} N</div>
@@ -2221,7 +2256,7 @@ ${critList}
                                 }
 
                                 return (
-                                    <table className="w-full text-left border-collapse text-[10.5px]">
+                                    <table className="w-full text-left border-collapse text-[11px]">
                                         <thead className="bg-[var(--bg-2)] sticky top-0 border-b border-[var(--line)] text-[var(--alu-dim)] uppercase text-[9px] tracking-wider z-10">
                                             <tr>
                                                 <th className="p-2.5">{t12(language, 'Bearing Code', 'Rulman Kodu')}</th>

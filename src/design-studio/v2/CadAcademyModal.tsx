@@ -30,7 +30,7 @@ import {
 } from 'lucide-react';
 import { useDesignStore } from '@/design-studio/designStore';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 
 interface CadAcademyModalProps {
   isOpen: boolean;
@@ -43,7 +43,7 @@ interface CadLesson {
   trackId: string;
   titleTr: string;
   titleEn: string;
-  program: 'SOLIDWORKS' | 'SIEMENS NX' | 'INVENTOR' | 'BLENDER' | 'CATIA';
+  program: 'SKETCH & HOLES' | 'DIRECT MODELING' | 'DESIGN ACCELERATOR' | 'PROCEDURAL' | 'DFM';
   standard: string;
   summaryTr: string;
   summaryEn: string;
@@ -58,7 +58,7 @@ const CAD_LESSONS: CadLesson[] = [
     trackId: 'solidworks',
     titleTr: 'Parametrik Çizim ve Hole Wizard (Delik Sihirbazı)',
     titleEn: 'Parametric Sketching & ISO Hole Wizard',
-    program: 'SOLIDWORKS',
+    program: 'SKETCH & HOLES',
     standard: 'ISO 965 / DIN 7991',
     summaryTr: 'Düzlem seçimi, geometrik ilişkiler (teğet, eş merkezli) ve standart ISO metrik cıvata deliklerinin yerleşimi.',
     summaryEn: 'Plane selection, geometric relations (tangent, concentric) and ISO metric clearance hole placement.',
@@ -77,30 +77,30 @@ const CAD_LESSONS: CadLesson[] = [
   {
     id: 'nx-1',
     trackId: 'nx',
-    titleTr: 'Siemens NX Senkron Modelleme & Yüzey Taşıma (Push-Pull)',
-    titleEn: 'Siemens NX Synchronous Move Face & Push-Pull',
-    program: 'SIEMENS NX',
+    titleTr: 'Senkron Yüzey Taşıma ve İt-Çek',
+    titleEn: 'Synchronous Move Face & Push-Pull',
+    program: 'DIRECT MODELING',
     standard: 'Parasolid Direct Modeling B-Rep',
     summaryTr: 'Ağaç geçmişi olmayan dışarıdan aktarılmış (STEP/IGES) gövdelerin yüzeylerini doğrudan öteleme ve delik derinliklerini senkronize etme.',
     summaryEn: 'Directly offsetting B-Rep faces of imported STEP models and auto-synchronizing child through-hole depths.',
     stepsTr: [
       '1. Herhangi bir parça yüzeyine tıklayarak aktif yüzeyi seçin.',
       '2. Doğrudan Modelleme çubuğundan +10 mm İt/Çek uygulayın.',
-      '3. NX Canlı Kurallar (Live Rules) ile eş düzlemli yüzeyleri kontrol edin.',
+      '3. Canlı Kurallar ile eş düzlemli yüzeyleri kontrol edin.',
     ],
     stepsEn: [
       '1. Click any part face to select the active surface normal.',
       '2. Apply +10mm Push/Pull from the Direct Modeling toolbar.',
-      '3. Check NX Live Rules to detect adjacent coplanar faces.',
+      '3. Run Live Rules to detect adjacent coplanar faces.',
     ],
     sampleModelType: 'plate-with-holes',
   },
   {
     id: 'inv-1',
     trackId: 'inventor',
-    titleTr: 'Autodesk Inventor Tasarım Hızlandırıcıları (VDI 2230 Cıvata)',
-    titleEn: 'Autodesk Inventor Bolted Connection Accelerator (VDI 2230)',
-    program: 'INVENTOR',
+    titleTr: 'Cıvatalı Bağlantı Sihirbazı (VDI 2230)',
+    titleEn: 'Bolted Connection Wizard (VDI 2230)',
+    program: 'DESIGN ACCELERATOR',
     standard: 'VDI 2230 / ISO 4014 / ISO 7089',
     summaryTr: 'Hesaplanmış ön gerilme kuvveti ve sıkma torku ile komple cıvata, pullar ve somun yığınını tek tıkla montaja yerleştirme.',
     summaryEn: 'One-click assembly insertion of complete bolt, dual washers, and nut stack with calculated VDI 2230 tightening torque.',
@@ -121,7 +121,7 @@ const CAD_LESSONS: CadLesson[] = [
     trackId: 'inventor',
     titleTr: 'Evolvent Dişli Çifti Hesaplama (ISO 6336)',
     titleEn: 'ISO 6336 Involute Gearbox Generator',
-    program: 'INVENTOR',
+    program: 'DESIGN ACCELERATOR',
     standard: 'ISO 6336-1 / DIN 867',
     summaryTr: 'Modül, diş sayısı, eksenler arası mesafe (a) ve kavrama açısı ile eşleşen 3B dişli çiftini parametrik olarak üretme.',
     summaryEn: 'Parametric generation of matched gear pairs from module, teeth counts, center distance, and pressure angle.',
@@ -140,9 +140,9 @@ const CAD_LESSONS: CadLesson[] = [
   {
     id: 'blender-1',
     trackId: 'blender',
-    titleTr: 'Blender Geometry Nodes: Prosedürel PCD & Dizi Üretimi',
-    titleEn: 'Blender Geometry Nodes: Procedural PCD & Linear Array',
-    program: 'BLENDER',
+    titleTr: 'Prosedürel Düğümler: PCD ve Doğrusal Dizi',
+    titleEn: 'Procedural Nodes: Procedural PCD & Linear Array',
+    program: 'PROCEDURAL',
     standard: 'DIN EN 1092-1 Flange PCD',
     summaryTr: 'Düğüm tabanlı parametrik dizi ile flanş cıvata dairesi (PCD) ve eşit açılı 3B çoğaltma oluşturma.',
     summaryEn: 'Node-driven procedural arrays for pitch circle diameters (PCD) and equiangular 3D duplication.',
@@ -205,10 +205,11 @@ export function CadAcademyModal({ isOpen, onClose, onNotification }: CadAcademyM
     }
 
     onNotification?.(
-      t12(
+      t12f(
         language,
-        `Loaded "${lesson.titleEn}" interactive sample model into 3D Studio!`,
-        `"${lesson.titleTr}" interaktif örnek modeli 3B Stüdyoya yüklendi!`
+        'Loaded "{title}" interactive sample model into 3D Studio!',
+        '"{title}" interaktif örnek modeli 3B Stüdyoya yüklendi!',
+        { title: t12(language, lesson.titleEn, lesson.titleTr) }
       )
     );
     onClose();
@@ -225,7 +226,7 @@ export function CadAcademyModal({ isOpen, onClose, onNotification }: CadAcademyM
               {t12(language, 'AEGIS CAD ACADEMY & FEATURE MATRIX', 'AEGIS CAD AKADEMİSİ & ÖZELLİK MATRİSİ')}
             </span>
             <span className="px-2 py-0.5 rounded text-[10px] bg-[var(--cyan)]/20 text-[var(--cyan)] border border-[var(--cyan)]/30 font-bold">
-              SW / NX / INV / BLENDER / CATIA
+              SKETCH · DIRECT · ACCELERATORS · PROCEDURAL
             </span>
           </div>
           <button
@@ -262,7 +263,7 @@ export function CadAcademyModal({ isOpen, onClose, onNotification }: CadAcademyM
                     <span className="text-[9px] text-slate-500 font-mono">§ {lesson.standard}</span>
                   </div>
                   <span className="text-xs font-bold leading-tight">
-                    {language === 'tr' ? lesson.titleTr : lesson.titleEn}
+                    {t12(language, lesson.titleEn, lesson.titleTr)}
                   </span>
                 </button>
               );
@@ -284,10 +285,10 @@ export function CadAcademyModal({ isOpen, onClose, onNotification }: CadAcademyM
 
               {/* Title & Summary */}
               <h2 className="text-lg font-extrabold text-white">
-                {language === 'tr' ? activeLesson.titleTr : activeLesson.titleEn}
+                {t12(language, activeLesson.titleEn, activeLesson.titleTr)}
               </h2>
               <p className="text-xs text-slate-300 leading-relaxed bg-[var(--bg-1)] p-3 rounded-[var(--radius-s)] border border-[var(--line)]">
-                {language === 'tr' ? activeLesson.summaryTr : activeLesson.summaryEn}
+                {t12(language, activeLesson.summaryEn, activeLesson.summaryTr)}
               </p>
 
               {/* Workflow Steps */}
@@ -297,7 +298,7 @@ export function CadAcademyModal({ isOpen, onClose, onNotification }: CadAcademyM
                   <span>{t12(language, 'Guided Engineering Procedure:', 'Adım Adım Mühendislik Prosedürü:')}</span>
                 </span>
                 <div className="flex flex-col gap-1.5 pl-2 border-l-2 border-[var(--cyan)]/30">
-                  {(language === 'tr' ? activeLesson.stepsTr : activeLesson.stepsEn).map((step, idx) => (
+                  {activeLesson.stepsEn.map((s, i) => t12(language, s, activeLesson.stepsTr[i])).map((step, idx) => (
                     <div key={idx} className="text-xs text-slate-200">
                       {step}
                     </div>

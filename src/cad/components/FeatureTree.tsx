@@ -7,12 +7,12 @@
  *   Sketches → Bodies → Constraints → Parameters
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
     ChevronRight, ChevronDown, Box, PenTool, Link2,
     Eye, EyeOff, Lock, Unlock, Plus, Trash2, Layers, Cog, FileText
 } from 'lucide-react';
-import { useCadStore, useDOFCount } from '../store/cadStore';
+import { useCadStore, useDOFCount, useConstraintStatus } from '../store/cadStore';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 
@@ -26,7 +26,7 @@ interface TreeNodeProps {
     children?: React.ReactNode;
     isActive?: boolean;
     badge?: string | number;
-    onClick?: () => void;
+    onClick?: (ev: React.MouseEvent) => void;
     actions?: React.ReactNode;
     defaultExpanded?: boolean;
 }
@@ -41,9 +41,9 @@ function TreeNode({ label, icon, children, isActive, badge, onClick, actions, de
                 className={`flex items-center gap-1.5 px-2 py-1 text-xs cursor-pointer rounded
           transition-all duration-150
           ${isActive ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'}`}
-                onClick={() => {
+                onClick={(ev) => {
                     if (hasChildren) setExpanded(!expanded);
-                    onClick?.();
+                    onClick?.(ev);
                 }}
             >
                 {/* Expand/collapse chevron */}
@@ -83,6 +83,14 @@ function TreeNode({ label, icon, children, isActive, badge, onClick, actions, de
 // FEATURE TREE (MAIN EXPORT)
 // ────────────────────────────────────────────────────
 
+const SKETCH_TYPES = new Set(['LINE', 'CIRCLE', 'ARC', 'POLYLINE', 'RECTANGLE', 'HEXAGON', 'ELLIPSE', 'SPLINE', 'HATCH']);
+const MECH_TYPES = new Set(['GEAR', 'FASTENER', 'BELT_PULLEY', 'PLANETARY_GEAR', 'SPROCKET']);
+const ANNO_TYPES = new Set(['TEXT', 'LEADER', 'DIMENSION']);
+/** Rows mounted per group before a "show more" row. */
+const ROW_PAGE = 150;
+//
+// ────────────────────────────────────────────────────
+
 export function FeatureTree() {
     const entities = useCadStore(s => s.entities);
     const constraints = useCadStore(s => s.constraints);
@@ -94,12 +102,31 @@ export function FeatureTree() {
     const removeEntity = useCadStore(s => s.removeEntity);
     const { t, language } = useI18nStore();
     const dof = useDOFCount();
+    const sketchStatus = useConstraintStatus();
 
-    // Categorise all entities
-    const sketches = entities.filter(e => ['LINE', 'CIRCLE', 'ARC', 'POLYLINE', 'RECTANGLE', 'HEXAGON', 'ELLIPSE', 'SPLINE', 'HATCH'].includes(e.geometry.type));
-    const mechanical = entities.filter(e => ['GEAR', 'FASTENER', 'BELT_PULLEY', 'PLANETARY_GEAR', 'SPROCKET'].includes(e.geometry.type));
-    const annotations = entities.filter(e => ['TEXT', 'LEADER', 'DIMENSION'].includes(e.geometry.type));
-    const points = entities.filter(e => e.geometry.type === 'POINT');
+    // Categorise all entities (once per entity change, not on every render)
+    const { sketches, mechanical, annotations, points } = useMemo(() => ({
+        sketches: entities.filter(e => SKETCH_TYPES.has(e.geometry.type)),
+        mechanical: entities.filter(e => MECH_TYPES.has(e.geometry.type)),
+        annotations: entities.filter(e => ANNO_TYPES.has(e.geometry.type)),
+        points: entities.filter(e => e.geometry.type === 'POINT'),
+    }), [entities]);
+    // A generated floor plan has 10 000+ entities: mount only the first rows of each group
+    const [limits, setLimits] = useState<Record<string, number>>({});
+    const shown = <T,>(group: string, list: T[]) => list.slice(0, limits[group] ?? ROW_PAGE);
+    const moreRow = (group: string, total: number) => {
+        const n = limits[group] ?? ROW_PAGE;
+        if (total <= n) return null;
+        return (
+            <button
+                type="button"
+                onClick={() => setLimits(l => ({ ...l, [group]: n + ROW_PAGE * 4 }))}
+                className="w-full text-left px-5 py-1 text-[10px] text-[var(--muted)] hover:text-[var(--ink)]"
+            >
+                {t12(language, `+${total - n} more — show ${Math.min(ROW_PAGE * 4, total - n)}`, `+${total - n} öğe daha — ${Math.min(ROW_PAGE * 4, total - n)} tanesini göster`)}
+            </button>
+        );
+    };
 
     const getEntityLabel = (e: any) => {
         const g = e.geometry;
@@ -169,12 +196,12 @@ export function FeatureTree() {
                     badge={sketches.length}
                     defaultExpanded={true}
                 >
-                    {sketches.map(e => (
+                    {shown('sketches', sketches).map(e => (
                         <TreeNode
                             key={e.id}
                             label={getEntityLabel(e)}
                             icon={<div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: e.color || '#3ad0e6' }} />}
-                            onClick={() => selectEntity(e.id)}
+                            onClick={(ev) => selectEntity(e.id, ev.shiftKey || ev.ctrlKey || ev.metaKey)}
                             actions={
                                 <button
                                     onClick={(ev) => { ev.stopPropagation(); removeEntity(e.id); }}
@@ -186,6 +213,7 @@ export function FeatureTree() {
                             }
                         />
                     ))}
+                    {moreRow('sketches', sketches.length)}
                 </TreeNode>
 
                 {/* ANNOTATIONS & NOTES (Notlar ve Ölçüler) */}
@@ -198,12 +226,12 @@ export function FeatureTree() {
                     {annotations.length === 0 ? (
                         <div className="px-5 py-1 text-[10px] text-slate-600 italic">{t12(language, "No notes or dimensions added", "Not veya ölçü eklenmedi")}</div>
                     ) : (
-                        annotations.map(e => (
+                        [...shown('annotations', annotations).map(e => (
                             <TreeNode
                                 key={e.id}
                                 label={getEntityLabel(e)}
                                 icon={<span className="text-[10px]">📝</span>}
-                                onClick={() => selectEntity(e.id)}
+                                onClick={(ev) => selectEntity(e.id, ev.shiftKey || ev.ctrlKey || ev.metaKey)}
                                 actions={
                                     <button
                                         onClick={(ev) => { ev.stopPropagation(); removeEntity(e.id); }}
@@ -214,7 +242,7 @@ export function FeatureTree() {
                                     </button>
                                 }
                             />
-                        ))
+                        )), <React.Fragment key="__more">{moreRow('annotations', annotations.length)}</React.Fragment>]
                     )}
                 </TreeNode>
 
@@ -226,12 +254,12 @@ export function FeatureTree() {
                         badge={mechanical.length}
                         defaultExpanded={true}
                     >
-                        {mechanical.map(e => (
+                        {shown('mechanical', mechanical).map(e => (
                             <TreeNode
                                 key={e.id}
                                 label={getEntityLabel(e)}
                                 icon={<div className="w-2 h-2 rounded-full shrink-0 bg-emerald-400" />}
-                                onClick={() => selectEntity(e.id)}
+                                onClick={(ev) => selectEntity(e.id, ev.shiftKey || ev.ctrlKey || ev.metaKey)}
                                 actions={
                                     <button
                                         onClick={(ev) => { ev.stopPropagation(); removeEntity(e.id); }}
@@ -243,6 +271,7 @@ export function FeatureTree() {
                                 }
                             />
                         ))}
+                        {moreRow('mechanical', mechanical.length)}
                     </TreeNode>
                 )}
 
@@ -301,22 +330,23 @@ export function FeatureTree() {
                         badge={points.length}
                         defaultExpanded={false}
                     >
-                        {points.map(p => (
+                        {shown('points', points).map(p => (
                             <TreeNode
                                 key={p.id}
                                 label={getEntityLabel(p)}
                                 icon={<div className="w-1.5 h-1.5 rounded-full bg-cyan-400" />}
-                                onClick={() => selectEntity(p.id)}
+                                onClick={(ev) => selectEntity(p.id, ev.shiftKey || ev.ctrlKey || ev.metaKey)}
                             />
                         ))}
+                        {moreRow('points', points.length)}
                     </TreeNode>
                 )}
             </div>
 
             {/* Footer — DOF summary */}
             <div className={`shrink-0 px-3 py-1.5 border-t border-white/10 text-[10px] font-mono
-        ${dof === 0 ? 'text-green-400' : dof < 0 ? 'text-red-400' : 'text-amber-400'}`}>
-                {t.dofLabel || "DOF"}: {dof} — {dof === 0 ? (t.fullyConstrained || 'Fully Constrained') : dof < 0 ? (t.overConstrained || 'Over Constrained') : (t.underConstrained || 'Under Constrained')}
+        ${sketchStatus === 'FULLY_CONSTRAINED' ? 'text-[var(--ok)]' : sketchStatus === 'OVER_CONSTRAINED' ? 'text-[var(--bad)]' : 'text-[var(--warn)]'}`}>
+                {t.dofLabel || "DOF"}: {dof} — {sketchStatus === 'FULLY_CONSTRAINED' ? (t.fullyConstrained || 'Fully Constrained') : sketchStatus === 'OVER_CONSTRAINED' ? (t.overConstrained || 'Over Constrained') : (t.underConstrained || 'Under Constrained')}
             </div>
         </div>
     );

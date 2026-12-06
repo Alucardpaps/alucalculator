@@ -6,7 +6,18 @@
  * and integrates direct CrossModuleBridge actions (3D Design Studio, Assembly, FEA, 1D Cutting).
  */
 
-import { CrossModuleBridge } from '@/system/crossModuleBridge';
+import { getFlowHostAdapter, hostNavigate, type FlowModuleBridge } from './hostAdapter';
+
+/**
+ * The cross-module bridge (stores, OS windows) is UI-side; flow/core reaches it
+ * only through the host adapter so this file stays headless. The export
+ * actions below run on an explicit user click — never from `compute()`.
+ */
+function bridge(): FlowModuleBridge {
+  const b = getFlowHostAdapter().moduleBridge;
+  if (!b) throw new Error('Module bridge is not available (no Flow host installed).');
+  return b;
+}
 
 export interface ModuleLinkMetadata {
   schemaId: string;
@@ -58,7 +69,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
       const b = Number(inputs.face_width_mm ?? inputs.faceWidth) || 30;
       const alpha = Number(inputs.pressure_angle_deg ?? inputs.pressureAngle) || 20;
 
-      CrossModuleBridge.exportGearsTo3D([
+      bridge().exportGearsTo3D([
         { name: `Pinyon Dişli z=${z1}`, teeth: z1, module: m, faceWidth: b, pressureAngle: alpha },
         { name: `Çark Dişli z=${z2}`, teeth: z2, module: m, faceWidth: b, pressureAngle: alpha },
       ], { switchWindow: true });
@@ -72,7 +83,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
       const b = Number(inputs.face_width_mm ?? inputs.faceWidth) || 30;
       const alpha = Number(inputs.pressure_angle_deg ?? inputs.pressureAngle) || 20;
 
-      return CrossModuleBridge.exportSolverToDynamicBlock('dyn_involute_gear', {
+      return bridge().exportSolverToDynamicBlock('dyn_involute_gear', {
         module: m,
         teeth: z1,
         teeth2: z2,
@@ -108,7 +119,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
       const beta = Number(inputs.helix_angle_deg ?? inputs.helixAngle) || 15;
       const b = Number(inputs.face_width_mm ?? inputs.faceWidth) || 35;
 
-      CrossModuleBridge.exportGearsTo3D([
+      bridge().exportGearsTo3D([
         { name: `Helis Pinyon z=${z1}`, teeth: z1, module: mn, faceWidth: b, helixAngle: beta },
         { name: `Helis Çark z=${z2}`, teeth: z2, module: mn, faceWidth: b, helixAngle: -beta },
       ], { switchWindow: true });
@@ -122,7 +133,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
       const beta = Number(inputs.helix_angle_deg ?? inputs.helixAngle) || 15;
       const b = Number(inputs.face_width_mm ?? inputs.faceWidth) || 35;
 
-      return CrossModuleBridge.exportSolverToDynamicBlock('dyn_involute_gear', {
+      return bridge().exportSolverToDynamicBlock('dyn_involute_gear', {
         module: mn,
         teeth: z1,
         teeth2: z2,
@@ -158,7 +169,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
       const D = Number(inputs.outerDia) || 62;
       const B = Number(inputs.width) || 16;
 
-      CrossModuleBridge.exportBearingTo3D({
+      bridge().exportBearingTo3D({
         innerDiameter: d,
         outerDiameter: D,
         depth: B,
@@ -172,7 +183,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
     },
     executeExportCadDynamicBlock: (inputs, _outputs) => {
       const d = Number(inputs.innerDia) || 30;
-      return CrossModuleBridge.exportSolverToDynamicBlock('dyn_skf_bearing', {
+      return bridge().exportSolverToDynamicBlock('dyn_skf_bearing', {
         designation: d === 30 ? '6206' : d === 25 ? '6205' : '6205',
         bore: d,
       }, { switchWindow: true });
@@ -202,7 +213,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
       const d2 = Number(inputs.d2 ?? inputs.drivenDia) || 250;
       const C = Number(inputs.C ?? inputs.centerDistance) || 500;
       const beltType = String(inputs.belt_type || inputs.beltType || 'v');
-      CrossModuleBridge.exportBeltDriveTo3D(d1, d2, C, 20, {
+      bridge().exportBeltDriveTo3D(d1, d2, C, 20, {
         beltType: beltType === 'timing' ? 'timing' : 'classical-v',
         switchWindow: true,
       });
@@ -210,7 +221,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
     },
     executeExportCadDynamicBlock: (inputs, _outputs) => {
       const d1 = Number(inputs.d1 ?? inputs.driverDia) || 140;
-      return CrossModuleBridge.exportSolverToDynamicBlock('dyn_v_belt_pulley', {
+      return bridge().exportSolverToDynamicBlock('dyn_v_belt_pulley', {
         pitchDiameter: d1,
         grooves: 2,
         profile: 'SPA',
@@ -242,7 +253,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
       const z2 = Number(inputs.z2 ?? inputs.teethDriven) || 38;
       const p = Number(inputs.p ?? inputs.chainPitch) || 15.875;
       const C = Number(inputs.C ?? inputs.centerDistance) || 450;
-      CrossModuleBridge.exportChainDriveTo3D(z1, z2, p, C, {
+      bridge().exportChainDriveTo3D(z1, z2, p, C, {
         chainSize: inputs.chain_no ? String(inputs.chain_no) : undefined,
         switchWindow: true,
       });
@@ -250,7 +261,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
     },
     executeExportCadDynamicBlock: (inputs, _outputs) => {
       const z1 = Number(inputs.z1 ?? inputs.teethDriver) || 19;
-      return CrossModuleBridge.exportSolverToDynamicBlock('dyn_roller_sprocket', {
+      return bridge().exportSolverToDynamicBlock('dyn_roller_sprocket', {
         teeth: z1,
         chainSize: inputs.chain_no ? String(inputs.chain_no) : '08B',
       }, { switchWindow: true });
@@ -279,7 +290,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
       const zr = Number(inputs.ring_teeth ?? inputs.ringTeeth ?? inputs.zr) || (zs + 2 * zp);
       const N = Number(inputs.planet_count ?? inputs.planetCount ?? inputs.N) || 3;
       const m = Number(inputs.module_mm ?? inputs.module ?? inputs.m) || 3;
-      CrossModuleBridge.exportPlanetaryTo3D({
+      bridge().exportPlanetaryTo3D({
         sunTeeth: zs,
         planetTeeth: zp,
         ringTeeth: zr,
@@ -312,7 +323,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
       const zr = Number(inputs.ring_teeth ?? inputs.ringTeeth ?? inputs.zr) || (zs + 2 * zp);
       const N = Number(inputs.planet_count ?? inputs.planetCount ?? inputs.N) || 3;
       const m = Number(inputs.module_mm ?? inputs.module ?? inputs.m) || 3;
-      CrossModuleBridge.exportPlanetaryTo3D({
+      bridge().exportPlanetaryTo3D({
         sunTeeth: zs,
         planetTeeth: zp,
         ringTeeth: zr,
@@ -345,15 +356,15 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
       K: inputs.endConditionK || 1.0,
     }),
     executeExportFea: (_inputs, _outputs) => {
-      CrossModuleBridge.extractAssemblyStructuralAnalysis();
-      if (typeof window !== 'undefined') window.location.href = '/fea/';
+      bridge().extractAssemblyStructuralAnalysis();
+      hostNavigate('/fea/');
       return { success: true, message: 'Kolon verisi FEA Çözümleyicisine aktarıldı.' };
     },
     executeExport3D: (inputs, _outputs) => {
       const L = Number(inputs.lengthMm) || 1500;
       const A = Number(inputs.areaMm2) || 1200;
       const side = Math.max(20, Math.round(Math.sqrt(A)));
-      CrossModuleBridge.exportBeamTo3D({
+      bridge().exportBeamTo3D({
         sectionType: 'box',
         width: side,
         height: side,
@@ -367,7 +378,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
       const L = Number(inputs.lengthMm) || 3500;
       const A = Number(inputs.areaMm2) || 160000;
       const side = Math.max(100, Math.round(Math.sqrt(A)));
-      return CrossModuleBridge.exportSolverToDynamicBlock('dyn_foundation_column', {
+      return bridge().exportSolverToDynamicBlock('dyn_foundation_column', {
         width: side,
         depth: side,
         height: L,
@@ -395,13 +406,13 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
       support: inputs.supportType || 'pinned-roller',
     }),
     executeExportFea: (_inputs, _outputs) => {
-      CrossModuleBridge.extractAssemblyStructuralAnalysis();
-      if (typeof window !== 'undefined') window.location.href = '/fea/';
+      bridge().extractAssemblyStructuralAnalysis();
+      hostNavigate('/fea/');
       return { success: true, message: 'Kiriş yükleme durumu FEA modülüne aktarıldı.' };
     },
     executeExport3D: (inputs, _outputs) => {
       const L = Number(inputs.length) || 2000;
-      CrossModuleBridge.exportBeamTo3D({
+      bridge().exportBeamTo3D({
         sectionType: 'I-beam',
         width: 80,
         height: 120,
@@ -413,7 +424,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
     },
     executeExportCadDynamicBlock: (inputs, _outputs) => {
       const L = Number(inputs.length) || 3000;
-      return CrossModuleBridge.exportSolverToDynamicBlock('dyn_steel_beam', {
+      return bridge().exportSolverToDynamicBlock('dyn_steel_beam', {
         designation: 'IPE200',
         length: L,
       }, { switchWindow: true });
@@ -474,7 +485,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
     executeExport3D: (inputs, _outputs) => {
       const d = Number(inputs.diameter) || 12;
       const sizeStr = `M${Math.round(d)}`;
-      CrossModuleBridge.exportBoltsTo3D({
+      bridge().exportBoltsTo3D({
         size: sizeStr,
         length: 50,
         propertyClass: '8.8',
@@ -485,7 +496,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
     executeExportCadDynamicBlock: (inputs, _outputs) => {
       const d = Number(inputs.diameter) || 12;
       const sizeStr = `M${Math.round(d)}`;
-      return CrossModuleBridge.exportSolverToDynamicBlock('dyn_fastener', {
+      return bridge().exportSolverToDynamicBlock('dyn_fastener', {
         size: sizeStr,
         length: 60,
         headType: 'hex',
@@ -529,7 +540,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
     executeExportCadDynamicBlock: (inputs, _outputs) => {
       const p = Number(inputs.powerKw) || 7.5;
       const frame = p >= 11 ? '160M' : p >= 7.5 ? '132M' : p >= 4 ? '112M' : p >= 2.2 ? '90L' : '80M';
-      return CrossModuleBridge.exportSolverToDynamicBlock('dyn_electric_motor', {
+      return bridge().exportSolverToDynamicBlock('dyn_electric_motor', {
         frameSize: frame,
         mounting: 'B3',
       }, { switchWindow: true });
@@ -555,7 +566,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
     executeExportCadDynamicBlock: (inputs, _outputs) => {
       const d = Number(inputs.innerDiameter) || 100;
       const dn = d >= 200 ? 'DN200' : d >= 150 ? 'DN150' : d >= 100 ? 'DN100' : 'DN80';
-      return CrossModuleBridge.exportSolverToDynamicBlock('dyn_pipe_flange', {
+      return bridge().exportSolverToDynamicBlock('dyn_pipe_flange', {
         nominalDiameter: dn,
         pressureRating: 'PN16',
       }, { switchWindow: true });
@@ -593,7 +604,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
     executeExport3D: (inputs, _outputs) => {
       const d = Number(inputs.diameter) || 40;
       const L = Number(inputs.length) || 600;
-      CrossModuleBridge.exportShaftTo3D({
+      bridge().exportShaftTo3D({
         diameter: d,
         length: L,
         name: `Transmisyon Mili Ø${d} L=${L}mm`,
@@ -618,7 +629,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
     executeExport3D: (inputs, _outputs) => {
       const d = Number(inputs.diameter) || 35;
       const L = Number(inputs.length) || 500;
-      CrossModuleBridge.exportShaftTo3D({
+      bridge().exportShaftTo3D({
         diameter: d,
         length: L,
         name: `Burulma Mili Ø${d} L=${L}mm`,
@@ -702,7 +713,7 @@ export const MODULE_LINK_REGISTRY: Record<string, ModuleLinkMetadata> = {
     supportsCuttingOptimizer: true,
     supports3DStudio: true,
     executeExportCutting: (_inputs, _outputs) => {
-      CrossModuleBridge.exportProfilesToCuttingOptimizer([
+      bridge().exportProfilesToCuttingOptimizer([
         {
           id: `cut-flow-${Date.now()}`,
           label: 'Flow CAD Çıktı Profili',

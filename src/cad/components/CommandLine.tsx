@@ -7,6 +7,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useCadStore } from '../store/cadStore';
 import { useOSStore } from '../../store/osStore';
 import { CAD_COLORS } from '../kernel/constants';
@@ -39,7 +40,7 @@ export function CommandLine({ className }: CommandLineProps) {
         cursorWorld,
         undo,
         redo
-    } = useCadStore();
+    } = useCadStore(useShallow((s) => ({ activeCommand: s.activeCommand, commandPrompt: s.commandPrompt, commandState: s.commandState, setActiveCommand: s.setActiveCommand, cancelCommand: s.cancelCommand, orthoEnabled: s.orthoEnabled, snapEnabled: s.snapEnabled, gridSnapEnabled: s.gridSnapEnabled, cursorWorld: s.cursorWorld, undo: s.undo, redo: s.redo })));
 
     // Keep input focused (AutoCAD style) - but don't hijack other inputs!
     useEffect(() => {

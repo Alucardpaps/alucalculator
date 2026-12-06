@@ -28,6 +28,7 @@ import { useDesignStore } from './designStore';
 import { ISO_METRIC_HOLES, type HoleItem } from './holeStandards';
 import { getPcdModalStrings } from '@/locales/designStudioTranslations';
 import { useDraggableDialog } from './useDraggableDialog';
+import { t12 } from '@/locales/t12';
 
 interface BoltCirclePcdModalProps {
   isOpen: boolean;
@@ -295,7 +296,7 @@ export function BoltCirclePcdModal({ isOpen, onClose, onApplyHoles }: BoltCircle
               type="button"
               onClick={resetPosition}
               className="p-1.5 rounded-xl text-slate-400 hover:text-amber-400 hover:bg-white/10 transition-colors"
-              title="Konumu Sıfırla"
+              title={t12(language, 'Reset position', 'Konumu Sıfırla')}
             >
               <RotateCcw size={14} />
             </button>
@@ -445,19 +446,19 @@ export function BoltCirclePcdModal({ isOpen, onClose, onApplyHoles }: BoltCircle
           {patternType === 'grid' && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <div>
-                <label className="text-[9px] text-slate-400 block mb-1">Satır (Rows N)</label>
+                <label className="text-[9px] text-slate-400 block mb-1">{t12(language, 'Rows (N)', 'Satır (Rows N)')}</label>
                 <input type="number" min={1} max={30} value={gridRows} onChange={(e) => setGridRows(Number(e.target.value))} className="w-full p-2 rounded-xl bg-black/80 border border-amber-500/30 text-amber-300 font-bold text-center" />
               </div>
               <div>
-                <label className="text-[9px] text-slate-400 block mb-1">Sütun (Cols M)</label>
+                <label className="text-[9px] text-slate-400 block mb-1">{t12(language, 'Columns (M)', 'Sütun (Cols M)')}</label>
                 <input type="number" min={1} max={30} value={gridCols} onChange={(e) => setGridCols(Number(e.target.value))} className="w-full p-2 rounded-xl bg-black/80 border border-amber-500/30 text-amber-300 font-bold text-center" />
               </div>
               <div>
-                <label className="text-[9px] text-slate-400 block mb-1">Aralık X (dx mm)</label>
+                <label className="text-[9px] text-slate-400 block mb-1">{t12(language, 'Spacing X (dx mm)', 'Aralık X (dx mm)')}</label>
                 <input type="number" value={gridSpacingX} onChange={(e) => setGridSpacingX(Number(e.target.value))} className="w-full p-2 rounded-xl bg-black/80 border border-white/10 text-white font-bold text-center" />
               </div>
               <div>
-                <label className="text-[9px] text-slate-400 block mb-1">Aralık Y (dy mm)</label>
+                <label className="text-[9px] text-slate-400 block mb-1">{t12(language, 'Spacing Y (dy mm)', 'Aralık Y (dy mm)')}</label>
                 <input type="number" value={gridSpacingY} onChange={(e) => setGridSpacingY(Number(e.target.value))} className="w-full p-2 rounded-xl bg-black/80 border border-white/10 text-white font-bold text-center" />
               </div>
             </div>
@@ -466,15 +467,15 @@ export function BoltCirclePcdModal({ isOpen, onClose, onApplyHoles }: BoltCircle
           {patternType === 'linear' && (
             <div className="grid grid-cols-3 gap-2.5">
               <div>
-                <label className="text-[9px] text-slate-400 block mb-1">Delik Sayısı (N)</label>
+                <label className="text-[9px] text-slate-400 block mb-1">{t12(language, 'Hole count (N)', 'Delik Sayısı (N)')}</label>
                 <input type="number" min={1} max={50} value={linearCount} onChange={(e) => setLinearCount(Number(e.target.value))} className="w-full p-2 rounded-xl bg-black/80 border border-amber-500/30 text-amber-300 font-bold text-center" />
               </div>
               <div>
-                <label className="text-[9px] text-slate-400 block mb-1">Aralık (Step mm)</label>
+                <label className="text-[9px] text-slate-400 block mb-1">{t12(language, 'Spacing (step mm)', 'Aralık (Step mm)')}</label>
                 <input type="number" value={linearSpacing} onChange={(e) => setLinearSpacing(Number(e.target.value))} className="w-full p-2 rounded-xl bg-black/80 border border-white/10 text-white font-bold text-center" />
               </div>
               <div>
-                <label className="text-[9px] text-slate-400 block mb-1">Açı (θ Deg)</label>
+                <label className="text-[9px] text-slate-400 block mb-1">{t12(language, 'Angle (θ deg)', 'Açı (θ Deg)')}</label>
                 <input type="number" value={linearAngle} onChange={(e) => setLinearAngle(Number(e.target.value))} className="w-full p-2 rounded-xl bg-black/80 border border-white/10 text-white font-bold text-center" />
               </div>
             </div>

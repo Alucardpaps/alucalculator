@@ -137,8 +137,9 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     id: 'ollama',
     name: 'Ollama (local)',
     needsKey: false,
-    defaultModel: 'llama3.1',
+    defaultModel: 'qwen3-vl:8b',
     models: [
+      { id: 'qwen3-vl:8b', label: 'Qwen3-VL 8B (vision)', tier: 'local' },
       { id: 'llama3.1', label: 'Llama 3.1', tier: 'local' },
       { id: 'qwen2.5', label: 'Qwen 2.5', tier: 'local' },
       { id: 'mistral', label: 'Mistral', tier: 'local' },
@@ -150,7 +151,10 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   },
 };
 
-export const PROVIDER_ORDER: ProviderId[] = ['puter', 'openrouter', 'gemini', 'openai', 'anthropic', 'ollama'];
+/** Models tried in order when Puter is set to "Automatic" (Puter requires an explicit model). */
+export const PUTER_AUTO_MODELS = ['gpt-5-nano', 'gpt-4o-mini', 'gemini-2.5-flash'];
+
+export const PROVIDER_ORDER: ProviderId[] =['puter', 'openrouter', 'gemini', 'openai', 'anthropic', 'ollama'];
 
 export interface ChatRequest {
   provider: ProviderId;
@@ -163,6 +167,13 @@ export interface ChatRequest {
   signal?: AbortSignal;
   /** called for every streamed text delta */
   onDelta?: (text: string) => void;
+  /**
+   * Called with the provider's stop reason when it reports one ("stop", "length",
+   * "max_tokens", "MAX_TOKENS", …). "length"/"max_tokens" mean the answer was truncated.
+   */
+  onStop?: (reason: string) => void;
+  /** Ask for one JSON object (Ollama `format: "json"`, OpenAI `response_format`); other providers ignore it. */
+  jsonMode?: boolean;
 }
 
 export class AIError extends Error {
@@ -411,7 +422,7 @@ export async function streamChat(req: ChatRequest): Promise<string> {
       method: 'POST',
       headers,
       signal,
-      body: JSON.stringify({ model, messages: formattedMessages, temperature, max_tokens: maxTokens, stream: true }),
+      body: JSON.stringify({ model, messages: formattedMessages, temperature, max_tokens: maxTokens, stream: true, ...(req.jsonMode && provider === 'openai' ? { response_format: { type: 'json_object' } } : {}) }),
     });
     if (!res.ok) await failFrom(res, provider);
     for await (const data of sseData(res)) {
@@ -419,6 +430,8 @@ export async function streamChat(req: ChatRequest): Promise<string> {
       try {
         const j = JSON.parse(data);
         emit(j.choices?.[0]?.delta?.content ?? '');
+        const fr = j.choices?.[0]?.finish_reason;
+        if (fr) req.onStop?.(String(fr));
       } catch { /* keep-alive comments */ }
     }
     return full;
@@ -475,6 +488,7 @@ export async function streamChat(req: ChatRequest): Promise<string> {
       try {
         const j = JSON.parse(data);
         if (j.type === 'content_block_delta') emit(j.delta?.text ?? '');
+        if (j.type === 'message_delta' && j.delta?.stop_reason) req.onStop?.(String(j.delta.stop_reason));
         if (j.type === 'error') throw new AIError(j.error?.message || 'Anthropic stream error', 500, provider);
       } catch (e) {
         if (e instanceof AIError) throw e;
@@ -520,6 +534,8 @@ export async function streamChat(req: ChatRequest): Promise<string> {
         const j = JSON.parse(data);
         const parts = j.candidates?.[0]?.content?.parts ?? [];
         for (const p of parts) emit(p.text ?? '');
+        const fr = j.candidates?.[0]?.finishReason;
+        if (fr) req.onStop?.(String(fr));
       } catch { /* ignore */ }
     }
     return full;
@@ -527,8 +543,9 @@ export async function streamChat(req: ChatRequest): Promise<string> {
 
   if (provider === 'puter') {
     const puter = await loadPuter();
-    const opts: any = { stream: true, temperature };
-    if (model && model !== 'default') opts.model = model;
+    // Puter no longer picks a model itself: a request without one fails with
+    // "Model not found: undefined". "Automatic" therefore tries a fixed list in order.
+    const candidates = model && model !== 'default' ? [model] : PUTER_AUTO_MODELS;
     const formatted = messages.map((m) => {
       if (!m.attachments || m.attachments.length === 0) return { role: m.role, content: m.content };
       const contentParts: any[] = [{ type: 'text', text: m.content }];
@@ -544,7 +561,17 @@ export async function streamChat(req: ChatRequest): Promise<string> {
       }
       return { role: m.role, content: contentParts };
     });
-    const resp: any = await puter.ai.chat(formatted, opts);
+    let resp: any;
+    for (let i = 0; i < candidates.length; i++) {
+      try {
+        resp = await puter.ai.chat(formatted, { stream: true, temperature, model: candidates[i] });
+        break;
+      } catch (e: any) {
+        const msg = String(e?.message ?? e?.error?.message ?? e ?? '');
+        if (i < candidates.length - 1 && /model.*not (found|available|supported)|no such model|unknown model/i.test(msg)) continue;
+        throw e;
+      }
+    }
     if (resp && typeof resp[Symbol.asyncIterator] === 'function') {
       for await (const part of resp) {
         if (signal?.aborted) break;
@@ -557,7 +584,7 @@ export async function streamChat(req: ChatRequest): Promise<string> {
   }
 
   if (provider === 'ollama') {
-    const base = (req.baseUrl || 'http://localhost:11434').replace(/\/$/, '');
+    const base = ollamaBase(req.baseUrl);
     const formatted = messages.map((m) => {
       if (!m.attachments || m.attachments.length === 0) return { role: m.role, content: m.content };
       const images = m.attachments.filter((a) => a.mimeType.startsWith('image/')).map((a) => a.base64);
@@ -571,16 +598,58 @@ export async function streamChat(req: ChatRequest): Promise<string> {
         ...(images.length > 0 ? { images } : {}),
       };
     });
-    const res = await fetch(`${base}/api/chat`, {
-      method: 'POST',
-      signal,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, messages: formatted, stream: true, options: { temperature } }),
-    });
+    // Ollama loads a model with a small default context (often 4096 tokens) and rejects longer requests
+    // with "exceeds the available context size". Size num_ctx from the request instead.
+    let numCtx = ollamaContextFor(formatted, maxTokens);
+    const send = () =>
+      fetch(`${base}/api/chat`, {
+        method: 'POST',
+        signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, messages: formatted, stream: true, ...(req.jsonMode ? { format: 'json' } : {}), options: { temperature, num_predict: maxTokens, num_ctx: numCtx } }),
+      });
+    let res: Response;
+    try {
+      res = await send();
+      if (res.status === 400) {
+        // our estimate was short: Ollama says how many tokens the request really has; retry once with room for it
+        const body = await res.clone().text().catch(() => '');
+        const m = /request \((\d+) tokens\) exceeds/i.exec(body);
+        const tooLong = m || /context (length|size)/i.test(body);
+        if (tooLong) {
+          const want = m ? ollamaContextRound(Number(m[1]) + maxTokens + 512) : OLLAMA_CTX_MAX;
+          if (want > numCtx) {
+            numCtx = want;
+            res = await send();
+          }
+        }
+      }
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      const probe = await probeOllama(base);
+      throw new AIError(
+        probe.status === 'blocked'
+          ? `Ollama is running but blocks this site. Set OLLAMA_ORIGINS=${ollamaOriginHint()} and restart Ollama.`
+          : `No Ollama answers at ${base}. Start Ollama, check the address, and allow local-network access if the browser asks.`,
+        undefined,
+        provider,
+      );
+    }
+    if (res.status === 404) {
+      // only Ollama's own JSON "model … not found" means a missing model; anything else is a wrong address
+      const body = await res.text().catch(() => '');
+      if (/model/i.test(body) && /not found/i.test(body)) {
+        throw new AIError(`Model "${model}" is not installed in Ollama. Run: ollama pull ${model}`, 404, provider);
+      }
+      throw new AIError(`No Ollama API at ${base}. Check the address (default http://localhost:11434).`, 404, provider);
+    }
     if (!res.ok) await failFrom(res, provider);
     for await (const j of ndjson(res)) {
       emit(j?.message?.content ?? '');
-      if (j?.done) break;
+      if (j?.done) {
+        if (j.done_reason) req.onStop?.(String(j.done_reason));
+        break;
+      }
     }
     return full;
   }
@@ -591,17 +660,108 @@ export async function streamChat(req: ChatRequest): Promise<string> {
 /** Cheap credential check used by the settings panel "Test" button. */
 export async function testConnection(req: Omit<ChatRequest, 'messages'>): Promise<{ ok: boolean; message: string; ms: number }> {
   const t0 = performance.now();
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  req.signal?.addEventListener('abort', abort, { once: true });
+  if (req.signal?.aborted) abort();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const text = await streamChat({
+    // a local Ollama model is loaded into memory on its first request (a 12B model can take minutes on CPU)
+    const limitS = req.provider === 'ollama' ? 180 : 30;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(new Error(
+          req.provider === 'ollama'
+            ? `No answer after ${limitS} seconds. The model may still be loading into memory; try again, or pick a smaller model.`
+            : `Connection test timed out after ${limitS} seconds. Check network access and provider availability.`,
+        ));
+      }, limitS * 1000);
+    });
+    const text = await Promise.race([streamChat({
       ...req,
-      maxTokens: 16,
+      signal: controller.signal,
+      maxTokens: 256,
       temperature: 0,
       messages: [{ role: 'user', content: 'Reply with the single word: OK' }],
-    });
-    return { ok: true, message: text.trim().slice(0, 40) || 'OK', ms: Math.round(performance.now() - t0) };
+    }), deadline]);
+    if (!text.trim()) throw new Error('The provider returned no text. Check the selected model and its output budget.');
+    return { ok: true, message: text.trim().slice(0, 40), ms: Math.round(performance.now() - t0) };
   } catch (e: any) {
     return { ok: false, message: e?.message || String(e), ms: Math.round(performance.now() - t0) };
+  } finally {
+    clearTimeout(timer);
+    req.signal?.removeEventListener('abort', abort);
   }
+}
+
+/**
+ * Normalise the user-typed Ollama address. "127.0.0.1:11434" or "localhost:11434" without a scheme
+ * would otherwise be fetched as a path on this site (…/ai-connect/127.0.0.1:11434/api/tags).
+ */
+export function ollamaBase(url?: string): string {
+  let u = (url || '').trim() || 'http://localhost:11434';
+  if (!/^https?:\/\//i.test(u)) u = 'http://' + u.replace(/^\/+/, '');
+  return u.replace(/\/+$/, '');
+}
+
+/** Smallest context we ask for, and the largest (memory grows with num_ctx; 32k fits a 12B model on 16 GB). */
+const OLLAMA_CTX_MIN = 8192;
+const OLLAMA_CTX_MAX = 32768;
+
+/** Round a token need up to the next 4k step within [min, max]. */
+export function ollamaContextRound(tokens: number): number {
+  const stepped = Math.ceil(tokens / 4096) * 4096;
+  return Math.min(OLLAMA_CTX_MAX, Math.max(OLLAMA_CTX_MIN, stepped));
+}
+
+/**
+ * Context window for an Ollama chat: prompt estimate (≈ 3 characters per token for mixed
+ * Turkish/English/JSON text, plus a fixed allowance per image) + the answer budget + headroom.
+ * Heuristic tier: a deliberately generous estimate; the caller retries with Ollama's exact count.
+ */
+export function ollamaContextFor(messages: Array<{ content: string; images?: string[] }>, maxTokens: number): number {
+  const chars = messages.reduce((n, m) => n + (m.content?.length ?? 0), 0);
+  const images = messages.reduce((n, m) => n + (m.images?.length ?? 0), 0);
+  return ollamaContextRound(Math.ceil(chars / 3) + images * 1024 + maxTokens + 512);
+}
+
+export type OllamaProbe =
+  | { status: 'ok'; models: ModelOption[] }
+  /** Ollama answers, but the browser blocks it (CORS: OLLAMA_ORIGINS does not include this site). */
+  | { status: 'blocked' }
+  /** Nothing answers at the address (Ollama not running, wrong URL, or the browser denied local-network access). */
+  | { status: 'offline' };
+
+/**
+ * Probe a local Ollama: list its installed models, or tell "blocked by CORS" apart from "not running".
+ * A failed CORS read and a dead port both surface as a TypeError in fetch; a follow-up `no-cors`
+ * request (opaque response) only succeeds when the server is actually up.
+ */
+export async function probeOllama(baseUrl?: string): Promise<OllamaProbe> {
+  const base = ollamaBase(baseUrl);
+  let r: Response;
+  try {
+    r = await fetch(`${base}/api/tags`);
+  } catch {
+    try {
+      await fetch(`${base}/api/version`, { mode: 'no-cors' });
+      return { status: 'blocked' };
+    } catch {
+      return { status: 'offline' };
+    }
+  }
+  if (r.status === 403) return { status: 'blocked' };
+  // something answered, but not an Ollama API (wrong host/port or path)
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || !Array.isArray(j.models)) return { status: 'offline' };
+  const models: ModelOption[] = j.models.map((m: any) => ({ id: m.name, label: m.name, tier: 'local' as const }));
+  return { status: 'ok', models };
+}
+
+/** The origin Ollama must allow, for the OLLAMA_ORIGINS hint (the page's own origin). */
+export function ollamaOriginHint(): string {
+  return typeof window !== 'undefined' ? window.location.origin : 'https://www.alucalculator.com';
 }
 
 /**
@@ -655,7 +815,7 @@ export async function listModels(provider: ProviderId, apiKey?: string, baseUrl?
       return items.length ? items : fallback;
     }
     if (provider === 'ollama') {
-      const base = (baseUrl || 'http://localhost:11434').replace(/\/$/, '');
+      const base = ollamaBase(baseUrl);
       const r = await fetch(`${base}/api/tags`);
       const j = await r.json();
       const items = (j.models || []).map((m: any) => ({ id: m.name, label: m.name, tier: 'local' as const }));

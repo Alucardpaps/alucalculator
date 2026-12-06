@@ -113,7 +113,7 @@ export function DynamicBlockNestingModal({
                                 </span>
                             </h2>
                             <p className="text-[11px] text-slate-400">
-                                AutoCAD normlarında 2D & 3D dinamik blokları doğrudan sac yerleşimi ve plazma CAM takım yoluna aktarın.
+                                Profesyonel 2D & 3D dinamik blokları doğrudan sac yerleşimi ve plazma CAM takım yoluna aktarın.
                             </p>
                         </div>
                     </div>

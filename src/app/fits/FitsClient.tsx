@@ -3,6 +3,7 @@
 import React, { Suspense } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
+import { ToolSections } from '@/components/modules/mechanical/paketA/ToolSections';
 
 const FitsTolerancesModule = dynamic(
   () => import('@/components/modules/mechanical/FitsTolerancesModule'),
@@ -24,7 +25,13 @@ function FitsClientContent() {
   const tabParam = searchParams.get('tab');
   const isPress = tabParam === 'press' || tabParam === 'press-fit';
 
-  return <FitsTolerancesModule initialTab={isPress ? 'press-fit' : 'fits'} initialPreset="H7/h6" />;
+  const isStack = tabParam === 'stack-up' || tabParam === 'stackup';
+
+  return (
+    <ToolSections tool="fits">
+      <FitsTolerancesModule initialTab={isStack ? 'stack-up' : isPress ? 'press-fit' : 'fits'} initialPreset="H7/h6" />
+    </ToolSections>
+  );
 }
 
 export function FitsClient() {

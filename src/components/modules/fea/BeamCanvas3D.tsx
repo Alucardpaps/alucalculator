@@ -167,7 +167,7 @@ const BeamMesh = ({ element, nodes, engine, deformationScale = 1 }: { element: E
                                 {stress.toFixed(2)} MPa
                             </span>
                         </div>
-                        <div className="flex justify-between text-[8px]">
+                        <div className="flex justify-between text-[9px]">
                             <span className="text-gray-500">SF:</span>
                             <span className="text-white">{(yieldStress / (stress || 1)).toFixed(2)}</span>
                         </div>
@@ -175,7 +175,7 @@ const BeamMesh = ({ element, nodes, engine, deformationScale = 1 }: { element: E
                         {(isYielded || isBuckled || fatigueLife !== undefined) && (
                             <div className="mt-1 pt-1 border-t border-white/10 flex flex-col gap-1">
                                 {isYielded && <div className="text-red-400 font-black animate-pulse">! YIELDED (PLASTIC)</div>}
-                                {isBuckled && <div className="text-[#ff00ff] font-black animate-pulse">! EULER BUCKLED</div>}
+                                {isBuckled && <div className="text-[var(--cyan)] font-black animate-pulse">! EULER BUCKLED</div>}
                                 {fatigueLife && fatigueLife < Infinity && <div className="text-amber-400">Fatigue: {fatigueLife.toLocaleString()} cycles</div>}
                             </div>
                         )}
@@ -404,13 +404,13 @@ const BeamCanvas3D = () => {
                         <Cpu size={12} className="text-[var(--cyan)]" /> Builder
                     </h3>
                     <div>
-                        <h3 className="text-[8px] text-gray-500 font-bold uppercase tracking-[0.15em] mb-2">Material</h3>
+                        <h3 className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.15em] mb-2">Material</h3>
                         <select value={activeMaterial} onChange={e => setActiveMaterial(e.target.value)} className="w-full bg-black/50 border border-white/10 text-white text-[11px] p-2 rounded-xl outline-none focus:border-[var(--cyan)]">
                             {engine.current.materials.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                         </select>
                     </div>
                     <div>
-                        <h3 className="text-[8px] text-gray-500 font-bold uppercase tracking-[0.15em] mb-2">Section</h3>
+                        <h3 className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.15em] mb-2">Section</h3>
                         <select value={activeSection} onChange={e => setActiveSection(e.target.value)} className="w-full bg-black/50 border border-white/10 text-white text-[11px] p-2 rounded-xl outline-none focus:border-[var(--cyan)]">
                             {engine.current.sections.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                         </select>
@@ -425,18 +425,18 @@ const BeamCanvas3D = () => {
                             setSelectedNodes([]);
                             setTick(t => t + 1);
                         }
-                    }} disabled={selectedNodes.length < 2} className={"w-full py-3 text-[10px] font-black tracking-widest rounded-xl transition-all uppercase " + (selectedNodes.length >= 2 ? "bg-[var(--cyan)] text-black " : "bg-white/5 text-gray-600 cursor-not-allowed")}>
+                    }} disabled={selectedNodes.length < 2} className={"w-full py-3 text-[10px] font-black tracking-widest rounded-xl transition-all uppercase " + (selectedNodes.length >= 2 ? "bg-[var(--cyan)] text-[var(--accent-ink)] " : "bg-white/5 text-gray-600 cursor-not-allowed")}>
                         Connect {selectedNodes.length > 0 ? `(${selectedNodes.length})` : ''}
                     </button>
 
                     <div className="h-px bg-white/5 my-2" />
 
                     <div className="space-y-3">
-                        <h3 className="text-[8px] text-gray-500 font-bold uppercase tracking-[0.15em]">Coordinate Entry (mm)</h3>
+                        <h3 className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.15em]">Coordinate Entry (mm)</h3>
                         <div className="grid grid-cols-3 gap-2">
                             {['X', 'Y', 'Z'].map(axis => (
                                 <div key={axis}>
-                                    <div className="text-[7px] text-gray-600 mb-1 ml-1">{axis}</div>
+                                    <div className="text-[9px] text-gray-600 mb-1 ml-1">{axis}</div>
                                     <input
                                         type="number"
                                         value={axis === 'X' ? manualX : axis === 'Y' ? manualY : manualZ}
@@ -531,7 +531,7 @@ const BeamCanvas3D = () => {
             <div className="absolute top-6 left-6 z-30 pointer-events-auto">
                 <div className="bg-black/40 border border-white/10 rounded-2xl px-5 py-3.5 flex flex-col gap-3 shadow-2xl min-w-[180px]">
                     <div className="flex flex-col gap-1.5">
-                        <div className="flex justify-between text-[8px] font-bold text-gray-500 uppercase tracking-widest">
+                        <div className="flex justify-between text-[9px] font-bold text-gray-500 uppercase tracking-widest">
                             <span>Deformation</span>
                             <span className="text-[var(--cyan)]">{deformationScale.toFixed(1)}x</span>
                         </div>
@@ -550,7 +550,7 @@ const BeamCanvas3D = () => {
                     <div className="text-[9px] text-gray-400 font-bold uppercase tracking-widest border-b border-white/5 pb-2 text-center">Stress (MPa)</div>
                     <div className="h-32 w-full rounded-md relative overflow-hidden" style={{ background: 'linear-gradient(to top, #0000ff, #00ffff, #00ff00, #ffff00, #ff0000)' }}>
                         <div className="absolute inset-x-0 bottom-0 px-2 flex flex-col justify-between h-full pointer-events-none">
-                            {[250, 125, 0].map(val => <div key={val} className="flex items-center gap-1.5"><div className="w-1 h-0.5 bg-white/50" /><span className="text-[8px] text-white font-mono font-bold">{val}</span></div>)}
+                            {[250, 125, 0].map(val => <div key={val} className="flex items-center gap-1.5"><div className="w-1 h-0.5 bg-white/50" /><span className="text-[9px] text-white font-mono font-bold">{val}</span></div>)}
                         </div>
                     </div>
                 </div>
@@ -669,11 +669,11 @@ const JointAnalyzer = ({ nodeId, engine, activeMaterial }: { nodeId: string, eng
             <h3 className="text-[var(--bad)] text-[10px] font-black tracking-[0.2em] uppercase flex items-center gap-2"><Zap size={12} /> Joint Analyzer <span className="ml-auto text-white/40">{node.id.substring(0, 4)}</span></h3>
             <div className="flex bg-black/50 border border-white/10 rounded-xl p-1">
                 {['BOLT', 'WELD', 'KEY', 'PIN'].map(type => (
-                    <button key={type} onClick={() => setJointType(type as any)} className={"flex-1 py-1 text-[8px] font-bold rounded-lg " + (jointType === type ? "bg-white/10 text-white" : "text-gray-500")}>{type}</button>
+                    <button key={type} onClick={() => setJointType(type as any)} className={"flex-1 py-1 text-[9px] font-bold rounded-lg " + (jointType === type ? "bg-white/10 text-white" : "text-gray-500")}>{type}</button>
                 ))}
             </div>
             <div className="grid grid-cols-2 gap-2">
-                <div className="col-span-2 bg-black/50 p-2 rounded-xl border border-white/5"><span className="text-[8px] text-gray-500 uppercase block text-center mb-1">Load Force (N)</span><input type="number" value={forceN} onChange={e => setForceN(Number(e.target.value))} className="w-full bg-transparent text-[var(--bad)] text-center font-mono outline-none text-xs" /></div>
+                <div className="col-span-2 bg-black/50 p-2 rounded-xl border border-white/5"><span className="text-[9px] text-gray-500 uppercase block text-center mb-1">Load Force (N)</span><input type="number" value={forceN} onChange={e => setForceN(Number(e.target.value))} className="w-full bg-transparent text-[var(--bad)] text-center font-mono outline-none text-xs" /></div>
             </div>
             <div className={"mt-2 bg-black/40 p-3 rounded-xl border " + (result.status === 'SAFE' ? 'border-emerald-500/20' : 'border-red-500/20')}>
                 <div className="flex justify-between items-center text-[9px] mb-1"><span className="text-gray-400">Stress</span><span className="text-white font-mono">{result.stress.toFixed(2)} MPa</span></div>

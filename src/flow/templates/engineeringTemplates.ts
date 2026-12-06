@@ -705,15 +705,20 @@ const CLASSIC_TEMPLATES: FlowTemplate[] = [
 import { ADVANCED_ENGINEERING_TEMPLATES } from './advancedEngineeringTemplates';
 import { PRECISION_ENGINEERING_TEMPLATES } from './precisionEngineeringTemplates';
 import { SANDBOX_TEMPLATES } from './sandboxTemplates';
+import { FLOW_STARTER_TEMPLATES } from './starterChains';
 
 const ALL_TEMPLATES = [...INDUSTRIAL_TEMPLATES, ...ADVANCED_ENGINEERING_TEMPLATES, ...PRECISION_ENGINEERING_TEMPLATES];
 const FEATURED = ALL_TEMPLATES.filter((t) => t.featured);
 const REST = ALL_TEMPLATES.filter((t) => !t.featured);
 
+/** Industrial pipelines (DXF/report contract, covered by the industrial-template tests). */
 export const ENGINEERING_TEMPLATES: FlowTemplate[] = [...FEATURED, ...CLASSIC_TEMPLATES, ...REST];
 
+/** What the gallery shows: compact starter chains first, then the industrial pipelines. */
+export const FLOW_GALLERY_TEMPLATES: FlowTemplate[] = [...FLOW_STARTER_TEMPLATES, ...ENGINEERING_TEMPLATES];
+
 export function getTemplateById(id: string): FlowTemplate | undefined {
-    return ENGINEERING_TEMPLATES.find((t) => t.id === id) || SANDBOX_TEMPLATES.find((t) => t.id === id);
+    return FLOW_GALLERY_TEMPLATES.find((t) => t.id === id) || SANDBOX_TEMPLATES.find((t) => t.id === id);
 }
 
 export { ADVANCED_ENGINEERING_TEMPLATES } from './advancedEngineeringTemplates';

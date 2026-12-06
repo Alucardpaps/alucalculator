@@ -65,7 +65,7 @@ export const academyUnitCount: number = CANONICAL_ACADEMY_UNIT_COUNT; // Exact c
 /**
  * Dynamic Verification Metrics
  */
-export const verificationMetrics: VerificationMetrics = computeVerificationMetrics(solverCount);
+export const verificationMetrics: VerificationMetrics = computeVerificationMetrics(CANONICAL_TOOLS);
 export const standardReferencedCount: number = verificationMetrics.standardReferencedSolvers;
 export const formulaVerifiedCount: number = verificationMetrics.formulaVerifiedSolvers;
 export const groundTruthVerifiedCount: number = verificationMetrics.groundTruthVerifiedSolvers;
@@ -76,7 +76,11 @@ export const independentlyAuditedCount: number = verificationMetrics.independent
  */
 export const CANONICAL_SOLVERS_LABEL = `${solverCount} solvers`;
 export const CANONICAL_MODULES_LABEL = `${solverCount} modules`;
-export const CANONICAL_STANDARD_REFERENCED_LABEL = `${solverCount} Standard-Referenced Solvers`;
+/** Tools with at least a formula-level verification entry in the ledger (Tier 1+). */
+export const verifiedSolverCount: number =
+  formulaVerifiedCount + groundTruthVerifiedCount + independentlyAuditedCount;
+export const CANONICAL_STANDARD_REFERENCED_LABEL = `${standardReferencedCount} of ${solverCount} tools cite a standard`;
+export const CANONICAL_VERIFIED_LABEL = `${verifiedSolverCount} of ${solverCount} verified`;
 export const CANONICAL_FIELD_TOOLS_LABEL = `${fieldToolCount} field tools`;
 export const CANONICAL_ACADEMY_UNITS_LABEL = `${academyUnitCount} academy units`;
 

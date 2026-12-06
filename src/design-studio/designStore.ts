@@ -7,8 +7,9 @@ import { type HoleItem, type SurfaceFace, type SurfaceCutItem } from './holeStan
 import { calculateAssemblyMassProperties } from './materialsEngine';
 import { getTSlotSpec, buildTSlotSection, tSlotFormulas, tSlotMassKg } from '@/cad/catalog/tSlotProfiles';
 import type { ParametricRegion } from '@/cad/geometry/profileLoop';
-import type { MateConstraint, MateKind, MateFeature } from './assembly/mateTypes';
-import { solveAssemblyMates } from './assembly/mateSolver';
+import type { MateConstraint, MateKind, MateFeature, MateSolveResult } from './assembly/mateTypes';
+import { FOUR_PICK_MATES } from './assembly/mateTypes';
+import { solveAssemblyMates, prepareMate } from './assembly/mateSolver';
 import { extractPartFeatures, localToWorld } from './assembly/featureExtractor';
 import { getPartBoundingMetrics, createCustomGeometry, getSketchPlaneWorldTransform } from './geometryFactory';
 import type { SheetMetalSpec } from './sheetMetalEngine';
@@ -22,7 +23,16 @@ import {
   updateSketchEntityGeometry,
 } from './sketchContourEngine';
 import type { WeldBead, WeldJointType } from './weldments/weldmentTypes';
-import { detectWeldableJoint } from './weldments/weldmentEngine';
+import { detectWeldableJoint, applyWeldBeadEdit, throatFromSize } from './weldments/weldmentEngine';
+import { computeFaceJoint, jointToRef, type JointFailure } from './weldments/weldJoint';
+import { pruneRefsToRemovedParts } from './partRefs';
+import { WELDMENT_RIGID_NAME, isWeldment, weldmentMembers, rigidMateOf, buildRigidMates, rigidFollow } from './weldments/weldmentAssembly';
+import { featureRegion, featureToLocal, liveFeature, partPointToWorld } from './assembly/mateGeometry';
+import type { PlanarFaceFeature } from './assembly/mateTypes';
+import type { PartDoc } from '@/cad/part/features';
+
+/** Outcome of a face pick in weld mode (shown as a toast in Weld Studio). */
+export type WeldPickNotice = 'pick-second' | 'placed' | 'not-planar' | 'not-member' | 'no-weldment' | JointFailure;
 import { openPartInPartStudio } from '@/cad/part/partDocBridge';
 
 export interface MateDraft {
@@ -35,6 +45,38 @@ export interface MateDraft {
   featureBName?: string | null;
   offset: number;
   flip: boolean;
+  /** picked feature objects (faces picked on any mesh are not in the catalogue) */
+  featureA?: MateFeature | null;
+  featureB?: MateFeature | null;
+  /** second picks of the width mate */
+  featureA2?: MateFeature | null;
+  featureB2?: MateFeature | null;
+  /** the user chose the mate type, so picks do not re-infer it */
+  kindLocked?: boolean;
+  angle?: number;
+  ratio?: number;
+  pitch?: number;
+  /** range (limit) mate: distance / concentric axial travel in mm, angle in degrees; undefined = fixed value */
+  limitMin?: number;
+  limitMax?: number;
+}
+
+/** Range of a mate draft is valid when min ≤ nominal ≤ max (each bound optional). */
+export function mateRangeError(d: Pick<MateDraft, 'kind' | 'offset' | 'angle' | 'limitMin' | 'limitMax'>): string | null {
+  const lo = d.limitMin, hi = d.limitMax;
+  if (lo === undefined && hi === undefined) return null;
+  if (lo !== undefined && hi !== undefined && lo > hi) return 'min > max';
+  if (d.kind === 'concentric') return null; // the axial position is free inside the range
+  const nominal = d.kind === 'angle' ? d.angle ?? 90 : d.offset;
+  if ((lo !== undefined && nominal < lo) || (hi !== undefined && nominal > hi)) return 'nominal outside range';
+  return null;
+}
+
+/** Picked feature of a draft side: the stored object, else the catalogue feature by id. */
+export function resolveDraftFeature(part: DesignPart | undefined, obj: MateFeature | null | undefined, id: string | null | undefined): MateFeature | null {
+  if (obj) return obj;
+  if (!part || !id) return null;
+  return extractPartFeatures(part, true).find((f) => f.id === id) || null;
 }
 
 /**
@@ -314,6 +356,14 @@ import {
   loadAllCADGeometries,
 } from './cadGeometryStorage';
 
+/** Geometry instances already written to IndexedDB (one write per mesh, not per persist). */
+const persistedMeshes = new WeakSet<THREE.BufferGeometry>();
+function persistMeshOnce(partId: string, g: THREE.BufferGeometry | undefined) {
+  if (typeof window === 'undefined' || !g || !g.isBufferGeometry || !g.attributes?.position || persistedMeshes.has(g)) return;
+  persistedMeshes.add(g);
+  saveCADGeometry(partId, g).catch(() => persistedMeshes.delete(g));
+}
+
 export type DesignKind =
   | 'box' | 'cylinder' | 'tube' | 'cone' | 'sphere' | 'torus' | 'pyramid' | 'wedge'
   | 'plate' | 'hex-prism' | 'trapezoid' | 'L-bracket' | 'U-channel' | 'I-beam' | 'T-beam'
@@ -324,7 +374,9 @@ export type DesignKind =
 export type DesignTool = 'select' | 'move' | 'rotate' | 'scale' | 'measure' | 'hole' | 'place' | 'sketch-add' | 'sketch-cut' | 'sketch-loft' | 'mate';
 export type RenderMode = 'solid' | 'wire' | 'matcap' | 'pbr' | 'xray' | 'normals' | 'edges' | 'grid';
 export type StudioMode = 'object' | 'inspect' | 'sculpt';
-export type SculptBrush = 'clay' | 'draw' | 'inflate' | 'smooth' | 'pinch' | 'flatten' | 'grab';
+export type PartMode = 'part' | 'sheet' | 'freeform';
+export type StudioWorkMode = PartMode | 'assembly' | 'weld' | 'drawing';
+export type SculptBrush ='clay' | 'draw' | 'inflate' | 'smooth' | 'pinch' | 'flatten' | 'grab';
 export type SectionAxis = 'NONE' | 'X' | 'Y' | 'Z';
 export type SketchShapeMode = 'line' | 'circle' | 'circle_2p' | 'arc_semi' | 'arc_3p' | 'ellipse' | 'rect' | 'polygon' | 'trim';
 
@@ -404,6 +456,10 @@ export interface SubAssembly {
   locked: boolean;
   expanded: boolean;
   parentId?: string | null;
+  /** Weldment sub-assembly: members are welded and act as one rigid body outside Weld Studio. */
+  weldment?: boolean;
+  /** Weldment post-weld feature history (Part Studio document, weldment frame — see weldmentFeatures.ts). */
+  weldmentDoc?: PartDoc;
 }
 
 export interface DesignPart {
@@ -434,6 +490,8 @@ export interface DesignPart {
   manufacturingFormulas?: ManufacturingFormula[];
   designStandard?: string;
   partDoc?: any;
+  /** Render material per part / face (rendering/materials/renderMaterialLibrary.ts). Appearance only. */
+  appearance?: import('./rendering/materials/renderMaterialLibrary').PartAppearance;
 }
 
 export interface GearPairConfig {
@@ -642,6 +700,16 @@ interface DesignState {
   toggleMateFlip: (mateId: string) => void;
   updateMateOffset: (mateId: string, offset: number) => void;
   updateMateKind: (mateId: string, kind: MateKind) => void;
+  /** patch numeric mate parameters (drive, angle, ratio, pitch, offset) and re-solve */
+  updateMateParams: (mateId: string, patch: Partial<Pick<MateConstraint, 'drive' | 'angle' | 'ratio' | 'pitch' | 'offset'>>) => void;
+  /** result of the last mate solve (conflicts are shown in the mate tree) */
+  lastMateResult: MateSolveResult | null;
+  /** A mate the user tried to add that would over-constrain the assembly, waiting for a decision. */
+  mateConflict: { mate: MateConstraint; conflicting: string[] } | null;
+  /** cancel: drop the new mate · keep-suppressed: add it suppressed · replace: suppress the conflicting mates and add it */
+  resolveMateConflict: (choice: 'cancel' | 'keep-suppressed' | 'replace') => void;
+  /** Suppresses the newest conflicting mates until the assembly solves cleanly; returns their ids. */
+  autoFixMateConflicts: () => string[];
   clearMates: () => void;
   setMates: (mates: MateConstraint[]) => void;
   applyMates: () => void;
@@ -655,6 +723,11 @@ interface DesignState {
   // 3 Primary CAD Modes: 1. PARÇA (Part) | 2. KAYNAK + ÇATMA + İŞLEME (Weldment) | 3. MONTAJ (Assembly)
   cadMode: 'part' | 'weldment' | 'assembly';
   setCadMode: (mode: 'part' | 'weldment' | 'assembly') => void;
+  /** Which part-editing method is active while cadMode is 'part': sketch Part Studio, sheet metal or freeform. */
+  partMode: PartMode;
+  setPartMode: (mode: PartMode) => void;
+  /** One-click switch between the studio's work modes; keeps selection, parts, mates and welds. */
+  enterWorkMode: (mode: StudioWorkMode) => void;
 
   // Dedicated Studios State (SolidWorks / Inventor Workflow)
   isPartStudioOpen: boolean;
@@ -678,6 +751,54 @@ interface DesignState {
   cutWeldBead: (weldId: string, cut: SurfaceCutItem) => void;
   drillWeldBeadHole: (weldId: string, hole: HoleItem) => void;
   loadSampleWeldedChassis: () => void;
+  // Part-editor-style weld editing (Weld Studio inspector)
+  /** Selects a weld bead and clears the part selection, so the inspector shows one object. */
+  selectWeldBead: (id: string | null) => void;
+  /** Validated edit: clamps sizes, keeps leg z and throat a consistent (see applyWeldBeadEdit). */
+  editWeldBead: (id: string, patch: Partial<WeldBead>) => void;
+  /** Merges partial position / rotation into a weld bead, like updateSelectedTransform for parts. */
+  setWeldBeadTransform: (id: string, patch: { position?: Partial<Point3D>; rotation?: Partial<Point3D> }) => void;
+  /** Clones a weld bead (offset along its length axis) and selects the copy. */
+  duplicateWeldBead: (id: string) => string | null;
+  /** Removes one post-weld machining cut or hole from a weld bead. */
+  removeWeldBeadFeature: (weldId: string, kind: 'cut' | 'hole', featureId: string) => void;
+  // Weldment = sub-assembly (see weldments/weldmentAssembly.ts)
+  /** Weldment shown in Weld Studio (new welds and member lists use it). */
+  activeWeldmentId: string | null;
+  /** Weldment whose rigid locks are released for editing (Weld Studio open on it). */
+  editingWeldmentId: string | null;
+  createWeldment: (name?: string, partIds?: string[]) => string;
+  setActiveWeldment: (id: string | null) => void;
+  addPartsToWeldment: (weldmentId: string, partIds: string[]) => void;
+  removePartFromWeldment: (partId: string) => void;
+  /** Releases the weldment's rigid locks so members can be mated; null = end editing. */
+  beginWeldmentEdit: (id: string | null) => void;
+  endWeldmentEdit: () => void;
+  /** Re-captures the rigid lock mates of a weldment at the members' current poses. */
+  rigidifyWeldment: (id: string) => void;
+  /** Stores the weldment's post-weld feature history (imported solids are rebuilt on open). */
+  setWeldmentDoc: (weldmentId: string, doc: PartDoc) => void;
+  // Open a sub-assembly on its own (Part Studio-style isolated editing)
+  /** Sub-assembly opened in isolation: only its parts (and nested sub-assemblies) are shown. */
+  openSubAssemblyId: string | null;
+  /** Opens a sub-assembly on its own; a weldment opens in Weld Studio. */
+  openSubAssembly: (id: string) => void;
+  closeSubAssembly: () => void;
+  // Face-picked welds
+  weldPick: { type: WeldJointType | null; first: { partId: string; face: PlanarFaceFeature; seed: number | null } | null } | null;
+  weldPickNotice: { code: WeldPickNotice; at: number } | null;
+  startWeldPick: (type?: WeldJointType | null) => void;
+  cancelWeldPick: () => void;
+  /** Feeds one face pick; the second pick creates the bead or reports why it cannot. */
+  pickWeldFace: (partId: string, face: MateFeature | null, seed?: number | null) => WeldPickNotice;
+  /** Weld bead along the line where two picked faces meet (fillet / butt), or the reason it fails. */
+  addWeldBetweenFaces: (
+    partAId: string,
+    faceA: PlanarFaceFeature,
+    partBId: string,
+    faceB: PlanarFaceFeature,
+    opts?: { type?: WeldJointType | null; seedA?: number | null; seedB?: number | null; legSizeMm?: number },
+  ) => { ok: true; id: string } | { ok: false; reason: JointFailure | 'not-member' | 'no-weldment' };
 
   // 3D Sheet Metal Studio Modal Actions & State
   showSheetMetalModal: boolean;
@@ -789,7 +910,7 @@ interface DesignState {
   addDiameterMeasurement: (center: Point3D, diameter: number, normal?: Point3D, hitPoint?: Point3D) => void;
   removeMeasurement: (id: string) => void;
   clearMeasurements: () => void;
-  importCADModel: (name: string, geom: any, position?: Point3D, color?: string, initialParams?: Record<string, number>) => string;
+  importCADModel: (name: string, geom: any, position?: Point3D, color?: string, initialParams?: Record<string, number>, opts?: { grounded?: boolean }) => string;
   renderTrigger: number;
   hydrateCADGeometries: () => Promise<void>;
 
@@ -912,14 +1033,16 @@ export const DEFAULT_DEMO_PART: DesignPart = {
   position: { x: 0, y: 0, z: 0 },
   rotation: { x: 0, y: 0, z: 0 },
   scale: { x: 1, y: 1, z: 1 },
+  // 80 wide × 40 high × 10 thick; the hole goes through the 10 mm thickness (front face).
+  // Hole coordinates are measured from the part centre.
   params: { width: 80, height: 40, depth: 10 },
   holes: [
     {
       id: 'hole-demo-1',
       size: 'M8',
-      x: 40,
-      y: 20,
-      face: 'top',
+      x: 0,
+      y: 0,
+      face: 'front',
       type: 'clearance',
       isThroughAll: true,
       depth: 10,
@@ -979,6 +1102,7 @@ export const useDesignStore = create<DesignState>()(
     isPartStudioOpen,
     isWeldStudioOpen: isPartStudioOpen ? false : s.isWeldStudioOpen,
     cadMode: isPartStudioOpen ? 'part' : s.cadMode,
+    partMode: isPartStudioOpen ? 'part' as const : s.partMode,
     activeWorkbench: isPartStudioOpen ? 'cad' : s.activeWorkbench,
   })),
   isWeldStudioOpen: false,
@@ -992,21 +1116,37 @@ export const useDesignStore = create<DesignState>()(
     try {
       openPartInPartStudio(partId, opts);
     } catch (e) {
-      console.warn('Failed to open Part Studio for part:', e);
+      console.warn('Failed to open the Part Modeler for part:', e);
     }
   },
-  setCadMode: (cadMode) => set({ 
+  partMode: 'part' as const,
+  setPartMode: (partMode) => set({ partMode }),
+  enterWorkMode: (mode) => set((s) => {
+    const closed = { isPartStudioOpen: false, isWeldStudioOpen: false };
+    const common = { selectedWeldId: null, isWeldModalOpen: false, studioMode: (mode === 'freeform' ? 'sculpt' : 'object') as StudioMode, showLiveFeaStress: false, showCamToolpath: false };
+    switch (mode) {
+      case 'part': return { ...common, cadMode: 'part' as const, partMode: 'part' as const, activeWorkbench: 'cad' as const, ...closed, isPartStudioOpen: true };
+      case 'sheet': return { ...common, cadMode: 'part' as const, partMode: 'sheet' as const, activeWorkbench: 'cad' as const, ...closed };
+      case 'freeform': return { ...common, cadMode: 'part' as const, partMode: 'freeform' as const, activeWorkbench: 'sculpt' as const, ...closed };
+      case 'weld': return { ...common, cadMode: 'weldment' as const, activeWorkbench: 'weldment' as const, ...closed, isWeldStudioOpen: true };
+      case 'drawing': return { ...common, cadMode: s.cadMode, activeWorkbench: 'drawing' as const, ...closed };
+      default: return { ...common, cadMode: 'assembly' as const, activeWorkbench: 'assembly' as const, ...closed };
+    }
+  }),
+  setCadMode: (cadMode) => set((s) => ({
     cadMode,
-    activeWorkbench: cadMode === 'assembly' ? 'assembly' : cadMode === 'weldment' ? 'weldment' : 'cad',
-    isPartStudioOpen: cadMode === 'part',
+    activeWorkbench: cadMode === 'assembly' ? 'assembly' : cadMode === 'weldment' ? 'weldment' : s.partMode === 'freeform' ? 'sculpt' : 'cad',
+    isPartStudioOpen: cadMode === 'part' && s.partMode === 'part',
     isWeldStudioOpen: cadMode === 'weldment',
+    studioMode: cadMode === 'part' && s.partMode === 'freeform' ? 'sculpt' : 'object',
     selectedWeldId: null,
     isWeldModalOpen: false,
-  }),
-  setActiveWorkbench: (activeWorkbench) => set((s) => ({ 
+  })),
+  setActiveWorkbench: (activeWorkbench) => set((s) => ({
     activeWorkbench,
-    cadMode: activeWorkbench === 'assembly' ? 'assembly' : activeWorkbench === 'weldment' ? 'weldment' : activeWorkbench === 'cad' ? 'part' : s.cadMode,
-    isPartStudioOpen: activeWorkbench === 'cad',
+    cadMode: activeWorkbench === 'assembly' ? 'assembly' : activeWorkbench === 'weldment' ? 'weldment' : activeWorkbench === 'cad' || activeWorkbench === 'sculpt' ? 'part' : s.cadMode,
+    partMode: activeWorkbench === 'sculpt' ? 'freeform' as const : activeWorkbench === 'cad' && s.partMode === 'freeform' ? 'part' as const : s.partMode,
+    isPartStudioOpen: activeWorkbench === 'cad' && s.partMode !== 'sheet',
     isWeldStudioOpen: activeWorkbench === 'weldment',
     studioMode: activeWorkbench === 'sculpt' ? 'sculpt' : 'object',
     showLiveFeaStress: activeWorkbench === 'fea',
@@ -1073,7 +1213,9 @@ export const useDesignStore = create<DesignState>()(
     const { parts, selectedId } = get();
     const partA = selectedId ? parts.find((p) => p.id === selectedId) : null;
 
-    set({
+    set((s) => ({
+      // mating is assembly work: leave Part Studio (Weld Studio keeps its own mate button)
+      ...(s.cadMode === 'part' ? { cadMode: 'assembly' as const, activeWorkbench: 'assembly' as const, isPartStudioOpen: false } : {}),
       tool: 'mate',
       isMateModalOpen: true,
       activeMateDraft: {
@@ -1087,7 +1229,7 @@ export const useDesignStore = create<DesignState>()(
         offset: initialDraft?.offset ?? 0,
         flip: initialDraft?.flip ?? false,
       },
-    });
+    }));
   },
   closeMateModal: () => {
     set({ tool: 'select', isMateModalOpen: false, activeMateDraft: null });
@@ -1098,39 +1240,35 @@ export const useDesignStore = create<DesignState>()(
       activeMateDraft: s.activeMateDraft ? { ...s.activeMateDraft, ...patch } : null,
     }));
     // If draft is complete, solve live preview so parts immediately snap in 3D!
-    const { activeMateDraft, parts, mates } = get();
-    if (
-      activeMateDraft &&
-      activeMateDraft.partAId &&
-      activeMateDraft.partBId &&
-      activeMateDraft.featureAId &&
-      activeMateDraft.featureBId &&
-      activeMateDraft.partAId !== activeMateDraft.partBId
-    ) {
-      const partA = parts.find((p) => p.id === activeMateDraft.partAId);
-      const partB = parts.find((p) => p.id === activeMateDraft.partBId);
-      if (partA && partB) {
-        const featsA = extractPartFeatures(partA, true);
-        const featsB = extractPartFeatures(partB, true);
-        const featA = featsA.find((f) => f.id === activeMateDraft.featureAId) || featsA[0];
-        const featB = featsB.find((f) => f.id === activeMateDraft.featureBId) || featsB[0];
-        if (featA && featB) {
-          const previewConstraint: MateConstraint = {
-            id: 'draft-preview',
-            kind: activeMateDraft.kind,
-            name: 'Preview Mate',
-            partAId: activeMateDraft.partAId,
-            featureA: featA,
-            partBId: activeMateDraft.partBId,
-            featureB: featB,
-            offset: activeMateDraft.offset || 0,
-            flip: activeMateDraft.flip || false,
-            active: true,
-            suppressed: false,
-          };
-          const res = solveAssemblyMates(parts, [...mates, previewConstraint], activeMateDraft.partAId);
-          set({ parts: res.parts });
-        }
+    const { activeMateDraft: d, parts, mates } = get();
+    if (d && d.partAId && d.partBId && d.partAId !== d.partBId) {
+      const partA = parts.find((p) => p.id === d.partAId);
+      const partB = parts.find((p) => p.id === d.partBId);
+      const featA = resolveDraftFeature(partA, d.featureA, d.featureAId);
+      const featB = resolveDraftFeature(partB, d.featureB, d.featureBId);
+      const needs4 = FOUR_PICK_MATES.includes(d.kind);
+      if (partA && partB && featA && featB && (!needs4 || (d.featureA2 && d.featureB2))) {
+        const previewConstraint = prepareMate({
+          id: 'draft-preview',
+          kind: d.kind,
+          name: 'Preview Mate',
+          partAId: d.partAId,
+          featureA: featA,
+          partBId: d.partBId,
+          featureB: featB,
+          featureA2: d.featureA2 || undefined,
+          featureB2: d.featureB2 || undefined,
+          offset: d.offset || 0,
+          flip: d.flip || false,
+          angle: d.angle,
+          ratio: d.ratio,
+          pitch: d.pitch,
+          active: true,
+          suppressed: false,
+        }, parts);
+        const groundId = parts.find((p) => p.locked || p.grounded)?.id || d.partAId;
+        const res = solveAssemblyMates(parts, [...mates, previewConstraint], groundId);
+        set({ parts: res.parts, lastMateResult: res.result });
       }
     }
   },
@@ -1138,23 +1276,23 @@ export const useDesignStore = create<DesignState>()(
     const { activeMateDraft, parts } = get();
     if (!activeMateDraft) return false;
     const { kind, partAId, featureAId, partBId, featureBId, offset, flip } = activeMateDraft;
-    if (!partAId || !partBId || partAId === partBId || !featureAId || !featureBId) return false;
+    if (!partAId || !partBId || partAId === partBId) return false;
 
     const partA = parts.find((p) => p.id === partAId);
     const partB = parts.find((p) => p.id === partBId);
     if (!partA || !partB) return false;
 
-    const featsA = extractPartFeatures(partA, true);
-    const featsB = extractPartFeatures(partB, true);
-
-    const featA = featsA.find((f) => f.id === featureAId) || featsA[0];
-    const featB = featsB.find((f) => f.id === featureBId) || featsB[0];
+    // never fall back to an arbitrary feature: a wrong face silently throws the part away
+    const featA = resolveDraftFeature(partA, activeMateDraft.featureA, featureAId);
+    const featB = resolveDraftFeature(partB, activeMateDraft.featureB, featureBId);
     if (!featA || !featB) return false;
+    if (FOUR_PICK_MATES.includes(kind) && (!activeMateDraft.featureA2 || !activeMateDraft.featureB2)) return false;
+    if (mateRangeError(activeMateDraft)) return false;
 
     const mateId = `mate-${Date.now().toString(36)}-${++seq}`;
     const mateName = `${kind.toUpperCase()}: ${featA.name} ↔ ${featB.name}`;
 
-    const newMate: MateConstraint = {
+    const newMate: MateConstraint = prepareMate({
       id: mateId,
       kind,
       name: mateName,
@@ -1162,23 +1300,44 @@ export const useDesignStore = create<DesignState>()(
       featureA: featA,
       partBId,
       featureB: featB,
+      featureA2: activeMateDraft.featureA2 || undefined,
+      featureB2: activeMateDraft.featureB2 || undefined,
       offset,
       flip,
+      angle: activeMateDraft.angle,
+      ratio: activeMateDraft.ratio,
+      pitch: activeMateDraft.pitch,
+      limitMin: activeMateDraft.limitMin,
+      limitMax: activeMateDraft.limitMax,
       active: true,
       suppressed: false,
-    };
+    }, parts);
+
+    // over-constraint check before the mate goes in: which mates break only because of it
+    const before = new Set(solveAssemblyMates(parts, get().mates).result.overconstrainedMates);
+    const trial = solveAssemblyMates(parts, [...get().mates, newMate]).result.overconstrainedMates;
+    const broken = trial.filter((id) => !before.has(id));
+    if (broken.length) {
+      set({ mateConflict: { mate: newMate, conflicting: broken.filter((id) => id !== mateId) } });
+      return false;
+    }
 
     get().addMate(newMate);
     set({
       selectedMateId: mateId,
       activeMateDraft: {
-        kind: 'concentric',
+        kind: activeMateDraft.kindLocked ? kind : 'concentric',
+        kindLocked: activeMateDraft.kindLocked,
         partAId: null,
         featureAId: null,
         featureAName: null,
         partBId: null,
         featureBId: null,
         featureBName: null,
+        featureA: null,
+        featureB: null,
+        featureA2: null,
+        featureB2: null,
         offset: 0,
         flip: false,
       },
@@ -1216,9 +1375,53 @@ export const useDesignStore = create<DesignState>()(
   },
   updateMateKind: (mateId, kind) => {
     set((state) => ({
-      mates: state.mates.map((m) => (m.id === mateId ? { ...m, kind } : m)),
+      mates: state.mates.map((m) => (m.id === mateId ? prepareMate({ ...m, kind }, state.parts) : m)),
     }));
     get().applyMates();
+  },
+  updateMateParams: (mateId, patch) => {
+    set((state) => ({
+      mates: state.mates.map((m) => (m.id === mateId ? { ...m, ...patch } : m)),
+    }));
+    get().applyMates();
+  },
+  lastMateResult: null,
+  mateConflict: null,
+  resolveMateConflict: (choice) => {
+    const c = get().mateConflict;
+    if (!c) return;
+    // whatever the choice, the picks are used up: start the next mate from empty selections
+    set((st) => ({
+      mateConflict: null,
+      activeMateDraft: st.activeMateDraft && {
+        ...st.activeMateDraft,
+        partAId: null, featureAId: null, featureAName: null, featureA: null, featureA2: null,
+        partBId: null, featureBId: null, featureBName: null, featureB: null, featureB2: null,
+      },
+    }));
+    if (choice === 'cancel') { get().applyMates(); return; }
+    get().pushHistory();
+    if (choice === 'replace') {
+      set((st) => ({ mates: st.mates.map((m) => (c.conflicting.includes(m.id) ? { ...m, suppressed: true } : m)) }));
+    }
+    get().addMate(choice === 'keep-suppressed' ? { ...c.mate, suppressed: true } : c.mate);
+    set({ selectedMateId: c.mate.id });
+  },
+  autoFixMateConflicts: () => {
+    const fixed: string[] = [];
+    for (let guard = 0; guard < 50; guard++) {
+      const { parts, mates } = get();
+      const bad = new Set(solveAssemblyMates(parts, mates).result.overconstrainedMates);
+      if (!bad.size) break;
+      // the newest conflicting mate is the most likely mistake (mates are kept in creation order)
+      const newest = [...mates].reverse().find((m) => bad.has(m.id) && !m.suppressed);
+      if (!newest) break;
+      if (!fixed.length) get().pushHistory();
+      fixed.push(newest.id);
+      set((st) => ({ mates: st.mates.map((m) => (m.id === newest.id ? { ...m, suppressed: true } : m)) }));
+    }
+    get().applyMates();
+    return fixed;
   },
   clearMates: () => set({ mates: [], selectedMateId: null }),
   setMates: (mates) => set({ mates }),
@@ -1226,7 +1429,7 @@ export const useDesignStore = create<DesignState>()(
     const { parts, mates } = get();
     if (!mates || mates.length === 0) return;
     const res = solveAssemblyMates(parts, mates);
-    set({ parts: res.parts });
+    set({ parts: res.parts, lastMateResult: res.result });
   },
 
   // SolidWorks Smart Fasteners Modal & Ready-Made Assembly Actions
@@ -1332,7 +1535,6 @@ export const useDesignStore = create<DesignState>()(
     set((s) => ({
       weldBeads: [...s.weldBeads, newBead],
       selectedWeldId: id,
-      cadMode: 'weldment',
     }));
     return id;
   },
@@ -1349,6 +1551,257 @@ export const useDesignStore = create<DesignState>()(
     }));
   },
   clearWeldBeads: () => set({ weldBeads: [], selectedWeldId: null }),
+  selectWeldBead: (id) => {
+    if (id && !get().weldBeads.some((w) => w.id === id)) return;
+    if (id) get().select(null);
+    set({ selectedWeldId: id });
+  },
+  editWeldBead: (id, patch) => {
+    set((s) => ({
+      weldBeads: s.weldBeads.map((w) => (w.id === id ? applyWeldBeadEdit(w, patch) : w)),
+    }));
+  },
+  setWeldBeadTransform: (id, patch) => {
+    const fin = (v: Partial<Point3D> | undefined) =>
+      Object.fromEntries(Object.entries(v || {}).filter(([, n]) => typeof n === 'number' && Number.isFinite(n)));
+    set((s) => ({
+      weldBeads: s.weldBeads.map((w) =>
+        w.id === id
+          ? {
+              ...w,
+              position: { ...w.position, ...fin(patch.position) },
+              rotation: { ...w.rotation, ...fin(patch.rotation) },
+            }
+          : w
+      ),
+    }));
+  },
+  duplicateWeldBead: (id) => {
+    const src = get().weldBeads.find((w) => w.id === id);
+    if (!src) return null;
+    get().pushHistory();
+    const newId = `weld-${Date.now().toString(36)}-${++seq}`;
+    // Offset along the bead's local length axis (Z) by its length plus a 10 mm gap.
+    const step = (src.lengthMm || 80) + 10;
+    const ry = ((src.rotation?.y || 0) * Math.PI) / 180;
+    const copy: WeldBead = {
+      ...src,
+      id: newId,
+      name: `${src.name} (2)`,
+      position: {
+        x: Math.round((src.position.x + Math.sin(ry) * step) * 10) / 10,
+        y: src.position.y,
+        z: Math.round((src.position.z + Math.cos(ry) * step) * 10) / 10,
+      },
+      rotation: { ...src.rotation },
+      cuts: [],
+      holes: [],
+      createdAt: Date.now(),
+    };
+    get().select(null);
+    set((s) => ({ weldBeads: [...s.weldBeads, copy], selectedWeldId: newId }));
+    return newId;
+  },
+  removeWeldBeadFeature: (weldId, kind, featureId) => {
+    get().pushHistory();
+    set((s) => ({
+      weldBeads: s.weldBeads.map((w) => {
+        if (w.id !== weldId) return w;
+        return kind === 'cut'
+          ? { ...w, cuts: (w.cuts || []).filter((c) => c.id !== featureId) }
+          : { ...w, holes: (w.holes || []).filter((h) => h.id !== featureId) };
+      }),
+    }));
+  },
+
+  // ─── Weldment = sub-assembly ───
+  activeWeldmentId: null,
+  editingWeldmentId: null,
+  createWeldment: (name, partIds = []) => {
+    get().pushHistory();
+    const n = get().subAssemblies.filter((sa) => isWeldment(sa)).length + 1;
+    const id = get().addSubAssembly(name || `Kaynaklı Montaj ${n}`);
+    const ids = new Set(partIds);
+    set((s) => ({
+      subAssemblies: s.subAssemblies.map((sa) => (sa.id === id ? { ...sa, weldment: true } : sa)),
+      parts: s.parts.map((p) => (ids.has(p.id) ? { ...p, subAssemblyId: id } : p)),
+      activeWeldmentId: id,
+    }));
+    if (get().isWeldStudioOpen) get().beginWeldmentEdit(id);
+    else get().rigidifyWeldment(id);
+    return id;
+  },
+  setActiveWeldment: (id) => {
+    if (id && !isWeldment(get().subAssemblies.find((sa) => sa.id === id))) return;
+    set({ activeWeldmentId: id, weldPick: get().weldPick ? { type: get().weldPick!.type, first: null } : null });
+    if (get().isWeldStudioOpen) get().beginWeldmentEdit(id);
+  },
+  addPartsToWeldment: (weldmentId, partIds) => {
+    if (!isWeldment(get().subAssemblies.find((sa) => sa.id === weldmentId))) return;
+    get().pushHistory();
+    const ids = new Set(partIds);
+    // a part leaving another weldment drops that weldment's rigid locks
+    set((s) => ({
+      parts: s.parts.map((p) => (ids.has(p.id) ? { ...p, subAssemblyId: weldmentId } : p)),
+      mates: s.mates.filter((m) => !(m.name === WELDMENT_RIGID_NAME && (ids.has(m.partAId) || ids.has(m.partBId)))),
+    }));
+    if (get().editingWeldmentId !== weldmentId) get().rigidifyWeldment(weldmentId);
+  },
+  removePartFromWeldment: (partId) => {
+    const part = get().parts.find((p) => p.id === partId);
+    const wid = part?.subAssemblyId;
+    if (!part || !wid || !isWeldment(get().subAssemblies.find((sa) => sa.id === wid))) return;
+    get().pushHistory();
+    set((s) => ({
+      parts: s.parts.map((p) => (p.id === partId ? { ...p, subAssemblyId: null } : p)),
+      mates: s.mates.filter((m) => !(m.name === WELDMENT_RIGID_NAME && (m.partAId === partId || m.partBId === partId))),
+    }));
+    if (get().editingWeldmentId !== wid) get().rigidifyWeldment(wid);
+  },
+  rigidifyWeldment: (id) => {
+    const { parts, mates } = get();
+    const members = new Set(weldmentMembers(parts, id).map((p) => p.id));
+    const kept = mates.filter((m) => !rigidMateOf(m, members));
+    const rigid = buildRigidMates(parts, id, () => `mate-wrigid-${Date.now().toString(36)}-${++seq}`);
+    set({ mates: [...kept, ...rigid] });
+  },
+  beginWeldmentEdit: (id) => {
+    const cur = get().editingWeldmentId;
+    if (cur && cur !== id) get().endWeldmentEdit();
+    if (!id) return;
+    const members = new Set(weldmentMembers(get().parts, id).map((p) => p.id));
+    set((s) => ({
+      editingWeldmentId: id,
+      activeWeldmentId: id,
+      mates: s.mates.map((m) => (rigidMateOf(m, members) ? { ...m, suppressed: true } : m)),
+    }));
+  },
+  endWeldmentEdit: () => {
+    const id = get().editingWeldmentId;
+    if (!id) return;
+    set({ editingWeldmentId: null, weldPick: null });
+    // members may have been re-mated: the weldment becomes rigid again in its new shape
+    get().rigidifyWeldment(id);
+  },
+
+  setWeldmentDoc: (weldmentId, doc) => {
+    if (!isWeldment(get().subAssemblies.find((sa) => sa.id === weldmentId))) return;
+    get().pushHistory();
+    // only the post-weld features are stored; the member / bead solids are rebuilt from the scene
+    const features = JSON.parse(JSON.stringify(doc.features.filter((f) => f.type !== 'importedSolid')));
+    set((s) => ({
+      subAssemblies: s.subAssemblies.map((sa) => (sa.id === weldmentId ? { ...sa, weldmentDoc: { name: doc.name, features } } : sa)),
+    }));
+  },
+  openSubAssemblyId: null,
+  openSubAssembly: (id) => {
+    const sa = get().subAssemblies.find((x) => x.id === id);
+    if (!sa) return;
+    if (isWeldment(sa)) {
+      get().select(null);
+      set({ openSubAssemblyId: null, activeWeldmentId: id });
+      get().setWeldStudioOpen(true);
+      get().beginWeldmentEdit(id);
+      return;
+    }
+    get().select(null);
+    set({ openSubAssemblyId: id, selectedWeldId: null });
+  },
+  closeSubAssembly: () => {
+    get().select(null);
+    set({ openSubAssemblyId: null });
+  },
+
+  // ─── Face-picked welds ───
+  weldPick: null,
+  weldPickNotice: null,
+  startWeldPick: (type = null) => set({ weldPick: { type, first: null }, weldPickNotice: null, tool: 'select' }),
+  cancelWeldPick: () => set({ weldPick: null }),
+  pickWeldFace: (partId, face, seed = null) => {
+    const notice = (code: WeldPickNotice) => {
+      set({ weldPickNotice: { code, at: Date.now() } });
+      return code;
+    };
+    const st = get();
+    const pick = st.weldPick;
+    if (!pick) return notice('no-weldment');
+    if (!face || face.kind !== 'planar-face') return notice('not-planar');
+    const wid = st.activeWeldmentId;
+    if (!wid) return notice('no-weldment');
+    const part = st.parts.find((p) => p.id === partId);
+    if (!part || part.subAssemblyId !== wid) return notice('not-member');
+    const local = (face.frame === 'local' ? face : featureToLocal(part, face)) as PlanarFaceFeature;
+    if (!pick.first || pick.first.partId === partId) {
+      set({ weldPick: { type: pick.type, first: { partId, face: local, seed } } });
+      return notice('pick-second');
+    }
+    const r = st.addWeldBetweenFaces(pick.first.partId, pick.first.face, partId, local, { type: pick.type, seedA: pick.first.seed, seedB: seed });
+    if (!r.ok) return notice(r.reason as WeldPickNotice);
+    set({ weldPick: { type: pick.type, first: null } });
+    return notice('placed');
+  },
+  addWeldBetweenFaces: (partAId, faceA, partBId, faceB, opts = {}) => {
+    const st = get();
+    const A = st.parts.find((p) => p.id === partAId);
+    const B = st.parts.find((p) => p.id === partBId);
+    if (!A || !B || A.id === B.id) return { ok: false, reason: 'same-part' };
+    const wid = st.activeWeldmentId;
+    if (!wid) return { ok: false, reason: 'no-weldment' };
+    if (A.subAssemblyId !== wid || B.subAssemblyId !== wid) return { ok: false, reason: 'not-member' };
+    const fA = (faceA.frame === 'local' ? faceA : featureToLocal(A, faceA)) as PlanarFaceFeature;
+    const fB = (faceB.frame === 'local' ? faceB : featureToLocal(B, faceB)) as PlanarFaceFeature;
+
+    // the picked faces as world-space triangle soups (mesh units are cm, part-local mm = ×10)
+    const soup = (part: DesignPart, face: PlanarFaceFeature, seed: number | null | undefined) => {
+      const g = createCustomGeometry(part);
+      g.computeBoundingSphere();
+      const reg = featureRegion(g, face, seed ?? null);
+      g.dispose();
+      if (!reg) return null;
+      const tris = new Float32Array(reg.fill.length);
+      for (let i = 0; i < reg.fill.length; i += 3) {
+        const w = partPointToWorld(part, { x: reg.fill[i] * 10, y: reg.fill[i + 1] * 10, z: reg.fill[i + 2] * 10 });
+        tris[i] = w.x; tris[i + 1] = w.y; tris[i + 2] = w.z;
+      }
+      const live = liveFeature(part, face) as PlanarFaceFeature;
+      return {
+        tris,
+        normal: new THREE.Vector3(live.normal.x, live.normal.y, live.normal.z),
+        origin: new THREE.Vector3(live.origin.x, live.origin.y, live.origin.z),
+      };
+    };
+    const sA = soup(A, fA, opts.seedA);
+    const sB = soup(B, fB, opts.seedB);
+    if (!sA || !sB) return { ok: false, reason: 'not-planar' };
+    const j = computeFaceJoint(sA, sB);
+    if (!j.ok) return { ok: false, reason: j.reason };
+
+    const type: WeldJointType = j.config === 'butt' ? (opts.type === 'bevel' ? 'bevel' : 'butt') : opts.type === 'seam' ? 'seam' : 'fillet';
+    const leg = opts.legSizeMm ?? 6;
+    const mid = j.start.clone().add(j.end).multiplyScalar(0.5);
+    const n = st.weldBeads.length + 1;
+    const id = get().addWeldBead({
+      name: `${type === 'fillet' || type === 'seam' ? 'Köşe' : 'Alın'} Kaynağı ${n}: ${A.name} ↔ ${B.name}`,
+      type,
+      standard: 'ISO 2553',
+      partAId: A.id,
+      partBId: B.id,
+      position: { x: Math.round(mid.x * 10) / 10, y: Math.round(mid.y * 10) / 10, z: Math.round(mid.z * 10) / 10 },
+      rotation: { x: 0, y: 0, z: 0 },
+      legSizeMm: leg,
+      throatThicknessA: throatFromSize(type, leg),
+      lengthMm: Math.round(j.lengthMm * 10) / 10,
+      ...(type === 'butt' || type === 'bevel'
+        ? { grooveAngleDeg: type === 'bevel' ? 45 : 60, rootOpeningMm: Math.min(10, j.rootGapMm ?? 0) }
+        : {}),
+      material: 'ER70S-6',
+      color: '#f59e0b',
+    });
+    set((s) => ({ weldBeads: s.weldBeads.map((w) => (w.id === id ? { ...w, joint: jointToRef(A, fA, fB, j, B) } : w)) }));
+    get().select(null);
+    set({ selectedWeldId: id });
+    return { ok: true, id };
+  },
   autoWeldAdjacentParts: (partAId, partBId, legSizeMm = 6, type = 'fillet') => {
     const { parts } = get();
     const partA = parts.find((p) => p.id === partAId);
@@ -1505,7 +1958,9 @@ export const useDesignStore = create<DesignState>()(
       selectedId: colId,
       selectedWeldId: weld1Id,
       cadMode: 'weldment',
-      activeWorkbench: 'cad',
+      activeWorkbench: 'weldment',
+      isWeldStudioOpen: true,
+      isPartStudioOpen: false,
       mates: [],
     });
   },
@@ -1581,7 +2036,8 @@ export const useDesignStore = create<DesignState>()(
     const newPast = historyPast.slice(0, -1);
     const restored = prev.map((p) => ({
       ...p,
-      customGeometry: p.kind === 'imported-model' ? (customCADGeometries.get(p.id) || customGeometries[p.id] || p.customGeometry) : p.customGeometry,
+      // any part may carry stored geometry (imported, sent back from Part Studio, machined)
+      customGeometry: customCADGeometries.get(p.id) || customGeometries[p.id] || p.customGeometry,
     }));
     const cleanCurrent = parts.map((p) => {
       if (p.customGeometry) {
@@ -1605,7 +2061,8 @@ export const useDesignStore = create<DesignState>()(
     const newFuture = historyFuture.slice(1);
     const restored = next.map((p) => ({
       ...p,
-      customGeometry: p.kind === 'imported-model' ? (customCADGeometries.get(p.id) || customGeometries[p.id] || p.customGeometry) : p.customGeometry,
+      // any part may carry stored geometry (imported, sent back from Part Studio, machined)
+      customGeometry: customCADGeometries.get(p.id) || customGeometries[p.id] || p.customGeometry,
     }));
     const cleanCurrent = parts.map((p) => {
       if (p.customGeometry) {
@@ -1950,16 +2407,21 @@ export const useDesignStore = create<DesignState>()(
     const id = get().selectedId;
     if (!id) return;
     get().pushHistory();
-    customCADGeometries.delete(id);
-    deleteCADGeometry(id).catch(() => {});
-    set((s) => ({ parts: s.parts.filter((p) => p.id !== id), selectedId: null }));
+    // geometry stays in memory + IndexedDB on purpose: undo must be able to restore the part
+    // (deleting it here turned undone imported parts into boxes after a reload)
+    set((s) => ({
+      parts: s.parts.filter((p) => p.id !== id),
+      selectedId: null,
+      ...pruneRefsToRemovedParts(s, new Set([id])),
+    }));
   },
   duplicateSelected: () => {
     const sel = get().getSelected();
     if (!sel) return;
     get().pushHistory();
     const id = `${sel.kind}-${Date.now().toString(36)}-${++seq}`;
-    if (sel.kind === 'imported-model' && customCADGeometries.has(sel.id)) {
+    // any part with stored geometry (imported or sent back from Part Studio), not just imports
+    if (customCADGeometries.has(sel.id)) {
       const clonedGeom = customCADGeometries.get(sel.id)!.clone();
       customCADGeometries.set(id, clonedGeom);
       saveCADGeometry(id, clonedGeom).catch(() => {});
@@ -1974,7 +2436,7 @@ export const useDesignStore = create<DesignState>()(
     if (!sel) return null;
     get().pushHistory();
     const id = `${sel.kind}-${Date.now().toString(36)}-${++seq}`;
-    if (sel.kind === 'imported-model' && customCADGeometries.has(sel.id)) {
+    if (customCADGeometries.has(sel.id)) {
       const clonedGeom = customCADGeometries.get(sel.id)!.clone();
       customCADGeometries.set(id, clonedGeom);
       saveCADGeometry(id, clonedGeom).catch(() => {});
@@ -2158,6 +2620,14 @@ export const useDesignStore = create<DesignState>()(
     if (!id) return;
     const part = get().parts.find((p) => p.id === id);
     if (part?.grounded || part?.locked) return; // Autodesk Inventor: Grounded components are anchored in place
+    // a rigid weldment with a grounded / locked member is anchored as a whole
+    const rigidWid = part?.subAssemblyId;
+    if (
+      rigidWid &&
+      rigidWid !== get().editingWeldmentId &&
+      isWeldment(get().subAssemblies.find((sa) => sa.id === rigidWid)) &&
+      get().parts.some((p) => p.subAssemblyId === rigidWid && (p.grounded || p.locked))
+    ) return;
     set((s) => ({
       parts: s.parts.map((p) => (p.id === id ? {
         ...p,
@@ -2166,6 +2636,14 @@ export const useDesignStore = create<DesignState>()(
         scale: { ...p.scale, ...(patch.scale || {}) },
       } : p)),
     }));
+    // A weldment outside Weld Studio is one rigid body: the other members follow this move.
+    const wid = part?.subAssemblyId;
+    if (part && wid && wid !== get().editingWeldmentId && isWeldment(get().subAssemblies.find((sa) => sa.id === wid))) {
+      const after = get().parts.find((p) => p.id === id)!;
+      set((s) => ({
+        parts: s.parts.map((p) => (p.id !== id && p.subAssemblyId === wid ? rigidFollow(part, after, p) : p)),
+      }));
+    }
   },
   bakeScaleToParams: (partId: string) => {
     const state = get();
@@ -2504,16 +2982,22 @@ export const useDesignStore = create<DesignState>()(
     const { subAssemblies, parts } = get();
     if (dissolveOnly) {
       const updatedParts = parts.map((p) => (p.subAssemblyId === id ? { ...p, subAssemblyId: null } : p));
-      set({
+      const members = new Set(parts.filter((p) => p.subAssemblyId === id).map((p) => p.id));
+      set((s) => ({
         subAssemblies: subAssemblies.filter((sa) => sa.id !== id),
         parts: updatedParts,
-      });
+        // a dissolved weldment must not leave its members rigidly locked together
+        mates: s.mates.filter((m) => !rigidMateOf(m, members)),
+      }));
     } else {
       const updatedParts = parts.filter((p) => p.subAssemblyId !== id);
-      set({
+      const removed = new Set(parts.filter((p) => p.subAssemblyId === id).map((p) => p.id));
+      set((s) => ({
         subAssemblies: subAssemblies.filter((sa) => sa.id !== id),
         parts: updatedParts,
-      });
+        selectedId: s.selectedId && removed.has(s.selectedId) ? null : s.selectedId,
+        ...pruneRefsToRemovedParts(s, removed),
+      }));
     }
   },
   renameSubAssembly: (id, name) => {
@@ -2522,8 +3006,27 @@ export const useDesignStore = create<DesignState>()(
     }));
   },
   movePartToSubAssembly: (partId, subAssemblyId) => {
+    const { parts, subAssemblies } = get();
+    const part = parts.find((p) => p.id === partId);
+    if (!part) return;
+    // An unknown folder id must not orphan the part: it would vanish from the tree.
+    const target = subAssemblyId ? subAssemblies.find((sa) => sa.id === subAssemblyId) : null;
+    if (subAssemblyId && !target) return;
+    if ((part.subAssemblyId || null) === (subAssemblyId || null)) return;
+    get().pushHistory();
+    // Mates reference part ids, so they survive the move untouched. A part dropped into a
+    // hidden or locked folder takes on that state, like a SolidWorks/Inventor sub-assembly.
     set((s) => ({
-      parts: s.parts.map((p) => (p.id === partId ? { ...p, subAssemblyId } : p)),
+      parts: s.parts.map((p) =>
+        p.id === partId
+          ? {
+              ...p,
+              subAssemblyId: subAssemblyId || null,
+              ...(target && !target.visible ? { visible: false } : {}),
+              ...(target?.locked ? { locked: true } : {}),
+            }
+          : p
+      ),
     }));
   },
   toggleSubAssemblyVisible: (id) => {
@@ -2948,7 +3451,7 @@ export const useDesignStore = create<DesignState>()(
   clearMeasurements: () => set({ measurements: [], activeMeasureStart: null }),
 
   // CAD Import Model Action
-  importCADModel: (name, geom, position = { x: 0, y: 0, z: 0 }, color = '#60a5fa', initialParams?: Record<string, number>) => {
+  importCADModel: (name, geom, position = { x: 0, y: 0, z: 0 }, color = '#60a5fa', initialParams?: Record<string, number>, opts?: { grounded?: boolean }) => {
     get().pushHistory();
     const id = `cad-${Date.now().toString(36)}-${++seq}`;
     const params = initialParams || { width: 50, height: 50, depth: 50 };
@@ -2963,6 +3466,7 @@ export const useDesignStore = create<DesignState>()(
       color,
       visible: true,
       locked: false,
+      grounded: opts?.grounded ?? false,
       parentId: null,
       subAssemblyId: null,
       position,
@@ -2986,10 +3490,13 @@ export const useDesignStore = create<DesignState>()(
       if (loaded && loaded.size > 0) {
         loaded.forEach((geom, partId) => {
           customCADGeometries.set(partId, geom);
+          persistedMeshes.add(geom); // came from IndexedDB: no need to write it back
         });
         set((s) => {
           const updatedParts = s.parts.map((p) => {
-            if (p.kind === 'imported-model' && loaded.has(p.id)) {
+            // every part with stored geometry, not only imported models: parts sent back from
+            // Part Studio keep their catalogue kind and otherwise fall back to a box after reload
+            if (loaded.has(p.id)) {
               return { ...p, customGeometry: loaded.get(p.id) };
             }
             return p;
@@ -4155,6 +4662,9 @@ export const useDesignStore = create<DesignState>()(
   name: 'alucalc-design-studio-parts-v1',
   partialize: (state) => ({
     parts: state.parts.map((p) => {
+      // meshes are not JSON-persisted: make sure generated ones (shaft/cylinder transfers,
+      // AeGiS parts, CSG results) are in IndexedDB so they survive a reload
+      persistMeshOnce(p.id, (customCADGeometries.get(p.id) ?? p.customGeometry) as THREE.BufferGeometry | undefined);
       if (p.customGeometry) {
         const { customGeometry, ...rest } = p;
         return rest;
@@ -4168,10 +4678,22 @@ export const useDesignStore = create<DesignState>()(
     cadMode: state.cadMode,
     weldBeads: state.weldBeads,
     backgroundPreset: state.backgroundPreset,
+    // mates are part of the assembly: without them every reload threw the constraints away
+    mates: state.mates,
   }),
   onRehydrateStorage: () => (state) => {
     if (state && typeof state.hydrateCADGeometries === 'function') {
       state.hydrateCADGeometries();
+    }
+    // the first demo plate drilled its hole into the 80 × 10 top edge at corner-based
+    // coordinates (holes are centre-based), so the cutter missed the part and it rendered
+    // without a hole — repair saved, unedited copies of it
+    const demo = state?.parts?.find((p) => p.id === DEFAULT_DEMO_PART.id);
+    const h = demo?.holes?.[0];
+    if (demo && demo.params?.height === 40 && demo.params?.depth === 10 && h?.id === 'hole-demo-1' && h.face === 'top' && h.x === 40 && h.y === 20) {
+      queueMicrotask(() => useDesignStore.setState((s) => ({
+        parts: s.parts.map((p) => (p.id === DEFAULT_DEMO_PART.id ? { ...p, holes: DEFAULT_DEMO_PART.holes } : p)),
+      })));
     }
   },
 }

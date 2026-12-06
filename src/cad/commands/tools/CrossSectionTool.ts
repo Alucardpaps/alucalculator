@@ -5,6 +5,7 @@ import { Point } from '../../kernel/types';
 import { largestRegion } from '../../geometry/contourAssembler';
 import { circleSectionProperties, formatSectionPrompt } from '../../geometry/sectionProperties';
 import { findEntityAtPoint } from '../../geometry/GeometryUtils';
+import { cadPrompt } from '../cadPrompt';
 
 export class CrossSectionTool implements Command {
     id = 'CROSS_SECTION';
@@ -14,7 +15,7 @@ export class CrossSectionTool implements Command {
     start() {
         useCadStore.setState({
             commandState: 'AWAITING_POINT',
-            commandPrompt: '⧖ Kesit Analizi: Kapalı bir profile tıklayın veya sağ panelden detayları inceleyin (ESC ile çıkış):',
+            commandPrompt: cadPrompt('⧖ Section analysis: click a closed profile or review the details in the right panel (ESC to exit):'),
         });
         this.runAnalysis();
     }
@@ -27,7 +28,7 @@ export class CrossSectionTool implements Command {
 
         if (pool.length === 0) {
             useCadStore.setState({
-                commandPrompt: '⧖ Kesit Analizi: Çizimde profil bulunamadı. Kapalı bir şekil (Polyline, Dikdörtgen, Çember, T-Slot) çizin.',
+                commandPrompt: cadPrompt('⧖ Section analysis: no profile found in the drawing. Draw a closed shape (polyline, rectangle, circle, T-slot).'),
             });
             return;
         }
@@ -41,7 +42,7 @@ export class CrossSectionTool implements Command {
                 inertia: exact.Ix,
             });
             useCadStore.setState({
-                commandPrompt: `✅ Kesit Analizi (Tam Çember): ${formatSectionPrompt(exact)}. Detaylar sağ panelde.`,
+                commandPrompt: cadPrompt('✅ Section analysis (full circle): {props}. Details in the right panel.', { props: formatSectionPrompt(exact) }),
             });
             return;
         }
@@ -49,7 +50,7 @@ export class CrossSectionTool implements Command {
         const region = largestRegion(pool);
         if (!region) {
             useCadStore.setState({
-                commandPrompt: '⧖ Kapalı kontur bulunamadı. Lütfen kapalı bir geometri seçin veya çizin.',
+                commandPrompt: cadPrompt('⧖ No closed contour found. Select or draw a closed geometry.'),
             });
             return;
         }
@@ -60,9 +61,9 @@ export class CrossSectionTool implements Command {
             inertia: s.Ix,
         });
 
-        const holeNote = region.holes.length > 0 ? ` (delik: ${region.holes.length})` : '';
+        const holeNote = region.holes.length > 0 ? cadPrompt(' (holes: {n})', { n: region.holes.length }) : '';
         useCadStore.setState({
-            commandPrompt: `✅ Kesit Analizi (Green/Shoelace): ${formatSectionPrompt(s)}${holeNote}. Detaylar sağ panelde.`,
+            commandPrompt: cadPrompt('✅ Section analysis (Green/Shoelace): {props}{holes}. Details in the right panel.', { props: formatSectionPrompt(s), holes: holeNote }),
         });
     }
 

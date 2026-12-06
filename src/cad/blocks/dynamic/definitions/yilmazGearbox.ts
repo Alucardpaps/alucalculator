@@ -64,7 +64,7 @@ export const DYN_YILMAZ_GEARBOX: DynamicBlockDef = {
     category: 'Mechanical',
     subcategory: 'Gears & Power Transmission',
     subcategoryTr: 'Dişli ve Güç Aktarımı',
-    description: 'AutoCAD-grade dynamic Yılmaz Redüktör helical gearbox: M/K series, reduction ratios i=5 to 100, solid/hollow shaft, and live torque/service factor metrics.',
+    description: 'Professional-grade dynamic Yılmaz Redüktör helical gearbox: M/K series, reduction ratios i=5 to 100, solid/hollow shaft, and live torque/service factor metrics.',
     descriptionTr: 'Yılmaz Redüktör Sanayi A.Ş. M ve K serisi endüstriyel redüktörler; döküm gövde, çıkış mili, tahvil oranı ve canlı çıkış torku/servis faktörü hesabı.',
     icon: '⚙️',
     calculatorRoute: '/calculators/gears/',

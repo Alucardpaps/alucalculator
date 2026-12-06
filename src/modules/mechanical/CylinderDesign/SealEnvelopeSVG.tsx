@@ -134,7 +134,7 @@ export function SealEnvelopeSVG({
                         {/* Rod Seal Package Row */}
                         <div className="p-2 rounded bg-[var(--bg-1)] border border-[var(--line)] space-y-1">
                             <div className="flex items-center justify-between">
-                                <span className="text-white font-bold text-[11px] flex items-center gap-1">
+                                <span className="text-[var(--ink)] font-bold text-[11px] flex items-center gap-1">
                                     <span className="w-2.5 h-2.5 rounded-sm bg-[var(--cyan)] inline-block" />
                                     {t12(language, 'Rod Gland Package:', 'Boğaz Paketi (Rod Gland Package):')}
                                 </span>
@@ -142,17 +142,17 @@ export function SealEnvelopeSVG({
                             </div>
                             <div className="grid grid-cols-3 gap-1.5 text-[10px] text-[var(--alu-dim)] pt-0.5">
                                 <div className="p-1 rounded bg-[var(--bg-2)] border border-[var(--line)]">
-                                    <div className="text-white font-bold">{wiperType} {t12(language, 'Wiper', 'Sıyırıcı')}</div>
+                                    <div className="text-[var(--ink)] font-bold">{wiperType} {t12(language, 'Wiper', 'Sıyırıcı')}</div>
                                     <div>PU9401 / {t12(language, 'Metal Case', 'Metal Kafes')}</div>
                                     <div className="text-[var(--cyan)]">{t12(language, 'Dirt Exclusion', 'Dış Toz Önleme')}</div>
                                 </div>
                                 <div className="p-1 rounded bg-[var(--bg-2)] border border-[var(--line)]">
-                                    <div className="text-white font-bold">{rodSealType} {t12(language, 'Asymmetric Seal', 'Asimetrik Keçe')}</div>
+                                    <div className="text-[var(--ink)] font-bold">{rodSealType} {t12(language, 'Asymmetric Seal', 'Asimetrik Keçe')}</div>
                                     <div>PU9401 (400 bar)</div>
                                     <div className="text-[var(--ok)]">{t12(language, 'Dynamic Twin Lip', 'Dinamik Çift Dudak')}</div>
                                 </div>
                                 <div className="p-1 rounded bg-[var(--bg-2)] border border-[var(--line)]">
-                                    <div className="text-white font-bold">K40 {t12(language, 'Guide Strip', 'Yataklama Bandı')}</div>
+                                    <div className="text-[var(--ink)] font-bold">K40 {t12(language, 'Guide Strip', 'Yataklama Bandı')}</div>
                                     <div>POM {t12(language, 'Thermoplastic', 'Termoplastik')}</div>
                                     <div className="text-[var(--warn)]">p_max 40 N/mm²</div>
                                 </div>
@@ -162,7 +162,7 @@ export function SealEnvelopeSVG({
                         {/* Piston Seal Package Row */}
                         <div className="p-2 rounded bg-[var(--bg-1)] border border-[var(--line)] space-y-1">
                             <div className="flex items-center justify-between">
-                                <span className="text-white font-bold text-[11px] flex items-center gap-1">
+                                <span className="text-[var(--ink)] font-bold text-[11px] flex items-center gap-1">
                                     <span className="w-2.5 h-2.5 rounded-sm bg-[var(--warn)] inline-block" />
                                     {t12(language, 'Piston Seal Package:', 'Piston Paketi (Piston Seal Package):')}
                                 </span>
@@ -170,17 +170,17 @@ export function SealEnvelopeSVG({
                             </div>
                             <div className="grid grid-cols-3 gap-1.5 text-[10px] text-[var(--alu-dim)] pt-0.5">
                                 <div className="p-1 rounded bg-[var(--bg-2)] border border-[var(--line)]">
-                                    <div className="text-white font-bold">K16 {t12(language, 'NBR Ring', 'NBR Halka')}</div>
+                                    <div className="text-[var(--ink)] font-bold">K16 {t12(language, 'NBR Ring', 'NBR Halka')}</div>
                                     <div>Elastomer NBR 80</div>
                                     <div className="text-[var(--cyan)]">{t12(language, 'Double-Acting Pressure', 'Çift Yönlü Basınç')}</div>
                                 </div>
                                 <div className="p-1 rounded bg-[var(--bg-2)] border border-[var(--line)]">
-                                    <div className="text-white font-bold">2x {t12(language, 'Backup Ring', 'Destek Halkası')}</div>
+                                    <div className="text-[var(--ink)] font-bold">2x {t12(language, 'Backup Ring', 'Destek Halkası')}</div>
                                     <div>Hytrel / TPE</div>
                                     <div className="text-[var(--ok)]">{t12(language, 'Prevents Gap Extrusion', 'Yarığa Akma Önler')}</div>
                                 </div>
                                 <div className="p-1 rounded bg-[var(--bg-2)] border border-[var(--line)]">
-                                    <div className="text-white font-bold">2x K40 {t12(language, 'Guide Ring', 'Yataklama')}</div>
+                                    <div className="text-[var(--ink)] font-bold">2x K40 {t12(language, 'Guide Ring', 'Yataklama')}</div>
                                     <div>POM {t12(language, 'Glass Filled', 'Cam Elyaf Katkı')}</div>
                                     <div className="text-[var(--warn)]">{t12(language, 'Zero Metal Contact', 'Ters Metal Sürtünme Yok')}</div>
                                 </div>
@@ -362,12 +362,12 @@ export function SealEnvelopeSVG({
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 text-[11px]">
                     <div className="p-2 rounded bg-[var(--bg-1)] border border-[var(--line)]">
                         <div className="text-[var(--alu-dim)]">{t12(language, 'Rod Gland Groove OD (D_1):', 'Boğaz Yuvası Dış Çapı (D_1):')}</div>
-                        <div className="text-white font-bold">Ø{grooveData.rodGrooveOD} mm (H9: +0.062/0)</div>
+                        <div className="text-[var(--ink)] font-bold">Ø{grooveData.rodGrooveOD} mm (H9: +0.062/0)</div>
                         <div className="text-[10px] text-[var(--alu-dim)]">{t12(language, 'Groove Width:', 'Yuva Genişliği:')} {grooveData.rodGrooveWidth} mm (+0.2/0)</div>
                     </div>
                     <div className="p-2 rounded bg-[var(--bg-1)] border border-[var(--line)]">
                         <div className="text-[var(--alu-dim)]">{t12(language, 'Piston Groove ID (d_1):', 'Piston Yuvası İç Çapı (d_1):')}</div>
-                        <div className="text-white font-bold">Ø{grooveData.pistonGrooveID} mm (h9: 0/-0.062)</div>
+                        <div className="text-[var(--ink)] font-bold">Ø{grooveData.pistonGrooveID} mm (h9: 0/-0.062)</div>
                         <div className="text-[10px] text-[var(--alu-dim)]">{t12(language, 'Groove Width:', 'Yuva Genişliği:')} {grooveData.pistonGrooveWidth} mm (+0.2/0)</div>
                     </div>
                     <div className="p-2 rounded bg-[var(--bg-1)] border border-[var(--line)]">

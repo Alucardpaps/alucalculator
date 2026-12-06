@@ -7,6 +7,7 @@
 import { Command } from '../types';
 import { Point, createPlanetaryGearEntity } from '../../kernel/types';
 import { useCadStore } from '../../store/cadStore';
+import { cadPrompt } from '../cadPrompt';
 
 interface PlanetaryParams {
     module: number;
@@ -27,7 +28,7 @@ export class PlanetaryGearTool implements Command {
         this.step = 'CENTER';
         useCadStore.setState({
             commandState: 'AWAITING_POINT',
-            commandPrompt: 'Click for gearbox center:',
+            commandPrompt: cadPrompt('Click for gearbox center:'),
         });
     }
 
@@ -41,7 +42,7 @@ export class PlanetaryGearTool implements Command {
 
         // Transition to placement
         this.step = 'CENTER';
-        const newPrompt = `m=${this.params.module}, sun=${this.params.sunTeeth}, planet=${this.params.planetTeeth} — Click for center:`;
+        const newPrompt = cadPrompt('m={m}, sun={sun}, planet={planet} — Click for center:', { m: this.params.module, sun: this.params.sunTeeth, planet: this.params.planetTeeth });
         const current = useCadStore.getState();
         if (current.commandPrompt !== newPrompt || current.commandState !== 'AWAITING_POINT') {
             useCadStore.setState({
@@ -71,24 +72,24 @@ export class PlanetaryGearTool implements Command {
     onValueInput(value: string): void {
         const num = parseFloat(value);
         if (isNaN(num) || num <= 0) {
-            useCadStore.setState({ commandPrompt: 'Invalid value. Enter a positive number:' });
+            useCadStore.setState({ commandPrompt: cadPrompt('Invalid value. Enter a positive number:') });
             return;
         }
 
         if (this.step === 'MODULE') {
             this.params.module = num;
             this.step = 'SUN_Z';
-            useCadStore.setState({ commandPrompt: `Sun Teeth (current: ${this.params.sunTeeth}):` });
+            useCadStore.setState({ commandPrompt: cadPrompt('Sun Teeth (current: {n}):', { n: this.params.sunTeeth }) });
         } else if (this.step === 'SUN_Z') {
             this.params.sunTeeth = Math.round(num);
             this.step = 'PLANET_Z';
-            useCadStore.setState({ commandPrompt: `Planet Teeth (current: ${this.params.planetTeeth}):` });
+            useCadStore.setState({ commandPrompt: cadPrompt('Planet Teeth (current: {n}):', { n: this.params.planetTeeth }) });
         } else if (this.step === 'PLANET_Z') {
             this.params.planetTeeth = Math.round(num);
             this.step = 'CENTER';
             useCadStore.setState({
                 commandState: 'AWAITING_POINT',
-                commandPrompt: 'Click for gearbox center:',
+                commandPrompt: cadPrompt('Click for gearbox center:'),
             });
         }
     }
@@ -137,7 +138,7 @@ export class PlanetaryGearTool implements Command {
         useCadStore.setState({ 
             previewEntity: null, 
             commandState: 'AWAITING_POINT', 
-            commandPrompt: 'Planetary gearbox created. Click for next or ESC:' 
+            commandPrompt: cadPrompt('Planetary gearbox created. Click for next or ESC:') 
         });
         this.center = null;
     }

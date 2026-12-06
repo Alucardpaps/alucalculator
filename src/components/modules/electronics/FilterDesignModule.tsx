@@ -93,14 +93,6 @@ export default function FilterDesignModule() {
                     </section>
                 </div>
 
-                <div className="p-4 bg-black/20 border-t border-white/5">
-                    <div className="p-4 bg-emerald-500/5 border border-emerald-500/20 rounded-2xl">
-                         <div className="flex items-center gap-2 mb-1">
-                             <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                             <span className="text-[10px] font-black text-emerald-400 uppercase tracking-widest">{t12(language, 'Simulation Stable', 'Simülasyon Kararlı')}</span>
-                         </div>
-                    </div>
-                </div>
             </div>
 
             {/* MAIN WORKSPACE: Analytics */}
@@ -152,7 +144,7 @@ export default function FilterDesignModule() {
                                  <line x1="250" y1="0" x2="250" y2="200" stroke="#ef4444" strokeWidth="1" strokeDasharray="4 4" strokeOpacity="0.5" />
                              </svg>
                              
-                             <div className="flex justify-between mt-4 text-[8px] font-black text-slate-700 uppercase tracking-widest">
+                             <div className="flex justify-between mt-4 text-[9px] font-black text-slate-700 uppercase tracking-widest">
                                  <span>10 Hz</span>
                                  <span>100 Hz</span>
                                  <span>1 kHz</span>
@@ -224,7 +216,7 @@ function ParameterInput({ label, value, unit, color, onChange, min, max, step = 
         <div className="space-y-3 group">
             <div className="flex justify-between items-center px-1">
                 <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">{label}</span>
-                <div className="text-[11px] font-mono font-black text-white">{value.toLocaleString()} <span className="text-[8px] opacity-40">{unit}</span></div>
+                <div className="text-[11px] font-mono font-black text-white">{value.toLocaleString()} <span className="text-[9px] opacity-40">{unit}</span></div>
             </div>
             <input 
                 type="range" 

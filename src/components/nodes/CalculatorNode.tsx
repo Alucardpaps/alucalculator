@@ -212,11 +212,11 @@ const CalculatorNode: React.FC<NodeProps<CalculatorNodeData>> = ({
                             width: 20,
                             height: 20,
                             background: 'var(--bg-0)',
-                            border: '2px solid #00e5ff',
+                            border: '2px solid var(--cyan)',
                             borderRadius: '4px', // Technical box instead of circle
                             cursor: 'crosshair',
                             zIndex: 20,
-                            boxShadow: '0 0 12px rgba(0,229,255,0.6), inset 0 0 8px rgba(0,229,255,0.4)',
+                            boxShadow: 'var(--shadow-2)',
                         }}
                     />
                     {/* Label Badge */}
@@ -253,11 +253,11 @@ const CalculatorNode: React.FC<NodeProps<CalculatorNodeData>> = ({
                             width: 20,
                             height: 20,
                             background: 'var(--bg-0)',
-                            border: '2px solid #10b981', // Emerald for outputs
+                            border: '2px solid var(--ok)', // outputs
                             borderRadius: '4px',
                             cursor: 'crosshair',
                             zIndex: 20,
-                            boxShadow: '0 0 12px rgba(16,185,129,0.6), inset 0 0 8px rgba(16,185,129,0.4)',
+                            boxShadow: 'var(--shadow-2)',
                         }}
                     />
                     {/* Label Badge with Value */}
@@ -279,7 +279,7 @@ const CalculatorNode: React.FC<NodeProps<CalculatorNodeData>> = ({
                             )}
                         </div>
                         {/* Variable Name Hint */}
-                        <div className="absolute top-full right-0 mt-1 text-[8px] text-[var(--ok)]/40 font-mono tracking-widest uppercase px-1">
+                        <div className="absolute top-full right-0 mt-1 text-[9px] text-[var(--ok)]/40 font-mono tracking-widest uppercase px-1">
                             ${schema.metadata.title.replace(/\s+/g, '')}.{h.key}
                         </div>
                     </div>

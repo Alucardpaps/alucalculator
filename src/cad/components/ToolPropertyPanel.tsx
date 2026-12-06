@@ -8,9 +8,11 @@
  */
 
 import React, { useState, useCallback, useEffect } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useCadStore } from '../store/cadStore';
 import { commandProcessor } from '../commands/CommandProcessor';
 import { useI18nStore } from '@/store/i18nStore';
+import { t12f } from '@/locales/t12';
 import { trCad } from './cadPanelI18n';
 import {
     Check, X, RotateCcw, ChevronDown, ChevronRight,
@@ -1029,7 +1031,7 @@ const TOOL_SCHEMAS: Record<string, ToolSchema> = {
 // ═══════════════════════════════════════════════════════════════
 
 export function ToolPropertyPanel() {
-    const { activeCommand, commandPrompt } = useCadStore();
+    const { activeCommand, commandPrompt } = useCadStore(useShallow((s) => ({ activeCommand: s.activeCommand, commandPrompt: s.commandPrompt })));
     const { language } = useI18nStore();
     const [values, setValues] = useState<Record<string, any>>({});
     const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
@@ -1479,7 +1481,7 @@ export function ToolPropertyPanel() {
             const count = useCadStore.getState().ungroupSelectedEntities();
             useCadStore.setState({
                 commandPrompt: count > 0 
-                    ? trCad(`✅ ${count} entities ungrouped.`, language)
+                    ? t12f(language, '✅ {count} entities ungrouped.', '✅ {count} nesnenin grubu çözüldü.', { count })
                     : trCad('Selected entities are not in a group.', language)
             });
             cmd.cancel();
@@ -1487,7 +1489,7 @@ export function ToolPropertyPanel() {
             const count = useCadStore.getState().explodeSelectedEntities();
             useCadStore.setState({
                 commandPrompt: count > 0 
-                    ? trCad(`✅ ${count} compound entities exploded into line segments.`, language)
+                    ? t12f(language, '✅ {count} compound entities exploded into line segments.', '✅ {count} bileşik nesne çizgi parçalarına ayrıştırıldı.', { count })
                     : trCad('No objects found to explode.', language)
             });
             cmd.cancel();
@@ -1722,7 +1724,7 @@ export function ToolPropertyPanel() {
                 </div>
 
                 {/* Color Legend Bar */}
-                <div className="px-2.5 py-1 bg-black/60 border-b border-white/5 flex items-center justify-between text-[8px] font-mono select-none">
+                <div className="px-2.5 py-1 bg-black/60 border-b border-white/5 flex items-center justify-between text-[9px] font-mono select-none">
                     <span className="flex items-center gap-1 text-cyan-400">
                         <span className="w-1.5 h-1.5 rounded-full bg-[var(--cyan)] " />
                         {trCad('Shape', language)}
@@ -1845,7 +1847,7 @@ function FieldRenderer({ field, value, onChange, language }: {
                             step={field.step || 1}
                             className="w-[70px] px-2 py-1 text-[10px] font-mono text-right bg-black/40 border border-white/10 rounded-md text-cyan-300 focus:border-cyan-500/50 focus:outline-none focus:ring-1 focus:ring-cyan-500/20 transition-all"
                         />
-                        {field.unit && <span className="text-[8px] text-slate-600 font-mono w-5">{field.unit}</span>}
+                        {field.unit && <span className="text-[9px] text-slate-600 font-mono w-5">{field.unit}</span>}
                     </div>
                 </div>
             );

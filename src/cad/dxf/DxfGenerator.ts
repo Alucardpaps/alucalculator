@@ -147,6 +147,8 @@ class Out {
     g(code: number, value: string | number) {
         this.buf.push(String(code), typeof value === 'number' ? (Number.isInteger(value) && !isFloatCode(code) ? String(value) : num(value)) : value);
     }
+    /** Append another buffer. A loop, not push(...src): a spread of 100k+ group codes overflows the call stack. */
+    append(src: readonly string[]) { for (let i = 0; i < src.length; i++) this.buf.push(src[i]); }
     toString() { return this.buf.join(N) + N; }
 }
 
@@ -329,7 +331,7 @@ class DxfDocument {
                     this.writeSolid(p.points, layer, color, o, owner);
                     break;
                 }
-                this.writePolyline(p.points, p.bulges, p.closed, layer, color, o, owner, extra);
+                this.writePolyline(p.points, p.bulges, p.closed, layer, color, o, owner, extra, p.width);
                 break;
             }
             case 'spline': {
@@ -389,14 +391,14 @@ class DxfDocument {
         }
     }
 
-    private writePolyline(points: Point[], bulges: number[] | undefined, closed: boolean, layer: string, color: number, o: Out, owner: string, extra?: { lineweight?: number }) {
+    private writePolyline(points: Point[], bulges: number[] | undefined, closed: boolean, layer: string, color: number, o: Out, owner: string, extra?: { lineweight?: number }, width = 0) {
         const k = this.k;
         if (this.r2000) {
             this.head(o, 'LWPOLYLINE', layer, color, owner, extra);
             o.g(100, 'AcDbPolyline');
             o.g(90, points.length);
             o.g(70, closed ? 1 : 0);
-            o.g(43, 0);
+            o.g(43, width * k);
             points.forEach((v, i) => {
                 o.g(10, v.x * k);
                 o.g(20, v.y * k);
@@ -409,6 +411,7 @@ class DxfDocument {
             o.g(66, 1);
             o.g(10, 0); o.g(20, 0); o.g(30, 0);
             o.g(70, closed ? 1 : 0);
+            if (width > 0) { o.g(40, width * k); o.g(41, width * k); }
             points.forEach((v, i) => {
                 o.g(0, 'VERTEX');
                 o.g(8, layer);
@@ -581,11 +584,11 @@ class DxfDocument {
         if (this.r2000) {
             out.g(0, 'SECTION'); out.g(2, 'CLASSES'); out.g(0, 'ENDSEC');
         }
-        out.buf.push(...tables.buf, ...blocks.buf);
+        out.append(tables.buf); out.append(blocks.buf);
         out.g(0, 'SECTION'); out.g(2, 'ENTITIES');
-        out.buf.push(...this.entities.buf);
+        out.append(this.entities.buf);
         out.g(0, 'ENDSEC');
-        out.buf.push(...objects.buf);
+        out.append(objects.buf);
         out.g(0, 'EOF');
         return out.toString();
     }
@@ -772,7 +775,7 @@ class DxfDocument {
         }
         for (const b of this.dimBlocks) {
             begin(b.handle, b.recordHandle, b.name, 1);
-            o.buf.push(...b.body.buf);
+            o.append(b.body.buf);
             end(b.endHandle, b.recordHandle);
         }
         o.g(0, 'ENDSEC');
@@ -838,6 +841,6 @@ export function generateDXF(entities: CadEntity[], layers: Layer[] = [], options
 /** Bounding box (mm) of what `generateDXF` would write — used by the export dialog. */
 export function drawingExtents(entities: CadEntity[]): { minX: number; minY: number; maxX: number; maxY: number } | null {
     const prims: Primitive[] = [];
-    for (const e of entities) if (e.isVisible !== false) prims.push(...geometryPrimitives(e.geometry));
+    for (const e of entities) if (e.isVisible !== false) for (const p of geometryPrimitives(e.geometry)) prims.push(p);
     return primitiveBounds(prims);
 }

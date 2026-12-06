@@ -7,7 +7,7 @@
 
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
     useCylinderDesignStore, 
     CYLINDER_PRESETS,
@@ -18,9 +18,11 @@ import {
     CylinderFlowUnit
 } from './store';
 import { useI18nStore } from '@/store/i18nStore';
+import PartDrawingsPanel, { partSheetInputFromResult } from './PartDrawingsPanel';
+import { findIso6020Bore } from '@/data/mechanical/hydraulicCylinderSeries';
 import { useGlobalPrecision, formatEngineeringValue } from '@/components/calculator-kit/precisionUtils';
 import { 
-    ISO_3320_BORES, 
+    boreOptionsFor,
     CylinderFluidMedium, 
     CylinderMountingStyle,
     BarrelConnectionStyle,
@@ -37,6 +39,12 @@ import { SealEnvelopeSVG } from './SealEnvelopeSVG';
 import { ManufacturingPassportCard } from './ManufacturingPassportCard';
 import { CylinderReportModal } from './CylinderReportModal';
 import { CrossModuleBridge } from '@/system/crossModuleBridge';
+import { startCylinderBusSync, cylinderBusValues, linkCylinderTo3D, linkCylinderRodToShaft } from './busAdapter';
+import { registerPageContext } from '@/lib/ai/copilotEngine';
+import { ROD_TO_SHAFT_KEY, rodInputFromCylinder, rodShaftSegments } from '@/system/cylinderSolids';
+import { PneumaticCircuitPanels } from '@/components/modules/mechanical/paketC/PneumaticCircuitPanels';
+import { findPneumaticSize } from '@/data/mechanical/pneumaticCylinderSeries';
+import { calculatePneumaticValve } from '@/lib/calculations/fluidPowerSizing';
 import { 
     Box, 
     ShieldCheck, 
@@ -310,7 +318,27 @@ export default function CylinderDesignModule() {
     };
 
     const isPneumatic = fluidMedium === 'pneumatic_air';
-    const currentBoreOption = ISO_3320_BORES.find(b => b.boreD === boreDiameterD) ?? ISO_3320_BORES[5];
+    const boreOptions = boreOptionsFor(fluidMedium, cylinderConstruction);
+    const partSheetInput = useMemo(
+        () => (result ? partSheetInputFromResult(result, { medium: fluidMedium, bore: boreDiameterD, rod: rodDiameterD, stroke: strokeS, pressure: operatingPressureBar, pistonSeal: pistonSealType }) : null),
+        [result, fluidMedium, boreDiameterD, rodDiameterD, strokeS, operatingPressureBar, pistonSealType],
+    );
+    // Pneumatic mode: air-cushion and valve/hose sizing for the ISO 15552 size of the chosen bore.
+    const pneuSize = isPneumatic ? findPneumaticSize('iso15552', boreDiameterD) : undefined;
+    const pneuCircuit = useMemo(() => {
+        if (!pneuSize || !result) return null;
+        const v = result.pushSpeedMPerSec * 1000; // mm/s
+        const A = (Math.PI * boreDiameterD * boreDiameterD) / 4;
+        const flow = (A * v * ((operatingPressureBar + 1.013) / 1.013) * 60) / 1e6; // NL/min
+        let C = 1;
+        try {
+            if (flow > 0 && operatingPressureBar > 1) {
+                C = calculatePneumaticValve({ flow_nl_min: flow, upstream_bar: operatingPressureBar, downstream_bar: operatingPressureBar - 1, criticalRatio_b: 0.3 }).result.sonicConductance;
+            }
+        } catch { /* keep the default */ }
+        return { v, flow, C, time: v > 0 ? strokeS / v : 1 };
+    }, [pneuSize, result, boreDiameterD, operatingPressureBar, strokeS]);
+    const currentBoreOption = boreOptions.find(b => b.boreD === boreDiameterD) ?? boreOptions[Math.min(5, boreOptions.length - 1)];
     const selectedPart = result?.billOfMaterials.find(p => p.partNumber === selectedPartNumber) ?? null;
 
     // BOM search & category state
@@ -363,6 +391,16 @@ export default function CylinderDesignModule() {
         document.body.removeChild(link);
     };
 
+    // parameter bus: publish the solved cylinder; give AeGiS the live values
+    useEffect(() => {
+        const stop = startCylinderBusSync(useCylinderDesignStore);
+        const off = registerPageContext(() => {
+            const v = cylinderBusValues(useCylinderDesignStore.getState());
+            return v ? `CYLINDER (/cylinders, ISO 6020-2): bore Ø${v.D} mm, rod Ø${v.d} mm, stroke ${v.stroke} mm, p=${v.pMPa} MPa, push ${Math.round(v.pushN)} N, pull ${Math.round(v.pullN)} N, buckling SF ${v.bucklingSF.toFixed(2)}, tube SF ${v.tubeSF.toFixed(2)}` : null;
+        });
+        return () => { stop(); off(); };
+    }, []);
+
     // Check URL preset param
     useEffect(() => {
         if (typeof window !== 'undefined') {
@@ -393,25 +431,31 @@ export default function CylinderDesignModule() {
     }, [isPlaying, stepAnimation]);
 
     // Handle 3D CAD export
+    // Open the piston rod in Shaft Design (/shafts) with the same segments the 3D export builds.
+    const handleOpenRodInShafts = () => {
+        if (!result) return;
+        linkCylinderRodToShaft();
+        const rodInput = rodInputFromCylinder({
+            rodD: rodDiameterD, strokeS, pistonLen: result.pistonLengthMm, glandLen: result.glandLengthMm,
+            cushionLen: result.cushionLengthMm || Math.max(20, Math.round(boreDiameterD * 0.35)), rearCushion: hasCushioningRear,
+            rodEnd: rodEndType, rodEndThread: result.rodEndThread,
+        });
+        const segments = rodShaftSegments(rodInput);
+        try {
+            sessionStorage.setItem(ROD_TO_SHAFT_KEY, JSON.stringify({ segments, name: `Piston rod Ø${rodDiameterD} f7`, t: Date.now() }));
+        } catch { /* private mode: the page opens with its defaults */ }
+        window.location.href = '/shafts/';
+    };
+
     const handleExportTo3D = () => {
         if (!result) return;
+        linkCylinderTo3D();
+        // Real data, no bore-band guesses: tie-rod Ø and square head E from the ISO 6020-2 table
+        // (Atos B137; the old list had bore 40 → E 65, the table says 63).
+        const iso6020 = fluidMedium !== 'pneumatic_air' ? findIso6020Bore(boreDiameterD) : undefined;
         const mMatch = result.tieRodSize ? result.tieRodSize.match(/M(\d+)/i) : null;
-        const tieDia = mMatch 
-            ? parseInt(mMatch[1], 10)
-            : (boreDiameterD >= 100 ? 20 : boreDiameterD >= 80 ? 16 : 12);
-
-        const iso6020SquareE = boreDiameterD <= 25 ? 40
-            : boreDiameterD <= 32 ? 45
-            : boreDiameterD <= 40 ? 65
-            : boreDiameterD <= 50 ? 75
-            : boreDiameterD <= 63 ? 90
-            : boreDiameterD <= 80 ? 115
-            : boreDiameterD <= 100 ? 130
-            : boreDiameterD <= 125 ? 165
-            : boreDiameterD <= 160 ? 205
-            : 245;
-
-        const squareE = Math.max(iso6020SquareE, Math.round(result.tubeOuterDiaDo + tieDia * 2 + 18));
+        const tieDia = iso6020 ? iso6020.tieRod_mm : mMatch ? parseInt(mMatch[1], 10) : 12;
+        const squareE = iso6020 ? iso6020.e_mm : Math.round(result.tubeOuterDiaDo + tieDia * 2 + 18);
 
         CrossModuleBridge.exportCylinderTo3D({
             boreD: boreDiameterD,
@@ -454,6 +498,7 @@ export default function CylinderDesignModule() {
             flangeThicknessMm: result.flangeThicknessMm,
             footOffsetMm: result.footOffsetMm,
             pistonSealType,
+            pneumatic: fluidMedium === 'pneumatic_air',
             rodSealType,
             wiperType,
             hasCushioningFront,
@@ -530,7 +575,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                     </div>
                     <div>
                         <div className="flex items-center gap-2">
-                            <h1 className="text-xs font-bold text-white tracking-wide uppercase font-mono">
+                            <h1 className="text-xs font-bold text-[var(--ink)] tracking-wide uppercase font-mono">
                                 {t12(language, 'Hydraulic & Pneumatic Cylinder 1:1 Design', 'Hidrolik & Pnömatik Silindir 1:1 Tasarımı')}
                             </h1>
                             <span className="text-[9px] px-1.5 py-0.5 rounded bg-[var(--cyan)]/20 text-[var(--cyan)] font-mono">
@@ -580,7 +625,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                             <div className="w-[1px] h-3 bg-[var(--line)]" />
                             <div>
                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Tube t:', 'Boru t:')} </span>
-                                <span className="text-white font-bold">
+                                <span className="text-[var(--ink)] font-bold">
                                     {formatEngineeringValue(cylinderUnitConverters.linear.fromBase(result.tubeWallThicknessT, linearUnit), precision, true)} {linearUnit}
                                 </span>
                             </div>
@@ -598,7 +643,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                         (sys === 'si' && pressureUnit === 'MPa' && linearUnit === 'mm') ||
                                         (sys === 'imperial' && pressureUnit === 'psi' && linearUnit === 'in')
                                             ? 'bg-[var(--cyan)]/25 text-[var(--cyan)] '
-                                            : 'text-[var(--alu-dim)] hover:text-white'
+                                            : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
                                     }`}
                                     title={sys === 'metric' ? 'Metric System (bar, mm, kN, L/min)' : sys === 'si' ? 'SI Units (MPa, mm, kN, L/min)' : 'US Customary / Imperial (psi, in, lbf, gpm)'}
                                 >
@@ -615,7 +660,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                 className={`px-2 py-0.5 rounded transition-colors flex items-center gap-1 font-bold cursor-pointer ${
                                     sidebarOpen && viewMode === 'split'
                                         ? 'bg-[var(--cyan)]/20 text-[var(--cyan)] '
-                                        : 'text-[var(--alu-dim)] hover:text-white'
+                                        : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
                                 }`}
                                 title={t12(language, 'Split View (Inputs + Workspace)', 'Bölünmüş Görünüm (Parametreler + Çalışma Alanı)')}
                             >
@@ -628,7 +673,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                 className={`px-2 py-0.5 rounded transition-colors flex items-center gap-1 font-bold cursor-pointer ${
                                     !sidebarOpen && activeTab === 'cutaway'
                                         ? 'bg-[var(--cyan)]/20 text-[var(--cyan)] '
-                                        : 'text-[var(--alu-dim)] hover:text-white'
+                                        : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
                                 }`}
                                 title={t12(language, 'Full Screen 1:1 CAD Technical Drawing', 'Tam Ekran 1:1 CAD Çizimi')}
                             >
@@ -644,7 +689,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                             className={`p-1.5 rounded border text-xs font-mono flex items-center gap-1 transition-colors cursor-pointer ${
                                 sidebarOpen 
                                     ? 'bg-[var(--cyan)]/15 border-[var(--cyan)]/40 text-[var(--cyan)]' 
-                                    : 'bg-[var(--bg-2)] border-[var(--line)] text-[var(--alu-dim)] hover:text-white'
+                                    : 'bg-[var(--bg-2)] border-[var(--line)] text-[var(--alu-dim)] hover:text-[var(--ink)]'
                             }`}
                             title={sidebarOpen ? t12(language, 'Collapse Parameters Panel', 'Parametre Panelini Gizle') : t12(language, 'Expand Parameters Panel', 'Parametre Panelini Göster')}
                         >
@@ -654,16 +699,25 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                         {/* 3D CAD Studio Export Button */}
                         <button
                             onClick={handleExportTo3D}
-                            className="px-2.5 py-1 rounded bg-[var(--cyan)] text-black hover:bg-[var(--cyan)]/90 font-mono font-bold text-xs flex items-center gap-1.5 transition-all "
+                            className="px-2.5 py-1 rounded bg-[var(--cyan)] text-[var(--accent-ink)] hover:bg-[var(--cyan)]/90 font-mono font-bold text-xs flex items-center gap-1.5 transition-all "
                         >
                             <Sparkles size={13} />
                             <span className="hidden md:inline">{exportSuccess ? t12(language, 'Exported!', '3D CAD Açıldı!') : t12(language, '3D CAD Studio', '3D CAD Studio')}</span>
                         </button>
 
+                        {/* Piston rod → Shaft Design */}
+                        <button
+                            onClick={handleOpenRodInShafts}
+                            className="px-2 py-1 rounded bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-xs font-mono text-[var(--cyan)] hover:text-[var(--ink)] flex items-center gap-1.5 transition-colors"
+                            title={t12(language, 'Open the piston rod in Shaft Design', 'Piston milini Mil Tasarımı modülünde aç')}
+                        >
+                            <span className="font-bold">{t12(language, 'Rod → Shaft', 'Mil → Mil Tasarımı')}</span>
+                        </button>
+
                         {/* Technical Report & Datasheet Modal Button */}
                         <button
                             onClick={() => setIsReportModalOpen(true)}
-                            className="px-2 py-1 rounded bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-xs font-mono text-[var(--cyan)] hover:text-white flex items-center gap-1.5 transition-colors"
+                            className="px-2 py-1 rounded bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-xs font-mono text-[var(--cyan)] hover:text-[var(--ink)] flex items-center gap-1.5 transition-colors"
                             title={t12(language, 'Open Engineering Calculation Passport & Datasheet', 'Mühendislik Hesaplama Pasaportu & Teknik Veri Sayfası')}
                         >
                             <FileText size={13} className="text-[var(--cyan)]" />
@@ -693,8 +747,11 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                             <select
                                 value={presetId ?? ''}
                                 onChange={(e) => loadPreset(e.target.value)}
-                                className="w-full h-8 px-2.5 py-0 rounded bg-[var(--bg-0)] border border-[var(--line)] text-xs text-white font-mono font-bold cursor-pointer hover:border-[var(--cyan)]/60 transition-colors"
+                                className="w-full h-8 px-2.5 py-0 rounded bg-[var(--bg-0)] border border-[var(--line)] text-xs text-[var(--ink)] font-mono font-bold cursor-pointer hover:border-[var(--cyan)]/60 transition-colors"
                             >
+                                {!CYLINDER_PRESETS.some((p) => p.id === presetId) && (
+                                    <option value={presetId ?? 'custom'}>{t12(language, 'Custom design', 'Özel tasarım')}</option>
+                                )}
                                 {CYLINDER_PRESETS.map((p) => (
                                     <option key={p.id} value={p.id}>
                                         {t12(language, p.titleEn, p.titleTr)}
@@ -732,8 +789,8 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             onClick={() => setFluidMedium('hydraulic_mineral_oil')}
                                             className={`py-1.5 px-2 rounded text-[11px] font-mono font-bold flex items-center justify-center gap-1.5 border transition-all ${
                                                 !isPneumatic 
-                                                    ? 'bg-[var(--cyan)]/20 border-[var(--cyan)] text-white' 
-                                                    : 'bg-[var(--bg-0)] border-[var(--line)] text-[var(--alu-dim)] hover:text-white'
+                                                    ? 'bg-[var(--cyan)]/20 border-[var(--cyan)] text-[var(--ink)]' 
+                                                    : 'bg-[var(--bg-0)] border-[var(--line)] text-[var(--alu-dim)] hover:text-[var(--ink)]'
                                             }`}
                                         >
                                             <Droplets size={12} className="text-[var(--cyan)]" />
@@ -743,8 +800,8 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             onClick={() => setFluidMedium('pneumatic_air')}
                                             className={`py-1.5 px-2 rounded text-[11px] font-mono font-bold flex items-center justify-center gap-1.5 border transition-all ${
                                                 isPneumatic 
-                                                    ? 'bg-[var(--cyan)]/20 border-[var(--cyan)] text-white' 
-                                                    : 'bg-[var(--bg-0)] border-[var(--line)] text-[var(--alu-dim)] hover:text-white'
+                                                    ? 'bg-[var(--cyan)]/20 border-[var(--cyan)] text-[var(--ink)]' 
+                                                    : 'bg-[var(--bg-0)] border-[var(--line)] text-[var(--alu-dim)] hover:text-[var(--ink)]'
                                             }`}
                                         >
                                             <Wind size={12} className="text-[var(--cyan)]" />
@@ -768,7 +825,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                             className={`px-1 py-0.2 text-[8px] font-mono rounded font-bold transition-all cursor-pointer ${
                                                                 pressureUnit === u 
                                                                     ? 'bg-[var(--cyan)]/30 text-[var(--cyan)] ' 
-                                                                    : 'text-[var(--alu-dim)] hover:text-white'
+                                                                    : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
                                                             }`}
                                                         >
                                                             {u}
@@ -831,7 +888,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                             className={`px-1 py-0.2 text-[8px] font-mono rounded font-bold transition-all cursor-pointer ${
                                                                 flowUnit === u 
                                                                     ? 'bg-[var(--cyan)]/30 text-[var(--cyan)] ' 
-                                                                    : 'text-[var(--alu-dim)] hover:text-white'
+                                                                    : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
                                                             }`}
                                                         >
                                                             {u}
@@ -849,7 +906,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                         const baseLpm = cylinderUnitConverters.flow.toBase(Number(e.target.value), flowUnit);
                                                         setPumpFlowRate(Math.max(0.1, Math.round(baseLpm * 10) / 10));
                                                     }}
-                                                    className="w-full h-8 px-2.5 rounded bg-[var(--bg-0)] border border-[var(--line)] text-xs text-white font-mono font-bold"
+                                                    className="w-full h-8 px-2.5 rounded bg-[var(--bg-0)] border border-[var(--line)] text-xs text-[var(--ink)] font-mono font-bold"
                                                 />
                                                 <span className="absolute right-2 text-[10px] text-[var(--alu-dim)] font-mono pointer-events-none">{flowUnit}</span>
                                             </div>
@@ -901,11 +958,11 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             <select
                                                 value={boreDiameterD}
                                                 onChange={(e) => setBoreDiameter(Number(e.target.value))}
-                                                className="w-full h-8 px-2 py-0 rounded bg-[var(--bg-0)] border border-[var(--line)] text-xs text-white font-mono font-bold"
+                                                className="w-full h-8 px-2 py-0 rounded bg-[var(--bg-0)] border border-[var(--line)] text-xs text-[var(--ink)] font-mono font-bold"
                                             >
-                                                {ISO_3320_BORES.map((b) => (
+                                                {boreOptions.map((b) => (
                                                     <option key={b.boreD} value={b.boreD}>
-                                                        Ø{b.boreD} mm (OD: {b.recommendedTubeOD})
+                                                        {isPneumatic ? `Ø${b.boreD} mm (ISO 15552)` : `Ø${b.boreD} mm (OD: ${b.recommendedTubeOD})`}
                                                     </option>
                                                 ))}
                                             </select>
@@ -923,7 +980,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             >
                                                 {currentBoreOption.standardRods.map((rd) => (
                                                     <option key={rd} value={rd}>
-                                                        Ø{rd} mm (DIN 24338)
+                                                        Ø{rd} mm ({isPneumatic ? 'ISO 15552' : cylinderConstruction === 'tie_rod_iso6020_2' ? 'ISO 6020-2' : 'DIN 24338'})
                                                     </option>
                                                 ))}
                                                 {!currentBoreOption.standardRods.includes(rodDiameterD) && (
@@ -956,7 +1013,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                         className={`px-1.5 py-0.5 text-[8.5px] font-mono rounded font-bold transition-all cursor-pointer ${
                                                             linearUnit === u 
                                                                 ? 'bg-[var(--cyan)]/30 text-[var(--cyan)] ' 
-                                                                : 'text-[var(--alu-dim)] hover:text-white'
+                                                                : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
                                                         }`}
                                                     >
                                                         {u}
@@ -971,7 +1028,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                     const delta = linearUnit === 'in' ? 25.4 : 50;
                                                     setStroke(Math.max(10, Math.round(strokeS - delta)));
                                                 }}
-                                                className="w-8 h-8 rounded bg-[var(--bg-0)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-xs text-[var(--alu-dim)] hover:text-white flex items-center justify-center font-bold cursor-pointer shrink-0"
+                                                className="w-8 h-8 rounded bg-[var(--bg-0)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-xs text-[var(--alu-dim)] hover:text-[var(--ink)] flex items-center justify-center font-bold cursor-pointer shrink-0"
                                                 title={linearUnit === 'in' ? '-1 in' : '-50 mm'}
                                             >
                                                 -
@@ -985,7 +1042,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                     const baseMm = cylinderUnitConverters.linear.toBase(Number(e.target.value), linearUnit);
                                                     setStroke(Math.max(10, Math.round(baseMm)));
                                                 }}
-                                                className="flex-1 min-w-0 h-8 px-2 rounded bg-[var(--bg-0)] border border-[var(--line)] text-xs text-white font-mono font-bold text-center"
+                                                className="flex-1 min-w-0 h-8 px-2 rounded bg-[var(--bg-0)] border border-[var(--line)] text-xs text-[var(--ink)] font-mono font-bold text-center"
                                             />
                                             <button
                                                 type="button"
@@ -993,7 +1050,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                     const delta = linearUnit === 'in' ? 25.4 : 50;
                                                     setStroke(Math.min(4000, Math.round(strokeS + delta)));
                                                 }}
-                                                className="w-8 h-8 rounded bg-[var(--bg-0)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-xs text-[var(--alu-dim)] hover:text-white flex items-center justify-center font-bold cursor-pointer shrink-0"
+                                                className="w-8 h-8 rounded bg-[var(--bg-0)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-xs text-[var(--alu-dim)] hover:text-[var(--ink)] flex items-center justify-center font-bold cursor-pointer shrink-0"
                                                 title={linearUnit === 'in' ? '+1 in' : '+50 mm'}
                                             >
                                                 +
@@ -1016,7 +1073,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                 max={50000}
                                                 value={movingMassKg}
                                                 onChange={(e) => setMovingMass(Math.max(0, Number(e.target.value)))}
-                                                className="w-full h-8 px-3 pr-10 rounded bg-[var(--bg-0)] border border-[var(--line)] text-xs text-white font-mono font-bold"
+                                                className="w-full h-8 px-3 pr-10 rounded bg-[var(--bg-0)] border border-[var(--line)] text-xs text-[var(--ink)] font-mono font-bold"
                                             />
                                             <span className="absolute right-3 text-[10px] text-[var(--alu-dim)] font-mono pointer-events-none font-bold">kg</span>
                                         </div>
@@ -1096,7 +1153,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             <select
                                                 value={flangeBoltGrade}
                                                 onChange={(e) => setFlangeBoltGrade(e.target.value as '8.8' | '10.9' | '12.9')}
-                                                className="w-full px-1.5 py-1 rounded bg-[var(--bg-1)] border border-[var(--line)] text-xs text-white font-mono"
+                                                className="w-full px-1.5 py-1 rounded bg-[var(--bg-1)] border border-[var(--line)] text-xs text-[var(--ink)] font-mono"
                                             >
                                                 <option value="8.8">{t12(language, 'DIN 912 Grade 8.8 (Sp = 640 MPa)', 'DIN 912 Kalite 8.8 (Sp = 640 MPa)')}</option>
                                                 <option value="10.9">{t12(language, 'DIN 912 Grade 10.9 (Sp = 900 MPa - Standard)', 'DIN 912 Kalite 10.9 (Sp = 900 MPa - Standart)')}</option>
@@ -1113,7 +1170,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                         <select
                                             value={mountingStyle}
                                             onChange={(e) => setMountingStyle(e.target.value as CylinderMountingStyle)}
-                                            className="w-full px-2 py-1 rounded bg-[var(--bg-0)] border border-[var(--line)] text-[11px] text-white font-mono"
+                                            className="w-full px-2 py-1 rounded bg-[var(--bg-0)] border border-[var(--line)] text-[11px] text-[var(--ink)] font-mono"
                                         >
                                             <option value="cap_spherical_eye_mp5">{t12(language, 'ISO MP5 - Cap Spherical Eye (GE..ES, nu=1.0)', 'ISO MP5 - Arka Oynak Rulmanlı Göz (GE..ES, nu=1.0)')}</option>
                                             <option value="cap_clevis_mp1">{t12(language, 'ISO MP1 - Cap Clevis / Pin (nu=1.0)', 'ISO MP1 - Arka Dişi Çatal / Pim (nu=1.0)')}</option>
@@ -1144,7 +1201,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                     max={strokeS + 200}
                                                     value={trunnionPositionMm || Math.round((strokeS + 100) / 2)}
                                                     onChange={(e) => setTrunnionPosition(Math.max(20, Number(e.target.value)))}
-                                                    className="w-full px-2 py-1 rounded bg-[var(--bg-1)] border border-[var(--line)] text-xs text-white font-mono font-bold"
+                                                    className="w-full px-2 py-1 rounded bg-[var(--bg-1)] border border-[var(--line)] text-xs text-[var(--ink)] font-mono font-bold"
                                                 />
                                                 <span className="text-[10px] text-[var(--alu-dim)] font-mono shrink-0">
                                                     Lk: {result?.bucklingLengthLkMm ?? 0}mm
@@ -1184,7 +1241,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             <select
                                                 value={rodEndType}
                                                 onChange={(e) => setRodEndType(e.target.value as RodEndType)}
-                                                className="w-full px-1.5 py-1 rounded bg-[var(--bg-0)] border border-[var(--line)] text-[10px] text-white font-mono"
+                                                className="w-full px-1.5 py-1 rounded bg-[var(--bg-0)] border border-[var(--line)] text-[10px] text-[var(--ink)] font-mono"
                                             >
                                                 <option value="spherical_rod_eye_ap4">{t12(language, 'ISO AP4 Spherical Rod Eye', 'ISO AP4 Oynak Mafsal')}</option>
                                                 <option value="rod_clevis_ap2">{t12(language, 'ISO AP2 Rod Clevis', 'ISO AP2 Çatal Uç')}</option>
@@ -1201,7 +1258,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             <select
                                                 value={rodMaterialId}
                                                 onChange={(e) => setRodMaterial(e.target.value as any)}
-                                                className="w-full px-1.5 py-1 rounded bg-[var(--bg-0)] border border-[var(--line)] text-[10px] text-white font-mono"
+                                                className="w-full px-1.5 py-1 rounded bg-[var(--bg-0)] border border-[var(--line)] text-[10px] text-[var(--ink)] font-mono"
                                             >
                                                 <option value="20mnv6_chrome">20MnV6 (460 MPa)</option>
                                                 <option value="c45_chrome">C45 {t12(language, 'Chrome Plated', 'Kromlu')} (340 MPa)</option>
@@ -1237,6 +1294,11 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
 
                             {openSections.sealing && (
                                 <div className="p-2.5 space-y-2">
+                                    {isPneumatic ? (
+                                        <p className="text-[10px] leading-relaxed text-[var(--alu-dim)] font-mono">
+                                            {t12(language, 'Pneumatic: piston and rod seals follow the cylinder maker. No housing table is available here, so seal grooves are not drawn to scale. Air cushioning and valve sizing are on the Cushioning tab.', 'Pnömatik: piston ve mil keçeleri silindir üreticisine göre seçilir. Burada yuva tablosu yok, bu yüzden keçe kanalları ölçekli çizilmez. Hava yastıklama ve valf boyutlandırma Yastıklama sekmesinde.')}
+                                        </p>
+                                    ) : (
                                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                                         <div>
                                             <label className="text-[9px] text-[var(--alu-dim)] block mb-0.5 font-mono">
@@ -1245,7 +1307,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             <select
                                                 value={pistonSealType}
                                                 onChange={(e) => setPistonSealType(e.target.value as any)}
-                                                className="w-full px-1.5 py-1 rounded bg-[var(--bg-0)] border border-[var(--line)] text-[10px] text-white font-mono"
+                                                className="w-full px-1.5 py-1 rounded bg-[var(--bg-0)] border border-[var(--line)] text-[10px] text-[var(--ink)] font-mono"
                                             >
                                                 <option value="K16">K16 {t12(language, 'Compact (PU/NBR)', 'Kompakt (PU/NBR)')}</option>
                                                 <option value="K21">K21 {t12(language, 'U-Cup Hydraulic', 'U-Cup Hidrolik')}</option>
@@ -1259,7 +1321,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             <select
                                                 value={rodSealType}
                                                 onChange={(e) => setRodSealType(e.target.value as any)}
-                                                className="w-full px-1.5 py-1 rounded bg-[var(--bg-0)] border border-[var(--line)] text-[10px] text-white font-mono"
+                                                className="w-full px-1.5 py-1 rounded bg-[var(--bg-0)] border border-[var(--line)] text-[10px] text-[var(--ink)] font-mono"
                                             >
                                                 <option value="K33">K33 {t12(language, 'PU Rod Seal', 'PU Boğaz Keçesi')}</option>
                                                 <option value="K35">K35 {t12(language, 'Double Lip', 'Çift Dudaklı')}</option>
@@ -1272,13 +1334,14 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             <select
                                                 value={wiperType}
                                                 onChange={(e) => setWiperType(e.target.value as any)}
-                                                className="w-full px-1.5 py-1 rounded bg-[var(--bg-0)] border border-[var(--line)] text-[10px] text-white font-mono"
+                                                className="w-full px-1.5 py-1 rounded bg-[var(--bg-0)] border border-[var(--line)] text-[10px] text-[var(--ink)] font-mono"
                                             >
-                                                <option value="K01">K01 {t12(language, 'PU Snap-In', 'PU Geçmeli (Snap-In)')}</option>
-                                                <option value="K03">K03 {t12(language, 'Metal Caged', 'Sac Gövdeli (Metal Caged)')}</option>
+                                                <option value="K01">K05 {t12(language, 'PU Snap-In', 'PU Geçmeli (Snap-In)')}</option>
+                                                <option value="K03">K07 {t12(language, 'Metal Caged', 'Sac Gövdeli (Metal Caged)')}</option>
                                             </select>
                                         </div>
                                     </div>
+                                    )}
 
                                     {/* Cushioning Toggles */}
                                     <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[var(--line)]/50">
@@ -1320,9 +1383,9 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                         {locPart.description}
                                     </p>
                                     <div className="grid grid-cols-3 gap-1 text-[9px] text-[var(--alu-dim)] pt-1">
-                                        <div><strong className="text-white">{t12(language, 'Mat:', 'Malz:')}</strong> {locPart.material}</div>
-                                        <div><strong className="text-white">{t12(language, 'Size:', 'Ölçü:')}</strong> Ø{selectedPart.outerDiaMm}x{selectedPart.lengthMm}</div>
-                                        <div><strong className="text-white">{t12(language, 'Mass:', 'Kütle:')}</strong> {formatEngineeringValue(selectedPart.weightKg, precision, true)} kg</div>
+                                        <div><strong className="text-[var(--ink)]">{t12(language, 'Mat:', 'Malz:')}</strong> {locPart.material}</div>
+                                        <div><strong className="text-[var(--ink)]">{t12(language, 'Size:', 'Ölçü:')}</strong> Ø{selectedPart.outerDiaMm}x{selectedPart.lengthMm}</div>
+                                        <div><strong className="text-[var(--ink)]">{t12(language, 'Mass:', 'Kütle:')}</strong> {formatEngineeringValue(selectedPart.weightKg, precision, true)} kg</div>
                                     </div>
                                     {locPart.notes && (
                                         <div className="text-[9px] text-[var(--warn)] pt-0.5 border-t border-[var(--line)]">
@@ -1343,7 +1406,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                         <button
                             type="button"
                             onClick={() => scrollTabs('left')}
-                            className="p-1 rounded bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-[var(--alu-dim)] hover:text-white shrink-0 sm:flex hidden cursor-pointer"
+                            className="p-1 rounded bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-[var(--alu-dim)] hover:text-[var(--ink)] shrink-0 sm:flex hidden cursor-pointer"
                             title={t12(language, 'Scroll Left', 'Sola Kaydır')}
                         >
                             <ChevronLeft size={13} />
@@ -1356,7 +1419,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                 className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${
                                     activeTab === 'cutaway' 
                                         ? 'bg-[var(--cyan)]/20 border border-[var(--cyan)]/50 text-[var(--cyan)] font-bold' 
-                                        : 'text-[var(--alu-dim)] hover:text-white'
+                                        : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
                                 }`}
                             >
                                 <Layers size={13} />
@@ -1369,7 +1432,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                 className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${
                                     activeTab === 'calculations' 
                                         ? 'bg-[var(--cyan)]/20 border border-[var(--cyan)]/50 text-[var(--cyan)] font-bold' 
-                                        : 'text-[var(--alu-dim)] hover:text-white'
+                                        : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
                                 }`}
                             >
                                 <Activity size={13} />
@@ -1391,7 +1454,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                 className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${
                                     activeTab === 'mountings' 
                                         ? 'bg-[var(--cyan)]/20 border border-[var(--cyan)]/50 text-[var(--cyan)] font-bold' 
-                                        : 'text-[var(--alu-dim)] hover:text-white'
+                                        : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
                                 }`}
                             >
                                 <Anchor size={13} />
@@ -1407,7 +1470,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                 className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${
                                     activeTab === 'connections' 
                                         ? 'bg-[var(--warn)]/20 border border-[var(--warn)]/50 text-[var(--warn)] font-bold ' 
-                                        : 'text-[var(--alu-dim)] hover:text-white'
+                                        : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
                                 }`}
                             >
                                 <Wrench size={13} className="text-[var(--warn)]" />
@@ -1423,7 +1486,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                 className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${
                                     activeTab === 'cushioning' 
                                         ? 'bg-[var(--cyan)]/20 border border-[var(--cyan)]/50 text-[var(--cyan)] font-bold' 
-                                        : 'text-[var(--alu-dim)] hover:text-white'
+                                        : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
                                 }`}
                             >
                                 <Zap size={13} />
@@ -1439,7 +1502,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                 className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${
                                     activeTab === 'seals' 
                                         ? 'bg-[var(--cyan)]/20 border border-[var(--cyan)]/50 text-[var(--cyan)] font-bold' 
-                                        : 'text-[var(--alu-dim)] hover:text-white'
+                                        : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
                                 }`}
                             >
                                 <Droplets size={13} />
@@ -1455,7 +1518,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                 className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${
                                     activeTab === 'bom' 
                                         ? 'bg-[var(--cyan)]/20 border border-[var(--cyan)]/50 text-[var(--cyan)] font-bold' 
-                                        : 'text-[var(--alu-dim)] hover:text-white'
+                                        : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
                                 }`}
                             >
                                 <FileText size={13} />
@@ -1471,7 +1534,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                 className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${
                                     activeTab === 'manufacturing' 
                                         ? 'bg-[var(--cyan)]/20 border border-[var(--cyan)]/50 text-[var(--cyan)] font-bold' 
-                                        : 'text-[var(--alu-dim)] hover:text-white'
+                                        : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
                                 }`}
                             >
                                 <Settings2 size={13} />
@@ -1480,12 +1543,28 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                     H8/f7
                                 </span>
                             </button>
+
+                            <button
+                                type="button"
+                                onClick={() => setActiveTab('parts')}
+                                className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                                    activeTab === 'parts'
+                                        ? 'bg-[var(--cyan)]/20 border border-[var(--cyan)]/50 text-[var(--cyan)] font-bold'
+                                        : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
+                                }`}
+                            >
+                                <FileText size={13} />
+                                <span>{t12(language, 'Part drawings', 'Parça resimleri')}</span>
+                                <span className="text-[9px] px-1 py-0.2 rounded bg-[var(--bg-2)] text-[var(--alu-dim)] border border-[var(--line)]">
+                                    DXF/PDF
+                                </span>
+                            </button>
                         </div>
 
                         <button
                             type="button"
                             onClick={() => scrollTabs('right')}
-                            className="p-1 rounded bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-[var(--alu-dim)] hover:text-white shrink-0 sm:flex hidden cursor-pointer"
+                            className="p-1 rounded bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-[var(--alu-dim)] hover:text-[var(--ink)] shrink-0 sm:flex hidden cursor-pointer"
                             title={t12(language, 'Scroll Right', 'Sağa Kaydır')}
                         >
                             <ChevronRight size={13} />
@@ -1556,13 +1635,13 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                         {/* Module 2: Operating Pressure & Tube Stress */}
                                         <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)] flex flex-col justify-between">
                                             <div className="flex items-center justify-between text-[10px] text-[var(--alu-dim)] mb-1">
-                                                <span className="flex items-center gap-1 font-bold text-white">
+                                                <span className="flex items-center gap-1 font-bold text-[var(--ink)]">
                                                     <Gauge size={12} className="text-[var(--cyan)]" /> {t12(language, 'Pressure & Tube', 'Basınç & Boru')}
                                                 </span>
                                                 <span className="text-[9px] px-1 rounded bg-[var(--bg-0)] text-[var(--alu-dim)]">DIN 2413</span>
                                             </div>
                                             <div className="flex items-baseline justify-between">
-                                                <span className="text-sm font-bold text-white font-mono">
+                                                <span className="text-sm font-bold text-[var(--ink)] font-mono">
                                                     {formatEngineeringValue(cylinderUnitConverters.pressure.fromBase(operatingPressureBar, pressureUnit), precision, true)} <span className="text-[10px] font-normal text-[var(--alu-dim)]">{pressureUnit}</span>
                                                 </span>
                                                 <span className="text-[11px] font-bold text-[var(--ok)]">
@@ -1603,7 +1682,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                 {result.needsStopTube ? (
                                                     <span className="text-[var(--warn)] font-bold">Stop: {formatEngineeringValue(cylinderUnitConverters.linear.fromBase(result.stopTubeRecommendedLengthMm, linearUnit), precision, true)}{linearUnit}</span>
                                                 ) : (
-                                                    <span className="text-[var(--alu-dim)]">{result.bucklingRegime}</span>
+                                                    <span className="text-[var(--alu-dim)]">{result.bucklingRegime === 'tetmajer_inelastic' ? t12(language, 'Tetmajer (inelastic)', 'Tetmajer (elastik ötesi)') : result.bucklingRegime === 'euler_elastic' ? t12(language, 'Euler (elastic)', 'Euler (elastik)') : result.bucklingRegime}</span>
                                                 )}
                                             </div>
                                         </div>
@@ -1617,7 +1696,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                 <span className="text-[9px] px-1 rounded bg-[var(--bg-0)] text-[var(--alu-dim)]">Q: {formatEngineeringValue(cylinderUnitConverters.flow.fromBase(pumpFlowRateLMin, flowUnit), precision, true)} {flowUnit}</span>
                                             </div>
                                             <div className="flex items-baseline justify-between">
-                                                <span className="text-sm font-bold text-white">
+                                                <span className="text-sm font-bold text-[var(--ink)]">
                                                     {formatEngineeringValue(result.pushSpeedMPerSec, precision, true)} <span className="text-[10px] font-normal text-[var(--alu-dim)]">m/s</span>
                                                 </span>
                                                 <span className="text-[11px] font-bold text-[var(--cyan)]">
@@ -1639,7 +1718,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                 <span className="text-[9px] px-1 rounded bg-[var(--bg-0)] text-[var(--alu-dim)]">{result.billOfMaterials.length} {t12(language, 'Parts', 'Parça')}</span>
                                             </div>
                                             <div className="flex items-baseline justify-between">
-                                                <span className="text-sm font-bold text-white font-mono">
+                                                <span className="text-sm font-bold text-[var(--ink)] font-mono">
                                                     L = {formatEngineeringValue(cylinderUnitConverters.linear.fromBase(result.closedLengthMm, linearUnit), precision, true)} <span className="text-[10px] font-normal text-[var(--alu-dim)]">{linearUnit}</span>
                                                 </span>
                                                 <span className="text-[11px] font-bold text-[var(--warn)]">
@@ -1656,6 +1735,14 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                     </div>
                                 )}
                             </div>
+                        )}
+
+                        {activeTab === 'parts' && result && partSheetInput && (
+                            <PartDrawingsPanel
+                                language={language}
+                                input={partSheetInput}
+                                drawingNumber={`CYL-${boreDiameterD}-${rodDiameterD}-${strokeS}`}
+                            />
                         )}
 
                         {activeTab === 'bom' && result && (() => {
@@ -1697,14 +1784,14 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                 <button
                                                     type="button"
                                                     onClick={exportBOMToCSV}
-                                                    className="px-2.5 py-1 rounded bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-xs text-[var(--ok)] hover:text-white font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                                                    className="px-2.5 py-1 rounded bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-xs text-[var(--ok)] hover:text-[var(--ink)] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                                                     title={t12(language, 'Download CSV', 'CSV Olarak İndir')}
                                                 >
                                                     <Download size={13} />
                                                     <span>{t12(language, 'Export CSV', 'CSV İndir')}</span>
                                                 </button>
                                                 <span className="text-xs text-[var(--alu-dim)] pl-1">
-                                                    {t12(language, 'Total Assembly Mass:', 'Toplam Montaj:')} <strong className="text-white">{result.totalCylinderMassKg.toFixed(2)} kg</strong>
+                                                    {t12(language, 'Total Assembly Mass:', 'Toplam Montaj:')} <strong className="text-[var(--ink)]">{result.totalCylinderMassKg.toFixed(2)} kg</strong>
                                                 </span>
                                             </div>
                                         </div>
@@ -1713,7 +1800,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                                             <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)] flex items-center justify-between">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Steel & Rod (St 52 / 20MnV6):', 'Gövde & Mil (St 52 / Krom):')}</span>
-                                                <span className="text-white font-bold">{steelMass.toFixed(2)} kg ({((steelMass / result.totalCylinderMassKg) * 100).toFixed(0)}%)</span>
+                                                <span className="text-[var(--ink)] font-bold">{steelMass.toFixed(2)} kg ({((steelMass / result.totalCylinderMassKg) * 100).toFixed(0)}%)</span>
                                             </div>
                                             <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)] flex items-center justify-between">
                                                 <span className="text-[var(--warn)]">{t12(language, 'Seals (PU/NBR/POM):', 'Sızdırmazlık Paketi:')}</span>
@@ -1736,8 +1823,8 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                         onClick={() => setBomCategory(cat)}
                                                         className={`px-2 py-0.5 rounded text-[11px] font-bold border transition-colors cursor-pointer ${
                                                             bomCategory === cat
-                                                                ? 'bg-[var(--cyan)]/20 border-[var(--cyan)] text-white'
-                                                                : 'bg-[var(--bg-2)] border-[var(--line)] text-[var(--alu-dim)] hover:text-white'
+                                                                ? 'bg-[var(--cyan)]/20 border-[var(--cyan)] text-[var(--ink)]'
+                                                                : 'bg-[var(--bg-2)] border-[var(--line)] text-[var(--alu-dim)] hover:text-[var(--ink)]'
                                                         }`}
                                                     >
                                                         {cat === 'all' && t12(language, 'All Items', 'Tümü')}
@@ -1755,7 +1842,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                     value={bomSearch}
                                                     onChange={(e) => setBomSearch(e.target.value)}
                                                     placeholder={t12(language, 'Search components, materials...', 'Bileşen veya malzeme ara...')}
-                                                    className="w-56 h-7 pl-7 pr-2.5 rounded bg-[var(--bg-0)] border border-[var(--line)] text-xs text-white font-mono placeholder:text-[var(--alu-dim)]/60"
+                                                    className="w-56 h-7 pl-7 pr-2.5 rounded bg-[var(--bg-0)] border border-[var(--line)] text-xs text-[var(--ink)] font-mono placeholder:text-[var(--alu-dim)]/60"
                                                 />
                                             </div>
                                         </div>
@@ -1788,7 +1875,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                                 }`}
                                                             >
                                                                 <td className="p-2 text-center text-[var(--cyan)] font-bold">{item.partNumber}</td>
-                                                                <td className="p-2 text-white font-semibold">{locItem.name}</td>
+                                                                <td className="p-2 text-[var(--ink)] font-semibold">{locItem.name}</td>
                                                                 <td className="p-2 text-[var(--std)]">{item.standard}</td>
                                                                 <td className="p-2 text-[var(--alu)]">{locItem.material}</td>
                                                                 <td className="p-2 text-[var(--warn)]">Ø{item.outerDiaMm} x {item.lengthMm}</td>
@@ -1829,11 +1916,11 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                         <div className="space-y-1.5 text-xs">
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Push Area (A1):', 'İtme Alanı (A1):')}</span>
-                                                <span className="text-white font-bold">{formatEngineeringValue(result.pushAreaCm2, precision, true)} cm²</span>
+                                                <span className="text-[var(--ink)] font-bold">{formatEngineeringValue(result.pushAreaCm2, precision, true)} cm²</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Pull Area (A2):', 'Çekme Alanı (A2):')}</span>
-                                                <span className="text-white font-bold">{formatEngineeringValue(result.pullAreaCm2, precision, true)} cm²</span>
+                                                <span className="text-[var(--ink)] font-bold">{formatEngineeringValue(result.pullAreaCm2, precision, true)} cm²</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Theoretical Push Force F_push:', 'Teorik İtme Kuvveti F_push:')}</span>
@@ -1845,7 +1932,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Advance Velocity (v1):', 'İlerleme Hızı (v1):')}</span>
-                                                <span className="text-white font-bold">{formatEngineeringValue(result.pushSpeedMPerSec, precision, true)} m/s ({formatEngineeringValue(result.pushStrokeTimeSec, precision, true)} s)</span>
+                                                <span className="text-[var(--ink)] font-bold">{formatEngineeringValue(result.pushSpeedMPerSec, precision, true)} m/s ({formatEngineeringValue(result.pushStrokeTimeSec, precision, true)} s)</span>
                                             </div>
                                             <div className="flex justify-between py-0.5">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Required Hydraulic Power:', 'Gerekli Hidrolik Güç:')}</span>
@@ -1862,11 +1949,11 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                         <div className="space-y-1.5 text-xs">
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Effective Length Factor (nu):', 'Burkulma Boyu Çarpanı (nu):')}</span>
-                                                <span className="text-white font-bold">{result.effectiveBucklingFactorNu} (Lk = {result.bucklingLengthLkMm} mm)</span>
+                                                <span className="text-[var(--ink)] font-bold">{result.effectiveBucklingFactorNu} (Lk = {result.bucklingLengthLkMm} mm)</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Rod Slenderness Ratio (λ):', 'Mil Narinlik Oranı (λ):')}</span>
-                                                <span className="text-white font-bold">{formatEngineeringValue(result.rodSlendernessRatio, precision, true)} (λ_g = {result.transitionSlendernessLambdaG})</span>
+                                                <span className="text-[var(--ink)] font-bold">{formatEngineeringValue(result.rodSlendernessRatio, precision, true)} (λ_g = {result.transitionSlendernessLambdaG})</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Buckling Regime:', 'Aktif Burkulma Rejimi:')}</span>
@@ -1886,7 +1973,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             </div>
                                             <div className="flex justify-between py-0.5">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Max Permissible Stroke:', 'İzin Verilen Azami Strok:')}</span>
-                                                <span className="text-white font-bold">{result.maxPermissibleStrokeMm} mm</span>
+                                                <span className="text-[var(--ink)] font-bold">{result.maxPermissibleStrokeMm} mm</span>
                                             </div>
                                         </div>
                                     </div>
@@ -1901,11 +1988,11 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                         <div className="space-y-1.5 text-xs">
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Tube Wall Thickness (t):', 'Boru Et Kalınlığı (t):')}</span>
-                                                <span className="text-white font-bold">{result.tubeWallThicknessT} mm ({t12(language, 'Min:', 'Min:')} {result.minRequiredWallThicknessT} mm)</span>
+                                                <span className="text-[var(--ink)] font-bold">{result.tubeWallThicknessT} mm ({t12(language, 'Min:', 'Min:')} {result.minRequiredWallThicknessT} mm)</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Hoop Stress:', 'Teğetsel Çeper Gerilmesi (Hoop):')}</span>
-                                                <span className="text-white font-bold">{result.tubeHoopStressMPa} MPa</span>
+                                                <span className="text-[var(--ink)] font-bold">{result.tubeHoopStressMPa} MPa</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Yield Safety Factor:', 'Akma Emniyet Katsayısı:')}</span>
@@ -1925,11 +2012,11 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                         <div className="space-y-1.5 text-xs">
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Rod Self Weight:', 'Mil Kütlesi (Rod Weight):')}</span>
-                                                <span className="text-white font-bold">{formatEngineeringValue(result.rodSelfWeightKg, precision, true)} kg</span>
+                                                <span className="text-[var(--ink)] font-bold">{formatEngineeringValue(result.rodSelfWeightKg, precision, true)} kg</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Max Horizontal Deflection δ_max:', 'Maksimum Yatay Sehim δ_max:')}</span>
-                                                <span className="text-white font-bold">{result.maxHorizontalDeflectionMm} mm</span>
+                                                <span className="text-[var(--ink)] font-bold">{result.maxHorizontalDeflectionMm} mm</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Stop Tube (Spacer Ring):', 'Stop Tube (Mesafe Bileziği):')}</span>
@@ -1959,7 +2046,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                         <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)] space-y-1">
                                             <div className="font-bold text-[var(--cyan)]">{t12(language, 'DIN 2413 Hoop Stress:', 'DIN 2413 Çeper Gerilmesi (Hoop Stress):')}</div>
                                             <div className="text-[var(--alu-dim)] font-mono">σ_t = (p · d_i) / (2 · t)</div>
-                                            <div className="text-white font-mono text-[10px]">
+                                            <div className="text-[var(--ink)] font-mono text-[10px]">
                                                 = ({operatingPressureBar} bar · 0.1 · {boreDiameterD} mm) / (2 · {result.tubeWallThicknessT} mm)
                                                 = <span className="font-bold text-[var(--ok)]">{result.tubeHoopStressMPa} MPa</span>
                                             </div>
@@ -1970,7 +2057,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             <div className="text-[var(--alu-dim)] font-mono">
                                                 {result.bucklingRegime === 'euler_elastic' ? 'F_k = (π² · E · I) / L_k²' : 'σ_k = a - b · λ (Tetmajer)'}
                                             </div>
-                                            <div className="text-white font-mono text-[10px]">
+                                            <div className="text-[var(--ink)] font-mono text-[10px]">
                                                 L_k = {result.effectiveBucklingFactorNu} · L = {result.bucklingLengthLkMm} mm | λ = {result.rodSlendernessRatio}
                                                 {' → '}F_k = <span className="font-bold text-[var(--cyan)]">{formatEngineeringValue(result.criticalBucklingForceKN, precision, true)} kN</span>
                                             </div>
@@ -2021,7 +2108,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                         <div className="space-y-1.5 text-xs">
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Mounting Center Distance (Closed / Open Length):', 'Montaj Eksen Mesafesi (Kapalı / Açık Boy):')}</span>
-                                                <span className="text-white font-bold">
+                                                <span className="text-[var(--ink)] font-bold">
                                                     {formatEngineeringValue(cylinderUnitConverters.linear.fromBase(result.closedLengthMm, linearUnit), precision, true)} {linearUnit} / {formatEngineeringValue(cylinderUnitConverters.linear.fromBase(result.extendedLengthMm, linearUnit), precision, true)} {linearUnit}
                                                 </span>
                                             </div>
@@ -2033,13 +2120,13 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Support Reaction Force (F_push / F_pull):', 'Mesnet Tepki Kuvveti (F_push / F_pull):')}</span>
-                                                <span className="text-white font-bold">
+                                                <span className="text-[var(--ink)] font-bold">
                                                     {formatEngineeringValue(cylinderUnitConverters.force.fromBase(result.pushForceKN, forceUnit), precision, true)} {forceUnit} / {formatEngineeringValue(cylinderUnitConverters.force.fromBase(result.pullForceKN, forceUnit), precision, true)} {forceUnit}
                                                 </span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Max Permissible Stroke:', 'İzin Verilen Maksimum Strok:')}</span>
-                                                <span className="text-white font-bold">
+                                                <span className="text-[var(--ink)] font-bold">
                                                     {formatEngineeringValue(cylinderUnitConverters.linear.fromBase(result.maxPermissibleStrokeMm, linearUnit), precision, true)} {linearUnit} ({t12(language, 'Current:', 'Mevcut:')} {formatEngineeringValue(cylinderUnitConverters.linear.fromBase(strokeS, linearUnit), precision, true)} {linearUnit})
                                                 </span>
                                             </div>
@@ -2080,7 +2167,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             <div className="space-y-1.5 text-xs">
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Trunnion Type & Position:', 'Muylu Tipi & Konumu:')}</span>
-                                                    <span className="text-white font-bold">{mountingStyle === 'head_trunnion_mt1' ? t12(language, 'ISO MT1 Head Trunnion', 'ISO MT1 Ön Muylu') : t12(language, 'ISO MT4 Intermediate Trunnion', 'ISO MT4 Orta Muylu')} (X = {trunnionPositionMm || Math.round(strokeS / 2)} mm)</span>
+                                                    <span className="text-[var(--ink)] font-bold">{mountingStyle === 'head_trunnion_mt1' ? t12(language, 'ISO MT1 Head Trunnion', 'ISO MT1 Ön Muylu') : t12(language, 'ISO MT4 Intermediate Trunnion', 'ISO MT4 Orta Muylu')} (X = {trunnionPositionMm || Math.round(strokeS / 2)} mm)</span>
                                                 </div>
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Trunnion Pin Dia / Length:', 'Muylu Pimi Çapı / Boyu:')}</span>
@@ -2088,15 +2175,15 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                 </div>
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Trunnion Pin Shear Stress (τ):', 'Muylu Pimi Kayma Gerilmesi (τ):')}</span>
-                                                    <span className="text-white font-bold">{formatEngineeringValue(result.trunnionShearStressMPa, precision, true)} MPa</span>
+                                                    <span className="text-[var(--ink)] font-bold">{formatEngineeringValue(result.trunnionShearStressMPa, precision, true)} MPa</span>
                                                 </div>
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Trunnion Pin Bending Stress (σ_b):', 'Muylu Pimi Eğilme Gerilmesi (σ_b):')}</span>
-                                                    <span className="text-white font-bold">{formatEngineeringValue(result.trunnionBendingStressMPa, precision, true)} MPa</span>
+                                                    <span className="text-[var(--ink)] font-bold">{formatEngineeringValue(result.trunnionBendingStressMPa, precision, true)} MPa</span>
                                                 </div>
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Bearing Contact Pressure (p_bearing):', 'Yatak Temas Basıncı (p_bearing):')}</span>
-                                                    <span className="text-white font-bold">{formatEngineeringValue(result.trunnionBearingPressureMPa, precision, true)} MPa</span>
+                                                    <span className="text-[var(--ink)] font-bold">{formatEngineeringValue(result.trunnionBearingPressureMPa, precision, true)} MPa</span>
                                                 </div>
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Trunnion Pin Safety Factor:', 'Muylu Pimi Emniyet Katsayısı:')}</span>
@@ -2112,7 +2199,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             <div className="space-y-1.5 text-xs">
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Spherical Plain Bearing Standard:', 'Oynak Rulman Standardı:')}</span>
-                                                    <span className="text-white font-bold">{result.sphericalBearingDesignation} (ISO 12240-1 DIN 648)</span>
+                                                    <span className="text-[var(--ink)] font-bold">{result.sphericalBearingDesignation} (ISO 12240-1 DIN 648)</span>
                                                 </div>
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Static Load Capacity C_0:', 'Statik Yük Kapasitesi C_0:')}</span>
@@ -2120,7 +2207,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                 </div>
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Applied Max Push F_push:', 'Uygulanan Maksimum İtme F_push:')}</span>
-                                                    <span className="text-white font-bold">{formatEngineeringValue(result.pushForceKN, precision, true)} kN</span>
+                                                    <span className="text-[var(--ink)] font-bold">{formatEngineeringValue(result.pushForceKN, precision, true)} kN</span>
                                                 </div>
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Bearing Static Safety Factor:', 'Rulman Statik Emniyet Katsayısı:')}</span>
@@ -2140,7 +2227,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             <div className="space-y-1.5 text-xs">
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Offset Distance (h_offset):', 'Eksen Kaçıklık Mesafesi (h_offset):')}</span>
-                                                    <span className="text-white font-bold">{result.footOffsetMm} mm ({t12(language, 'Tube Centerline to Base', 'Boru Ekseni - Taban')})</span>
+                                                    <span className="text-[var(--ink)] font-bold">{result.footOffsetMm} mm ({t12(language, 'Tube Centerline to Base', 'Boru Ekseni - Taban')})</span>
                                                 </div>
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Overturning Moment M_overturn:', 'Devirme Momenti M_overturn:')}</span>
@@ -2148,11 +2235,11 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                 </div>
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Rear Anchor Bolt Tension:', 'Arka Ankraj Cıvata Çekme Kuvveti:')}</span>
-                                                    <span className="text-white font-bold">{formatEngineeringValue(result.footBoltTensileForceN / 1000, precision, true)} kN</span>
+                                                    <span className="text-[var(--ink)] font-bold">{formatEngineeringValue(result.footBoltTensileForceN / 1000, precision, true)} kN</span>
                                                 </div>
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Base Shear Load (Shear):', 'Taban Kesme Yükü (Shear):')}</span>
-                                                    <span className="text-white font-bold">{formatEngineeringValue(result.footBoltShearForceN / 1000, precision, true)} kN</span>
+                                                    <span className="text-[var(--ink)] font-bold">{formatEngineeringValue(result.footBoltShearForceN / 1000, precision, true)} kN</span>
                                                 </div>
                                                 <div className="p-1.5 rounded bg-[var(--warn)]/10 border border-[var(--warn)]/20 text-[10px] text-[var(--warn)]">
                                                     {t12(language, 'Field Warning: To prevent foot bolts from taking pure shear, a 10-15 mm high thrust key should be welded to the chassis behind the base flange.', 'Saha Uyarısı: Ayak cıvatalarının kesmeye çalışmasını önlemek için taban flanşı arkasına şasiye 10-15 mm yüksekliğinde kama (thrust key) kaynatılmalıdır.')}
@@ -2162,15 +2249,15 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             <div className="space-y-1.5 text-xs">
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Clevis Pin Diameter:', 'Mafsal Pimi Çapı:')}</span>
-                                                    <span className="text-white font-bold">Ø{result.clevisPinDiaMm} mm (h8/f8)</span>
+                                                    <span className="text-[var(--ink)] font-bold">Ø{result.clevisPinDiaMm} mm (h8/f8)</span>
                                                 </div>
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Double Shear Stress (τ_pin):', 'Çift Kesme Gerilmesi (τ_pin):')}</span>
-                                                    <span className="text-white font-bold">{formatEngineeringValue(result.clevisPinShearStressMPa, precision, true)} MPa</span>
+                                                    <span className="text-[var(--ink)] font-bold">{formatEngineeringValue(result.clevisPinShearStressMPa, precision, true)} MPa</span>
                                                 </div>
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Clevis Eye Bearing Pressure:', 'Çatal Gözü Yatak Basıncı:')}</span>
-                                                    <span className="text-white font-bold">{formatEngineeringValue(result.clevisPinBearingPressureMPa, precision, true)} MPa</span>
+                                                    <span className="text-[var(--ink)] font-bold">{formatEngineeringValue(result.clevisPinBearingPressureMPa, precision, true)} MPa</span>
                                                 </div>
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Rear Mounting Style:', 'Arka Mesnetleme Tipi:')}</span>
@@ -2194,7 +2281,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                         <div className="space-y-1.5 text-xs">
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Selected Rod End Type:', 'Seçilen Mil Ucu Tipi:')}</span>
-                                                <span className="text-white font-bold">{rodEndType}</span>
+                                                <span className="text-[var(--ink)] font-bold">{rodEndType}</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Rod Thread Size (ISO 6020-2):', 'Mil Diş Ölçüsü (ISO 6020-2):')}</span>
@@ -2202,7 +2289,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Guide Gland Material:', 'Kılavuzlama Boğaz Malzemesi:')}</span>
-                                                <span className="text-white font-bold">{t12(language, 'Bronze / Cast Iron Guide (H9/f7)', 'Bronz / Döküm Kılavuz (H9/f7)')}</span>
+                                                <span className="text-[var(--ink)] font-bold">{t12(language, 'Bronze / Cast Iron Guide (H9/f7)', 'Bronz / Döküm Kılavuz (H9/f7)')}</span>
                                             </div>
                                             <div className="flex justify-between py-0.5">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Guide Wear Bands:', 'Yataklama Bantları:')}</span>
@@ -2218,13 +2305,13 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                         </h4>
                                         <div className="space-y-1 text-[11px] text-[var(--alu)]">
                                             <p className="leading-snug">
-                                                <strong className="text-white">· {t12(language, 'VDI 2230 Torque Tightening:', 'VDI 2230 Tork Sıkma:')}</strong> {t12(language, 'All flange bolts and tie-rod studs must be tightened using a torque wrench in a crosswise pattern in 3 stages.', 'Bütün flanş cıvataları ve tie-rod saplamaları tork anahtarı ile çapraz düzende 3 kademede sıkılmalıdır.')}
+                                                <strong className="text-[var(--ink)]">· {t12(language, 'VDI 2230 Torque Tightening:', 'VDI 2230 Tork Sıkma:')}</strong> {t12(language, 'All flange bolts and tie-rod studs must be tightened using a torque wrench in a crosswise pattern in 3 stages.', 'Bütün flanş cıvataları ve tie-rod saplamaları tork anahtarı ile çapraz düzende 3 kademede sıkılmalıdır.')}
                                             </p>
                                             <p className="leading-snug">
-                                                <strong className="text-white">· {t12(language, 'ISO 12240-1 Lubrication:', 'ISO 12240-1 Gresleme:')}</strong> {t12(language, 'Spherical plain bearings (GE..ES) must be saturated with high-pressure lithium-based grease prior to assembly.', 'Oynak mafsal rulmanları (GE..ES) montaj öncesi lityum bazlı yüksek basınç gresi ile doyurulmalıdır.')}
+                                                <strong className="text-[var(--ink)]">· {t12(language, 'ISO 12240-1 Lubrication:', 'ISO 12240-1 Gresleme:')}</strong> {t12(language, 'Spherical plain bearings (GE..ES) must be saturated with high-pressure lithium-based grease prior to assembly.', 'Oynak mafsal rulmanları (GE..ES) montaj öncesi lityum bazlı yüksek basınç gresi ile doyurulmalıdır.')}
                                             </p>
                                             <p className="leading-snug">
-                                                <strong className="text-white">· {t12(language, 'DIN 2413 Barrel Welding:', 'DIN 2413 Kovan Kaynağı:')}</strong> {t12(language, 'In barrel end butt welds, there must be no root protrusion or thermal distortion on the inner surface of the honed tube.', 'Kovan alın kaynaklarında honlu boru iç yüzeyinde kök taşması veya ısıl deformasyon olmamalıdır.')}
+                                                <strong className="text-[var(--ink)]">· {t12(language, 'DIN 2413 Barrel Welding:', 'DIN 2413 Kovan Kaynağı:')}</strong> {t12(language, 'In barrel end butt welds, there must be no root protrusion or thermal distortion on the inner surface of the honed tube.', 'Kovan alın kaynaklarında honlu boru iç yüzeyinde kök taşması veya ısıl deformasyon olmamalıdır.')}
                                             </p>
                                         </div>
                                     </div>
@@ -2239,7 +2326,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                     <div className="space-y-0.5">
                                         <div className="flex items-center gap-2">
                                             <Wrench size={15} className="text-[var(--warn)]" />
-                                            <h3 className="text-xs font-bold uppercase tracking-wider text-white">
+                                            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--ink)]">
                                                 {t12(language, 'Manufacturing & Joint Verification Core (ISO / DIN / VDI)', 'İmalat & Bağlantı Tahkikleri Merkezi (ISO / DIN / VDI)')}
                                             </h3>
                                         </div>
@@ -2279,13 +2366,13 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             <span className="text-[9px] px-1.5 py-0.5 rounded bg-[var(--cyan)]/20 text-[var(--cyan)] font-bold uppercase">
                                                 {result.matchedCatalog.manufacturer}
                                             </span>
-                                            <span className="text-white font-bold">{result.matchedCatalog.seriesName}</span>
+                                            <span className="text-[var(--ink)] font-bold">{result.matchedCatalog.seriesName}</span>
                                             {result.matchedCatalog.exactMatchedCode && (
                                                 <span className="text-[10px] text-[var(--warn)] font-mono">({result.matchedCatalog.exactMatchedCode})</span>
                                             )}
                                         </div>
                                         <div className="flex items-center gap-3 text-[10px] text-[var(--alu-dim)]">
-                                            <span>{t12(language, 'Test Pressure:', 'Test Basıncı:')} <strong className="text-white">{result.matchedCatalog.peakPressureBar} bar</strong></span>
+                                            <span>{t12(language, 'Test Pressure:', 'Test Basıncı:')} <strong className="text-[var(--ink)]">{result.matchedCatalog.peakPressureBar} bar</strong></span>
                                             <span>{t12(language, 'Reference:', 'Referans:')} <strong className="text-[var(--cyan)]">{result.matchedCatalog.catalogPageReference}</strong></span>
                                         </div>
                                     </div>
@@ -2310,15 +2397,15 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Weld Throat Thickness (a_w):', 'Dikiş Kalınlığı (a_w):')}</span>
-                                                <span className="text-white font-bold">{formatEngineeringValue(result.weldedJoints.tubeRearCapWeld.throatAwMm, precision, true)} mm</span>
+                                                <span className="text-[var(--ink)] font-bold">{formatEngineeringValue(result.weldedJoints.tubeRearCapWeld.throatAwMm, precision, true)} mm</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Weld Length (L_w):', 'Dikiş Boyu (L_w):')}</span>
-                                                <span className="text-white font-bold">{formatEngineeringValue(result.weldedJoints.tubeRearCapWeld.lengthMm, precision, true)} mm</span>
+                                                <span className="text-[var(--ink)] font-bold">{formatEngineeringValue(result.weldedJoints.tubeRearCapWeld.lengthMm, precision, true)} mm</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Weld Stress (σ_w):', 'Kaynak Gerilmesi (σ_w):')}</span>
-                                                <span className="text-white font-bold">{formatEngineeringValue(result.weldedJoints.tubeRearCapWeld.stressMPa, precision, true)} MPa</span>
+                                                <span className="text-[var(--ink)] font-bold">{formatEngineeringValue(result.weldedJoints.tubeRearCapWeld.stressMPa, precision, true)} MPa</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Allowable Stress (S355):', 'İzin Verilen Gerilme (S355):')}</span>
@@ -2336,18 +2423,18 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Port Boss Welds (a_w):', 'Port Rekor Kaynakları (a_w):')}</span>
-                                                <span className="text-white font-bold">{formatEngineeringValue(result.weldedJoints.portBossWelds.throatAwMm, precision, true)} mm ({result.weldedJoints.portBossWelds.isSafe ? t12(language, 'SAFE', 'UYGUN') : t12(language, 'EXCESSIVE', 'AŞIRI')})</span>
+                                                <span className="text-[var(--ink)] font-bold">{formatEngineeringValue(result.weldedJoints.portBossWelds.throatAwMm, precision, true)} mm ({result.weldedJoints.portBossWelds.isSafe ? t12(language, 'SAFE', 'UYGUN') : t12(language, 'EXCESSIVE', 'AŞIRI')})</span>
                                             </div>
                                             {result.weldedJoints.trunnionWelds && (
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Trunnion Collar Welds:', 'Muylu Bilezik Kaynakları:')}</span>
-                                                    <span className="text-white font-bold">2x a={result.weldedJoints.trunnionWelds.throatAwMm} mm ({t12(language, 'SAFE', 'UYGUN')})</span>
+                                                    <span className="text-[var(--ink)] font-bold">2x a={result.weldedJoints.trunnionWelds.throatAwMm} mm ({t12(language, 'SAFE', 'UYGUN')})</span>
                                                 </div>
                                             )}
                                             {result.weldedJoints.weldEyeShank && (
                                                 <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                     <span className="text-[var(--alu-dim)]">{t12(language, 'Rod End Welded Lug:', 'Mil Ucu Kaynaklı Kulak:')}</span>
-                                                    <span className="text-white font-bold">a={result.weldedJoints.weldEyeShank.throatAwMm} mm ({t12(language, 'SAFE', 'UYGUN')})</span>
+                                                    <span className="text-[var(--ink)] font-bold">a={result.weldedJoints.weldEyeShank.throatAwMm} mm ({t12(language, 'SAFE', 'UYGUN')})</span>
                                                 </div>
                                             )}
                                             <p className="text-[10px] text-[var(--alu-dim)] leading-tight pt-1">
@@ -2375,7 +2462,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                     </div>
                                                     <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                         <span className="text-[var(--alu-dim)]">{t12(language, 'Bolt Type & Qty:', 'Cıvata Tipi & Adedi:')}</span>
-                                                        <span className="text-white font-bold">{result.boltedJoints.flangeBolts.count}x {result.boltedJoints.flangeBolts.size} ({result.boltedJoints.flangeBolts.standard})</span>
+                                                        <span className="text-[var(--ink)] font-bold">{result.boltedJoints.flangeBolts.count}x {result.boltedJoints.flangeBolts.size} ({result.boltedJoints.flangeBolts.standard})</span>
                                                     </div>
                                                     <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                         <span className="text-[var(--alu-dim)]">{t12(language, 'Strength Class:', 'Mukavemet Sınıfı:')}</span>
@@ -2383,11 +2470,11 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                     </div>
                                                     <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                         <span className="text-[var(--alu-dim)]">{t12(language, 'Pitch Circle Diameter (PCD):', 'Hatve Dairesi Çapı (PCD):')}</span>
-                                                        <span className="text-white font-bold">{result.boltedJoints.flangeBolts.pcdMm} mm</span>
+                                                        <span className="text-[var(--ink)] font-bold">{result.boltedJoints.flangeBolts.pcdMm} mm</span>
                                                     </div>
                                                     <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                         <span className="text-[var(--alu-dim)]">{t12(language, 'Preload Force F_M:', 'Ön Gerilme Kuvveti F_M:')}</span>
-                                                        <span className="text-white font-bold">{(result.boltedJoints.flangeBolts.preloadForcePerBoltN / 1000).toFixed(2)} {t12(language, 'kN/bolt', 'kN/cıvata')}</span>
+                                                        <span className="text-[var(--ink)] font-bold">{(result.boltedJoints.flangeBolts.preloadForcePerBoltN / 1000).toFixed(2)} {t12(language, 'kN/bolt', 'kN/cıvata')}</span>
                                                     </div>
                                                     <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                         <span className="text-[var(--alu-dim)]">{t12(language, 'Tightening Torque M_A (VDI 2230):', 'Sıkma Torku M_A (VDI 2230):')}</span>
@@ -2407,7 +2494,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                     </div>
                                                     <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                         <span className="text-[var(--alu-dim)]">{t12(language, 'Stud Count & Diameter:', 'Saplama Sayısı & Çapı:')}</span>
-                                                        <span className="text-white font-bold">{result.boltedJoints.tieRodStuds.count}x {result.boltedJoints.tieRodStuds.size} (DIN 939)</span>
+                                                        <span className="text-[var(--ink)] font-bold">{result.boltedJoints.tieRodStuds.count}x {result.boltedJoints.tieRodStuds.size} (DIN 939)</span>
                                                     </div>
                                                     <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                         <span className="text-[var(--alu-dim)]">{t12(language, 'Stud Tightening Torque M_A:', 'Saplama Sıkma Torku M_A:')}</span>
@@ -2426,14 +2513,14 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                         {t12(language, 'Welded Body Advantage (Zero Flange Bolts)', 'Kaynaklı Kovan Avantajı (Cıvatasız)')}
                                                     </div>
                                                     <div className="p-2 rounded bg-[var(--bg-2)] border border-[var(--line)] space-y-1 text-[11px]">
-                                                        <div className="text-white font-bold">{t12(language, '100% Sealing Reliability:', '100% Sızdırmazlık Emniyeti:')}</div>
+                                                        <div className="text-[var(--ink)] font-bold">{t12(language, '100% Sealing Reliability:', '100% Sızdırmazlık Emniyeti:')}</div>
                                                         <div className="text-[var(--alu-dim)]">
                                                             {t12(language, 'In heavy mobile and agricultural cylinders, full penetration butt welding is used instead of body flange bolts. This eliminates VDI 2230 bolt fatigue or vibration loosening risks completely.', 'Ağır mobil ve tarım silindirlerinde gövde flanş cıvataları yerine tam nüfuziyetli alın kaynağı kullanılır. Bu sayede VDI 2230 cıvata yorulması veya titreşimle gevşeme riski sıfırlanır.')}
                                                         </div>
                                                     </div>
                                                     <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                         <span className="text-[var(--alu-dim)]">{t12(language, 'Front Gland Retention:', 'Ön Boğaz Sabitleme:')}</span>
-                                                        <span className="text-white font-bold">{t12(language, 'M90x2 Threaded Gland / Retaining Ring', 'M90x2 Vidalı Boğaz / Hilal Pim')}</span>
+                                                        <span className="text-[var(--ink)] font-bold">{t12(language, 'M90x2 Threaded Gland / Retaining Ring', 'M90x2 Vidalı Boğaz / Hilal Pim')}</span>
                                                     </div>
                                                     <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                         <span className="text-[var(--alu-dim)]">{t12(language, 'Dynamic Pressure Rating:', 'Dinamik Basınç Dayanımı:')}</span>
@@ -2449,7 +2536,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                     </div>
                                                     <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                         <span className="text-[var(--alu-dim)]">{t12(language, 'Clamp Bolt Size:', 'Klemens Cıvata Ölçüsü:')}</span>
-                                                        <span className="text-white font-bold">{result.boltedJoints.clampableEyePinchBolts.count}x {result.boltedJoints.clampableEyePinchBolts.screwSize} ({result.boltedJoints.clampableEyePinchBolts.standard})</span>
+                                                        <span className="text-[var(--ink)] font-bold">{result.boltedJoints.clampableEyePinchBolts.count}x {result.boltedJoints.clampableEyePinchBolts.screwSize} ({result.boltedJoints.clampableEyePinchBolts.standard})</span>
                                                     </div>
                                                     <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                         <span className="text-[var(--alu-dim)]">{t12(language, 'Catalog Tightening Torque M_A:', 'Katalog Sıkma Torku M_A:')}</span>
@@ -2457,7 +2544,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                     </div>
                                                     <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                         <span className="text-[var(--alu-dim)]">{t12(language, 'Admissible Load (F_adm):', 'İzin Verilen Yük (F_adm):')}</span>
-                                                        <span className="text-white font-bold">{result.boltedJoints.clampableEyePinchBolts.admissibleLoadKN} kN</span>
+                                                        <span className="text-[var(--ink)] font-bold">{result.boltedJoints.clampableEyePinchBolts.admissibleLoadKN} kN</span>
                                                     </div>
                                                 </>
                                             )}
@@ -2481,15 +2568,15 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Gland Thread Size (D_3):', 'Boğaz Diş Ölçüsü (D_3):')}</span>
-                                                <span className="text-white font-bold">{result.threadedJoints.glandThread.size}</span>
+                                                <span className="text-[var(--ink)] font-bold">{result.threadedJoints.glandThread.size}</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Thread Engagement Length:', 'Vidalı Kavrama Boyu:')}</span>
-                                                <span className="text-white font-bold">{result.threadedJoints.glandThread.engagementLengthMm} mm</span>
+                                                <span className="text-[var(--ink)] font-bold">{result.threadedJoints.glandThread.engagementLengthMm} mm</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Stripping Shear Stress:', 'Sıyırma Kayma Gerilmesi:')}</span>
-                                                <span className="text-white font-bold">{formatEngineeringValue(result.threadedJoints.glandThread.shearStressMPa, precision, true)} MPa</span>
+                                                <span className="text-[var(--ink)] font-bold">{formatEngineeringValue(result.threadedJoints.glandThread.shearStressMPa, precision, true)} MPa</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Thread Stripping Safety:', 'Diş Sıyırma Emniyeti:')}</span>
@@ -2511,11 +2598,11 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Rod End Thread Size:', 'Mil Ucu Diş Ölçüsü:')}</span>
-                                                <span className="text-white font-bold">{result.threadedJoints.rodEndThread.size} (SF: {formatEngineeringValue(result.threadedJoints.rodEndThread.safetyFactor, precision, true)})</span>
+                                                <span className="text-[var(--ink)] font-bold">{result.threadedJoints.rodEndThread.size} (SF: {formatEngineeringValue(result.threadedJoints.rodEndThread.safetyFactor, precision, true)})</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Stress Relief Undercut:', 'Gerilim Boşaltma Kanalı:')}</span>
-                                                <span className="text-white font-bold">{result.threadedJoints.rodEndThread.undercutStandard} (R={result.threadedJoints.rodEndThread.undercutRadiusMm}mm)</span>
+                                                <span className="text-[var(--ink)] font-bold">{result.threadedJoints.rodEndThread.undercutStandard} (R={result.threadedJoints.rodEndThread.undercutRadiusMm}mm)</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Jam Nut Tightening Torque:', 'Kontra Somun Sıkma Torku:')}</span>
@@ -2523,7 +2610,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Piston Locking Nut:', 'Piston Kilitleme Somunu:')}</span>
-                                                <span className="text-white font-bold">{result.threadedJoints.pistonLockNut.standard} {result.threadedJoints.pistonLockNut.threadSize} ({result.threadedJoints.pistonLockNut.lockTorqueNm} N·m)</span>
+                                                <span className="text-[var(--ink)] font-bold">{result.threadedJoints.pistonLockNut.standard} {result.threadedJoints.pistonLockNut.threadSize} ({result.threadedJoints.pistonLockNut.lockTorqueNm} N·m)</span>
                                             </div>
                                         </div>
                                     </div>
@@ -2531,7 +2618,33 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                             </div>
                         )}
 
-                        {activeTab === 'cushioning' && result && (
+                        {activeTab === 'cushioning' && result && isPneumatic && (
+                            <div className="w-full space-y-4">
+                                <p className="rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-1)] p-3 text-[11px] leading-relaxed text-[var(--alu-dim)]">
+                                    {pneuSize
+                                        ? t12(language, 'Pneumatic mode: air cushion (adiabatic compression) and valve / hose sizing for the ISO 15552 size of this bore. Speed comes from the flow input; the hydraulic cushioning model does not apply to air.', 'Pnömatik mod: bu çapın ISO 15552 ölçüsü için hava yastığı (adyabatik sıkıştırma) ile valf / hortum boyutlandırma. Hız debi girdisinden gelir; hidrolik yastıklama modeli hava için geçerli değildir.')
+                                        : t12(language, 'This bore is not an ISO 15552 size: air cushioning is not calculated.', 'Bu çap bir ISO 15552 ölçüsü değil: hava yastıklama hesaplanmadı.')}
+                                </p>
+                                {pneuSize && pneuCircuit && (
+                                    <PneumaticCircuitPanels
+                                        key={`${boreDiameterD}-${rodDiameterD}`}
+                                        size={pneuSize}
+                                        supply_bar={operatingPressureBar}
+                                        stroke_mm={strokeS}
+                                        load_n={0}
+                                        direction="extend"
+                                        efficiency={mechanicalEfficiency}
+                                        criticalRatio_b={0.3}
+                                        movingMass_kg={movingMassKg}
+                                        endSpeed_mm_s={pneuCircuit.v}
+                                        requiredFlow_nl_min={pneuCircuit.flow}
+                                        requiredC={pneuCircuit.C}
+                                        requestedStrokeTime_s={pneuCircuit.time}
+                                    />
+                                )}
+                            </div>
+                        )}
+                        {activeTab === 'cushioning' && result && !isPneumatic && (
                             <div className="w-full space-y-3 font-mono">
                                 {/* Interactive End-of-Stroke Cushioning Deceleration Profile & Pressure Spike Graph */}
                                 <CushioningProfileSVG
@@ -2562,11 +2675,11 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                         <div className="space-y-1.5 text-xs">
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Cushion Spear Dia / Length:', 'Yastıklama Mızrağı Çapı / Boyu:')}</span>
-                                                <span className="text-white font-bold">Ø{result.cushionSpearDiaMm} mm / {result.cushionLengthMm} mm</span>
+                                                <span className="text-[var(--ink)] font-bold">Ø{result.cushionSpearDiaMm} mm / {result.cushionLengthMm} mm</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Cushion Annular Throat Area:', 'Yastıklama Boğaz Kesit Alanı:')}</span>
-                                                <span className="text-white font-bold">{result.cushionAnnularAreaCm2} cm²</span>
+                                                <span className="text-[var(--ink)] font-bold">{result.cushionAnnularAreaCm2} cm²</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Kinetic Energy to Absorb E_k:', 'Sönümlenecek Kinetik Enerji E_k:')}</span>
@@ -2574,7 +2687,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Deceleration Rate:', 'Yastıklama Yavaşlama İvmesi:')}</span>
-                                                <span className="text-white font-bold">{result.cushioningDecelerationMPerSec2} m/s²</span>
+                                                <span className="text-[var(--ink)] font-bold">{result.cushioningDecelerationMPerSec2} m/s²</span>
                                             </div>
                                             <div className="flex justify-between py-0.5">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Peak Cushioning Pressure p_cushion:', 'Tepe Yastıklama Basıncı p_cushion:')}</span>
@@ -2597,11 +2710,11 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Port Thread Standard:', 'Port Diş Standardı:')}</span>
-                                                <span className="text-white font-bold">{result.portThreadStandard}</span>
+                                                <span className="text-[var(--ink)] font-bold">{result.portThreadStandard}</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Port Fluid Velocity v_port:', 'Port Akışkan Hızı v_port:')}</span>
-                                                <span className="text-white font-bold">{result.portFluidVelocityMPerSec} m/s</span>
+                                                <span className="text-[var(--ink)] font-bold">{result.portFluidVelocityMPerSec} m/s</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Velocity Assessment:', 'Hız Değerlendirmesi:')}</span>
@@ -2611,7 +2724,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             </div>
                                             <div className="flex justify-between py-0.5">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Port Pressure Drop / Reynolds:', 'Port Basınç Kaybı / Reynolds:')}</span>
-                                                <span className="text-white font-bold">{result.portPressureDropBar} bar / Re={result.reynoldsNumber}</span>
+                                                <span className="text-[var(--ink)] font-bold">{result.portPressureDropBar} bar / Re={result.reynoldsNumber}</span>
                                             </div>
                                         </div>
                                     </div>
@@ -2626,7 +2739,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                         <div className="space-y-1.5 text-xs">
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Needle Orifice Dia / Taper:', 'Kısma İğnesi Çapı / Konikliği:')}</span>
-                                                <span className="text-white font-bold">Ø4.0 mm / 15° Konik İğne</span>
+                                                <span className="text-[var(--ink)] font-bold">Ø4.0 mm / 15° Konik İğne</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Flow Metering Coefficient Cd:', 'Debi Kısma Katsayısı Cd:')}</span>
@@ -2634,7 +2747,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Reverse Ball Check Valve Seat:', 'Ters Akış Bilyalı Çekvalf Yuvası:')}</span>
-                                                <span className="text-white font-bold">Ø6.0 mm (A_akış = 28.3 mm²)</span>
+                                                <span className="text-[var(--ink)] font-bold">Ø6.0 mm (A_akış = 28.3 mm²)</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Check Valve Cracking Pressure:', 'Çekvalf Açılma Basıncı (Yaylı):')}</span>
@@ -2654,7 +2767,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                         <div className="space-y-1.5 text-xs">
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Extended / Retracted Oil Volume:', 'Açık / Kapalı Yağ Hacmi:')}</span>
-                                                <span className="text-white font-bold">{result.oilVolumeExtendedLiters} L / {result.oilVolumeRetractedLiters} L</span>
+                                                <span className="text-[var(--ink)] font-bold">{result.oilVolumeExtendedLiters} L / {result.oilVolumeRetractedLiters} L</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Differential Oil Displacement ΔV:', 'Diferansiyel Yağ Değişimi ΔV:')}</span>
@@ -2676,6 +2789,11 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
 
                         {activeTab === 'seals' && result && (
                             <div className="w-full space-y-3 font-mono">
+                                {isPneumatic && (
+                                    <p className="rounded-[var(--radius-s)] border border-[var(--warn)] bg-[var(--bg-1)] p-3 text-[11px] leading-relaxed text-[var(--warn)]">
+                                        {t12(language, 'Pneumatic mode: the Kastaş seals and PV envelope below are hydraulic data. Pneumatic piston and rod seals come from the cylinder maker.', 'Pnömatik mod: aşağıdaki Kastaş keçeleri ve PV zarfı hidrolik veridir. Pnömatik piston ve mil keçeleri silindir üreticisinden gelir.')}
+                                    </p>
+                                )}
                                 {/* Interactive Sealing Architecture & PV Operating Envelope Visualizer */}
                                 <SealEnvelopeSVG
                                     pistonSealType={pistonSealType}
@@ -2695,21 +2813,21 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
                                         <div className="p-2.5 rounded bg-[var(--bg-2)] border border-[var(--line)] space-y-1 text-xs">
                                             <span className="text-[var(--warn)] font-bold block">{t12(language, '1. Dynamic Rod Seal & Wiper', '1. Dinamik Boğaz Keçesi & Sıyırıcı')}</span>
-                                            <p className="text-white font-semibold">{result.sealingBOM.rodSeal}</p>
+                                            <p className="text-[var(--ink)] font-semibold">{result.sealingBOM.rodSeal}</p>
                                             <p className="text-[var(--alu-dim)] text-[11px]">{result.sealingBOM.wiperSeal}</p>
                                         </div>
                                         <div className="p-2.5 rounded bg-[var(--bg-2)] border border-[var(--line)] space-y-1 text-xs">
                                             <span className="text-[var(--warn)] font-bold block">{t12(language, '2. Dynamic Piston Seal & Guides', '2. Dinamik Piston Keçesi & Kılavuzlar')}</span>
-                                            <p className="text-white font-semibold">{result.sealingBOM.pistonSeal}</p>
+                                            <p className="text-[var(--ink)] font-semibold">{result.sealingBOM.pistonSeal}</p>
                                             <p className="text-[var(--alu-dim)] text-[11px]">{result.sealingBOM.pistonGuideRings}</p>
                                         </div>
                                         <div className="p-2.5 rounded bg-[var(--bg-2)] border border-[var(--line)] space-y-1 text-xs">
                                             <span className="text-[var(--std)] font-bold block">{t12(language, '3. Internal Rod Static O-Ring (ISO 3601)', '3. Mil İçi Statik O-Ring (ISO 3601)')}</span>
-                                            <p className="text-white font-semibold">{result.sealingBOM.internalRodORing}</p>
+                                            <p className="text-[var(--ink)] font-semibold">{result.sealingBOM.internalRodORing}</p>
                                         </div>
                                         <div className="p-2.5 rounded bg-[var(--bg-2)] border border-[var(--line)] space-y-1 text-xs">
                                             <span className="text-[var(--std)] font-bold block">{t12(language, '4. Tube / Gland Static O-Ring', '4. Boğaz / Boru Statik O-Ringi')}</span>
-                                            <p className="text-white font-semibold">{result.sealingBOM.tubeGlandORing}</p>
+                                            <p className="text-[var(--ink)] font-semibold">{result.sealingBOM.tubeGlandORing}</p>
                                             <p className="text-[10px] text-[var(--alu-dim)]">{result.sealingBOM.backupRing}</p>
                                         </div>
                                     </div>
@@ -2734,7 +2852,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             </thead>
                                             <tbody className="divide-y divide-[var(--line)]/50 text-[11px]">
                                                 <tr>
-                                                    <td className="py-1.5 px-2 text-white font-bold">{t12(language, 'Piston Seal Groove', 'Piston Keçesi Kanalı')} ({pistonSealType})</td>
+                                                    <td className="py-1.5 px-2 text-[var(--ink)] font-bold">{t12(language, 'Piston Seal Groove', 'Piston Keçesi Kanalı')} ({pistonSealType})</td>
                                                     <td className="py-1.5 px-2 text-[var(--std)]">ISO 7425-1</td>
                                                     <td className="py-1.5 px-2 font-mono text-[var(--cyan)]">Ø{boreDiameterD - (pistonSealType === 'K16' ? 12 : 10)} mm (h9)</td>
                                                     <td className="py-1.5 px-2 font-mono">{pistonSealType === 'K16' ? '14.0 mm (+0.2)' : pistonSealType === 'K21' ? '10.0 mm (+0.2)' : '6.5 mm (+0.2)'}</td>
@@ -2742,7 +2860,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                     <td className="py-1.5 px-2 text-[var(--ok)] font-mono">Ra ≤ 0.20 µm / Rz ≤ 1.0 µm</td>
                                                 </tr>
                                                 <tr>
-                                                    <td className="py-1.5 px-2 text-white font-bold">{t12(language, 'Rod Seal Groove', 'Boğaz Keçesi Yuvası')} ({rodSealType})</td>
+                                                    <td className="py-1.5 px-2 text-[var(--ink)] font-bold">{t12(language, 'Rod Seal Groove', 'Boğaz Keçesi Yuvası')} ({rodSealType})</td>
                                                     <td className="py-1.5 px-2 text-[var(--std)]">ISO 7425-2</td>
                                                     <td className="py-1.5 px-2 font-mono text-[var(--cyan)]">Ø{rodDiameterD + 12} mm (H9)</td>
                                                     <td className="py-1.5 px-2 font-mono">{rodSealType === 'K35' ? '11.0 mm (+0.2)' : '9.5 mm (+0.2)'}</td>
@@ -2750,7 +2868,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                     <td className="py-1.5 px-2 text-[var(--ok)] font-mono">Ra ≤ 0.15 µm / Rz ≤ 0.8 µm</td>
                                                 </tr>
                                                 <tr>
-                                                    <td className="py-1.5 px-2 text-white font-bold">{t12(language, 'Wiper Scraper Cavity', 'Sıyırıcı Toz Keçesi Yuvası')} ({wiperType})</td>
+                                                    <td className="py-1.5 px-2 text-[var(--ink)] font-bold">{t12(language, 'Wiper Scraper Cavity', 'Sıyırıcı Toz Keçesi Yuvası')} ({wiperType})</td>
                                                     <td className="py-1.5 px-2 text-[var(--std)]">{wiperType === 'K01' ? 'ISO 6195-A' : 'ISO 6195-B'}</td>
                                                     <td className="py-1.5 px-2 font-mono text-[var(--cyan)]">Ø{rodDiameterD + (wiperType === 'K03' ? 14 : 10)} mm ({wiperType === 'K03' ? 'H8' : 'H10'})</td>
                                                     <td className="py-1.5 px-2 font-mono">{wiperType === 'K03' ? '7.0 mm (+0.2)' : '5.0 mm (+0.2)'}</td>
@@ -2758,7 +2876,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                                     <td className="py-1.5 px-2 text-[var(--alu-dim)] font-mono">Ra ≤ 0.80 µm / Rz ≤ 3.2 µm</td>
                                                 </tr>
                                                 <tr>
-                                                    <td className="py-1.5 px-2 text-white font-bold">{t12(language, 'POM Wear Rings (2x)', 'Piston Kılavuz Bantları (2x K73)')}</td>
+                                                    <td className="py-1.5 px-2 text-[var(--ink)] font-bold">{t12(language, 'POM Wear Rings (2x)', 'Piston Kılavuz Bantları (2x K73)')}</td>
                                                     <td className="py-1.5 px-2 text-[var(--std)]">ISO 10766</td>
                                                     <td className="py-1.5 px-2 font-mono text-[var(--cyan)]">Ø{boreDiameterD - 6} mm (h9)</td>
                                                     <td className="py-1.5 px-2 font-mono">9.5 mm (+0.2)</td>
@@ -2779,7 +2897,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                         <div className="space-y-1.5 text-xs">
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Operating Pressure:', 'Çalışma Basıncı:')}</span>
-                                                <span className="text-white font-bold">{operatingPressureBar} bar ({t12(language, 'Peak:', 'Pik:')} {peakPressureBar} bar)</span>
+                                                <span className="text-[var(--ink)] font-bold">{operatingPressureBar} bar ({t12(language, 'Peak:', 'Pik:')} {peakPressureBar} bar)</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Radial Clearance Gap (g):', 'Mevcut Radyal Boşluk (g):')}</span>
@@ -2857,7 +2975,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                         <div className="space-y-1.5 text-xs">
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Tube Straightness Limit:', 'Doğrusallık Sapma Sınırı:')}</span>
-                                                <span className="text-white font-bold">≤ 0.5 mm / 1000 mm (DIN 2391-C)</span>
+                                                <span className="text-[var(--ink)] font-bold">≤ 0.5 mm / 1000 mm (DIN 2391-C)</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Max Deflection on Stroke:', 'Toplam Strok Boyunca Maks Sehim:')}</span>
@@ -2865,7 +2983,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Honed Bore Out-of-Roundness:', 'Honlanmış Delik Ovallik Sınırı:')}</span>
-                                                <span className="text-white font-bold">≤ 50% {t12(language, 'IT8 Tolerance', 'IT8 Toleransı')} (≤ 0.023 mm)</span>
+                                                <span className="text-[var(--ink)] font-bold">≤ 50% {t12(language, 'IT8 Tolerance', 'IT8 Toleransı')} (≤ 0.023 mm)</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Hone Crosshatch Angle:', 'Honlama Çapraz Açı Aralığı:')}</span>
@@ -2893,7 +3011,7 @@ ${t12(language, 'SEALING & PROCUREMENT BOM:', 'SIZDIRMAZLIK VE PARÇA LİSTESİ:
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Test Holding Duration:', 'Basınç Tutma Süresi:')}</span>
-                                                <span className="text-white font-bold">180 {t12(language, 'seconds (ISO 10100)', 'saniye (ISO 10100)')}</span>
+                                                <span className="text-[var(--ink)] font-bold">180 {t12(language, 'seconds (ISO 10100)', 'saniye (ISO 10100)')}</span>
                                             </div>
                                             <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                                                 <span className="text-[var(--alu-dim)]">{t12(language, 'Permissible Pressure Drop:', 'İzin Verilen Basınç Düşüşü:')}</span>

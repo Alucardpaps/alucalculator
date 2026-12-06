@@ -27,9 +27,15 @@ describe('FEA 3D Integration, Fixation & Force Direction Engine', () => {
 
     expect(result.templateId).toBe('custom-3d');
     expect(result.partName).toBe('Alu 4040 Profile');
-    expect(result.maxVonMisesMpa).toBeGreaterThan(0);
-    expect(result.maxDisplacementMm).toBeGreaterThan(0);
-    expect(result.safetyFactor).toBeGreaterThan(0);
+    // Closed forms: σ = FL/W (W = bh²/6), δ = FL³/(3EI)   (Roark Table 8.1, cantilever end load)
+    const E = al6061.elasticModulus * 1000;
+    const I = (40 * 40 ** 3) / 12;
+    const sigma = (2000 * 300) / ((40 * 40 ** 2) / 6);
+    const delta = (2000 * 300 ** 3) / (3 * E * I);
+    expect(result.analyticalDispMm).toBeCloseTo(delta, 2);
+    expect(Math.abs(result.maxDisplacementMm / delta - 1)).toBeLessThan(0.02);
+    expect(Math.abs(result.maxVonMisesMpa / sigma - 1)).toBeLessThan(0.03);
+    expect(result.safetyFactor).toBeCloseTo(al6061.yieldStrength / result.maxVonMisesMpa, 1);
     expect(result.withinTolerance).toBe(true);
 
     // Verify fixation boundary anchors
@@ -107,6 +113,26 @@ describe('FEA 3D Integration, Fixation & Force Direction Engine', () => {
     expect(simplySupported.maxVonMisesMpa).toBeGreaterThan(clamped.maxVonMisesMpa);
     expect(clamped.fixations?.some(f => f.position[0] === 0)).toBe(true);
     expect(clamped.fixations?.some(f => f.position[0] === 400)).toBe(true);
+
+    // Peak deflection must equal Roark Table 8.1 closed forms:
+    //   cantilever δ = FL³/(3EI), fixed–fixed δ = FL³/(192EI), simply supported δ = FL³/(48EI)
+    const E = al6061.elasticModulus * 1000; // MPa
+    const I = (50 * 50 ** 3) / 12;
+    const FL3_EI = (3000 * 400 ** 3) / (E * I);
+    expect(cantilever.analyticalDispMm).toBeCloseTo(FL3_EI / 3, 2);
+    expect(clamped.analyticalDispMm).toBeCloseTo(FL3_EI / 192, 3);
+    expect(simplySupported.analyticalDispMm).toBeCloseTo(FL3_EI / 48, 3);
+    // The plotted field peaks at the same value (±2 % for the small Poisson term in dx).
+    expect(Math.abs(cantilever.maxDisplacementMm / (FL3_EI / 3) - 1)).toBeLessThan(0.02);
+    expect(Math.abs(clamped.maxDisplacementMm / (FL3_EI / 192) - 1)).toBeLessThan(0.02);
+    expect(Math.abs(simplySupported.maxDisplacementMm / (FL3_EI / 48) - 1)).toBeLessThan(0.02);
+    // Ratios between the three cases are fixed by the coefficients 1/3 : 1/48 : 1/192.
+    // (results are rounded to 3 decimals, hence the 1 % band)
+    expect(Math.abs(cantilever.analyticalDispMm / simplySupported.analyticalDispMm / 16 - 1)).toBeLessThan(0.01);
+    expect(Math.abs(simplySupported.analyticalDispMm / clamped.analyticalDispMm / 4 - 1)).toBeLessThan(0.01);
+    // Peak bending stress: M = FL, FL/4, FL/8 over W = bh²/6
+    const Wsec = (50 * 50 ** 2) / 6;
+    expect(Math.abs(cantilever.maxVonMisesMpa / ((3000 * 400) / Wsec) - 1)).toBeLessThan(0.03);
   });
 
   it('handles custom 3D diagonal vector load [Fx, Fy, Fz]', () => {

@@ -55,3 +55,35 @@ describe('column buckling engine', () => {
     expect(b - a).toBeCloseTo(0.6992, 3);
   });
 });
+
+// Regression: non-steel columns must follow the Johnson parabola up to Cc and join Euler
+// continuously there (J.B. Johnson parabola; Shigley, Mechanical Engineering Design, §4-13).
+import { computeColumnBuckling as __cb, johnson as __johnson } from '@/lib/structural/columnBuckling';
+import { describe as __describe, it as __it, expect as __expect } from 'vitest';
+
+__describe('column buckling — Johnson/Euler transition for non-steel columns', () => {
+  const E = 70000, fy = 240; // 6061-T6 class aluminium
+  const base = { end: 'pinned-pinned' as const, E, fy, curve: 'b' as const, gammaM1: 1, N: 1000, steel: false,
+    section: { kind: 'round' as const, d: 40 } };
+  const lengthFor = (lambda: number) => lambda * 10; // i = d/4 = 10 mm
+
+  __it('uses Johnson, never Euler, between pi*sqrt(E/0.8fy) and Cc', () => {
+    const Cc = __johnson(1, E, fy).Cc;
+    const lambda = 65; // 60.0 < 65 < Cc = 75.9
+    __expect(lambda).toBeLessThan(Cc);
+    const r = __cb({ ...base, L: lengthFor(lambda) });
+    const sigmaJ = fy * (1 - (fy * lambda * lambda) / (4 * Math.PI ** 2 * E));
+    __expect(r.regime).toBe('inelastic');
+    __expect(r.Nk / r.section.A).toBeCloseTo(sigmaJ, 6);
+    __expect(r.Nk).toBeLessThan(r.Ncr);
+  });
+
+  __it('is continuous at Cc (sigma = fy/2)', () => {
+    const Cc = __johnson(1, E, fy).Cc;
+    const below = __cb({ ...base, L: lengthFor(Cc - 0.01) });
+    const above = __cb({ ...base, L: lengthFor(Cc + 0.01) });
+    __expect(above.regime).toBe('elastic');
+    __expect(Math.abs(below.Nk - above.Nk) / above.Nk).toBeLessThan(1e-3);
+    __expect(above.Nk / above.section.A).toBeCloseTo(fy / 2, 0);
+  });
+});

@@ -104,7 +104,7 @@ export default function DownloadClientPage() {
               <a
                 href="/app/alucalc-release.apk"
                 download="alucalc-release.apk"
-                className="w-full inline-flex items-center justify-center gap-3 px-6 py-4 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:bg-[var(--cyan)] text-[var(--bg-0)] font-black text-sm uppercase tracking-wider transition-all shadow-md group active:scale-[0.99] font-mono"
+                className="w-full inline-flex items-center justify-center gap-3 px-6 py-4 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:bg-[var(--cyan)] text-[var(--accent-ink)] font-black text-sm uppercase tracking-wider transition-all shadow-md group active:scale-[0.99] font-mono"
               >
                 <HardDriveDownload size={20} className="group-hover:-translate-y-0.5 transition-transform" />
                 <span>{t.downloadApk}</span>
@@ -160,7 +160,7 @@ export default function DownloadClientPage() {
               <a
                 href="/app/alucalc-wear-release.apk"
                 download="alucalc-wear-release.apk"
-                className="w-full inline-flex items-center justify-center gap-3 px-6 py-4 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:bg-[var(--cyan)] text-[var(--bg-0)] font-black text-sm uppercase tracking-wider transition-all shadow-md group active:scale-[0.99] font-mono"
+                className="w-full inline-flex items-center justify-center gap-3 px-6 py-4 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:bg-[var(--cyan)] text-[var(--accent-ink)] font-black text-sm uppercase tracking-wider transition-all shadow-md group active:scale-[0.99] font-mono"
               >
                 <HardDriveDownload size={20} className="group-hover:-translate-y-0.5 transition-transform" />
                 <span>{t12(language, 'Download Watch APK (Wear OS)', 'Saat APK İndir (Wear OS)')}</span>

@@ -11,6 +11,7 @@ import { useCadStore } from '../../store/cadStore';
 import { Transformer } from '../../kernel/Transformer';
 import { distance } from '../../kernel/GeometryKernel';
 import { findEntityAtPoint } from '../../geometry/GeometryUtils';
+import { cadPrompt } from '../cadPrompt';
 
 export class ScaleTool extends BaseCommand {
     public id = 'SCALE';
@@ -32,10 +33,10 @@ export class ScaleTool extends BaseCommand {
         const { selectedIds } = useCadStore.getState();
         if (selectedIds.length > 0) {
             this.state = 'PICK_BASE';
-            this.setPrompt('📍 Adım 2: Ölçekleme merkez noktasını (Base Point) seçin (veya doğrudan faktör girin):');
+            this.setPrompt('📍 Step 2: Specify the scale base point (or enter a factor directly):');
         } else {
             this.state = 'SELECT_OBJECTS';
-            this.setPrompt('🔵 Adım 1: Ölçeklenecek nesneyi seçin (Tıklayın):');
+            this.setPrompt('🔵 Step 1: Select the object to scale (click):');
         }
     }
 
@@ -78,9 +79,9 @@ export class ScaleTool extends BaseCommand {
             if (entity) {
                 store.selectEntity(entity.id, false);
                 this.state = 'PICK_BASE';
-                this.setPrompt('📍 Adım 2: Ölçekleme merkez noktasını seçin (veya faktör girin):');
+                this.setPrompt('📍 Step 2: Specify the scale base point (or enter a factor):');
             } else {
-                this.setPrompt('Nesne bulunamadı. Lütfen ölçeklenecek şekle tıklayın:');
+                this.setPrompt('No object found. Click the shape to scale:');
             }
             return;
         }
@@ -88,14 +89,14 @@ export class ScaleTool extends BaseCommand {
         if (this.state === 'PICK_BASE' || !this.basePoint) {
             this.basePoint = point;
             this.state = 'SPECIFY_FACTOR';
-            this.setPrompt('Ölçek katsayısını girin (Örn: 2 veya 0.5, ya da 2. noktaya tıklayın):');
+            this.setPrompt('Enter the scale factor (e.g. 2 or 0.5, or click a 2nd point):');
             store.setCommandState('AWAITING_VALUE');
             return;
         }
 
         if (this.referenceMode && this.referenceLength === null) {
             this.referenceLength = Math.max(1e-9, distance(this.basePoint, point));
-            this.setPrompt('Yeni uzunluğu seçin (tıklayın veya yazın):');
+            this.setPrompt('Specify the new length (click or type):');
             return;
         }
         if (this.referenceMode && this.referenceLength !== null) {
@@ -113,12 +114,12 @@ export class ScaleTool extends BaseCommand {
         const upper = raw.toUpperCase();
         if (upper === 'R' || upper === 'REFERENCE' || upper === 'REF') {
             this.referenceMode = true;
-            this.setPrompt('Referans uzunluğu belirtin:');
+            this.setPrompt('Specify the reference length:');
             return;
         }
         const n = parseFloat(raw.replace(',', '.'));
         if (Number.isNaN(n)) {
-            useCadStore.getState().setCommandPrompt(`Geçersiz ölçek faktörü: ${raw}`);
+            useCadStore.getState().setCommandPrompt(cadPrompt('Invalid scale factor: {v}', { v: raw }));
             return;
         }
         this.setScaleFactor(n);
@@ -127,13 +128,13 @@ export class ScaleTool extends BaseCommand {
     private applyScale(factor: number): void {
         if (!this.basePoint) return;
         if (!Number.isFinite(factor) || Math.abs(factor) < 1e-9) {
-            useCadStore.getState().setCommandPrompt('Ölçek faktörü 0 olamaz.');
+            useCadStore.getState().setCommandPrompt(cadPrompt('Scale factor cannot be 0.'));
             return;
         }
         const { selectedIds, entities, updateEntity } = useCadStore.getState();
         const toScale = entities.filter((e) => selectedIds.includes(e.id));
         if (toScale.length === 0) {
-            useCadStore.getState().setCommandPrompt('Ölçeklenecek nesne seçilmedi.');
+            useCadStore.getState().setCommandPrompt(cadPrompt('No object selected to scale.'));
             return;
         }
         toScale.forEach((entity) => {
@@ -141,7 +142,7 @@ export class ScaleTool extends BaseCommand {
             updateEntity(entity.id, scaled);
         });
         useCadStore.setState({
-            commandPrompt: `✅ ${toScale.length} nesne ×${factor.toFixed(2)} oranında ölçeklendi.`,
+            commandPrompt: cadPrompt('✅ {n} objects scaled by ×{factor}.', { n: toScale.length, factor: factor.toFixed(2) }),
             commandState: 'IDLE',
             activeCommand: null,
         });

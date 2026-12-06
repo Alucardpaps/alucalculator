@@ -25,7 +25,6 @@ import {
   Maximize2,
   ChevronDown,
   Sparkles,
-  Monitor,
   MousePointer,
   Move,
   RotateCw,
@@ -39,6 +38,7 @@ import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 import { useDesignStore, type DesignTool } from '@/design-studio/designStore';
 import { SaveStatusIndicator } from '@/cad/components/SaveStatusIndicator';
+import { StudioFileMenu } from '@/design-studio/fileio/StudioFileMenu';
 
 export type V2WorkbenchId =
   | 'cad'
@@ -54,7 +54,7 @@ export type V2WorkbenchId =
 interface WorkbenchHeaderProps {
   currentWorkbench: V2WorkbenchId;
   onSelectWorkbench: (wb: V2WorkbenchId) => void;
-  onToggleV1Classic: () => void;
+  onToggleV1Classic?: () => void; // kept for callers; the V1 desktop switch was removed from the header
   onExportSTL: () => void;
   onExportSTEP: () => void;
   onOpenBom?: () => void;
@@ -66,7 +66,6 @@ interface WorkbenchHeaderProps {
 export function WorkbenchHeader({
   currentWorkbench,
   onSelectWorkbench,
-  onToggleV1Classic,
   onExportSTL,
   onExportSTEP,
   onOpenBom,
@@ -90,21 +89,16 @@ export function WorkbenchHeader({
     nameTr: string;
     color: string;
   }[] = [
-    { id: 'cad', icon: Box, nameEn: '1. PART', nameTr: '1. PARÇA', color: 'text-[var(--cyan)]' },
-    { id: 'weldment', icon: Flame, nameEn: '2. WELDMENT', nameTr: '2. KAYNAK & ÇATMA', color: 'text-amber-400' },
-    { id: 'assembly', icon: Layers, nameEn: '3. ASSEMBLY', nameTr: '3. MONTAJ', color: 'text-emerald-400' },
     { id: 'fea', icon: Activity, nameEn: 'FEA', nameTr: 'FEA', color: 'text-rose-400' },
     { id: 'cam', icon: Scissors, nameEn: 'CAM', nameTr: 'CAM', color: 'text-teal-400' },
     { id: 'factory', icon: Factory, nameEn: 'FACTORY', nameTr: 'FABRİKA', color: 'text-emerald-400' },
     { id: 'cost', icon: DollarSign, nameEn: 'COST & ESG', nameTr: 'MALİYET & ESG', color: 'text-sky-400' },
-    { id: 'drawing', icon: Pencil, nameEn: '2D DRAWING', nameTr: '2D ÇİZİM', color: 'text-purple-400' },
-    { id: 'sculpt', icon: Sparkles, nameEn: 'SCULPT & SURFACE', nameTr: 'HEYKEL & YÜZEY', color: 'text-fuchsia-400' },
   ];
 
   return (
     <header className="flex flex-col shrink-0 border-b border-[var(--line)] bg-[var(--bg-1)] z-40 select-none font-mono text-[11px]">
       {/* Top Tier: Title, Project Name, Workbench Selector, Quick Actions */}
-      <div className="flex h-11 items-center justify-between px-3 gap-2 border-b border-white/5">
+      <div className="flex min-h-11 flex-wrap items-center justify-between px-3 gap-x-2 gap-y-1 py-0.5 border-b border-white/5">
         {/* Brand & Project Info (never squeezed: overlapping text was the result) */}
         <div className="flex items-center gap-2 shrink-0">
           <div className="flex items-center gap-1.5 px-2 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)]/15 border border-[var(--cyan)]/40 text-[var(--cyan)] font-bold text-xs shrink-0">
@@ -121,6 +115,9 @@ export function WorkbenchHeader({
               className="w-full bg-transparent text-[10.5px] font-bold text-white placeholder-slate-500 outline-none truncate"
             />
           </div>
+
+          {/* File / Dosya: save & open .aluproj / .aluasm / .alupart */}
+          <StudioFileMenu />
 
           <span className="hidden md:inline-block text-[9px] px-1.5 py-0.5 rounded bg-[var(--bg-2)] border border-[var(--line)] text-[var(--alu-dim)]">
             {parts.length} {t12(language, 'Parts', 'Parça')}
@@ -166,10 +163,10 @@ export function WorkbenchHeader({
                 ? 'bg-[var(--cyan)] text-black font-extrabold '
                 : 'text-[var(--alu-dim)] hover:text-white hover:bg-white/5'
             }`}
-            title="Seçim Modu (Q)"
+            title={t12(language, 'Select mode (Q)', 'Seçim Modu (Q)')}
           >
             <MousePointer size={11} />
-            <span className="hidden 2xl:inline">Seç</span>
+            <span className="hidden 2xl:inline">{t12(language, 'Select', 'Seç')}</span>
             <span className="text-[8px] opacity-60">Q</span>
           </button>
           <button
@@ -180,10 +177,10 @@ export function WorkbenchHeader({
                 ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-extrabold '
                 : 'text-[var(--alu-dim)] hover:text-white hover:bg-white/5'
             }`}
-            title="Taşı / Ötele 3D Gizmo (W)"
+            title={t12(language, 'Move / translate 3D gizmo (W)', 'Taşı / Ötele 3D Gizmo (W)')}
           >
             <Move size={11} />
-            <span className="hidden 2xl:inline">Taşı</span>
+            <span className="hidden 2xl:inline">{t12(language, 'Move', 'Taşı')}</span>
             <span className="text-[8px] opacity-60">W</span>
           </button>
           <button
@@ -194,10 +191,10 @@ export function WorkbenchHeader({
                 ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-extrabold '
                 : 'text-[var(--alu-dim)] hover:text-white hover:bg-white/5'
             }`}
-            title="Döndür 3D Gizmo (E)"
+            title={t12(language, 'Rotate 3D gizmo (E)', 'Döndür 3D Gizmo (E)')}
           >
             <RotateCw size={11} />
-            <span className="hidden 2xl:inline">Döndür</span>
+            <span className="hidden 2xl:inline">{t12(language, 'Rotate', 'Döndür')}</span>
             <span className="text-[8px] opacity-60">E</span>
           </button>
           <button
@@ -208,10 +205,10 @@ export function WorkbenchHeader({
                 ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-extrabold '
                 : 'text-[var(--alu-dim)] hover:text-white hover:bg-white/5'
             }`}
-            title="Ölçeklendir 3D Gizmo (R)"
+            title={t12(language, 'Scale 3D gizmo (R)', 'Ölçeklendir 3D Gizmo (R)')}
           >
             <ScaleIcon size={11} />
-            <span className="hidden 2xl:inline">Ölçek</span>
+            <span className="hidden 2xl:inline">{t12(language, 'Scale', 'Ölçek')}</span>
             <span className="text-[8px] opacity-60">R</span>
           </button>
         </div>
@@ -222,7 +219,8 @@ export function WorkbenchHeader({
             type="button"
             onClick={onOpenTextToCad}
             className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 border border-[var(--cyan)]/50 text-[var(--cyan)] font-extrabold text-[10px] flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm active:scale-95"
-            title={t12(language, 'Open AeGiS Text-to-CAD Studio', 'AeGiS Metinden 3B CAD Stüdyosunu Aç')}
+            title={t12(language, 'Text-to-CAD: opens the AeGiS studio where you describe a part in words, or upload an image or PDF, and the AI models it.', 'Metinden CAD: parçayı kelimelerle tarif ettiğiniz veya görsel/PDF yüklediğiniz AeGiS stüdyosunu açar; AI parçayı modeller.')}
+            aria-label={t12(language, 'Text-to-CAD: opens the AeGiS studio where you describe a part in words, or upload an image or PDF, and the AI models it.', 'Metinden CAD: parçayı kelimelerle tarif ettiğiniz veya görsel/PDF yüklediğiniz AeGiS stüdyosunu açar; AI parçayı modeller.')}
           >
             <Sparkles size={12} className="text-[var(--cyan)]" />
             <span className="hidden 2xl:inline">{t12(language, 'Text-to-CAD', 'Metinden CAD')}</span>
@@ -235,7 +233,8 @@ export function WorkbenchHeader({
             type="button"
             onClick={onOpenCommandBar}
             className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 border border-[var(--cyan)]/40 text-[var(--cyan)] font-extrabold text-[10px] flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95"
-            title={t12(language, 'Open AeGiS 3D Command Console (Ctrl+K)', 'AeGiS 3D Doğal Komut Konsolunu Aç (Ctrl+K)')}
+            title={t12(language, 'Command Console (Ctrl+K): type a short command or dimensions for the selected part, e.g. 120x80x15 or M6 bolt, or attach an image/PDF.', 'Komut Konsolu (Ctrl+K): seçili parça için kısa bir komut veya ölçü yazın (ör. 120x80x15, M6 cıvata) ya da görsel/PDF ekleyin.')}
+            aria-label={t12(language, 'Command Console (Ctrl+K): type a short command or dimensions for the selected part, e.g. 120x80x15 or M6 bolt, or attach an image/PDF.', 'Komut Konsolu (Ctrl+K): seçili parça için kısa bir komut veya ölçü yazın (ör. 120x80x15, M6 cıvata) ya da görsel/PDF ekleyin.')}
           >
             <Terminal size={12} className="text-[var(--cyan)]" />
             <span className="hidden 2xl:inline">{t12(language, 'Command Console', 'AeGiS Komut')}</span>
@@ -250,7 +249,7 @@ export function WorkbenchHeader({
               type="button"
               onClick={onOpenBom}
               className="px-2 py-1 rounded-[var(--radius-s)] bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/40 text-teal-300 font-bold text-[10px] flex items-center gap-1 transition-colors cursor-pointer"
-              title="Montaj Ürün Ağacı (BOM), Maliyet ve Karbon Denetimi"
+              title={t12(language, 'Assembly product tree (BOM), cost and carbon audit', 'Montaj Ürün Ağacı (BOM), Maliyet ve Karbon Denetimi')}
             >
               <FileSpreadsheet size={11} className="text-teal-400" />
               <span className="hidden sm:inline">BOM</span>
@@ -262,7 +261,7 @@ export function WorkbenchHeader({
               type="button"
               onClick={onCheckInterference}
               className="px-2 py-1 rounded-[var(--radius-s)] bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 font-bold text-[10px] flex items-center gap-1 transition-colors cursor-pointer"
-              title="Çakışma ve Girişim Denetimi (Interference Check)"
+              title={t12(language, 'Collision and interference check', 'Çakışma ve Girişim Denetimi (Interference Check)')}
             >
               <ShieldAlert size={11} className="text-rose-400" />
               <span className="hidden sm:inline">{t12(language, 'Check', 'Çakışma')}</span>
@@ -305,17 +304,6 @@ export function WorkbenchHeader({
             title="Download STL 3D Mesh"
           >
             <span>STL</span>
-          </button>
-
-          {/* V1 Classic Desktop Toggle */}
-          <button
-            type="button"
-            onClick={onToggleV1Classic}
-            className="px-2.5 py-1 rounded-[var(--radius-s)] bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/40 text-purple-300 font-bold text-[10px] flex items-center gap-1.5 transition-colors cursor-pointer"
-            title={t12(language, 'Switch to V1 Classic Multi-Window Desktop', 'V1 Klasik Çoklu Pencere Masaüstüne Dön')}
-          >
-            <Monitor size={12} className="text-purple-400" />
-            <span className="hidden xl:inline">{t12(language, 'V1 Desktop', 'V1 Masaüstü')}</span>
           </button>
         </div>
       </div>

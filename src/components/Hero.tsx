@@ -81,7 +81,7 @@ export const Hero = ({ lang }: { lang?: string }) => {
                             />
                             <button
                                 onClick={handleSearch}
-                                className="bg-[var(--cyan)] text-[var(--bg-0)] px-5 py-2 rounded-[var(--radius-s)] font-bold text-xs tracking-wider uppercase hover:bg-[var(--cyan)] transition-colors active:scale-95 transform"
+                                className="bg-[var(--cyan)] text-[var(--accent-ink)] px-5 py-2 rounded-[var(--radius-s)] font-bold text-xs tracking-wider uppercase hover:bg-[var(--cyan)] transition-colors active:scale-95 transform"
                             >
                                 GO
                             </button>

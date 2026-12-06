@@ -6,19 +6,26 @@
   "intent": "unified_guide",
   "meta": {
     "title": "Gear Contact Stress Calculator & Guide - AluCalc | Professional Engineering Tool",
-    "description": "Unique gear contact stress calculator and engineering guide. Includes General Engineering Practice formulas, worked examples, and step-by-step logic."
+    "description": "Hertzian flank contact stress of a spur gear pair from tooth load, face width, pinion diameter and ratio, with a pitting safety factor against a 1250 MPa limit."
   },
   "seo": {
     "h1": "Gear Contact Stress Calculator & Guide - AluCalc",
-    "intro": "Advanced calculation for gear contact stress within the Alucalc OS suite.",
-    "formula": "Result = f(Inputs, K)",
+    "intro": "Estimates the Hertzian flank contact stress σ_H of a steel spur gear pair from the nominal tangential tooth load, face width, pinion reference diameter and gear ratio, and compares it with a fixed 1250 MPa allowable (case-hardened 16MnCr5).",
+    "formula": "σ_H = Z_E · Z_H · √( (F_t · K_A / (b · d_1)) · ((u + 1) / u) )   |   S_H = 1250 / σ_H",
     "variables": {
-      "Input_1": "Primary parameter",
-      "Input_2": "Secondary parameter"
+      "F_t": "Nominal tangential tooth load (N)",
+      "b": "Active face width (mm)",
+      "d_1": "Pinion reference diameter (mm)",
+      "u": "Gear ratio z₂/z₁ (–)",
+      "Z_E": "Elasticity factor, fixed 189.8 √MPa (steel on steel)",
+      "Z_H": "Zone factor, fixed 2.495 (20° pressure angle)",
+      "K_A": "Application factor, fixed 1.25",
+      "σ_H": "Contact stress (MPa)",
+      "S_H": "Pitting safety factor vs 1250 MPa (–)"
     },
-    "step_by_step": "1. Identify the input constants for gear contact stress.\n2. Apply the specific General Engineering Practice formula.\n3. Validate results against mechanical safety factors.",
-    "practical": "In gears applications, gear contact stress is essential for ensuring structural integrity and operational efficiency.",
-    "example": "A typical example involves substituting standard material properties into the Result = f(Inputs, K) equation to determine optimal sizing."
+    "step_by_step": "1. Enter F_t, b, d_1 and u.\n2. The tool applies the fixed factors Z_E = 189.8, Z_H = 2.495 and K_A = 1.25.\n3. It evaluates σ_H and the pinion torque T_1 = F_t·d_1/2000.\n4. It reports S_H = 1250/σ_H: below 1.0 is critical, below 1.2 a warning.",
+    "practical": "This is a screening check, not a full ISO 6336 rating: dynamic, face-load, life and material factors are not calculated and the 1250 MPa limit is fixed. Helical gears, other materials and pressure angles need the full gear module.",
+    "example": "F_t = 4200 N, b = 28 mm, d_1 = 75 mm, u = 3.2 gives σ_H = 857.8 MPa, S_H = 1.46 and T_1 = 157.5 N·m."
   },
   "related": [
     "gear-contact-stress-formula",

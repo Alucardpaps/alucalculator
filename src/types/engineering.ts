@@ -10,6 +10,8 @@
  * - CalculationResult: Output wrapper with verification state
  */
 
+import type { EngineMetadata } from '@/engine/project/ProjectSchema';
+
 // ============================================
 // ENGINEERING UNIT TAXONOMY
 // ============================================
@@ -163,6 +165,12 @@ export interface CalculationResult {
 
     /** Formula trace for transparency (LaTeX strings) */
     formulaTrace?: Record<string, string>;
+
+    /**
+     * Traceability record (AGENTS.md §2/§6): methodology tier, exact standard clause and a
+     * deterministic hash of inputs + outputs. Build it with `buildEngineMetadata()`.
+     */
+    metadata?: EngineMetadata;
 }
 
 // ============================================

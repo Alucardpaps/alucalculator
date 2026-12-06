@@ -41,6 +41,13 @@ import { createValidatedValue, type ValidatedEngineeringValue } from '@/types/en
 import { METRIC_BOLTS } from '@/data/mechanical/fasteners';
 import { useProjectStore } from '@/store/projectStore';
 import { useI18nStore } from '@/store/i18nStore';
+import { publishCalculatorValues } from '@/lib/ai/calcBus';
+import { registerPageContext } from '@/lib/ai/copilotEngine';
+import { ModuleConnectBar } from '@/components/os/ModuleConnectBar';
+import { t12 } from '@/locales/t12';
+
+// CSS `uppercase` under lang="tr" turns Latin i into dotted İ ("CHAİN"). Untranslated English labels are tagged lang="en".
+const langAttr = (language: string, src: string) => (language !== 'en' && t12(language, src) === src ? 'en' : undefined);
 import { getUnitCategory, convertUnit, UNIT_CATEGORIES } from '@/engine/unit-conversion';
 import { useGlobalPrecision, formatEngineeringValue } from '@/components/calculator-kit/precisionUtils';
 import { openNotebookLMStudio } from '@/components/notebooklm/NotebookLMStudioModal';
@@ -187,7 +194,7 @@ const CalcInput: React.FC<CalcInputProps> = ({
   error,
 }) => {
   const { getVariableValue } = useProjectStore();
-  const { t } = useI18nStore();
+  const { t, language } = useI18nStore();
   const [isFormula, setIsFormula] = useState(!!formula);
   const [localValue, setLocalValue] = useState(formula || value);
 
@@ -239,14 +246,17 @@ const CalcInput: React.FC<CalcInputProps> = ({
     }
   };
 
-  const resolvedLabel = (t.calcCommon as any)?.[field.key]?.label || (field as any).label || field.name;
-  const resolvedDesc = (t.calcCommon as any)?.[field.key]?.desc || (field as any).description || '';
+  const rawLabel = (t.calcCommon as any)?.[field.key]?.label || (field as any).label || field.name;
+  const rawDesc = (t.calcCommon as any)?.[field.key]?.desc || (field as any).description || '';
+  const resolvedLabel = t12(language, rawLabel);
+  const resolvedDesc = rawDesc ? t12(language, rawDesc) : '';
+  const labelLang = langAttr(language, rawLabel);
 
   if (isOptionsField && field.options) {
     return (
       <div className={styles.inputGroup}>
         <label className={styles.inputLabel}>
-          <span>{resolvedLabel}</span>
+          <span lang={labelLang}>{resolvedLabel}</span>
           {resolvedDesc && <Info size={12} className="cursor-help text-[var(--muted)]" />}
         </label>
         <div className="relative">
@@ -282,7 +292,7 @@ const CalcInput: React.FC<CalcInputProps> = ({
   return (
     <div className={styles.inputGroup}>
       <label className={styles.inputLabel}>
-        <span>{resolvedLabel}</span>
+        <span lang={labelLang}>{resolvedLabel}</span>
         {resolvedDesc && <Info size={12} className="cursor-help text-[var(--muted)]" />}
       </label>
       <div className={styles.inputWrapper}>
@@ -338,6 +348,7 @@ const KPIResult: React.FC<CalcOutputProps> = ({
   warning,
   precision: propPrecision,
 }) => {
+  const { language } = useI18nStore();
   const globalPrecision = useGlobalPrecision();
   const effectivePrecision =
     (field as any).precision !== undefined ? (field as any).precision : (propPrecision ?? globalPrecision);
@@ -347,7 +358,8 @@ const KPIResult: React.FC<CalcOutputProps> = ({
       : '—';
 
   const color = warning ? 'var(--warn)' : 'var(--cyan)';
-  const label = (field as any).label || field.name;
+  const rawKpiLabel = (field as any).label || field.name;
+  const label = t12(language, rawKpiLabel);
 
   // Compute baseline delta % if frozen baseline is active
   const deltaPct = useMemo(() => {
@@ -373,7 +385,7 @@ const KPIResult: React.FC<CalcOutputProps> = ({
   return (
     <div className={styles.kpiCard}>
       <div className="flex items-center justify-between gap-1">
-        <span className={styles.kpiLabel}>{label}</span>
+        <span className={styles.kpiLabel} lang={langAttr(language, rawKpiLabel)}>{label}</span>
         {deltaPct !== null && Math.abs(deltaPct) > 0.01 && (
           <span
             className={`px-1.5 py-0.5 rounded-[2px] font-mono text-[9px] font-bold ${
@@ -413,6 +425,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
   onOutputsChange,
   onFormulaChange,
   formulas,
+  compact,
 }) => {
   if (!schema || !schema.inputs) {
     return (
@@ -732,7 +745,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
     setRightTab('comparison');
   };
 
-  const { t } = useI18nStore();
+  const { t, language } = useI18nStore();
   const translatedTitle = t.modules[schema.id]?.title || schema.metadata.title;
   const translatedCategory =
     (t.categories as any)[(schema as any).metadata?.category] ||
@@ -747,6 +760,24 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
   useEffect(() => {
     if (initialValues) setInputValues((prev) => ({ ...prev, ...initialValues }));
   }, [initialValues]);
+
+  // Parameter bus + AeGiS page context: every calculator shares its live values (debounced).
+  const busRef = useRef<{ inputs: Record<string, unknown>; outputs: Record<string, unknown> }>({ inputs: {}, outputs: {} });
+  busRef.current = { inputs: inputValues, outputs: computedOutputs.outputs };
+  useEffect(() => {
+    const t = setTimeout(() => {
+      publishCalculatorValues(schema.id, schema.metadata.title, schema.inputs as never, inputValues, schema.outputs as never, computedOutputs.outputs, typeof activeStandardCode === 'string' ? activeStandardCode : undefined);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [schema, inputValues, computedOutputs, activeStandardCode]);
+  useEffect(
+    () =>
+      registerPageContext(() => {
+        const fmtKV = (o: Record<string, unknown>) => Object.entries(o).filter(([, v]) => typeof v === 'number').map(([k, v]) => `${k}=${+(v as number).toPrecision(5)}`).join(', ');
+        return `CALCULATOR ${schema.id} (${schema.metadata.title}): inputs ${fmtKV(busRef.current.inputs)}; results ${fmtKV(busRef.current.outputs)}`;
+      }) as unknown as () => void,
+    [schema],
+  );
 
   const validateInput = useCallback((field: InputField, value: number | string): string | null => {
     if (typeof value === 'number') {
@@ -877,7 +908,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                 onClick={() => setUnitSystem(uSys.id)}
                 className={`px-2 py-0.5 rounded-[2px] font-mono text-[9px] font-bold transition-colors ${
                   unitSystem === uSys.id
-                    ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                     : 'text-[var(--muted)] hover:text-[var(--ink)]'
                 }`}
               >
@@ -917,6 +948,10 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
               <p className={styles.domain}>{translatedCategory}</p>
             </div>
           </div>
+          {/* not inside compact hosts (Flow calculator nodes) */}
+          {!compact && <div className="px-3 pb-2">
+            <ModuleConnectBar language={language} title={translatedTitle} calcId={schema.id} values={inputValues} />
+          </div>}
 
           <div className={styles.section}>
             <div className={styles.sectionTitle}>
@@ -1049,7 +1084,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                   onClick={() => setRightTab('visualizer')}
                   className={`px-2.5 py-1 text-[10px] font-bold uppercase rounded-[2px] transition-colors ${
                     rightTab === 'visualizer'
-                      ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                      ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                       : 'text-[var(--muted)] hover:text-[var(--ink)]'
                   }`}
                 >
@@ -1060,7 +1095,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                   onClick={() => setRightTab('sensitivity')}
                   className={`px-2.5 py-1 text-[10px] font-bold uppercase rounded-[2px] transition-colors flex items-center gap-1 ${
                     rightTab === 'sensitivity'
-                      ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                      ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                       : 'text-[var(--muted)] hover:text-[var(--ink)]'
                   }`}
                 >
@@ -1072,7 +1107,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                   onClick={() => setRightTab('montecarlo')}
                   className={`px-2.5 py-1 text-[10px] font-bold uppercase rounded-[2px] transition-colors flex items-center gap-1 ${
                     rightTab === 'montecarlo'
-                      ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                      ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                       : 'text-[var(--muted)] hover:text-[var(--ink)]'
                   }`}
                 >
@@ -1084,7 +1119,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                   onClick={() => setRightTab('comparison')}
                   className={`px-2.5 py-1 text-[10px] font-bold uppercase rounded-[2px] transition-colors ${
                     rightTab === 'comparison'
-                      ? 'bg-[var(--cyan)] text-[var(--bg-0)]'
+                      ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                       : 'text-[var(--muted)] hover:text-[var(--ink)]'
                   }`}
                 >
@@ -1256,7 +1291,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                         onClick={() => setMcTolerancePct(tol)}
                         className={`px-2 py-0.5 rounded-[2px] text-[10px] font-bold border ${
                           mcTolerancePct === tol
-                            ? 'bg-[var(--cyan)] text-[var(--bg-0)] border-[var(--cyan)]'
+                            ? 'bg-[var(--cyan)] text-[var(--accent-ink)] border-[var(--cyan)]'
                             : 'bg-[var(--bg-2)] text-[var(--muted)] border-[var(--line)]'
                         }`}
                       >
@@ -1317,7 +1352,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                                 key={idx}
                                 className="flex flex-col items-center justify-end h-full gap-1"
                               >
-                                <span className="text-[8px] text-[var(--muted)]">{count}</span>
+                                <span className="text-[9px] text-[var(--muted)]">{count}</span>
                                 <div
                                   style={{ height: `${hPct}%` }}
                                   className="w-full bg-[var(--cyan)]/80 border border-[var(--cyan)] rounded-t-[2px]"
@@ -1377,7 +1412,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                                       setInputValues(sc.inputs);
                                       scheduleHistoryPush(sc.inputs);
                                     }}
-                                    className="px-1.5 py-0.5 bg-[var(--cyan)] text-[var(--bg-0)] rounded-[2px] text-[8px] font-black"
+                                    className="px-1.5 py-0.5 bg-[var(--cyan)] text-[var(--accent-ink)] rounded-[2px] text-[9px] font-black"
                                   >
                                     LOAD
                                   </button>
@@ -1385,7 +1420,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                                     onClick={() =>
                                       setScenarios((prev) => prev.filter((p) => p.id !== sc.id))
                                     }
-                                    className="px-1.5 py-0.5 bg-[var(--bad)]/20 text-[var(--bad)] rounded-[2px] text-[8px] font-black"
+                                    className="px-1.5 py-0.5 bg-[var(--bad)]/20 text-[var(--bad)] rounded-[2px] text-[9px] font-black"
                                   >
                                     DEL
                                   </button>
@@ -1513,7 +1548,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                     />
                     <button
                       onClick={handleSaveToProject}
-                      className="px-3 py-1 bg-[var(--cyan)] text-[var(--bg-0)] text-[9px] font-bold rounded-[2px] uppercase"
+                      className="px-3 py-1 bg-[var(--cyan)] text-[var(--accent-ink)] text-[9px] font-bold rounded-[2px] uppercase"
                     >
                       Confirm
                     </button>
@@ -1537,7 +1572,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
                 )}
                 <button
                   onClick={() => setReportOpen(true)}
-                  className="flex items-center gap-2 px-4 py-2 bg-[var(--cyan)]/15 hover:bg-[var(--cyan)] text-[var(--cyan)] hover:text-[var(--bg-0)] border border-[var(--cyan)]/40 rounded-[var(--radius-s)] text-[10px] font-bold uppercase tracking-wider transition-colors"
+                  className="flex items-center gap-2 px-4 py-2 bg-[var(--cyan)]/15 hover:bg-[var(--cyan)] text-[var(--cyan)] hover:text-[var(--accent-ink)] border border-[var(--cyan)]/40 rounded-[var(--radius-s)] text-[10px] font-bold uppercase tracking-wider transition-colors"
                 >
                   <ShieldCheck size={13} /> ISO 7200 Audit Report &amp; SHA-256
                 </button>

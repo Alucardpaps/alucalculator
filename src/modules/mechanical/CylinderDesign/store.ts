@@ -15,7 +15,9 @@ import {
     CylinderDesignInput,
     CylinderDesignResult,
     CylinderDesignEngine,
-    ISO_3320_BORES
+    ISO_3320_BORES,
+    boreOptionsFor,
+    snapBoreAndRod
 } from './engine';
 import { EngineMetadata } from '@/engine/project/ProjectSchema';
 
@@ -433,7 +435,7 @@ export interface CylinderDesignState {
     playbackSpeed: number; // 0.5x, 1x, 2x
     animationDirection: number; // 1 (extending), -1 (retracting)
     selectedPartNumber: number | null;
-    activeTab: 'cutaway' | 'bom' | 'calculations' | 'mountings' | 'seals' | 'cushioning' | 'manufacturing' | 'connections';
+    activeTab: 'cutaway' | 'bom' | 'calculations' | 'mountings' | 'seals' | 'cushioning' | 'manufacturing' | 'connections' | 'parts';
     presetId: string;
 
     // Solved Results
@@ -485,7 +487,7 @@ export interface CylinderDesignState {
     stepAnimation: (deltaSec: number) => void;
 
     setSelectedPartNumber: (partNo: number | null) => void;
-    setActiveTab: (tab: 'cutaway' | 'bom' | 'calculations' | 'mountings' | 'seals' | 'cushioning' | 'manufacturing' | 'connections') => void;
+    setActiveTab: (tab: 'cutaway' | 'bom' | 'calculations' | 'mountings' | 'seals' | 'cushioning' | 'manufacturing' | 'connections' | 'parts') => void;
     loadPreset: (presetId: string) => void;
     recalculate: () => void;
 }
@@ -684,8 +686,14 @@ export const useCylinderDesignStore = create<CylinderDesignState>((set, get) => 
 
         setFluidMedium: (medium) => {
             const isPneumatic = medium === 'pneumatic_air';
+            // Pneumatic → ISO 15552 bore/rod series; hydraulic → ISO 3320 / DIN 24338.
+            const snapped = snapBoreAndRod(medium, get().boreDiameterD, get().rodDiameterD, get().cylinderConstruction);
             set({
                 fluidMedium: medium,
+                boreDiameterD: snapped.bore,
+                rodDiameterD: snapped.rod,
+                // the MAG / Rexroth catalogues are hydraulic series: an air cylinder is never matched to them
+                ...(isPneumatic ? { catalogSeries: 'custom' as const, presetId: 'custom' } : {}),
                 operatingPressureBar: isPneumatic ? 6 : 160,
                 peakPressureBar: isPneumatic ? 10 : 210,
                 tubeMaterialId: isPneumatic ? 'al6063_t6' : 'st52_e355'
@@ -704,7 +712,7 @@ export const useCylinderDesignStore = create<CylinderDesignState>((set, get) => 
         },
 
         setBoreDiameter: (d) => {
-            const std = ISO_3320_BORES.find(b => b.boreD === d);
+            const std = boreOptionsFor(get().fluidMedium, get().cylinderConstruction).find(b => b.boreD === d);
             const currentRod = get().rodDiameterD;
             let newRod = currentRod;
             if (std && !std.standardRods.includes(currentRod)) {
@@ -819,7 +827,9 @@ export const useCylinderDesignStore = create<CylinderDesignState>((set, get) => 
             else if (c === 'welded_round_iso6022' && (conn === 'tie_rod_studs' || conn === 'bolted_flange')) {
                 conn = 'welded_cap_threaded_gland';
             }
-            set({ cylinderConstruction: c, barrelConnectionStyle: conn });
+            // the bore / rod series depends on the construction (ISO 6020-2 has its own rod table)
+            const snappedC = snapBoreAndRod(get().fluidMedium, get().boreDiameterD, get().rodDiameterD, c);
+            set({ cylinderConstruction: c, barrelConnectionStyle: conn, boreDiameterD: snappedC.bore, rodDiameterD: snappedC.rod });
             get().recalculate();
         },
 

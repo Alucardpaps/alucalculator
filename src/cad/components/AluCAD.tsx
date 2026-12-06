@@ -8,6 +8,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import dynamic from 'next/dynamic';
 import { LayerManager } from './LayerManager';
 import { PropertiesPanel } from './PropertiesPanel';
@@ -15,6 +16,8 @@ import { FeatureTree } from './FeatureTree';
 import { ToolPropertyPanel } from './ToolPropertyPanel';
 import { CadMcpPanel } from './CadMcpPanel';
 import { SectionAnalysisPanel } from './SectionAnalysisPanel';
+import { SketchConstraintPanel } from './SketchConstraintPanel';
+import { CadRelationPopup } from './CadRelationPopup';
 import { SaveStatusIndicator } from './SaveStatusIndicator';
 import { autoSaveManager } from '../persistence/autoSaveManager';
 import { AegisFloatingWidget } from '@/components/copilot/AegisFloatingWidget';
@@ -25,8 +28,14 @@ import {
   Download, Upload, FileText, Printer, Magnet, Keyboard, Box,
   Grid3X3, Layers as LayersIcon, Sliders, Type, Cog, Nut,
   ChevronDown, Check, Columns3, Smartphone, Monitor, Maximize2, Minimize2,
-  Cpu, Code, FilePlus, Save, FolderOpen, Globe, Wand2
+  Cpu, Code, FilePlus, Save, FolderOpen, Globe, Wand2, Undo2, Redo2, PanelLeft, PanelRight, Loader2
 } from 'lucide-react';
+import { findArchSet } from '../archSets';
+import {
+  StudioCrumbBar, StudioRibbon, RibbonGroup, RibbonButton, RibbonOverflow, OverflowSection,
+  StudioSidePanel, PanelTabs, usePersistentPanel, statusToggleClass,
+} from '@/components/ui/StudioShell';
+import { iconButtonClass } from '@/components/ui/ModalShell';
 import { Aegis2DCadModal } from './Aegis2DCadModal';
 import {
   EllipseIcon, ArcIcon, SplineIcon, PolylineIcon, LeaderIcon,
@@ -35,7 +44,7 @@ import {
   ScaleIcon, MoveIcon, CopyIcon, RotateIcon, DimLinearIcon, MirrorIcon, TrimIcon,
   JoinIcon, GroupIcon, UngroupIcon, ExplodeIcon, BlockIcon,
   SurfaceFinishIcon, SurfaceLeaderIcon, BeltPulleyIcon, RollerChainIcon,
-  TSlotIcon
+  TSlotIcon, CenterMarkIcon
 } from './CadIcons';
 import { BlockLibraryModal } from './BlockLibraryModal';
 import { SurfaceFinishBuilderModal } from './SurfaceFinishBuilderModal';
@@ -51,6 +60,7 @@ import {
   LINE_METHODS,
   DIMENSION_METHODS,
   SURFACE_METHODS,
+  CENTERLINE_METHODS,
 } from '../catalog/constructionMethods';
 import { motion, AnimatePresence } from 'framer-motion';
 import { generateDXF } from '../dxf/DxfGenerator';
@@ -60,13 +70,14 @@ import { generateSVG } from '../export/SvgGenerator';
 import { useLicenseStore } from '@/store/licenseStore';
 import { useI18nStore } from '@/store/i18nStore';
 import { getCadTranslations, CAD_LANGUAGES } from '@/locales/cadTranslations';
-import { t12 } from '@/locales/t12';
+import { t12, t12f } from '@/locales/t12';
 import { CrossModuleBridge, consumeCadImport } from '@/system/crossModuleBridge';
 import { insertTSlotAtOrigin } from '../commands/tools/TSlotInsertTool';
 import { TSLOT_CATALOG } from '../catalog/tSlotProfiles';
 import { FlagIcon } from '@/components/ui/FlagIcon';
 import type { CadUnit } from '../kernel/types';
 import { useAegisCadHost } from '@/store/aegisStore';
+import { cadPrompt } from '../commands/cadPrompt';
 
 export { CAD_LANGUAGES };
 
@@ -91,6 +102,17 @@ export interface AluCADProps {
   onViewModeChange?: (mode: 'auto' | 'mobile' | 'desktop') => void;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
+}
+
+/** Cursor X/Y in the footer: its own subscriber, so mouse moves don't re-render the whole editor. */
+function CursorReadout({ units }: { units: string }) {
+  const cursorWorld = useCadStore((s) => s.cursorWorld);
+  return (
+    <>
+      <span>X: {units === 'in' ? (cursorWorld.x / 25.4).toFixed(3) + '"' : cursorWorld.x.toFixed(1) + 'mm'}</span>
+      <span>Y: {units === 'in' ? (cursorWorld.y / 25.4).toFixed(3) + '"' : cursorWorld.y.toFixed(1) + 'mm'}</span>
+    </>
+  );
 }
 
 export function AluCAD({
@@ -176,6 +198,15 @@ export function AluCAD({
     return found ? found.icon : SurfaceFinishIcon;
   }, [currentSurfaceCommand]);
 
+  // 9. Centre lines (ISO 128-20)
+  const [showCenterMenu, setShowCenterMenu] = useState(false);
+  const [currentCenterCommand, setCurrentCenterCommand] = useState<string>('CENTERMARK');
+  const centerButtonRef = useRef<HTMLDivElement>(null);
+  const CenterActiveIcon = useMemo(() => {
+    const found = CENTERLINE_METHODS.find((m) => m.commandId === currentCenterCommand);
+    return found ? found.icon : CenterMarkIcon;
+  }, [currentCenterCommand]);
+
   // Language & Unit Menu states
   const [showLanguageMenu, setShowLanguageMenu] = useState(false);
   const [showUnitMenu, setShowUnitMenu] = useState(false);
@@ -189,6 +220,7 @@ export function AluCAD({
     setShowEllipseMenu(false);
     setShowDimMenu(false);
     setShowSurfaceMenu(false);
+    setShowCenterMenu(false);
     setShowLanguageMenu(false);
     setShowUnitMenu(false);
   };
@@ -291,6 +323,18 @@ export function AluCAD({
           setCurrentCommand: setCurrentSurfaceCommand,
           isActive: Boolean(activeCommand?.startsWith('SURF')),
         };
+      case 'CENTERS':
+        return {
+          type: 'centerline' as CadDropdownType,
+          isOpen: showCenterMenu,
+          setOpen: (val: boolean) => {
+            closeAllMethodMenus();
+            if (val) setShowCenterMenu(true);
+          },
+          buttonRef: centerButtonRef,
+          setCurrentCommand: setCurrentCenterCommand,
+          isActive: Boolean(activeCommand?.startsWith('CENTER')),
+        };
       default:
         return null;
     }
@@ -310,6 +354,7 @@ export function AluCAD({
 
   const modifyTools = useMemo(() => [
     { id: 'DIMENSION', label: tCad.tools.dimension, Icon: DimActiveIcon, shortcut: 'DIM' },
+    { id: 'CENTERS', label: t12(language, 'Centre lines (CM)', 'Eksen çizgileri (CM)'), Icon: CenterActiveIcon, shortcut: 'CM' },
     { id: 'MEASURE', label: tCad.tools.measure, Icon: MeasureIcon, shortcut: 'M' },
     { id: 'LEADER', label: tCad.tools.leader, Icon: LeaderIcon, shortcut: 'LEAD' },
     { id: 'SURFACE', label: tCad.tools.surfaceFinish || t12(language, 'Surface Finish (SURF)', 'Yüzey İşareti (SURF)'), Icon: SurfaceActiveIcon, shortcut: 'SURF' },
@@ -332,7 +377,7 @@ export function AluCAD({
     { id: 'RECTARRAY', label: tCad.tools.rectArray, Icon: RectArrayIcon, shortcut: 'ARRAY' },
     { id: 'CIRCARRAY', label: tCad.tools.polarArray, Icon: PolarArrayIcon, shortcut: 'CA' },
     { id: 'TEXT', label: tCad.tools.text, Icon: Type, shortcut: 'T' },
-  ], [tCad.tools, DimActiveIcon, SurfaceActiveIcon, language]);
+  ], [tCad.tools, DimActiveIcon, SurfaceActiveIcon, CenterActiveIcon, language]);
 
   const mechanicalTools = useMemo(() => [
     { id: 'GEAR', label: tCad.tools.gear || t12(language, 'Gear Systems (G)', 'Dişli Sistemleri (G)'), Icon: Cog, shortcut: 'G' },
@@ -343,8 +388,13 @@ export function AluCAD({
     { id: 'TSLOT', label: tCad.tools.tslot, Icon: TSlotIcon, shortcut: 'TSLOT' },
     { id: 'PLOT', label: tCad.tools.plot, Icon: Printer, shortcut: 'PLOT' },
   ], [tCad.tools, language]);
-  const [activeTab, setActiveTab] = useState<'layers' | 'props' | 'analysis'>('layers');
-  const [showRightSidebar, setShowRightSidebar] = useState(true);
+  // right panel tab (Properties | Section); the layers + tree live in the left panel now
+  const [activeTab, setActiveTab] = useState<'props' | 'analysis' | 'constraints'>('props');
+  // side panels: open state and width persist per browser (same idea as the 3D studio)
+  const leftPanel = usePersistentPanel('alucad-2d-left', { open: true, width: 250, wideWidth: 270, min: 200, max: 420 });
+  const rightPanel = usePersistentPanel('alucad-2d-right', { open: true, width: 290, wideWidth: 320, min: 240, max: 480 });
+  const showRightSidebar = rightPanel.open;
+  const setShowRightSidebar = rightPanel.setOpen;
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showBlockLibrary, setShowBlockLibrary] = useState(false);
   const [showSurfaceBuilder, setShowSurfaceBuilder] = useState(false);
@@ -360,6 +410,14 @@ export function AluCAD({
     setAegisHandover({ prompt, key: Date.now() });
     setShowAiCadModal(true);
   });
+  // building drawing set in the canvas → one-click "Send to 3D" (same BuildingModel, not the 2D lines)
+  const [archTick, setArchTick] = useState(0);
+  const [sendingArch, setSendingArch] = useState(false);
+  useEffect(() => {
+    const on = () => setArchTick((n) => n + 1);
+    window.addEventListener('alucalc-arch-sets', on);
+    return () => window.removeEventListener('alucalc-arch-sets', on);
+  }, []);
   const [commandInput, setCommandInput] = useState('');
   const commandInputRef = useRef<HTMLInputElement>(null);
   /** typed command-line history (newest last) and the position while browsing it */
@@ -413,10 +471,22 @@ export function AluCAD({
     setPolarAngleIncrement,
     showGrid,
     toggleGrid,
-    cursorWorld,
     commandPrompt,
     clearEntities,
-  } = useCadStore();
+  } = useCadStore(useShallow((s) => ({ activeCommand: s.activeCommand, selectedIds: s.selectedIds, entities: s.entities, layers: s.layers, units: s.units, setUnits: s.setUnits, scaleAllEntities: s.scaleAllEntities, snapEnabled: s.snapEnabled, toggleSnap: s.toggleSnap, orthoEnabled: s.orthoEnabled, toggleOrtho: s.toggleOrtho, polarTrackingEnabled: s.polarTrackingEnabled, polarAngleIncrement: s.polarAngleIncrement, togglePolarTracking: s.togglePolarTracking, setPolarAngleIncrement: s.setPolarAngleIncrement, showGrid: s.showGrid, toggleGrid: s.toggleGrid, commandPrompt: s.commandPrompt, clearEntities: s.clearEntities })));
+  const archSet = useMemo(() => findArchSet(entities.map((e) => e.id)), [entities, archTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sendArchTo3D = async () => {
+    if (!archSet || sendingArch) return;
+    setSendingArch(true);
+    try {
+      const { sendProgramTo3D } = await import('@/design-studio/archImport');
+      await sendProgramTo3D(archSet.program, { tr: language === 'tr', title: archSet.title });
+    } catch (err: any) {
+      useCadStore.setState({ commandPrompt: String(err?.message || err) });
+    } finally {
+      setSendingArch(false);
+    }
+  };
 
   const handleToggleUnit = (newUnit?: CadUnit) => {
     const target = newUnit || (units === 'mm' ? 'in' : 'mm');
@@ -441,7 +511,7 @@ export function AluCAD({
 
   // Auto-switch to Properties tab when entity is selected
   useEffect(() => {
-    if (selectedIds.length > 0 && activeTab !== 'analysis') {
+    if (selectedIds.length > 0 && activeTab !== 'analysis' && activeTab !== 'constraints') {
       setActiveTab('props');
     }
   }, [selectedIds]);
@@ -490,6 +560,8 @@ export function AluCAD({
       commandProcessor.startCommand(currentEllipseCommand);
     } else if (id === 'DIMENSION') {
       commandProcessor.startCommand(currentDimCommand);
+    } else if (id === 'CENTERS') {
+      commandProcessor.startCommand(currentCenterCommand);
     } else {
       commandProcessor.startCommand(id);
     }
@@ -509,17 +581,17 @@ export function AluCAD({
           const parsed = JSON.parse(text);
           const ents = Array.isArray(parsed) ? parsed : parsed.entities;
           if (!Array.isArray(ents) || ents.length === 0) {
-            useCadStore.setState({ commandPrompt: `JSON import failed: no entities in ${file.name}` });
+            useCadStore.setState({ commandPrompt: cadPrompt('JSON import failed: no entities in {name}', { name: file.name }) });
             return;
           }
           ents.forEach((ent: any) => useCadStore.getState().addEntity(ent));
-          useCadStore.setState({ commandPrompt: `Imported ${ents.length} entities from ${file.name}` });
+          useCadStore.setState({ commandPrompt: cadPrompt('Imported {n} entities from {name}', { n: ents.length, name: file.name }) });
           return;
         }
         const result = parseDXF(text);
         if (result.entities.length === 0) {
           useCadStore.setState({
-            commandPrompt: `DXF import: no supported entities in ${file.name}. ${result.warnings[0] || ''}`.trim(),
+            commandPrompt: cadPrompt('DXF import: no supported entities in {name}. {v}', { name: file.name, v: result.warnings[0] || '' }).trim(),
           });
           return;
         }
@@ -534,7 +606,7 @@ export function AluCAD({
         });
       } catch (err) {
         useCadStore.setState({
-          commandPrompt: `Import failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+          commandPrompt: cadPrompt('Import failed: {v}', { v: err instanceof Error ? err.message : 'unknown error' }),
         });
       }
     };
@@ -656,448 +728,581 @@ export function AluCAD({
     }
   };
 
-  return (
-    <div className={`relative flex flex-col w-full h-full bg-[var(--bg-0)] text-slate-300 font-sans select-none overflow-hidden ${className}`}>
-      {/* ─── 1. TOP HEADER NAVIGATION (UNIFIED HIGH-DENSITY COMMAND STRIP) ─── */}
-      <header className="flex-none h-11 border-b border-white/10 bg-[var(--bg-1)] flex items-center justify-between px-3 z-40 gap-2">
-        {/* Left: Brand + Title + Badges + Responsive Switcher */}
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0 ">
-            <Pencil size={13} />
-          </div>
+  // ─── Studio shell (regions aligned with the 3D studio; see src/components/ui/StudioShell.tsx) ───
+  const activeLayerId = useCadStore((s) => s.activeLayerId);
+  const setActiveLayer = useCadStore((s) => s.setActiveLayer);
+  const activeLayerName = layers.find((l) => l.id === activeLayerId)?.name;
+  const menuItemClass =
+    'w-full text-left px-2.5 py-1.5 rounded-[var(--radius-s)] text-[var(--ink)] hover:bg-[var(--hover)] flex items-center gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)]';
 
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-xs font-black uppercase tracking-wider text-white truncate">
-              AluCAD <span className="text-cyan-400 font-mono text-[10px] font-bold">Studio · 2D</span>
-            </span>
-            <span className="hidden xl:inline text-[9px] font-mono text-slate-400 px-1.5 py-0.5 rounded bg-white/5 border border-white/5">
-              ISO 2768
-            </span>
-          </div>
+  type ToolDef = { id: string; label: string; Icon: React.ComponentType<{ size?: number }>; shortcut: string };
+  const allTools = useMemo<ToolDef[]>(() => [...primaryTools, ...modifyTools, ...mechanicalTools], [primaryTools, modifyTools, mechanicalTools]);
+  const toolById = (id: string): ToolDef => allTools.find((t) => t.id === id) ?? { id, label: id, Icon: Square, shortcut: '' };
+  /** "Line (L)" → "Line" for the short ribbon label (the full label stays in the tooltip). */
+  const shortLabel = (label: string) => label.replace(/\s*\([^)]*\)\s*$/, '');
 
-          {/* Entity Count Badge */}
-          <div className="hidden lg:flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/5 border border-white/5 text-[9px] font-mono text-slate-400">
-            <span className="text-cyan-300 font-bold">{entities.length}</span>
-            <span>ents</span>
-          </div>
-
-          {/* Constraint Status Badge */}
-          <div className="hidden md:flex items-center gap-1.5 px-2 py-0.5 rounded bg-black/40 border border-white/5 text-[9px] font-mono">
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                constraintStatus === 'FULLY_CONSTRAINED'
-                  ? 'bg-emerald-400 '
-                  : constraintStatus === 'OVER_CONSTRAINED'
-                  ? 'bg-rose-400'
-                  : 'bg-amber-400'
-              }`}
-            />
-            <span className="text-slate-300 font-semibold uppercase">
-              {constraintStatus === 'FULLY_CONSTRAINED' ? '100% Fixed' : `DOF: ${dof}`}
-            </span>
-          </div>
-
-          {/* Responsive Layout Switcher */}
-          {onViewModeChange && (
-            <div className="flex items-center bg-white/5 p-0.5 rounded-lg border border-white/10 text-[10px] font-mono">
-              <button
-                type="button"
-                onClick={() => onViewModeChange('auto')}
-                className={`px-2 py-0.5 rounded transition-all ${
-                  viewMode === 'auto' ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold' : 'text-slate-400 hover:text-white'
-                }`}
-                title="Responsive Mode"
-              >
-                Auto
-              </button>
-              <button
-                type="button"
-                onClick={() => onViewModeChange('mobile')}
-                className={`px-2 py-0.5 rounded flex items-center gap-1 transition-all ${
-                  viewMode === 'mobile' ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold' : 'text-slate-400 hover:text-white'
-                }`}
-                title="Force Mobile AutoCAD layout"
-              >
-                <Smartphone size={10} />
-                <span className="hidden sm:inline">Mobile</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onViewModeChange('desktop')}
-                className={`px-2 py-0.5 rounded flex items-center gap-1 transition-all ${
-                  viewMode === 'desktop' ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold' : 'text-slate-400 hover:text-white'
-                }`}
-                title="Force Desktop Pro layout"
-              >
-                <Monitor size={10} />
-                <span className="hidden sm:inline">Pro</span>
-              </button>
-            </div>
-          )}
-
-          {/* ─── MITUTOYO DIGITAL UNIT SWITCHER (MM | IN) ─── */}
-          <div className="relative flex items-center">
-            <div className="flex items-center bg-white/5 p-0.5 rounded-lg border border-white/10 text-[10px] font-mono shadow-inner">
-              <button
-                type="button"
-                onClick={() => handleToggleUnit('mm')}
-                className={`px-2 py-0.5 rounded font-bold transition-all ${
-                  units === 'mm'
-                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)] '
-                    : 'text-slate-400 hover:text-white'
-                }`}
-                title={tCad.units?.mm || 'Millimeters (mm)'}
-              >
-                MM
-              </button>
-              <button
-                type="button"
-                onClick={() => handleToggleUnit('in')}
-                className={`px-2 py-0.5 rounded font-bold transition-all ${
-                  units === 'in'
-                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)] '
-                    : 'text-slate-400 hover:text-white'
-                }`}
-                title={tCad.units?.inch || 'Inches (in)'}
-              >
-                INCH
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowUnitMenu((v) => !v);
-                  setShowLanguageMenu(false);
-                }}
-                className="px-1 text-slate-400 hover:text-cyan-300 border-l border-white/10"
-                title={tCad.units?.convertDrawing || 'Scale Drawing Geometry'}
-              >
-                <ChevronDown size={10} className={`transition-transform duration-150 ${showUnitMenu ? 'rotate-180' : ''}`} />
-              </button>
-            </div>
-
-            {showUnitMenu && (
-              <div className="absolute left-0 top-full mt-1.5 z-50 w-64 rounded-xl border border-cyan-500/30 bg-[var(--bg-1)]/95 p-2 shadow-2xl text-[11px] font-mono space-y-1 animate-in fade-in slide-in-from-top-1">
-                <div className="px-2 py-1 text-[10px] uppercase font-bold text-cyan-400 tracking-wider border-b border-white/10 flex items-center justify-between">
-                  <span>{tCad.units?.unitLabel || 'Units'}</span>
-                  <span className="text-[9px] text-slate-400 font-normal">{units === 'mm' ? 'ISO Metric' : 'Imperial'}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleToggleUnit();
-                    setShowUnitMenu(false);
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-cyan-500/15 hover:text-cyan-200 flex items-center justify-between transition-colors"
-                >
-                  <span>{tCad.units?.toggleUnit || 'Toggle Unit'}</span>
-                  <span className="text-[10px] text-cyan-400 font-bold">{units === 'mm' ? '→ INCH' : '→ MM'}</span>
-                </button>
-                <div className="border-t border-white/5 my-1" />
-                <div className="px-2 py-0.5 text-[9px] text-slate-400 uppercase tracking-widest font-bold">
-                  {tCad.units?.convertDrawing || 'Scale Drawing Geometry'}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleScaleDrawing(1 / 25.4)}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-amber-500/15 hover:text-amber-200 flex items-center justify-between transition-colors"
-                >
-                  <span>mm → inch (÷25.4)</span>
-                  <span className="text-[9px] text-amber-400 font-mono">0.03937×</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleScaleDrawing(25.4)}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-emerald-500/15 hover:text-emerald-200 flex items-center justify-between transition-colors"
-                >
-                  <span>inch → mm (×25.4)</span>
-                  <span className="text-[9px] text-emerald-400 font-mono">25.4×</span>
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* ─── 12-LANGUAGE INDUSTRIAL SELECTOR ─── */}
-          <div className="relative flex items-center">
+  /** Ribbon button for one CAD tool; tools with construction methods keep their method dropdown. */
+  const renderTool = (t: ToolDef, showLabel = false) => {
+    const dropConfig = getDropdownConfig(t.id);
+    const isActive = dropConfig ? dropConfig.isActive : activeCommand === t.id || (t.id === 'SELECT' && !activeCommand);
+    const Icon = t.Icon;
+    const label = shortLabel(t.label);
+    if (dropConfig) {
+      return (
+        <div key={t.id} ref={dropConfig.buttonRef} className="relative flex items-center">
+          <div
+            className={`flex items-center rounded-[var(--radius-s)] transition-colors ${
+              isActive ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'text-[var(--alu)] hover:text-[var(--ink)] hover:bg-[var(--hover)]'
+            }`}
+          >
             <button
               type="button"
-              onClick={() => {
-                setShowLanguageMenu((v) => !v);
-                setShowUnitMenu(false);
-              }}
-              className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-white/5 border border-white/10 text-slate-300 hover:text-white hover:border-cyan-500/40 text-[10px] font-mono shadow-inner transition-all"
-              title={t12(language, 'Language / Dil (12 Industrial Locales)', 'Dil / Language (12 Endüstriyel Dil)')}
+              data-testid={`tool-${t.id}`}
+              aria-pressed={isActive}
+              aria-label={label}
+              onClick={() => handleToolClick(t.id)}
+              className="h-7 px-1.5 flex items-center gap-1 rounded-l-[var(--radius-s)] cursor-pointer focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)]"
+              title={t.label}
             >
-              <FlagIcon lang={language} className="w-3.5 h-2.5 rounded-xs shrink-0" />
-              <span className="uppercase font-bold tracking-wider">{language}</span>
-              <ChevronDown size={10} className={`text-slate-400 transition-transform duration-150 ${showLanguageMenu ? 'rotate-180' : ''}`} />
+              <Icon size={15} />
+              {showLabel && <span className="hidden min-[1960px]:inline text-[10px] font-semibold whitespace-nowrap">{label}</span>}
             </button>
-
-            {showLanguageMenu && (
-              <div className="absolute left-0 top-full mt-1.5 z-50 w-52 rounded-xl border border-cyan-500/30 bg-[var(--bg-1)]/98 p-1.5 shadow-2xl text-[11px] font-mono space-y-0.5 animate-in fade-in slide-in-from-top-1 max-h-72 overflow-y-auto">
-                <div className="px-2 py-1 text-[9px] uppercase font-bold text-cyan-400 tracking-wider border-b border-white/10 flex items-center justify-between">
-                  <span>{t12(language, 'Language', 'Dil')}</span>
-                  <span className="text-[8px] text-slate-400 font-normal">12 Locales</span>
-                </div>
-                {CAD_LANGUAGES.map((lang) => {
-                  const isCurrent = language === lang.id;
-                  return (
-                    <button
-                      key={lang.id}
-                      type="button"
-                      onClick={() => {
-                        setLanguage(lang.id);
-                        setShowLanguageMenu(false);
-                      }}
-                      className={`w-full text-left px-2 py-1.5 rounded-lg flex items-center justify-between transition-colors ${
-                        isCurrent
-                          ? 'bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/30'
-                          : 'text-slate-300 hover:bg-white/5 hover:text-white'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <FlagIcon lang={lang.id} className="w-4 h-3 rounded-xs shrink-0" />
-                        <span className="text-[11px]">{lang.native}</span>
-                      </div>
-                      <span className="text-[9px] uppercase text-slate-500">{lang.id}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                dropConfig.setOpen(!dropConfig.isOpen);
+              }}
+              className={`h-7 px-0.5 rounded-r-[var(--radius-s)] border-l cursor-pointer focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)] ${isActive ? 'border-[var(--accent-ink)]/30' : 'border-[var(--line-faint)]'}`}
+              title={`${t.label} (${t12(language, 'Methods', 'Yöntemler')})`}
+              aria-label={`${label} (${t12(language, 'Methods', 'Yöntemler')})`}
+            >
+              <ChevronDown size={10} />
+            </button>
           </div>
-        </div>
-
-        {/* Center: Live Telemetry / Coordinates & Polar readout */}
-        <div className="hidden 2xl:flex items-center gap-2 bg-black/40 px-2.5 py-1 rounded-lg border border-white/5 font-mono text-[10px] text-slate-400">
-          <div className="flex items-center gap-1.5 text-cyan-300 font-semibold">
-            <span>X: {units === 'in' ? `${(cursorWorld.x / 25.4).toFixed(3)}"` : `${cursorWorld.x.toFixed(2)} mm`}</span>
-            <span className="text-slate-600">|</span>
-            <span>Y: {units === 'in' ? `${(cursorWorld.y / 25.4).toFixed(3)}"` : `${cursorWorld.y.toFixed(2)} mm`}</span>
-          </div>
-          {polarTrackingEnabled && (
-            <span className="px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 font-bold text-[9px] border border-amber-500/30">
-              POLAR {polarAngleIncrement}°
-            </span>
-          )}
-        </div>
-
-
-
-        {/* Right Action Tools: Auto-Save / Disk Sync, Blocks, Shortcuts, Import, Export, Fullscreen */}
-        <div className="flex items-center gap-2 shrink-0">
-          {/* AUTO-SAVE & LOCAL PC DISK SYNC WIDGET */}
-          <SaveStatusIndicator />
-
-          {/* AI 2D CAD DRAFTER */}
-          <button
-            type="button"
-            onClick={() => setShowAiCadModal(true)}
-            className="px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider border border-cyan-500/40 bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25 transition-all flex items-center gap-1.5 shadow-[0_0_12px_rgba(0,229,255,0.2)]"
-            title={t12(language, 'AeGiS AI 2D CAD Drafter (ISO 128 / DIN 2768)', 'AeGiS AI 2B CAD Teknik Çizim (ISO 128 / DIN 2768)')}
-          >
-            <Wand2 size={13} className="text-cyan-400" />
-            <span className="hidden sm:inline">{t12(language, 'AI DRAW', 'AI ÇİZ')}</span>
-          </button>
-
-          {/* NEW DRAWING (BLANK CANVAS) */}
-          <button
-            type="button"
-            onClick={() => {
-              if (entities.length > 0) {
-                if (window.confirm(t12(language, 'Start with a new blank drawing? Current drawing will be cleared.', 'Yeni boş çizim başlatılsın mı? Mevcut çizim temizlenecektir.'))) {
-                  clearEntities();
-                }
-              } else {
-                clearEntities();
-              }
+          <CadMethodDropdown
+            type={dropConfig.type}
+            isOpen={dropConfig.isOpen}
+            onClose={() => dropConfig.setOpen(false)}
+            activeCommand={activeCommand}
+            onSelectMethod={(cmd) => {
+              dropConfig.setCurrentCommand(cmd);
+              commandProcessor.startCommand(cmd);
             }}
-            className="px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white transition-all flex items-center gap-1.5"
-            title={t12(language, 'New Blank Drawing', 'Yeni Boş Çizim')}
-          >
-            <FilePlus size={13} className="text-cyan-400" />
-            <span className="hidden md:inline">{t12(language, 'NEW', 'YENİ')}</span>
-          </button>
+            language={language}
+            anchorRef={dropConfig.buttonRef}
+          />
+        </div>
+      );
+    }
+    return (
+      <RibbonButton
+        key={t.id}
+        testId={`tool-${t.id}`}
+        icon={<Icon size={15} />}
+        label={label}
+        title={t.label}
+        active={isActive}
+        showLabel={showLabel}
+        onClick={() => handleToolClick(t.id)}
+      />
+    );
+  };
+  const overflowItem = (id: string) => {
+    const t = toolById(id);
+    const Icon = t.Icon;
+    return { id, icon: <Icon size={13} />, label: shortLabel(t.label), active: activeCommand === id, onClick: () => handleToolClick(id) };
+  };
+  const MODIFY_IDS = ['MOVE', 'COPY', 'ROTATE', 'SCALE', 'MIRROR', 'TRIM', 'EXTEND', 'OFFSET', 'FILLET', 'CHAMFER', 'JOIN', 'RECTARRAY', 'CIRCARRAY'];
+  const DIMENSION_IDS = ['DIMENSION', 'CENTERS', 'MEASURE'];
+  const ANNOTATE_IDS = ['TEXT', 'LEADER', 'SURFACE', 'HATCH'];
+  const BLOCK_IDS = ['BLOCK', 'GROUP', 'UNGROUP', 'EXPLODE'];
+  const MECH_IDS = ['GEAR', 'BELT_PULLEY', 'ROLLER_CHAIN', 'FASTENER', 'TSLOT', 'CROSS_SECTION'];
 
-          {/* BLOCKS LIBRARY */}
-          <button
-            type="button"
-            onClick={() => setShowBlockLibrary(true)}
-            className="px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider border border-purple-500/30 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 transition-all flex items-center gap-1.5"
-            title={tCad.tools.block}
-          >
-            <Box size={13} />
-            <span className="hidden sm:inline">{t12(language, 'BLOCKS', 'BLOKLAR')}</span>
-          </button>
+  return (
+    <div className={`relative flex flex-col w-full h-full bg-[var(--bg-0)] text-slate-300 font-sans select-none overflow-hidden ${className}`}>
+      {/* ─── 1. TOP BAR (same region as the 3D studio header): brand · file · status left, global actions right ─── */}
+      <header data-testid="cad-top-bar" className="flex-none h-11 border-b border-[var(--line)] bg-[var(--bg-1)] flex items-center justify-between px-3 z-40 gap-2 font-mono text-[11px]">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 px-2 py-1 rounded-[var(--radius-s)] bg-[var(--accent-soft)] border border-[var(--accent-line)] text-[var(--cyan)] font-bold text-xs shrink-0">
+            <Pencil size={12} />
+            <span>ALUCAD 2D</span>
+          </div>
 
-          {/* SHORTCUTS */}
-          <button
-            type="button"
-            onClick={() => setShowShortcuts((s) => !s)}
-            className="p-1.5 rounded-lg border border-white/10 bg-white/5 text-slate-400 hover:text-cyan-400 hover:border-cyan-500/30 transition-all"
-            title={t12(language, 'AutoCAD Keyboard Shortcuts', 'AutoCAD Klavye Kısayolları')}
-          >
-            <Keyboard size={13} />
-          </button>
-
-          {/* IMPORT DROPDOWN */}
+          {/* File: new / open / import / save (the 3D studio keeps its File menu in the same place) */}
           <div className="relative">
             <button
               type="button"
+              data-testid="cad-file-menu"
+              aria-expanded={showImportMenu}
               onClick={() => setShowImportMenu((v) => !v)}
-              className="px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 transition-all flex items-center gap-1.5"
-              title={t12(language, 'Import Files', 'Dosyaları İçe Aktar')}
+              className="px-2 py-1 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] text-[var(--ink)] hover:border-[var(--line-strong)] font-bold text-[10px] flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)]"
+              title={t12(language, 'File: new, open, import, save', 'Dosya: yeni, aç, içe aktar, kaydet')}
             >
-              <Upload size={13} />
-              <span className="hidden md:inline">{t12(language, 'IMPORT', 'İÇE AKTAR')}</span>
+              <FolderOpen size={12} />
+              <span>{t12(language, 'File', 'Dosya')}</span>
               <ChevronDown size={10} />
             </button>
             {showImportMenu && (
-              <div className="absolute right-0 top-full mt-1 z-50 w-52 rounded-xl border border-white/10 bg-[var(--bg-1)]/95 p-1 shadow-2xl text-[11px] font-mono space-y-1">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    setShowImportMenu(false);
-                    await autoSaveManager.openFromLocalPc();
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-cyan-300 hover:bg-cyan-500/15 flex items-center gap-2 font-bold"
-                >
-                  <FolderOpen size={13} />
-                  <span>AluCAD Projesi (*.alucad)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleImportDXF}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-cyan-500/15 hover:text-cyan-300 flex items-center gap-2"
-                >
-                  <FileText size={13} />
-                  <span>AutoCAD DXF / JSON</span>
-                </button>
-              </div>
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setShowImportMenu(false)} />
+                <div className="absolute left-0 top-full mt-1 z-50 w-60 rounded-[var(--radius-m)] border border-[var(--line-strong)] bg-[var(--bg-1)] p-1 shadow-[var(--shadow-2)] text-[11px] space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowImportMenu(false);
+                      if (entities.length > 0) {
+                        if (window.confirm(t12(language, 'Start with a new blank drawing? Current drawing will be cleared.', 'Yeni boş çizim başlatılsın mı? Mevcut çizim temizlenecektir.'))) {
+                          clearEntities();
+                        }
+                      } else {
+                        clearEntities();
+                      }
+                    }}
+                    className={menuItemClass}
+                  >
+                    <FilePlus size={13} className="text-[var(--cyan)]" />
+                    <span>{t12(language, 'New Blank Drawing', 'Yeni Boş Çizim')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setShowImportMenu(false);
+                      await autoSaveManager.openFromLocalPc();
+                    }}
+                    className={menuItemClass}
+                  >
+                    <FolderOpen size={13} />
+                    <span>{t12(language, 'Open AluCAD project (*.alucad)', 'AluCAD projesini aç (*.alucad)')}</span>
+                  </button>
+                  <button type="button" onClick={handleImportDXF} className={menuItemClass}>
+                    <Upload size={13} />
+                    <span>{t12(language, 'Import AutoCAD DXF / JSON', 'AutoCAD DXF / JSON içe aktar')}</span>
+                  </button>
+                  <div className="my-1 border-t border-[var(--line)]" />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setShowImportMenu(false);
+                      await autoSaveManager.saveToLocalPc(true);
+                    }}
+                    className={menuItemClass}
+                  >
+                    <Save size={13} className="text-[var(--ok)]" />
+                    <span>{t12(language, 'Save AluCAD project (*.alucad)', 'AluCAD projesini kaydet (*.alucad)')}</span>
+                  </button>
+                </div>
+              </>
             )}
+          </div>
+
+          <span className="hidden md:inline-block text-[9px] px-1.5 py-0.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] text-[var(--alu-dim)] tabular-nums">
+            {entities.length} {t12(language, 'entities', 'nesne')}
+          </span>
+
+          {/* constraint status */}
+          <span className="hidden lg:flex items-center gap-1.5 px-1.5 py-0.5 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] text-[9px]">
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                constraintStatus === 'FULLY_CONSTRAINED' ? 'bg-[var(--ok)]' : constraintStatus === 'OVER_CONSTRAINED' ? 'bg-[var(--bad)]' : 'bg-[var(--warn)]'
+              }`}
+            />
+            <span className="text-[var(--alu)] font-semibold tabular-nums">
+              {constraintStatus === 'FULLY_CONSTRAINED' ? t12(language, '100% fixed', '%100 sabit') : `DOF: ${dof}`}
+            </span>
+          </span>
+
+          <SaveStatusIndicator compact />
+        </div>
+
+        {/* Right: global actions, in the same order as the 3D studio (AeGiS · undo/redo · export · window) */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            data-testid="cad-ai-draw"
+            onClick={() => setShowAiCadModal(true)}
+            className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-[var(--radius-s)] bg-[var(--accent-soft)] hover:bg-[var(--cyan)]/25 border border-[var(--accent-line)] text-[var(--cyan)] font-bold text-[10px] flex items-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)]"
+            title={t12(language, 'AeGiS AI 2D CAD Drafter (ISO 128 / DIN 2768)', 'AeGiS AI 2B CAD Teknik Çizim (ISO 128 / DIN 2768)')}
+          >
+            <Wand2 size={12} />
+            <span className="hidden sm:inline">{t12(language, 'AI DRAW', 'AI ÇİZ')}</span>
+          </button>
+          {archSet && (
+            <button
+              type="button"
+              data-testid="cad-arch-3d"
+              onClick={sendArchTo3D}
+              disabled={sendingArch}
+              className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-[var(--radius-s)] bg-[var(--bg-3)] hover:bg-[var(--hover)] border border-[var(--line)] text-[var(--ink)] font-bold text-[10px] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)]"
+              title={t12f(language, 'Open {name} as 3D solids in the Design Studio (walls, slabs, stairs, roof per level)', '{name} projesini 3B katılar olarak Tasarım Stüdyosu’nda aç (kat kat duvar, döşeme, merdiven, çatı)', { name: archSet.title })}
+            >
+              {sendingArch ? <Loader2 size={12} className="animate-spin" /> : <Box size={12} />}
+              <span className="hidden sm:inline">{t12(language, 'SEND TO 3D', '3D’YE AKTAR')}</span>
+            </button>
+          )}
+
+          <div className="hidden lg:flex items-center gap-0.5 border-x border-[var(--line)] px-1.5 mx-0.5">
+            <button type="button" onClick={() => useCadStore.getState().undo()} className={iconButtonClass} title={t12(language, 'Undo (Ctrl+Z)', 'Geri Al (Ctrl+Z)')} aria-label={t12(language, 'Undo', 'Geri Al')}>
+              <Undo2 size={13} />
+            </button>
+            <button type="button" onClick={() => useCadStore.getState().redo()} className={iconButtonClass} title={t12(language, 'Redo (Ctrl+Y)', 'Yinele (Ctrl+Y)')} aria-label={t12(language, 'Redo', 'Yinele')}>
+              <Redo2 size={13} />
+            </button>
           </div>
 
           {/* EXPORT DROPDOWN */}
           <div className="relative">
             <button
               type="button"
+              data-testid="cad-export-menu"
+              aria-expanded={showExportMenu}
               onClick={() => setShowExportMenu((v) => !v)}
-              className="px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider border border-cyan-500/40 bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25 transition-all flex items-center gap-1.5"
+              className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-[var(--ink)] font-bold text-[10px] flex items-center gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)]"
               title={t12(language, 'Export Drawing', 'Çizimi Dışa Aktar')}
             >
-              <Download size={13} />
+              <Download size={12} className="text-[var(--cyan)]" />
               <span className="hidden sm:inline">{t12(language, 'EXPORT', 'DIŞA AKTAR')}</span>
               <ChevronDown size={10} />
             </button>
             {showExportMenu && (
-              <div className="absolute right-0 top-full mt-1 z-50 w-52 rounded-xl border border-cyan-500/30 bg-[var(--bg-1)]/95 p-1.5 shadow-2xl text-[11px] font-mono space-y-1">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    setShowExportMenu(false);
-                    await autoSaveManager.saveToLocalPc(true);
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-emerald-300 hover:bg-emerald-500/15 flex items-center gap-2 transition-colors font-bold"
-                >
-                  <Save size={13} className="text-emerald-400" />
-                  <span>AluCAD Projesi (*.alucad)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowExportMenu(false);
-                    setShowExportModal(true);
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-cyan-300 hover:bg-cyan-500/15 flex items-center gap-2 transition-colors font-bold border-b border-white/5 pb-2 mb-1"
-                >
-                  <Sliders size={13} className="text-cyan-400" />
-                  <span>{t12(language, 'Export Studio & Presets...', 'Dışa Aktarma Stüdyosu...')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowExportMenu(false);
-                    handleExportDXF();
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-cyan-500/15 hover:text-cyan-300 flex items-center gap-2 transition-colors"
-                >
-                  <FileText size={13} />
-                  <span>AutoCAD DXF (R12/2000)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowExportMenu(false);
-                    handleExportSVG();
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-cyan-500/15 hover:text-cyan-300 flex items-center gap-2 transition-colors"
-                >
-                  <Download size={13} />
-                  <span>Vector SVG (1:1 Scale)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowExportMenu(false);
-                    handleExportPDF();
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-cyan-500/15 hover:text-cyan-300 flex items-center gap-2 transition-colors"
-                >
-                  <Printer size={13} />
-                  <span>Manufacturing PDF (A4/A3)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowExportMenu(false);
-                    handleTransferTo3D();
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-cyan-300 hover:bg-cyan-500/15 flex items-center gap-2 transition-colors border-t border-white/5 pt-2 mt-1"
-                >
-                  <Box size={13} className="text-cyan-400" />
-                  <span>{t12(language, '3D STEP (OpenCascade Solid)', '3D STEP Katı Model')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowExportMenu(false);
-                    if (typeof window !== 'undefined') window.location.href = '/nesting-2d';
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-purple-300 hover:bg-purple-500/15 flex items-center gap-2 transition-colors"
-                >
-                  <Columns3 size={13} className="text-purple-400" />
-                  <span>{t12(language, '2D Sheet Nesting', '2D Nesting Yerleşim')}</span>
-                </button>
-              </div>
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setShowExportMenu(false)} />
+                <div className="absolute right-0 top-full mt-1 z-50 w-60 rounded-[var(--radius-m)] border border-[var(--line-strong)] bg-[var(--bg-1)] p-1 shadow-[var(--shadow-2)] text-[11px] space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setShowExportMenu(false);
+                      await autoSaveManager.saveToLocalPc(true);
+                    }}
+                    className={menuItemClass}
+                  >
+                    <Save size={13} className="text-[var(--ok)]" />
+                    <span>AluCAD Projesi (*.alucad)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowExportMenu(false);
+                      setShowExportModal(true);
+                    }}
+                    className={menuItemClass}
+                  >
+                    <Sliders size={13} className="text-[var(--cyan)]" />
+                    <span>{t12(language, 'Export Studio & Presets...', 'Dışa Aktarma Stüdyosu...')}</span>
+                  </button>
+                  <div className="my-1 border-t border-[var(--line)]" />
+                  <button type="button" onClick={() => { setShowExportMenu(false); handleExportDXF(); }} className={menuItemClass}>
+                    <FileText size={13} />
+                    <span>AutoCAD DXF (R12/2000)</span>
+                  </button>
+                  <button type="button" onClick={() => { setShowExportMenu(false); handleExportSVG(); }} className={menuItemClass}>
+                    <Download size={13} />
+                    <span>Vector SVG (1:1 Scale)</span>
+                  </button>
+                  <button type="button" onClick={() => { setShowExportMenu(false); handleExportPDF(); }} className={menuItemClass}>
+                    <Printer size={13} />
+                    <span>Manufacturing PDF (A4/A3)</span>
+                  </button>
+                  <div className="my-1 border-t border-[var(--line)]" />
+                  <button type="button" onClick={() => { setShowExportMenu(false); handleTransferTo3D(); }} className={menuItemClass}>
+                    <Box size={13} className="text-[var(--cyan)]" />
+                    <span title={t12(language, '2D has no STEP export: the profile opens in the 3D Design Studio, extrude it there and export STEP.', '2D’de STEP dışa aktarımı yoktur: profil 3D Tasarım Stüdyosu’nda açılır; orada katılaştırıp STEP olarak dışa aktarın.')}>{t12(language, 'Send profile to 3D Studio (extrude → STEP)', 'Profili 3D Stüdyo’ya gönder (katılaştır → STEP)')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowExportMenu(false);
+                      if (typeof window !== 'undefined') window.location.href = '/nesting-2d';
+                    }}
+                    className={menuItemClass}
+                  >
+                    <Columns3 size={13} />
+                    <span>{t12(language, '2D Sheet Nesting', '2D Nesting Yerleşim')}</span>
+                  </button>
+                </div>
+              </>
             )}
           </div>
 
-          {/* FULLSCREEN */}
           {onToggleFullscreen && (
-            <button
-              type="button"
-              onClick={onToggleFullscreen}
-              className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-400 hover:text-white transition-all"
-              title={t12(language, 'Toggle Fullscreen', 'Tam Ekran')}
-            >
+            <button type="button" onClick={onToggleFullscreen} className={iconButtonClass} title={t12(language, 'Toggle Fullscreen', 'Tam Ekran')} aria-label={t12(language, 'Toggle Fullscreen', 'Tam Ekran')}>
               {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
             </button>
           )}
 
-          {/* TOGGLE RIGHT SIDEBAR */}
-          <button
-            type="button"
-            onClick={() => setShowRightSidebar((s) => !s)}
-            className={`p-1.5 rounded-lg border transition-all ${
-              showRightSidebar
-                ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
-                : 'bg-white/5 text-slate-400 border-white/10 hover:text-white'
-            }`}
-            title={t12(language, 'Toggle Sidebar (Layers / Properties / Analysis)', 'Yan Paneli Aç/Kapat (Katmanlar / Özellikler / Kesit)')}
-          >
-            <LayersIcon size={13} />
-          </button>
+          {/* panel toggles: left (layers + tree), right (properties + section) */}
+          <div className="flex items-center gap-0.5 border-l border-[var(--line)] pl-1.5">
+            <button
+              type="button"
+              data-testid="cad-toggle-left"
+              aria-pressed={leftPanel.open}
+              onClick={() => leftPanel.setOpen((v) => !v)}
+              className={`${iconButtonClass} ${leftPanel.open ? 'text-[var(--cyan)]' : ''}`}
+              title={t12(language, 'Toggle left panel (Layers / Tree)', 'Sol paneli aç/kapat (Katmanlar / Ağaç)')}
+              aria-label={t12(language, 'Toggle left panel (Layers / Tree)', 'Sol paneli aç/kapat (Katmanlar / Ağaç)')}
+            >
+              <PanelLeft size={13} />
+            </button>
+            <button
+              type="button"
+              data-testid="cad-toggle-right"
+              aria-pressed={showRightSidebar}
+              onClick={() => setShowRightSidebar((s) => !s)}
+              className={`${iconButtonClass} ${showRightSidebar ? 'text-[var(--cyan)]' : ''}`}
+              title={t12(language, 'Toggle right panel (Properties / Section)', 'Sağ paneli aç/kapat (Özellikler / Kesit)')}
+              aria-label={t12(language, 'Toggle right panel (Properties / Section)', 'Sağ paneli aç/kapat (Özellikler / Kesit)')}
+            >
+              <PanelRight size={13} />
+            </button>
+          </div>
         </div>
       </header>
+
+      {/* ─── 2. BREADCRUMB BAR (same metrics as the 3D mode bar): where you are · units · language · layout ─── */}
+      <StudioCrumbBar
+        testId="cad-breadcrumb"
+        ariaLabel={t12(language, 'Location', 'Konum')}
+        crumbs={[
+          { label: t12(language, '2D Drafting', '2D Çizim') },
+          { label: t12(language, 'Untitled drawing', 'Adsız çizim') },
+          { label: activeLayerName ? `Model · ${activeLayerName}` : 'Model' },
+        ]}
+        right={
+          <>
+            {/* Responsive Layout Switcher */}
+            {onViewModeChange && (
+              <div className="flex items-center bg-white/5 p-0.5 rounded-lg border border-white/10 text-[10px] font-mono">
+                <button
+                  type="button"
+                  onClick={() => onViewModeChange('auto')}
+                  className={`px-2 py-0.5 rounded transition-all ${
+                    viewMode === 'auto' ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold' : 'text-slate-400 hover:text-white'
+                  }`}
+                  title="Responsive Mode"
+                >
+                  Auto
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onViewModeChange('mobile')}
+                  className={`px-2 py-0.5 rounded flex items-center gap-1 transition-all ${
+                    viewMode === 'mobile' ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold' : 'text-slate-400 hover:text-white'
+                  }`}
+                  title="Force mobile 2D CAD layout"
+                >
+                  <Smartphone size={10} />
+                  <span className="hidden sm:inline">Mobile</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onViewModeChange('desktop')}
+                  className={`px-2 py-0.5 rounded flex items-center gap-1 transition-all ${
+                    viewMode === 'desktop' ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold' : 'text-slate-400 hover:text-white'
+                  }`}
+                  title="Force Desktop Pro layout"
+                >
+                  <Monitor size={10} />
+                  <span className="hidden sm:inline">Pro</span>
+                </button>
+              </div>
+            )}
+  
+            {/* ─── MITUTOYO DIGITAL UNIT SWITCHER (MM | IN) ─── */}
+            <div className="relative flex items-center">
+              <div className="flex items-center bg-white/5 p-0.5 rounded-lg border border-white/10 text-[10px] font-mono shadow-inner">
+                <button
+                  type="button"
+                  onClick={() => handleToggleUnit('mm')}
+                  className={`px-2 py-0.5 rounded font-bold transition-all ${
+                    units === 'mm'
+                      ? 'bg-[var(--cyan)] text-[var(--accent-ink)] '
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                  title={tCad.units?.mm || 'Millimeters (mm)'}
+                >
+                  MM
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggleUnit('in')}
+                  className={`px-2 py-0.5 rounded font-bold transition-all ${
+                    units === 'in'
+                      ? 'bg-[var(--cyan)] text-[var(--accent-ink)] '
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                  title={tCad.units?.inch || 'Inches (in)'}
+                >
+                  INCH
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowUnitMenu((v) => !v);
+                    setShowLanguageMenu(false);
+                  }}
+                  className="px-1 text-slate-400 hover:text-cyan-300 border-l border-white/10"
+                  title={tCad.units?.convertDrawing || 'Scale Drawing Geometry'}
+                >
+                  <ChevronDown size={10} className={`transition-transform duration-150 ${showUnitMenu ? 'rotate-180' : ''}`} />
+                </button>
+              </div>
+  
+              {showUnitMenu && (
+                <div className="absolute left-0 top-full mt-1.5 z-50 w-64 rounded-xl border border-cyan-500/30 bg-[var(--bg-1)]/95 p-2 shadow-2xl text-[11px] font-mono space-y-1 animate-in fade-in slide-in-from-top-1">
+                  <div className="px-2 py-1 text-[10px] uppercase font-bold text-cyan-400 tracking-wider border-b border-white/10 flex items-center justify-between">
+                    <span>{tCad.units?.unitLabel || 'Units'}</span>
+                    <span className="text-[9px] text-slate-400 font-normal">{units === 'mm' ? 'ISO Metric' : 'Imperial'}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleToggleUnit();
+                      setShowUnitMenu(false);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-cyan-500/15 hover:text-cyan-200 flex items-center justify-between transition-colors"
+                  >
+                    <span>{tCad.units?.toggleUnit || 'Toggle Unit'}</span>
+                    <span className="text-[10px] text-cyan-400 font-bold">{units === 'mm' ? '→ INCH' : '→ MM'}</span>
+                  </button>
+                  <div className="border-t border-white/5 my-1" />
+                  <div className="px-2 py-0.5 text-[9px] text-slate-400 uppercase tracking-widest font-bold">
+                    {tCad.units?.convertDrawing || 'Scale Drawing Geometry'}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleScaleDrawing(1 / 25.4)}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-amber-500/15 hover:text-amber-200 flex items-center justify-between transition-colors"
+                  >
+                    <span>mm → inch (÷25.4)</span>
+                    <span className="text-[9px] text-amber-400 font-mono">0.03937×</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleScaleDrawing(25.4)}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-emerald-500/15 hover:text-emerald-200 flex items-center justify-between transition-colors"
+                  >
+                    <span>inch → mm (×25.4)</span>
+                    <span className="text-[9px] text-emerald-400 font-mono">25.4×</span>
+                  </button>
+                </div>
+              )}
+            </div>
+  
+            {/* ─── 12-LANGUAGE INDUSTRIAL SELECTOR ─── */}
+            <div className="relative flex items-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLanguageMenu((v) => !v);
+                  setShowUnitMenu(false);
+                }}
+                className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-white/5 border border-white/10 text-slate-300 hover:text-white hover:border-cyan-500/40 text-[10px] font-mono shadow-inner transition-all"
+                title={t12(language, 'Language / Dil (12 Industrial Locales)', 'Dil / Language (12 Endüstriyel Dil)')}
+              >
+                <FlagIcon lang={language} className="w-3.5 h-2.5 rounded-xs shrink-0" />
+                <span className="uppercase font-bold tracking-wider">{language}</span>
+                <ChevronDown size={10} className={`text-slate-400 transition-transform duration-150 ${showLanguageMenu ? 'rotate-180' : ''}`} />
+              </button>
+  
+              {showLanguageMenu && (
+                <div className="absolute left-0 top-full mt-1.5 z-50 w-52 rounded-xl border border-cyan-500/30 bg-[var(--bg-1)]/98 p-1.5 shadow-2xl text-[11px] font-mono space-y-0.5 animate-in fade-in slide-in-from-top-1 max-h-72 overflow-y-auto">
+                  <div className="px-2 py-1 text-[9px] uppercase font-bold text-cyan-400 tracking-wider border-b border-white/10 flex items-center justify-between">
+                    <span>{t12(language, 'Language', 'Dil')}</span>
+                    <span className="text-[9px] text-slate-400 font-normal">12 Locales</span>
+                  </div>
+                  {CAD_LANGUAGES.map((lang) => {
+                    const isCurrent = language === lang.id;
+                    return (
+                      <button
+                        key={lang.id}
+                        type="button"
+                        onClick={() => {
+                          setLanguage(lang.id);
+                          setShowLanguageMenu(false);
+                        }}
+                        className={`w-full text-left px-2 py-1.5 rounded-lg flex items-center justify-between transition-colors ${
+                          isCurrent
+                            ? 'bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/30'
+                            : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <FlagIcon lang={lang.id} className="w-4 h-3 rounded-xs shrink-0" />
+                          <span className="text-[11px]">{lang.native}</span>
+                        </div>
+                        <span className="text-[9px] uppercase text-slate-500">{lang.id}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </>
+        }
+      />
+
+      {/* ─── 3. ONE RIBBON: Draw | Modify | Dimension | Annotate · (Block | Layer | Mechanical | View | Output, overflow below 2xl) ─── */}
+      <StudioRibbon testId="cad-ribbon" icon={<Pencil size={14} />} title={t12(language, '2D Drafting', '2D Çizim')}>
+        <RibbonGroup label={t12(language, 'Draw', 'Çiz')}>{primaryTools.map((t) => renderTool(t))}</RibbonGroup>
+        <RibbonGroup label={t12(language, 'Modify', 'Düzenle')}>{MODIFY_IDS.map((id) => renderTool(toolById(id)))}</RibbonGroup>
+        <RibbonGroup label={t12(language, 'Dimension', 'Ölçü')}>{DIMENSION_IDS.map((id) => renderTool(toolById(id), true))}</RibbonGroup>
+        <RibbonGroup label={t12(language, 'Constrain', 'Kısıtla')}>
+          <RibbonButton
+            icon={<span className="font-mono text-[14px] leading-none">⊥</span>}
+            label={t12(language, 'Constraints', 'Kısıtlar')}
+            testId="cad-ribbon-constraints"
+            active={showRightSidebar && activeTab === 'constraints'}
+            onClick={() => {
+              setShowRightSidebar(true);
+              setActiveTab('constraints');
+            }}
+          />
+        </RibbonGroup>
+        <RibbonGroup className="hidden xl:flex" label={t12(language, 'Annotate', 'Açıklama')}>{ANNOTATE_IDS.map((id) => renderTool(toolById(id)))}</RibbonGroup>
+        <RibbonGroup className="hidden 2xl:flex" label={t12(language, 'Block', 'Blok')}>{BLOCK_IDS.map((id) => renderTool(toolById(id)))}</RibbonGroup>
+        <RibbonGroup className="hidden 2xl:flex" label={t12(language, 'Layer', 'Katman')}>
+          <select
+            aria-label={t12(language, 'Active layer', 'Aktif katman')}
+            value={activeLayerId}
+            onChange={(e) => setActiveLayer(e.target.value)}
+            className="h-7 max-w-[120px] rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] px-1.5 text-[10px] text-[var(--ink)] focus:outline-none focus-visible:[box-shadow:var(--focus-ring)]"
+          >
+            {layers.map((l) => (
+              <option key={l.id} value={l.id}>{l.name}</option>
+            ))}
+          </select>
+          <RibbonButton icon={<LayersIcon size={15} />} label={t12(language, 'Layers', 'Katmanlar')} active={leftPanel.open} onClick={() => leftPanel.setOpen((v) => !v)} />
+        </RibbonGroup>
+        <RibbonGroup className="hidden min-[2200px]:flex" label={t12(language, 'Mechanical', 'Mekanik')}>{MECH_IDS.map((id) => renderTool(toolById(id)))}</RibbonGroup>
+        <RibbonGroup className="hidden 2xl:flex" label={t12(language, 'View', 'Görünüm')}>
+          <RibbonButton icon={<Maximize2 size={15} />} label={t12(language, 'Zoom extents', 'Tümünü sığdır')} onClick={() => useCadStore.getState().zoomExtents()} />
+          <RibbonButton icon={<Grid3X3 size={15} />} label={tCad.statusBar.grid} active={showGrid} onClick={toggleGrid} />
+          <RibbonButton icon={<Keyboard size={15} />} label={t12(language, 'Shortcuts', 'Kısayollar')} active={showShortcuts} onClick={() => setShowShortcuts((s) => !s)} />
+        </RibbonGroup>
+        <RibbonGroup className="hidden 2xl:flex" label={t12(language, 'Output', 'Çıktı')}>{renderTool(toolById('PLOT'))}</RibbonGroup>
+
+        {/* groups that do not fit move into one overflow menu (no tool is removed): Block/Layer/View/Output below 2xl, Mechanical below 2200px; labels from 1960px */}
+        <RibbonOverflow className="min-[2200px]:hidden" label={t12(language, 'More tools', 'Diğer araçlar')}>
+          <OverflowSection className="xl:hidden" label={t12(language, 'Annotate', 'Açıklama')} items={ANNOTATE_IDS.map(overflowItem)} />
+          <OverflowSection className="2xl:hidden" label={t12(language, 'Block', 'Blok')} items={BLOCK_IDS.map(overflowItem)} />
+          <OverflowSection
+            className="2xl:hidden"
+            label={t12(language, 'Layer', 'Katman')}
+            items={[{ id: 'layers', icon: <LayersIcon size={13} />, label: t12(language, 'Layers panel', 'Katman paneli'), active: leftPanel.open, onClick: () => leftPanel.setOpen((v) => !v) }]}
+          />
+          <OverflowSection label={t12(language, 'Mechanical', 'Mekanik')} items={MECH_IDS.map(overflowItem)} />
+          <OverflowSection
+            className="2xl:hidden"
+            label={t12(language, 'View', 'Görünüm')}
+            items={[
+              { id: 'zoom', icon: <Maximize2 size={13} />, label: t12(language, 'Zoom extents', 'Tümünü sığdır'), onClick: () => useCadStore.getState().zoomExtents() },
+              { id: 'grid', icon: <Grid3X3 size={13} />, label: tCad.statusBar.grid, active: showGrid, onClick: toggleGrid },
+              { id: 'keys', icon: <Keyboard size={13} />, label: t12(language, 'Shortcuts', 'Kısayollar'), active: showShortcuts, onClick: () => setShowShortcuts((s) => !s) },
+            ]}
+          />
+          <OverflowSection className="2xl:hidden" label={t12(language, 'Output', 'Çıktı')} items={['PLOT'].map(overflowItem)} />
+        </RibbonOverflow>
+      </StudioRibbon>
 
       {/* Shortcuts Popup Floating Dialog */}
       {showShortcuts && (
@@ -1131,6 +1336,10 @@ export function AluCAD({
             ['TSLOT', 'T-Slot insert'],
             ['CO', 'Copy'],
             ['DIM', 'Dimension'],
+            ['ADIM', 'Auto Dimension'],
+            ['CM', 'Centre Mark'],
+            ['CL', 'Draw Centre Line'],
+            ['SYM', 'Symmetry Axis'],
             ['G', 'Involute Gear'],
             ['Esc', 'Select / Cancel'],
           ].map(([k, v]) => (
@@ -1142,8 +1351,28 @@ export function AluCAD({
         </div>
       )}
 
-      {/* ─── 2. MAIN CAD WORKSPACE (CANVAS + FLOATING TOOLBAR + RIGHT SIDEBAR) ─── */}
+      {/* ─── 4. MAIN ROW: LEFT (layers + tree) · CANVAS · RIGHT (properties) — same regions as the 3D studio ─── */}
       <div className="relative flex flex-1 min-h-0 overflow-hidden">
+        {leftPanel.open && (
+          <StudioSidePanel side="left" width={leftPanel.width} onResize={leftPanel.setWidth} ariaLabel={t12(language, 'Layers and feature tree', 'Katmanlar ve özellik ağacı')} testId="cad-left-panel">
+            <div className="h-1/2 min-h-[160px] overflow-hidden flex flex-col">
+              <LayerManager />
+            </div>
+            <div className="flex-1 min-h-[180px] overflow-y-auto flex flex-col border-t border-[var(--line)] bg-[var(--bg-0)]">
+              <FeatureTree />
+            </div>
+            <div className="shrink-0 p-2 border-t border-[var(--line)] bg-[var(--bg-1)]">
+              <button
+                type="button"
+                onClick={() => setShowBlockLibrary(true)}
+                className="w-full py-1.5 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] hover:border-[var(--line-strong)] hover:bg-[var(--bg-3)] text-[var(--ink)] text-[10px] font-mono font-bold flex items-center justify-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)]"
+              >
+                <Box size={12} className="text-[var(--cyan)]" />
+                {t12(language, 'Block library', 'Blok kütüphanesi')}
+              </button>
+            </div>
+          </StudioSidePanel>
+        )}
         {/* ─── CENTER: 2D PAPER.JS CAD CANVAS ─── */}
         <div className="relative flex-1 h-full min-w-0 bg-[var(--bg-0)] overflow-hidden">
           {/* Subtle Ambient Radial Glows */}
@@ -1153,6 +1382,9 @@ export function AluCAD({
             className="absolute inset-0 z-10"
             onContextMenuOpen={(x, y) => setContextMenu({ x, y })}
           />
+
+          {/* SolidWorks-style Add Relations popup + Alt+key relation shortcuts */}
+          <CadRelationPopup />
 
           {/* Floating Selection Quick Action HUD (Appears when shapes are selected in SELECT mode) */}
           {selectedIds.length > 0 && !activeCommand && (
@@ -1277,6 +1509,7 @@ export function AluCAD({
                 setContextMenu(null);
               }}
               onOpenSectionAnalysis={() => {
+                setShowRightSidebar(true);
                 setActiveTab('analysis');
                 setContextMenu(null);
               }}
@@ -1292,186 +1525,6 @@ export function AluCAD({
             />
           )}
 
-          {/* ─── TOP-CENTERED FLOATING DRAWING TOOL RIBBON (THE PILL) ─── */}
-          {/* wraps onto a second row instead of running off the canvas on laptop widths */}
-          <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-30 pointer-events-none w-max max-w-[calc(100%-32px)]">
-            <div className="pointer-events-auto flex flex-wrap items-center justify-center p-1 rounded-[var(--radius-l)] bg-[var(--bg-1)] border border-[var(--line)] shadow-[var(--shadow-2)] gap-0.5 whitespace-nowrap">
-              {/* Primary Draw Tools */}
-              {primaryTools.map((t) => {
-                const dropConfig = getDropdownConfig(t.id);
-                const isActive = dropConfig
-                  ? dropConfig.isActive
-                  : activeCommand === t.id || (t.id === 'SELECT' && !activeCommand);
-                const Icon = t.Icon;
-
-                if (dropConfig) {
-                  return (
-                    <div key={t.id} ref={dropConfig.buttonRef} className="relative flex items-center">
-                      <div
-                        className={`flex items-center rounded-xl p-0.5 transition-all ${
-                          isActive
-                            ? 'bg-[var(--cyan)] text-[var(--accent-ink)] ring-1 ring-blue-400/50'
-                            : 'text-slate-400 hover:text-white hover:bg-white/10'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleToolClick(t.id)}
-                          className="p-1.5 rounded-lg flex items-center justify-center"
-                          title={t.label}
-                        >
-                          <Icon size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            dropConfig.setOpen(!dropConfig.isOpen);
-                          }}
-                          className={`px-0.5 py-1.5 rounded text-slate-400 hover:text-white border-l ${
-                            isActive ? 'border-blue-400/40 text-blue-100' : 'border-white/10'
-                          }`}
-                          title={`${t.label} (${t12(language, 'Methods', 'Yöntemler')})`}
-                        >
-                          <ChevronDown size={10} />
-                        </button>
-                      </div>
-
-                      {/* Visual Subtitle Popover Dropdown rendered via portal */}
-                      <CadMethodDropdown
-                        type={dropConfig.type}
-                        isOpen={dropConfig.isOpen}
-                        onClose={() => dropConfig.setOpen(false)}
-                        activeCommand={activeCommand}
-                        onSelectMethod={(cmd) => {
-                          dropConfig.setCurrentCommand(cmd);
-                          commandProcessor.startCommand(cmd);
-                        }}
-                        language={language}
-                        anchorRef={dropConfig.buttonRef}
-                      />
-                    </div>
-                  );
-                }
-
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => handleToolClick(t.id)}
-                    className={`p-2 rounded-xl transition-all flex items-center justify-center ${
-                      isActive
-                        ? 'bg-[var(--cyan)] text-[var(--accent-ink)] ring-1 ring-blue-400/50'
-                        : 'text-slate-400 hover:text-white hover:bg-white/10'
-                    }`}
-                    title={t.label}
-                  >
-                    <Icon size={16} />
-                  </button>
-                );
-              })}
-
-              {/* Vertical Divider */}
-              <div className="h-5 w-[1px] bg-white/10 mx-1" />
-
-              {/* Modify Tools */}
-              {modifyTools.map((t) => {
-                const dropConfig = getDropdownConfig(t.id);
-                const isActive = dropConfig ? dropConfig.isActive : activeCommand === t.id;
-                const Icon = t.Icon;
-
-                if (dropConfig) {
-                  return (
-                    <div key={t.id} ref={dropConfig.buttonRef} className="relative flex items-center">
-                      <div
-                        className={`flex items-center rounded-xl p-0.5 transition-all ${
-                          isActive
-                            ? 'bg-[var(--cyan)] text-[var(--accent-ink)] ring-1 ring-blue-400/50'
-                            : 'text-slate-400 hover:text-white hover:bg-white/10'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleToolClick(t.id)}
-                          className="p-1.5 rounded-lg flex items-center justify-center"
-                          title={t.label}
-                        >
-                          <Icon size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            dropConfig.setOpen(!dropConfig.isOpen);
-                          }}
-                          className={`px-0.5 py-1.5 rounded text-slate-400 hover:text-white border-l ${
-                            isActive ? 'border-blue-400/40 text-blue-100' : 'border-white/10'
-                          }`}
-                          title={`${t.label} (${t12(language, 'Methods', 'Yöntemler')})`}
-                        >
-                          <ChevronDown size={10} />
-                        </button>
-                      </div>
-
-                      <CadMethodDropdown
-                        type={dropConfig.type}
-                        isOpen={dropConfig.isOpen}
-                        onClose={() => dropConfig.setOpen(false)}
-                        activeCommand={activeCommand}
-                        onSelectMethod={(cmd) => {
-                          dropConfig.setCurrentCommand(cmd);
-                          commandProcessor.startCommand(cmd);
-                        }}
-                        language={language}
-                        anchorRef={dropConfig.buttonRef}
-                      />
-                    </div>
-                  );
-                }
-
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => handleToolClick(t.id)}
-                    className={`p-2 rounded-xl transition-all flex items-center justify-center ${
-                      isActive
-                        ? 'bg-[var(--cyan)] text-[var(--accent-ink)] ring-1 ring-blue-400/50'
-                        : 'text-slate-400 hover:text-white hover:bg-white/10'
-                    }`}
-                    title={t.label}
-                  >
-                    <Icon size={16} />
-                  </button>
-                );
-              })}
-
-              {/* Vertical Divider */}
-              <div className="h-5 w-[1px] bg-white/10 mx-1" />
-
-              {/* Mechanical & Annotation Tools */}
-              {mechanicalTools.map((t) => {
-                const isActive = activeCommand === t.id;
-                const Icon = t.Icon;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => handleToolClick(t.id)}
-                    className={`p-2 rounded-xl transition-all flex items-center justify-center ${
-                      isActive
-                        ? 'bg-[var(--cyan)] text-[var(--accent-ink)] ring-1 ring-blue-400/50'
-                        : 'text-slate-400 hover:text-white hover:bg-white/10'
-                    }`}
-                    title={t.label}
-                  >
-                    <Icon size={16} />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           {/* Active Tool Dynamic Parameter Panel */}
           <AnimatePresence>
             {activeCommand && <ToolPropertyPanel />}
@@ -1481,111 +1534,29 @@ export function AluCAD({
           <CadMcpPanel />
         </div>
 
-        {/* ─── RIGHT: UNIFIED LAYERS / PROPERTIES / ANALYSIS SIDEBAR ─── */}
+        {/* ─── RIGHT: PROPERTIES / SECTION (same side and default width as the 3D inspector) ─── */}
         {showRightSidebar && (
-          <aside className="w-80 border-l border-white/10 bg-[var(--bg-1)]/95 flex flex-col z-30 shadow-[-15px_0_40px_rgba(0,0,0,0.5)]">
-            {/* Top Tab Switcher: [Layers] | [Properties] | [Analysis] */}
-            <div className="flex border-b border-white/5 bg-black/40 text-[10px] font-mono tracking-[0.15em] uppercase">
-              <button
-                type="button"
-                onClick={() => setActiveTab('layers')}
-                className={`flex-1 py-2.5 text-center transition-all relative ${
-                  activeTab === 'layers'
-                    ? 'text-cyan-400 font-bold bg-cyan-500/10'
-                    : 'text-slate-500 hover:text-slate-300 hover:bg-white/5'
-                }`}
-              >
-                {t12(language, 'Layers', 'Katmanlar')}
-                {activeTab === 'layers' && (
-                  <motion.div layoutId="activeTabUnderline" className="absolute bottom-0 inset-x-0 h-[2px] bg-cyan-400 " />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('props')}
-                className={`flex-1 py-2.5 text-center transition-all relative ${
-                  activeTab === 'props'
-                    ? 'text-cyan-400 font-bold bg-cyan-500/10'
-                    : 'text-slate-500 hover:text-slate-300 hover:bg-white/5'
-                }`}
-              >
-                {t12(language, 'Props', 'Özellikler')}
-                {activeTab === 'props' && (
-                  <motion.div layoutId="activeTabUnderline" className="absolute bottom-0 inset-x-0 h-[2px] bg-cyan-400 " />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('analysis')}
-                className={`flex-1 py-2.5 text-center transition-all relative flex items-center justify-center gap-1 ${
-                  activeTab === 'analysis'
-                    ? 'text-cyan-400 font-bold bg-cyan-500/10'
-                    : 'text-slate-500 hover:text-slate-300 hover:bg-white/5'
-                }`}
-              >
-                <CrossSectionIcon size={12} />
-                <span>{t12(language, 'Section', 'Kesit')}</span>
-                {activeTab === 'analysis' && (
-                  <motion.div layoutId="activeTabUnderline" className="absolute bottom-0 inset-x-0 h-[2px] bg-cyan-400 " />
-                )}
-              </button>
+          <StudioSidePanel side="right" width={rightPanel.width} onResize={rightPanel.setWidth} ariaLabel={t12(language, 'Properties panel', 'Özellik paneli')} testId="cad-right-panel">
+            <PanelTabs
+              tabs={[
+                { id: 'props', label: t12(language, 'Props', 'Özellikler') },
+                { id: 'constraints', label: t12(language, 'Constraints', 'Kısıtlar') },
+                { id: 'analysis', label: t12(language, 'Section', 'Kesit'), icon: <CrossSectionIcon size={12} /> },
+              ]}
+              active={activeTab}
+              onSelect={setActiveTab}
+            />
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+              {activeTab === 'props' ? <PropertiesPanel /> : activeTab === 'constraints' ? <SketchConstraintPanel /> : <SectionAnalysisPanel />}
             </div>
-
-            {/* Sidebar Content */}
-            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col">
-              {activeTab === 'layers' ? (
-                <div className="flex flex-col h-full divide-y divide-white/5">
-                  {/* Top: Layer Manager */}
-                  <div className="h-1/2 min-h-[160px] overflow-hidden flex flex-col">
-                    <LayerManager />
-                  </div>
-
-                  {/* Bottom: Feature Tree */}
-                  <div className="h-1/2 min-h-[220px] overflow-y-auto flex flex-col bg-black/20">
-                    <FeatureTree />
-                  </div>
-                </div>
-              ) : activeTab === 'props' ? (
-                <div className="h-full">
-                  <PropertiesPanel />
-                </div>
-              ) : (
-                <div className="h-full">
-                  <SectionAnalysisPanel />
-                </div>
-              )}
-            </div>
-
-            {/* Quick Actions Strip at Sidebar Bottom */}
-            <div className="p-2.5 border-t border-white/5 bg-black/40 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => commandProcessor.startCommand('PLOT')}
-                className="py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-400 hover:bg-amber-500/25 text-[10px] font-mono font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all"
-              >
-                <Printer size={12} /> PLOT
-              </button>
-              <button
-                type="button"
-                onClick={handleExportDXF}
-                className="py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 hover:bg-cyan-500/25 text-[10px] font-mono font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all"
-              >
-                <Download size={12} /> DXF
-              </button>
-            </div>
-          </aside>
+          </StudioSidePanel>
         )}
       </div>
 
-      {/* ─── 3. BOTTOM COMMAND BAR & STATUS BAR ─── */}
-      <footer className="flex-none h-9 border-t border-white/10 bg-[var(--bg-0)] flex items-center justify-between px-3 z-40 gap-4">
-        {/* Left: AutoCAD Style Command Line Input */}
+      {/* ─── 5. COMMAND LINE + STATUS (coordinates, grid, ortho, polar, snap, units) ─── */}
+      <footer data-testid="cad-status-line" className="flex-none h-9 border-t border-[var(--line)] bg-[var(--bg-1)] flex items-center justify-between px-3 z-40 gap-4">
         <form onSubmit={handleCommandSubmit} className="flex items-center gap-2 flex-1 max-w-xl">
-          <span className="text-[11px] font-mono font-bold text-cyan-400 whitespace-nowrap">
-            CAD &gt;
-          </span>
+          <span className="text-[11px] font-mono font-bold text-[var(--cyan)] whitespace-nowrap">CAD &gt;</span>
           <input
             ref={commandInputRef}
             type="text"
@@ -1596,72 +1567,29 @@ export function AluCAD({
             autoComplete="off"
             spellCheck={false}
             placeholder={commandPrompt || t12(language, 'Type a command (e.g. LINE, CIRCLE, TRIM, POLAR, AREA)...', 'Komut yazın (örn. LINE, CIRCLE, TRIM, POLAR, KESIT)...')}
-            className="flex-1 bg-transparent border-none outline-none text-xs font-mono text-white placeholder:text-slate-600 focus:placeholder:text-slate-500"
+            className="flex-1 bg-transparent border-none outline-none text-xs font-mono text-[var(--ink)] placeholder:text-[var(--muted)] focus:placeholder:text-[var(--alu-dim)]"
           />
         </form>
 
-        {/* Right: Telemetry & Quick Toggles */}
-        <div className="flex items-center gap-2.5 text-[10px] font-mono text-slate-400 shrink-0">
-          <button
-            type="button"
-            onClick={toggleGrid}
-            className={`px-1.5 py-0.5 rounded border transition-colors ${
-              showGrid ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40' : 'text-slate-600 border-transparent hover:text-slate-400'
-            }`}
-          >
-            {tCad.statusBar.grid}
-          </button>
-          <button
-            type="button"
-            onClick={toggleOrtho}
-            className={`px-1.5 py-0.5 rounded border transition-colors ${
-              orthoEnabled ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'text-slate-600 border-transparent hover:text-slate-400'
-            }`}
-          >
-            {tCad.statusBar.ortho}
-          </button>
-          <button
-            type="button"
-            onClick={togglePolarTracking}
-            className={`px-1.5 py-0.5 rounded border transition-colors ${
-              polarTrackingEnabled ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40' : 'text-slate-600 border-transparent hover:text-slate-400'
-            }`}
-          >
+        <div className="flex items-center gap-1.5 text-[10px] font-mono text-[var(--alu-dim)] shrink-0">
+          <button type="button" onClick={toggleGrid} aria-pressed={showGrid} className={statusToggleClass(showGrid)}>{tCad.statusBar.grid}</button>
+          <button type="button" onClick={toggleOrtho} aria-pressed={orthoEnabled} className={statusToggleClass(orthoEnabled)}>{tCad.statusBar.ortho}</button>
+          <button type="button" onClick={togglePolarTracking} aria-pressed={polarTrackingEnabled} className={statusToggleClass(polarTrackingEnabled)}>
             {tCad.statusBar.polar}
+            {polarTrackingEnabled && <span className="ml-1 tabular-nums">{polarAngleIncrement}°</span>}
           </button>
-          <button
-            type="button"
-            onClick={toggleSnap}
-            className={`px-1.5 py-0.5 rounded border transition-colors ${
-              snapEnabled ? 'bg-blue-600/20 text-cyan-300 border-cyan-500/40' : 'text-slate-600 border-transparent hover:text-slate-400'
-            }`}
-          >
-            {tCad.statusBar.snap}
-          </button>
-
-          {/* Unit Toggle Badge */}
+          <button type="button" onClick={toggleSnap} aria-pressed={snapEnabled} className={statusToggleClass(snapEnabled)}>{tCad.statusBar.snap}</button>
           <button
             type="button"
             onClick={() => handleToggleUnit()}
-            className={`px-1.5 py-0.5 rounded border font-mono font-bold transition-all flex items-center gap-1 ${
-              units === 'in'
-                ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                : 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
-            }`}
+            className={`${statusToggleClass(true)} font-bold flex items-center gap-1`}
             title={units === 'in' ? (tCad.units?.switchToMm || 'Switch to MM') : (tCad.units?.switchToInches || 'Switch to Inches')}
           >
             <span>UNIT:</span>
             <span className="underline uppercase">{units}</span>
           </button>
-
-          {/* Coordinates Readout */}
-          <div className="flex items-center gap-1.5 bg-black/40 px-2 py-0.5 rounded border border-white/5 font-mono text-cyan-300 text-[10px]">
-            <span>
-              X: {units === 'in' ? (cursorWorld.x / 25.4).toFixed(3) + '"' : cursorWorld.x.toFixed(1) + 'mm'}
-            </span>
-            <span>
-              Y: {units === 'in' ? (cursorWorld.y / 25.4).toFixed(3) + '"' : cursorWorld.y.toFixed(1) + 'mm'}
-            </span>
+          <div data-testid="cad-coords" className="flex items-center gap-1.5 px-2 py-0.5 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-0)] text-[var(--ink)] tabular-nums">
+            <CursorReadout units={units} />
           </div>
         </div>
       </footer>
@@ -1686,7 +1614,7 @@ export function AluCAD({
               <div className="flex items-center gap-2">
                 <Keyboard className="h-5 w-5 text-[var(--cyan)]" />
                 <h3 className="text-sm font-semibold tracking-wider text-[var(--ink)] uppercase font-mono">
-                  AutoCAD Keyboard Shortcuts & Aliases
+                  Classic CAD Shortcuts &amp; Aliases
                 </h3>
               </div>
               <button
@@ -1743,7 +1671,7 @@ export function AluCAD({
               <button
                 type="button"
                 onClick={() => setShowShortcuts(false)}
-                className="rounded bg-[var(--cyan)] px-4 py-1.5 text-xs font-semibold text-[var(--bg-0)] hover:bg-[var(--cyan)] transition-colors"
+                className="rounded bg-[var(--cyan)] px-4 py-1.5 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--cyan)] transition-colors"
               >
                 Close (Esc)
               </button>

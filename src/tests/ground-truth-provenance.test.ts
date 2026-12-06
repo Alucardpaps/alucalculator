@@ -19,10 +19,12 @@ import {
 } from '@/data/skfBearings';
 import {
     computeVerificationMetrics,
+    citesRecognizedStandard,
     SOLVER_VERIFICATION_LEDGER,
     VerificationTier,
     ReferenceProvenanceType,
 } from '@/data/verificationRegistry';
+import { CANONICAL_TOOLS } from '@/data/canonicalInventory';
 import {
     getEngineeringTerm,
     getAllGlossaryTerms,
@@ -336,13 +338,19 @@ describe('Central Engineering Glossary & Standardization', () => {
 
 describe('Verification Registry & Tier Metric Governance', () => {
     it('computes accurate, truthful solver verification metrics without inflated claims', () => {
-        const metrics = computeVerificationMetrics();
+        const metrics = computeVerificationMetrics(CANONICAL_TOOLS);
 
         // Total registered solvers in the verification ledger
-        expect(metrics.totalSolvers).toBe(86);
+        expect(metrics.totalSolvers).toBe(CANONICAL_TOOLS.length);
 
-        // 100% of registered solvers are Standard-Referenced (Tier 0+)
-        expect(metrics.standardReferencedSolvers).toBe(86);
+        // Standard-Referenced (Tier 0+) = only tools that cite a real standard document
+        expect(metrics.standardReferencedSolvers).toBe(
+            CANONICAL_TOOLS.filter((t) => citesRecognizedStandard(t.standards) || citesRecognizedStandard(SOLVER_VERIFICATION_LEDGER[t.id]?.standards)).length,
+        );
+        // Theory-only tools must not be counted as standard-referenced.
+        expect(metrics.standardReferencedSolvers).toBeLessThan(metrics.totalSolvers);
+        expect(citesRecognizedStandard(['Euler-Bernoulli Beam Theory'])).toBe(false);
+        expect(citesRecognizedStandard(['ISO 281:2007'])).toBe(true);
 
         // Formula-verified solvers with independent tests
         expect(metrics.formulaVerifiedSolvers).toBeGreaterThanOrEqual(8);

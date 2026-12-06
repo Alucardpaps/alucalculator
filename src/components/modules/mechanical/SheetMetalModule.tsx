@@ -11,6 +11,7 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Plus, Trash2, RotateCcw, AlertTriangle, CheckCircle2, Info, ChevronRight, Box, Download, ExternalLink, SplitSquareVertical } from 'lucide-react';
+import { profileTurnRad, includedFromBend, din6935KFactor } from '@/lib/calculations/sheetMetalBend';
 import { useSheetMetalCalculator } from '@/hooks/useSheetMetalCalculator';
 import { useI18nStore } from '@/store/i18nStore';
 import { useOSStore } from '@/store/osStore';
@@ -25,6 +26,8 @@ import {
   savePendingSheetMetalForStudio,
   consumePendingSheetMetalForCalculator,
 } from '@/design-studio/sheetMetalEngine';
+import { usePageAdapter } from '@/lib/ai/pageAdapter';
+import { sheetReading } from '@/lib/ai/pageAdapters';
 
 const SheetMetal3DPreview = dynamic(() => import('./SheetMetal3DPreview'), {
   ssr: false,
@@ -40,7 +43,10 @@ interface KTableRow { rtMin: number; rtMax: number; k: number; }
 
 const t12 = (lang: string, en: string, tr: string) => lang === 'tr' ? tr : en;
 
-/* ─── K-Factor Table (DIN 6935) ─────────────────────────────────────────── */
+/* ─── K-Factor Table (Heuristic rule-of-thumb steps, user-editable) ──────────
+ * NOT the DIN 6935 formula: DIN 6935 uses the correction factor k = 0.65 + 0.5·lg(r/s)
+ * (r/s < 5; k = 1 above), i.e. K = k/2 = 0.325 + 0.25·lg(r/s). These steps deviate from it by
+ * up to ~0.075 (e.g. r/s = 1: 0.40 vs 0.325). Relabelled in the solver audit (AUDIT_SOLVERS.md). */
 const DEFAULT_K_TABLE: KTableRow[] = [
   { rtMin: 0,  rtMax: 1,        k: 0.33 },
   { rtMin: 1,  rtMax: 3,        k: 0.40 },
@@ -125,8 +131,8 @@ function generateProfileSegments(
       ? (rBend + k * thickness) 
       : (rBend + thickness / 2);
       
-    const angleDeg = bend.angle;
-    const devAngleRad = ((180 - angleDeg) * Math.PI) / 180;
+    // θ is the bend angle (deviation from flat), the same angle the flat-pattern maths use.
+    const devAngleRad = profileTurnRad(bend.angle);
     
     const isUp = bend.direction !== 'down';
     const sweepDir = isUp ? 1 : -1;
@@ -296,7 +302,7 @@ function MultiBendGeometrySVG({
     bends.forEach(b => {
       const isUp = b.direction !== 'down';
       const sweepDir = isUp ? 1 : -1;
-      const devAngleRad = ((180 - b.angle) * Math.PI) / 180;
+      const devAngleRad = profileTurnRad(b.angle);
       currentAngle += sweepDir * devAngleRad;
       
       currentPos.x += b.flange * Math.cos(currentAngle);
@@ -949,7 +955,7 @@ function BendTable({
           <span className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" />
           <span className="text-[12px] font-black uppercase tracking-wider text-slate-300">{t12(language, 'AEGIS — DETAILED BEND TABLE', 'AEGIS — DETAYLI BÜKÜM TABLOSU')}</span>
         </div>
-        <span className="text-[10px] font-mono text-slate-500">{t12(language, 'DIN 6935 Standard', 'DIN 6935 Standardı')}</span>
+        <span className="text-[10px] font-mono text-slate-500">{t12(language, 'Empirical K-factor table', 'Ampirik K-faktör tablosu')}</span>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] text-left border-collapse font-mono text-[11px]">
@@ -1083,6 +1089,15 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
     color: '#38bdf8',
   }), [partName, mat, thickness, length, firstFlange, bends, cutouts, kTable]);
 
+  // live values → parameter bus, AeGiS page context and the Bağla bar (first bend → Flow, K from the page's K table)
+  const liveReading = useMemo(() => {
+    const b0 = bends[0];
+    const rt = b0 && thickness > 0 ? b0.radius / thickness : 0;
+    const kRow = kTable.find((k) => rt >= k.rtMin && rt < k.rtMax);
+    return sheetReading({ thickness, length, firstFlange, bends, kFactor: kRow?.k });
+  }, [thickness, length, firstFlange, bends, kTable]);
+  usePageAdapter(liveReading);
+
   const applyPreset = (presetId: string) => {
     const preset = SHEET_METAL_PRESETS.find(p => p.id === presetId);
     if (!preset) return;
@@ -1184,7 +1199,7 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
           <div className="flex items-center justify-between mb-3">
             <div>
               <p className="text-[12px] font-black uppercase tracking-[0.25em] text-violet-400">{dict.sheetMetal?.title || 'Sheet Metal'}</p>
-              <p className="text-[10px] font-mono text-slate-600 mt-0.5">{s.standardsSubtitle}</p>
+              <p className="text-[10px] font-mono text-slate-600 mt-0.5">{s.kSourceSubtitle}</p>
             </div>
             <div className="flex bg-[var(--bg-1)] p-0.5 rounded-lg border border-white/5">
               {(['metric','imperial'] as const).map(u => (
@@ -1200,7 +1215,7 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
           <button
             type="button"
             onClick={handleSendTo3DStudio}
-            className="w-full mb-2.5 py-2 px-3 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-[10.5px] font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all "
+            className="w-full mb-2.5 py-2 px-3 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-[11px] font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all "
           >
             <Box size={13} className="text-cyan-400" />
             {t12(lang, 'Open Part in 3D CAD Studio (/design-studio)', "3B Tasarım Stüdyosu'na Gönder (/design-studio)")}
@@ -1290,7 +1305,12 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
                     </button>
                   </div>
                   <div className="grid grid-cols-2 gap-2 mb-2">
-                    <NumInput label={s.angleTheta} unit="°" value={b.angle} onChange={v=>updateBend(b.id,{angle:v})} min={1} max={179} />
+                    <div>
+                      <NumInput label={s.angleTheta} unit="°" value={b.angle} onChange={v=>updateBend(b.id,{angle:v})} min={1} max={179} />
+                      <p className="mt-0.5 text-[9px] text-[var(--muted)] leading-tight">
+                        {t12(storeLang, 'Bend angle from flat (90° = right angle) · included', 'Düzden büküm açısı (90° = dik açı) · iç açı')} {formatEngineeringValue(includedFromBend(b.angle), 1, false)}°
+                      </p>
+                    </div>
                     <NumInput label={s.radiusR} unit="mm" value={b.radius} onChange={v=>updateBend(b.id,{radius:v})} />
                     <NumInput label={s.flangeLength} unit="mm" value={b.flange} onChange={v=>updateBend(b.id,{flange:v})} />
                     <div className="group">
@@ -1319,12 +1339,12 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
             })}
 
             <div className="rounded-xl border border-violet-500/20 p-4">
-              <p className="text-[11.5px] font-black uppercase tracking-widest text-violet-400/50 mb-1">{s.totalFlatPattern}</p>
+              <p className="text-[12px] font-black uppercase tracking-widest text-violet-400/50 mb-1">{s.totalFlatPattern}</p>
               <motion.p key={multiBends.total} initial={{opacity:0.5}} animate={{opacity:1}}
                 className="text-3xl font-black font-mono text-white">
                 {formatEngineeringValue(multiBends.total, precision, false)} <span className="text-sm text-slate-500">mm</span>
               </motion.p>
-              <p className="text-[10px] font-mono text-slate-700 mt-1">F₀ + Σ(BAᵢ + Fᵢ) — {s.dinStandard}</p>
+              <p className="text-[10px] font-mono text-slate-700 mt-1">F₀ + Σ(BAᵢ + Fᵢ) — {s.flatPatternMethod}</p>
             </div>
           </>)}
 
@@ -1336,7 +1356,7 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
                   <p className="text-[11px] font-black uppercase tracking-widest text-cyan-400">
                     {t12(lang, 'Flange Holes & Cutouts', 'Flanş Delikleri & Kesikler')}
                   </p>
-                  <p className="text-[9.5px] font-mono text-slate-500 mt-0.5">
+                  <p className="text-[10px] font-mono text-slate-500 mt-0.5">
                     {t12(lang, 'With live plastic strain & hole distortion analysis', 'Canlı plastik sünme / çekme simülasyonlu')}
                   </p>
                 </div>
@@ -1417,7 +1437,7 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
                       {/* Controls */}
                       <div className="grid grid-cols-2 gap-2 mb-2 text-[11px] font-mono">
                         <div>
-                          <label className="text-[9.5px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
                             {t12(lang, 'Flange', 'Flanş')}
                           </label>
                           <select
@@ -1530,7 +1550,7 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
                             </span>
                           </div>
 
-                          <div className="grid grid-cols-2 gap-1 text-[9.5px] opacity-90 mb-1">
+                          <div className="grid grid-cols-2 gap-1 text-[10px] opacity-90 mb-1">
                             <span>Güvenli Sınır: <b>{def.safeDistanceMm}mm</b></span>
                             <span>Uzama: <b>+%{def.elongationPercent}</b></span>
                             {cutout.type === 'round_hole' && (
@@ -1567,8 +1587,8 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
               </div>
               {kTable.map((row, i) => (
                 <div key={i} className="grid grid-cols-3 px-3 py-2 border-b border-white/[0.03] items-center hover:bg-white/[0.01]">
-                  <span className="text-[11.5px] font-mono text-slate-500">{row.rtMin}</span>
-                  <span className="text-[11.5px] font-mono text-slate-500">{row.rtMax === Infinity ? '∞' : row.rtMax}</span>
+                  <span className="text-[12px] font-mono text-slate-500">{row.rtMin}</span>
+                  <span className="text-[12px] font-mono text-slate-500">{row.rtMax === Infinity ? '∞' : row.rtMax}</span>
                   <input type="number" value={row.k} step="0.01" min="0.01" max="0.99"
                     onChange={e => updateK(i, +e.target.value)}
                     className="bg-transparent text-[12px] font-black font-mono text-violet-400 outline-none w-16 focus:text-violet-200" />
@@ -1578,7 +1598,7 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
 
             <button onClick={() => setKTable(DEFAULT_K_TABLE)}
               className="flex items-center gap-1.5 px-3 py-1.5 w-full justify-center rounded-lg border border-white/8 text-slate-600 text-[10px] font-black uppercase hover:text-slate-300 transition-all">
-              <RotateCcw size={9} /> {s.resetDefault}
+              <RotateCcw size={9} /> {s.resetDefaultEmpirical}
             </button>
 
             <Section title={s.rtKPreview}>
@@ -1586,7 +1606,8 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
                 {[0.5, 1, 2, 3, 5, 8].map(rt => (
                   <div key={rt} className="text-center bg-[var(--bg-1)] rounded-lg p-2 border border-white/5">
                     <div className="text-[10px] text-slate-600 font-mono mb-0.5">R/t = {rt}</div>
-                    <div className="text-[14px] font-black font-mono text-violet-400">{formatEngineeringValue(getK(rt, kTable), precision, false)}</div>
+                    <div className="text-sm font-black font-mono text-violet-400">{formatEngineeringValue(getK(rt, kTable), precision, false)}</div>
+                    <div className="text-[9px] font-mono text-[var(--muted)]" title="DIN 6935: k = 0.65 + 0.5·lg(r/s), K = k/2">DIN 6935: {formatEngineeringValue(din6935KFactor(rt, 1), precision, false)}</div>
                   </div>
                 ))}
               </div>
@@ -1711,7 +1732,7 @@ export function SheetMetalModule({ lang: propLang, dict: propDict }: { lang?: st
                 <div className="flex items-center gap-2 mb-3">
                   <span className="text-[11px] font-black uppercase tracking-widest text-slate-400">{t12(lang, 'Flat Pattern Layout', 'Açılım (Sac Düz Boyu)')}</span>
                   <div className="flex-1 h-px bg-white/5" />
-                  <span className="text-[11.5px] font-mono text-violet-400 font-black">{dp(multiBends.total, 2)} {t12(lang, 'total', 'toplam')}</span>
+                  <span className="text-[12px] font-mono text-violet-400 font-black">{dp(multiBends.total, 2)} {t12(lang, 'total', 'toplam')}</span>
                 </div>
                 <div className="w-full overflow-x-auto custom-scrollbar">
                   <div className="min-w-[600px]">
@@ -1779,7 +1800,7 @@ function NumInput({ label, unit, value, onChange, min, max }: {
         <input type="number" value={value} step="any" min={min} max={max}
           onChange={e => onChange(+e.target.value)}
           className="w-full bg-transparent text-[13px] font-black font-mono px-2.5 py-2 text-white outline-none appearance-none" />
-        <span className="px-2 text-[9.5px] font-bold text-violet-500 border-l border-white/5 bg-white/[0.01] shrink-0">{unit}</span>
+        <span className="px-2 text-[10px] font-bold text-violet-500 border-l border-white/5 bg-white/[0.01] shrink-0">{unit}</span>
       </div>
     </div>
   );
@@ -1790,10 +1811,10 @@ function ResultItem({ label, value, sub, color }: { label: string; value: string
     <div className="flex items-center justify-between py-1.5 border-b border-white/[0.04] last:border-0">
       <div className="min-w-0">
         <p className="text-[11px] font-black text-slate-400 uppercase tracking-wide truncate">{label}</p>
-        <p className="text-[9.5px] font-mono text-slate-700 truncate">{sub}</p>
+        <p className="text-[10px] font-mono text-slate-700 truncate">{sub}</p>
       </div>
       <motion.p key={value} initial={{ opacity: 0.4, x: 4 }} animate={{ opacity: 1, x: 0 }}
-        className="font-mono font-black text-[14px] ml-3 shrink-0" style={{ color }}>
+        className="font-mono font-black text-sm ml-3 shrink-0" style={{ color }}>
         {value}
       </motion.p>
     </div>
@@ -1814,7 +1835,7 @@ function KPI({ label, value, color }: { label: string; value: string; color: str
     <div>
       <p className="text-[10px] font-black uppercase tracking-widest text-slate-600">{label}</p>
       <motion.p key={value} initial={{ opacity: 0.5, y: -3 }} animate={{ opacity: 1, y: 0 }}
-        className="text-[18px] font-black font-mono" style={{ color }}>
+        className="text-lg font-black font-mono" style={{ color }}>
         {value}
       </motion.p>
     </div>

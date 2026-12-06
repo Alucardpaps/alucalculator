@@ -242,7 +242,7 @@ export function AcademyArticleView({ slug, data: rawData }: Props) {
             <div className="flex items-center gap-4 mb-2">
               <h2 className="text-xl font-bold text-white tracking-tight">{t.intelligenceLab}</h2>
               <div className="flex-1 h-[1px] bg-white/5" />
-              <div className="px-2 py-1 rounded-md bg-blue-600/10 border border-blue-500/30 text-[8px] font-black text-blue-400 uppercase tracking-widest">
+              <div className="px-2 py-1 rounded-md bg-blue-600/10 border border-blue-500/30 text-[9px] font-black text-blue-400 uppercase tracking-widest">
                 {t.liveEngineBadge}
               </div>
             </div>
@@ -255,7 +255,7 @@ export function AcademyArticleView({ slug, data: rawData }: Props) {
             <div className="flex items-center gap-4 mb-2">
               <h2 className="text-xl font-bold text-white tracking-tight">{t.principalStressSimulator}</h2>
               <div className="flex-1 h-[1px] bg-white/5" />
-              <div className="px-2 py-1 rounded-md bg-rose-600/10 border border-rose-500/30 text-[8px] font-black text-rose-400 uppercase tracking-widest">
+              <div className="px-2 py-1 rounded-md bg-rose-600/10 border border-rose-500/30 text-[9px] font-black text-rose-400 uppercase tracking-widest">
                 {t.physicsLabBadge}
               </div>
             </div>
@@ -349,9 +349,6 @@ export function AcademyArticleView({ slug, data: rawData }: Props) {
                   key={idx}
                   className="p-6 rounded-2xl bg-blue-500/[0.03] border border-blue-500/10 flex gap-6 items-start relative overflow-hidden group hover:border-blue-500/30 transition-all"
                 >
-                  <div className="absolute top-0 right-0 p-4 text-[40px] font-black text-blue-500/5 select-none group-hover:text-blue-500/10 transition-colors">
-                    {insight.page}
-                  </div>
                   <div className="w-12 h-12 rounded-xl bg-[var(--cyan-glow)] flex items-center justify-center text-[var(--cyan)] shrink-0 shadow-lg">
                     <BookOpen size={24} />
                   </div>

@@ -13,7 +13,9 @@
  * - Tip diameter: da = d + p * (1 - 1.6/z) - d1 (to d + 1.25*p - d1)
  * - Roller seating radius: ri = 0.505 * d1
  * - Seating angle: α = 140° - 90° / z
- * - Tooth flank radius: re = min(0.12 * d1 * (z + 2), 0.008 * d1 * (z² + 180))
+ * - Tooth flank radius: re = 0.12·d1·(z + 2) … 0.008·d1·(z² + 180)
+ * Contours come from the exact ISO 606 tooth-gap construction in src/engines/gears/sprocket.ts
+ * (mean of the min / max gap forms).
  */
 
 import {
@@ -23,6 +25,7 @@ import {
     pointsToSvgPath,
     validateAndCleanContour,
 } from './gear-involute-factory';
+import { generateSprocket, assembleLoop } from '@/engines/gears';
 
 export interface SprocketParameters {
     teeth: number;             // z (number of teeth, min 6)
@@ -31,7 +34,7 @@ export interface SprocketParameters {
     boreDiameter?: number;     // shaft bore diameter (mm, optional)
     hasKeyway?: boolean;       // include DIN 6885-1 keyway (default true if bore > 0)
     keywayWidth?: number;      // custom keyway width (mm, optional)
-    keywayDepth?: number;      // custom keyway depth t1 (mm, optional)
+    keywayDepth?: number;      // custom HUB keyseat depth t2 (mm, optional)
     center?: Point2D;          // center {x, y} in mm
     rotationAngle?: number;    // rotation in degrees
     pointsPerTooth?: number;   // resolution per tooth (default 16)
@@ -123,6 +126,20 @@ export function calculateSprocketSpecs(params: SprocketParameters): SprocketCalc
  * Includes precise concave roller seat bottom arcs and convex flank arcs.
  */
 export function generateSprocketContour(params: SprocketParameters): Point2D[] {
+    const specs = calculateSprocketSpecs(params);
+    const center = params.center ?? { x: 0, y: 0 };
+    const rotRad = ((params.rotationAngle ?? 0) * Math.PI) / 180;
+    // Exact ISO 606 tooth gap (seating arc ri over α, tangent flank arc re, tip circle da) from the
+    // shared kernel. pointsPerTooth maps to a chord tolerance; tooth 0 stays centred on +X.
+    const ppt = Math.max(12, params.pointsPerTooth ?? 16);
+    const tol = Math.max(0.001, (specs.pitch * 0.02 * 16) / ppt);
+    const kernel = generateSprocket({ z: specs.teeth, pitch: specs.pitch, rollerDiameter: specs.rollerDiameter }, tol);
+    const loop = assembleLoop(kernel.halfProfile, { z: specs.teeth, tol, rotation: rotRad - Math.PI / 2, center });
+    return validateAndCleanContour(loop, 0.0005);
+}
+
+/** Former stylised contour (eased flank). Kept only for reference / comparison. */
+export function generateLegacySprocketContour(params: SprocketParameters): Point2D[] {
     const specs = calculateSprocketSpecs(params);
     const {
         teeth: z,

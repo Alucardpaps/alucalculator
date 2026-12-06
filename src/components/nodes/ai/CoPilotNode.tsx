@@ -8,7 +8,7 @@ export default memo(({ id, data }: any) => {
     const [input, setInput] = useState('');
 
     return (
-        <BaseNode id={id} data={{ title: "AI CO-PILOT (BYOK)", ...data }}>
+        <BaseNode id={id} data={{ title: "AeGiS AI (BYOK)", ...data }}>
             <div className="h-[250px] flex flex-col gap-2">
                 {/* Chat Area */}
                 <div className="flex-1 bg-[var(--bg-1)] rounded border border-[var(--line)] p-2 overflow-y-auto text-[10px] space-y-2">
@@ -33,7 +33,7 @@ export default memo(({ id, data }: any) => {
                     </button>
                 </div>
 
-                <div className="text-[8px] text-gray-600 text-center">
+                <div className="text-[9px] text-gray-600 text-center">
                     Running on Local Key (OpenAI/Gemini) • No Server Cost
                 </div>
             </div>

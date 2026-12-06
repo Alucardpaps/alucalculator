@@ -192,7 +192,7 @@ export function CushioningProfileSVG({
                     </div>
                     <div>
                         <span className="text-[var(--alu-dim)]">{t12(language, 'Decel a:', 'Yavaşlama İvmesi a:')} </span>
-                        <span className="text-white font-bold">{effectiveDeceleration.toFixed(2)} m/s² ({gForce} g)</span>
+                        <span className="text-[var(--ink)] font-bold">{effectiveDeceleration.toFixed(2)} m/s² ({gForce} g)</span>
                     </div>
                     <div>
                         <span className="text-[var(--alu-dim)]">{t12(language, 'Time t_c:', 'Süre t_c:')} </span>
@@ -404,7 +404,7 @@ export function CushioningProfileSVG({
                             <Gauge size={12} className="text-[var(--cyan)]" />
                             {t12(language, 'Port Fluid Velocity (ISO 6149):', 'Port Akışkan Hızı (ISO 6149):')}
                         </span>
-                        <span className="text-white font-bold">{portFluidVelocityMPerSec.toFixed(2)} m/s ({portSize})</span>
+                        <span className="text-[var(--ink)] font-bold">{portFluidVelocityMPerSec.toFixed(2)} m/s ({portSize})</span>
                     </div>
                     {/* Visual Meter */}
                     <div className="w-full bg-[var(--bg-0)] h-2 rounded-full overflow-hidden flex">

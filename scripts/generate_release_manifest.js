@@ -11,14 +11,19 @@ if (!fs.existsSync(invFile)) {
   process.exit(1);
 }
 
-const content = fs.readFileSync(invFile, 'utf8');
-const match = content.match(/CANONICAL_TOOL_COUNT\s*=\s*(\d+)/);
-if (!match || !match[1]) {
-  console.error('[Release Manifest ERROR] Could not extract CANONICAL_TOOL_COUNT from canonicalInventory.ts');
-  process.exit(1);
-}
+// The count is derived, never typed: canonical-inventory.json is written by
+// scripts/build_canonical_inventory.js next to canonicalInventory.ts (same tool list,
+// already filtered by src/config/retiredModules.ts).
+const invJsonFile = path.join(path.dirname(invFile), 'canonical-inventory.json');
+const toolCount = JSON.parse(fs.readFileSync(invJsonFile, 'utf8')).length;
 
-const toolCount = parseInt(match[1], 10);
+// Keep the one public text file that states the count in sync with the computed value.
+const llmsFile = path.join(rootDir, 'public', 'llms.txt');
+if (fs.existsSync(llmsFile)) {
+  const llms = fs.readFileSync(llmsFile, 'utf8');
+  const synced = llms.replace(/hosting \d+ deterministic/, `hosting ${toolCount} deterministic`);
+  if (synced !== llms) fs.writeFileSync(llmsFile, synced, 'utf8');
+}
 if (!Number.isInteger(toolCount) || toolCount <= 0) {
   console.error('[Release Manifest ERROR] Invalid CANONICAL_TOOL_COUNT parsed:', toolCount);
   process.exit(1);

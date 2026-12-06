@@ -15,6 +15,32 @@ import {
     pointsToSvgPath,
     validateAndCleanContour,
 } from './gear-involute-factory';
+import { assembleLoop, generateTimingPulley, type PulleyProfileId } from '@/engines/gears';
+import { resolveVGrooveSection, vGrooveGeometry, vGrooveRimContour, type VGrooveGeometry } from '@/engines/belts/vGroove';
+
+/** Maps the legacy (type, pitch) pair onto a profile of the shared kernel (src/engines/gears). */
+export function kernelPulleyProfile(type: PulleyProfileType, pitchMm: number): PulleyProfileId | null {
+    const p = Math.round(pitchMm * 100) / 100;
+    if (type === 'timing-htd') {
+        if (p === 3) return 'HTD3M';
+        if (p === 5) return 'HTD5M';
+        if (p === 8) return 'HTD8M';
+        if (p === 14) return 'HTD14M';
+        if (p === 2) return 'GT2';
+    }
+    if (type === 'timing-gt') {
+        if (p === 2) return 'GT2';
+        if (p === 3) return 'GT3';
+        if (p === 8) return 'G8M';
+        if (p === 14) return 'G14M';
+    }
+    if (type === 'timing-t') {
+        if (p === 5) return 'T5';
+        if (p === 10) return 'T10';
+        if (p === 20) return 'T20';
+    }
+    return null;
+}
 
 export type PulleyProfileType = 'timing-htd' | 'timing-gt' | 'timing-t' | 'v-belt';
 
@@ -23,12 +49,18 @@ export interface PulleyParameters {
     teeth?: number;              // z (for timing pulley)
     pitch?: number;              // p (pitch in mm, e.g. 2, 3, 5, 8, 14)
     datumDiameter?: number;      // dd (for v-belt or direct override)
+    /** V-belt groove section (ISO 4183: Y, Z, A, B, C, D, E, SPZ, SPA, SPB, SPC; XPx → SPx). Default SPA. */
+    beltSection?: string;
+    /** Number of V-grooves (default 1). */
+    grooves?: number;
     outsideDiameter?: number;    // da (optional direct override)
     boreDiameter?: number;       // shaft bore diameter (mm)
     hasKeyway?: boolean;         // include DIN 6885-1 keyway
     keywayWidth?: number;
     keywayDepth?: number;
     hasFlange?: boolean;         // include outer flange circle
+    /** Exact kernel profile id (e.g. 'AT10', 'XL'); wins over the type/pitch lookup. */
+    kernelProfile?: PulleyProfileId;
     center?: Point2D;            // center {x, y}
     rotationAngle?: number;      // degrees
     pointsPerTooth?: number;     // resolution
@@ -50,6 +82,8 @@ export interface PulleyCalculatedSpecs {
     flangeRadius: number;
     boreDiameter: number;
     keyway: ReturnType<typeof getDin6885Keyway>;
+    /** ISO 4183 groove geometry (v-belt only). */
+    vGroove?: VGrooveGeometry;
 }
 
 /** ISO 13050 Pitch Line Differential (PLD) lookup based on pitch & type */
@@ -99,9 +133,12 @@ export function calculatePulleySpecs(params: PulleyParameters): PulleyCalculated
     const isV = type === 'v-belt';
 
     if (isV) {
+        // ISO 4183:1995 groove: de = dd + 2·b min, root ≤ dd − 2·h min (was a fixed dd + 10 / dd − 24 guess).
         const dd = Math.max(20, params.datumDiameter ?? 100);
-        const da = params.outsideDiameter ?? (dd + 10);
-        const df = Math.max(10, dd - 24);
+        const section = resolveVGrooveSection(params.beltSection) ?? 'SPA';
+        const vGroove = vGrooveGeometry({ section, dd, grooves: params.grooves ?? 1 });
+        const da = params.outsideDiameter ?? vGroove.de;
+        const df = vGroove.dr;
         const defaultBore = Math.max(8, Math.round((dd * 0.28) / 2) * 2);
         const boreDia = params.boreDiameter !== undefined ? params.boreDiameter : defaultBore;
         const keyway = getDin6885Keyway(boreDia, params.keywayWidth, params.keywayDepth);
@@ -117,17 +154,20 @@ export function calculatePulleySpecs(params: PulleyParameters): PulleyCalculated
             rootRadius: df / 2,
             pld: 0,
             toothDepth: (da - df) / 2,
-            flangeDiameter: da + 12,
-            flangeRadius: (da + 12) / 2,
+            flangeDiameter: da,
+            flangeRadius: da / 2,
             boreDiameter: boreDia,
             keyway,
+            vGroove,
         };
     }
 
     const z = Math.max(8, Math.round(params.teeth ?? 24));
     const p = Math.max(1.5, params.pitch ?? 5.0);
-    const pld = getStandardPld(p, type);
-    const ht = getStandardToothDepth(p, type);
+    const kp = params.kernelProfile ?? kernelPulleyProfile(type, p);
+    const kd = kp ? generateTimingPulley({ profile: kp, z }, 0.01).data : null;
+    const pld = kd ? kd.a : getStandardPld(p, type);
+    const ht = kd ? kd.grooveDepth : getStandardToothDepth(p, type);
 
     const dp = (z * p) / Math.PI;
     const rp = dp / 2;
@@ -165,6 +205,21 @@ export function calculatePulleySpecs(params: PulleyParameters): PulleyCalculated
  * Features true rounded tooth pocket troughs (HTD / Curvilinear) or trapezoidal troughs (T).
  */
 export function generateTimingPulleyContour(params: PulleyParameters): Point2D[] {
+    const type = params.type ?? 'timing-htd';
+    const kp = params.kernelProfile ?? kernelPulleyProfile(type, params.pitch ?? 5.0);
+    if (kp) {
+        // Exact groove from the shared kernel (hob-generated HTD, ISO 13050 G tractrix, …).
+        const z = Math.max(8, Math.round(params.teeth ?? 24));
+        const tol = Math.max(0.0005, (params.pitch ?? 5) * 0.0008);
+        const res = generateTimingPulley({ profile: kp, z }, tol);
+        const rotRad = ((params.rotationAngle ?? 0) * Math.PI) / 180;
+        return assembleLoop(res.halfProfile, { z: res.data.z, tol, rotation: rotRad + Math.PI / res.data.z, center: params.center });
+    }
+    return generateLegacyTimingPulleyContour(params);
+}
+
+/** Pre-kernel stylised groove, kept only for pitches no kernel profile covers. */
+function generateLegacyTimingPulleyContour(params: PulleyParameters): Point2D[] {
     const specs = calculatePulleySpecs(params);
     const { teeth: z, outsideRadius: ra, rootRadius: rf, pitch } = specs;
     const center = params.center ?? { x: 0, y: 0 };
@@ -239,9 +294,12 @@ export function generateProductionPulleySvg(
     const isV = type === 'v-belt';
 
     const margin = Math.max(15, ra * 0.2);
-    const widthMm = (ra + margin) * 2;
+    const vg = isV ? specs.vGroove : undefined;
+    // V-pulley: the axial half-section with the ISO 4183 grooves is drawn right of the front view.
+    const secW = vg ? vg.faceWidth + margin : 0;
+    const widthMm = (ra + margin) * 2 + secW;
     const heightMm = (ra + margin) * 2;
-    const cx = widthMm / 2;
+    const cx = (widthMm - secW) / 2;
     const cy = heightMm / 2;
 
     const outerPoints = isV
@@ -264,7 +322,7 @@ export function generateProductionPulleySvg(
     const showDims = options.showDimensions ?? true;
     const showPitch = options.showPitchCircle ?? true;
     const showCross = options.showCenterCross ?? true;
-    const title = options.customTitle ?? (isV ? `ISO 4183 V-Pulley dd=${specs.pitchDiameter}mm` : `ISO 13050 Timing Pulley z=${z} p=${p}mm`);
+    const title = options.customTitle ?? (vg ? `ISO 4183 V-Pulley ${vg.section} x${vg.grooves} dd=${vg.dd}mm de=${vg.de.toFixed(2)}mm alpha=${vg.alpha}deg` : `ISO 13050 Timing Pulley z=${z} p=${p}mm`);
 
     const svgParts: string[] = [];
     svgParts.push(`<?xml version="1.0" encoding="UTF-8"?>`);
@@ -306,6 +364,17 @@ export function generateProductionPulleySvg(
     if (isV) {
         svgParts.push(`    <circle cx="${cx.toFixed(4)}" cy="${cy.toFixed(4)}" r="${ra.toFixed(4)}" />`);
         svgParts.push(`    <circle cx="${cx.toFixed(4)}" cy="${cy.toFixed(4)}" r="${specs.rootRadius.toFixed(4)}" stroke="#f59e0b" stroke-dasharray="4,2" />`);
+        if (vg) {
+            // Axial half-section (upper half): rim contour through every groove, closed down to the bore.
+            const zc = cx + ra + margin + vg.faceWidth / 2;
+            const rBore = Math.max(0, boreDiameter / 2);
+            const pts = [
+                ...vGrooveRimContour(vg).map((q) => ({ x: zc + q.z, y: cy - q.r })),
+                { x: zc + vg.faceWidth / 2, y: cy - rBore },
+                { x: zc - vg.faceWidth / 2, y: cy - rBore },
+            ];
+            svgParts.push(`    <path id="AXIAL_SECTION" d="${pointsToSvgPath(pts)}" />`);
+        }
     } else {
         svgParts.push(`    <path d="${outerPath}" />`);
     }
@@ -398,6 +467,22 @@ export function generateProductionPulleyDxf(params: PulleyParameters): string {
             '10', '0.0000', '20', '0.0000', '30', '0.0000',
             '40', n(ra)
         );
+        const vg = specs.vGroove;
+        if (vg) {
+            // Axial half-section beside the front view: exact ISO 4183 groove trapezoids (turning profile).
+            const x0 = ra + 20 + vg.faceWidth / 2;
+            const rBore = Math.max(0, boreDiameter / 2);
+            const pts = [
+                ...vGrooveRimContour(vg).map((q) => ({ x: x0 + q.z, y: q.r })),
+                { x: x0 + vg.faceWidth / 2, y: rBore },
+                { x: x0 - vg.faceWidth / 2, y: rBore },
+            ];
+            dxfLines.push('0', 'POLYLINE', '8', 'OUTER_CUT', '66', '1', '70', '1');
+            for (const pt of pts) dxfLines.push('0', 'VERTEX', '8', 'OUTER_CUT', '10', n(pt.x), '20', n(pt.y), '30', '0.0000');
+            dxfLines.push('0', 'SEQEND');
+            // Datum line (dd) across the grooves.
+            dxfLines.push('0', 'LINE', '8', 'PITCH_CIRCLE', '10', n(x0 - vg.faceWidth / 2), '20', n(vg.dd / 2), '30', '0.0000', '11', n(x0 + vg.faceWidth / 2), '21', n(vg.dd / 2), '31', '0.0000');
+        }
     } else {
         const points = generateTimingPulleyContour(params);
         dxfLines.push('0', 'POLYLINE', '8', 'OUTER_CUT', '66', '1', '70', '1');
@@ -413,7 +498,7 @@ export function generateProductionPulleyDxf(params: PulleyParameters): string {
         '8', 'DIMENSIONS',
         '10', n(-ra * 0.8), '20', n(-ra - 8), '30', '0.0000',
         '40', '3.0',
-        '1', isV ? `ISO 4183 Pulley dd=${n(specs.pitchDiameter)} da=${n(specs.outsideDiameter)}` : `ISO 13050 Pulley z=${z} p=${p}mm dp=${n(specs.pitchDiameter)} da=${n(specs.outsideDiameter)}`
+        '1', isV ? `ISO 4183 Pulley ${specs.vGroove?.section ?? ''} x${specs.vGroove?.grooves ?? 1} dd=${n(specs.pitchDiameter)} de=${n(specs.outsideDiameter)} alpha=${specs.vGroove?.alpha ?? ''}deg wd=${specs.vGroove?.wd ?? ''} e=${specs.vGroove?.e ?? ''} f=${specs.vGroove?.f ?? ''}` : `ISO 13050 Pulley z=${z} p=${p}mm dp=${n(specs.pitchDiameter)} da=${n(specs.outsideDiameter)}`
     );
 
     dxfLines.push('0', 'ENDSEC', '0', 'EOF');

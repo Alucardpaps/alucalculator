@@ -109,7 +109,7 @@ describe('t12 Multi-Language Engineering Localization', () => {
         // Turkish fallback & table lookup
         expect(t12('tr', 'Scale', 'Ölçek (Scale)')).toBe('Ölçek (Scale)');
         expect(t12('tr', 'Insert 2D CAD', '2D Çizime Ekle')).toBe('2D Çizime Ekle');
-        expect(t12('tr', 'Dynamic Grips', 'AutoCAD Dinamik Tutamaklar')).toBe('AutoCAD Dinamik Tutamaklar');
+        expect(t12('tr', 'Dynamic Grips', 'Dinamik Tutamaklar')).toBe('Dinamik Tutamaklar');
 
         // English baseline
         expect(t12('en', 'Scale', 'Ölçek (Scale)')).toBe('Scale');

@@ -469,7 +469,7 @@ export function CuttingOptimizerModule({ lang, dict }: { lang?: string, dict?: a
                                         </div>
                                         <div className="flex items-baseline gap-6">
                                             <div className="flex flex-col items-center">
-                                                <div className="text-[5rem] font-black tracking-tighter leading-none text-emerald-400" style={{ textShadow: '0 0 40px rgba(16,185,129,0.3)' }}>
+                                                <div className="text-5xl font-bold font-mono tabular-nums tracking-tight leading-none text-[var(--ok)]">
                                                     {(100 - result.totalWastePct).toFixed(1)}%
                                                 </div>
                                                 <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mt-1">{t12(activeLang, 'Efficiency', 'Verimlilik')}</span>

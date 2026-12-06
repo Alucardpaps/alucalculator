@@ -1,3 +1,4 @@
+import { hasBulges } from '../../kernel/polylineArcs';
 import { BaseCommand } from '../BaseCommand';
 import { Point, CadEntity, createLineEntity, createArcEntity, createPolylineEntity } from '../../kernel/types';
 import { useCadStore } from '../../store/cadStore';
@@ -41,7 +42,7 @@ export class ExtendTool extends BaseCommand {
             if (entity) {
                 if (!this.boundaries.find(e => e.id === entity.id)) {
                     this.boundaries.push(entity);
-                    this.setPrompt(`${this.boundaries.length} boundary edge(s) selected. Enter to finish:`);
+                    this.setPrompt('{n} boundary edge(s) selected. Enter to finish:', { n: this.boundaries.length });
                 }
             } else {
                 if (this.boundaries.length > 0) {
@@ -214,6 +215,7 @@ export class ExtendTool extends BaseCommand {
 
     private extendPolyline(entity: CadEntity, pickPoint: Point) {
         if (entity.geometry.type !== 'POLYLINE' || entity.geometry.vertices.length < 2) return;
+        if (hasBulges(entity.geometry)) { this.setPrompt('Polyline has arc segments — EXPLODE it (or PEDIT D) before this edit.'); return; }
         const verts = [...entity.geometry.vertices];
         const vStart = verts[0];
         const vEnd = verts[verts.length - 1];

@@ -1,3 +1,5 @@
+import { ISO_6020_2 } from '@/data/mechanical/hydraulicCylinderSeries';
+import { buildEngineMetadata } from '@/lib/calculations/engineTrace';
 import React from 'react';
 import type { CalculatorSchemaV2 } from '@/types/calculator-schema-v2';
 import { createValidatedValue } from '@/types/engineering';
@@ -12,7 +14,7 @@ export const hydraulicCylinderSchema: CalculatorSchemaV2 = {
         author: 'AluCAD OS',
         lastUpdated: '2026-06-28',
         tags: ['hydraulic cylinder', 'bore diameter', 'rod size', 'buckling', 'oil volume', 'fluid power'],
-        verifiedStandards: ['ISO 6020', 'ISO 6022']
+        verifiedStandards: ['ISO 6020-2 (bore / rod series via Atos B137-29/E)', 'ISO 3320']
     },
     documentation: {
         assumptions: [
@@ -47,8 +49,8 @@ export const hydraulicCylinderSchema: CalculatorSchemaV2 = {
     outputs: [
         { key: 'Ap', label: 'Required Area (Ap)', unit: 'cm2', description: 'Minimum required piston cross-sectional area', precision: 2, formulaLatex: 'A_p = \\frac{F}{P} \\cdot 100' },
         { key: 'bore', label: 'Bore Diameter (D)', unit: 'mm', description: 'Calculated internal cylinder bore diameter', precision: 1, formulaLatex: 'D = \\sqrt{4 A_p / \\pi} \\cdot 10' },
-        { key: 'boreStd', label: 'ISO Standard Bore', unit: 'mm', description: 'Nearest standard size in ISO 6020', precision: 0, formulaLatex: 'D_{std} \\in \\{40, 50, 63, 80, 100, 125, 160\\}' },
-        { key: 'rodStd', label: 'ISO Standard Rod', unit: 'mm', description: 'Standard rod diameter corresponding to selected bore', precision: 0, formulaLatex: 'd_{std} \\in \\{22, 28, 36, 45, 56, 70, 90, 110\\}' },
+        { key: 'boreStd', label: 'ISO Standard Bore', unit: 'mm', description: 'Nearest standard size in ISO 6020', precision: 0, formulaLatex: 'D_{std} \\in \\{25, 32, 40, 50, 63, 80, 100, 125, 160, 200\\}' },
+        { key: 'rodStd', label: 'ISO Standard Rod', unit: 'mm', description: 'Standard rod diameter corresponding to selected bore', precision: 0, formulaLatex: 'd_{std}: \\text{smallest ISO 6020-2 rod with } F_{cr}/F \\ge 3.5' },
         { key: 'vol', label: 'Oil Volume', unit: 'L' as any, description: 'Required oil volume per full stroke extension', precision: 2, formulaLatex: 'V = A_{p,std} \\cdot L \\cdot 10^{-4}' },
         { key: 'Fcr', label: 'Critical Buckling (Fcr)', unit: 'kN', description: 'Euler critical linear buckling limit force', precision: 1, formulaLatex: 'F_{cr} = \\frac{\\pi^2 E I}{(K \\cdot L)^2}' },
         { key: 'SF', label: 'Buckling Safety Factor', unit: '-', description: 'Ratio of critical buckling force to push force', precision: 2, formulaLatex: 'SF = F_{cr} / F' }
@@ -69,46 +71,33 @@ export const hydraulicCylinderSchema: CalculatorSchemaV2 = {
         // 2. Minimum bore diameter in mm
         const bore = Math.sqrt((4 * Ap) / Math.PI) * 10;
 
-        // 3. Select nearest standard ISO 6020 size
-        const standardBores = [40, 50, 63, 80, 100, 125, 160, 200, 250, 320];
-        let boreStd = standardBores.find(b => b >= bore) || standardBores[standardBores.length - 1];
-
-        // ISO 6020 Piston-to-Rod standard pairings (Standard 2:1 or 1.4:1 ratios)
-        const rodPairings: Record<number, number> = {
-            40: 22,
-            50: 28,
-            63: 36,
-            80: 45,
-            100: 56,
-            125: 70,
-            160: 90,
-            200: 110,
-            250: 140,
-            320: 180
-        };
-        const rodStd = rodPairings[boreStd] || Math.round(boreStd * 0.56);
+        // 3. ISO 6020-2 (160 bar) bore series 25–200 and its tabulated rods (Atos B137-29/E).
+        //    Bores 250 / 320 are not part of ISO 6020-2, so a larger requirement is flagged, not invented.
+        const row = ISO_6020_2.find((b) => b.bore_mm >= bore) ?? ISO_6020_2[ISO_6020_2.length - 1];
+        const boreStd = row.bore_mm;
+        let K = 1.0;
+        if (mount === 'fixed') K = 0.5;
+        else if (mount === 'free') K = 2.0;
+        const Le_m = (K * stroke) / 1000; // effective length in meters
+        const eulerKN = (rodMm: number) => (Le_m > 0 ? (Math.PI * Math.PI * E_Pa * ((Math.PI * Math.pow(rodMm, 4)) / 64) * 1e-12) / (Le_m * Le_m) / 1000 : 0);
+        // smallest tabulated rod with buckling safety ≥ 3.5, else the strongest one
+        const rodOpt = row.rods.find((r) => F <= 0 || eulerKN(r.rod_mm) / F >= 3.5) ?? row.rods[row.rods.length - 1];
+        const rodStd = rodOpt.rod_mm;
 
         // 4. Actual area and volume
         const actualAp_cm2 = (Math.PI * Math.pow(boreStd / 10, 2)) / 4;
         const vol_L = actualAp_cm2 * (stroke / 10) / 1000; // cm² · cm = cm³ → L
 
-        // 5. Buckling calculation
-        // I = pi * d^4 / 64 (mm4)
-        const I_mm4 = (Math.PI * Math.pow(rodStd, 4)) / 64;
-        const I_m4 = I_mm4 * 1e-12;
-
-        let K = 1.0;
-        if (mount === 'fixed') K = 0.5;
-        else if (mount === 'free') K = 2.0;
-
-        const Le_m = (K * stroke) / 1000; // effective length in meters
-        const Fcr_N = Le_m > 0 ? (Math.PI * Math.PI * E_Pa * I_m4) / (Le_m * Le_m) : 0;
-        const Fcr_kN = Fcr_N / 1000;
+        // 5. Buckling of the chosen rod: Fcr = π²EI/(K·L)²
+        const Fcr_kN = eulerKN(rodStd);
 
         const safetyIndex = F > 0 ? Fcr_kN / F : Number.MAX_VALUE;
 
         const warnings: { field: string; message: string; severity: "info" | "warning" | "critical" }[] = [];
 
+        if (bore > ISO_6020_2[ISO_6020_2.length - 1].bore_mm) {
+            warnings.push({ field: 'F', message: `Required bore ${bore.toFixed(0)} mm exceeds the ISO 6020-2 series (max Ø200): raise the pressure or use an ISO 6022 / mill-type cylinder.`, severity: 'critical' });
+        }
         if (safetyIndex < 3.5) {
             warnings.push({
                 field: 'stroke',
@@ -134,9 +123,20 @@ export const hydraulicCylinderSchema: CalculatorSchemaV2 = {
                 Fcr: createValidatedValue(Fcr_kN, 'kN', 'derived'),
                 SF: createValidatedValue(safetyIndex, '-', 'derived')
             },
-            verified: true,
+            verified: !warnings.some((w) => w.severity === 'critical'),
             warnings,
-            timestamp: Date.now()
+            timestamp: Date.now(),
+            metadata: buildEngineMetadata({
+                moduleName: 'hydraulic-cylinder-sizing',
+                engineVersion: '2.0.0',
+                tier: 'Normative',
+                standardReference: 'ISO 6020-2 bore / rod series and rod thread KK via Atos B137-29/E; ISO 3320 bores; Euler buckling with K = 0.5 / 1 / 2',
+                methodologyCitation: 'A = F/p; smallest ISO 6020-2 bore ≥ required; smallest tabulated rod with Fcr/F ≥ 3.5',
+                assumptions: ['160 bar series (ISO 6020-2)', 'buckling length = K × stroke (rod free length only)', 'steel rod'],
+                input: { F, P, stroke, mount, E_GPa },
+                result: { Ap, bore, boreStd, rodStd, kk: rodOpt.kk, vol_L, Fcr_kN, safetyIndex },
+                warnings: warnings.map((w) => w.message),
+            })
         };
     },
     visualization: {

@@ -51,7 +51,34 @@ function openDb(): Promise<IDBDatabase> {
 /**
  * Saves current CAD project snapshot into IndexedDB auto-save session
  */
-export async function saveAutoSaveToIndexedDb(project: AluCadProjectFile): Promise<void> {
+/**
+ * Plain, structured-clone-safe copy for IndexedDB: drops functions and live THREE objects
+ * (BufferGeometry, Object3D, BVH bounds trees) that would throw DataCloneError. Mesh data is
+ * persisted on its own in the CAD geometry store.
+ */
+export function toCloneable(value: unknown, seen = new WeakMap<object, unknown>()): unknown {
+    if (value === null || typeof value !== 'object') return typeof value === 'function' ? undefined : value;
+    if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer || value instanceof Date) return value;
+    const o = value as Record<string, unknown>;
+    if (o.isBufferGeometry || o.isObject3D || o.isMaterial || o.isTexture || o.boundsTree !== undefined || '_roots' in o) return undefined;
+    if (seen.has(o)) return seen.get(o);
+    if (Array.isArray(o)) {
+        const out: unknown[] = [];
+        seen.set(o, out);
+        for (const v of o) out.push(toCloneable(v, seen));
+        return out;
+    }
+    const out: Record<string, unknown> = {};
+    seen.set(o, out);
+    for (const [k, v] of Object.entries(o)) {
+        const c = toCloneable(v, seen);
+        if (c !== undefined) out[k] = c;
+    }
+    return out;
+}
+
+export async function saveAutoSaveToIndexedDb(rawProject: AluCadProjectFile): Promise<void> {
+    const project = toCloneable(rawProject) as AluCadProjectFile;
     if (!isIndexedDbSupported()) {
         memoryFallbackSession = project;
         return;

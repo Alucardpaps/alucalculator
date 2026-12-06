@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { ThemeGrid } from '@/components/settings/ThemePicker';
 import { useCadStore } from '@/cad/store/cadStore';
 import { useI18nStore } from '@/store/i18nStore';
@@ -43,8 +44,8 @@ export function RibbonBar({ mode, dock = false }: { mode?: WorkspaceMode, dock?:
 
     return (
         <div
-            className="flex flex-col shrink-0 border-b border-cyan-900/50"
-            style={{ backgroundColor: 'rgba(5, 9, 14, 0.90)', backdropFilter: 'blur(16px)' }}
+            className="flex flex-col shrink-0 border-b border-[var(--line)]"
+            style={{ backgroundColor: 'var(--bg-1)' }}
         >
             {mode === 'cad' ? <CADRibbon /> :
                 mode === 'cam' ? <CAMRibbon /> :
@@ -178,7 +179,7 @@ export function CADRibbon({ dock }: { dock?: boolean }) {
         undoStack,
         redoStack,
         addEntity
-    } = useCadStore();
+    } = useCadStore(useShallow((s) => ({ activeCommand: s.activeCommand, cancelCommand: s.cancelCommand, snapEnabled: s.snapEnabled, toggleSnap: s.toggleSnap, showGrid: s.showGrid, toggleGrid: s.toggleGrid, viewport: s.viewport, setViewport: s.setViewport, undo: s.undo, redo: s.redo, entities: s.entities, undoStack: s.undoStack, redoStack: s.redoStack, addEntity: s.addEntity })));
 
     const { t } = useI18nStore();
 

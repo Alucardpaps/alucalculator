@@ -20,6 +20,77 @@ import {
   AEGIS_CAD_LABELS,
   type AegisCadTarget,
 } from '@/lib/ai/aegisIntent';
+import type { AegisFactsPayload } from '@/components/copilot/AegisFactsCard';
+import { getActiveConnection } from '@/lib/ai/aiSettingsStore';
+import { streamChat } from '@/lib/ai/providers';
+import { collectPageContext } from '@/lib/ai/copilotEngine';
+
+/**
+ * Engine path: "the LLM plans and extracts parameters; deterministic engines compute".
+ * Returns true when the request was answered by engines (the agent is loaded lazily so
+ * the capability index never weighs on first paint).
+ */
+async function tryEngineAgent(
+  userText: string,
+  language: string,
+  pathname: string,
+  push: (m: AegisMessage) => void,
+  navigate?: (href: string) => void,
+  plan?: import('@/lib/ai/tools/executor').PlanStep[],
+): Promise<boolean> {
+  const agent = await import('@/lib/ai/planner/agent');
+  const quick = await agent.quickRoute(userText);
+  // computing requests, and building floor plans (the plan engine draws, the AI only reads the brief)
+  const isArch = quick.plan[0]?.tool === 'generator:arch-plan';
+  if (!plan && !quick.computeLike && !isArch) return false;
+  const conn = getActiveConnection();
+  const llm = conn.ready
+    ? (messages: Parameters<typeof streamChat>[0]['messages'], o: { maxTokens: number; temperature: number }) =>
+        streamChat({ ...conn, messages, maxTokens: o.maxTokens, temperature: o.temperature })
+    : null;
+  const out = await agent.runAgent({
+    query: userText,
+    language,
+    pathname,
+    pageContext: collectPageContext(),
+    llm,
+    plan,
+    // small local models get fewer, shorter capability cards
+    cardBudget: conn.provider === 'ollama' ? 1800 : 3600,
+  });
+  if (!out.facts.length && !out.actions.length) return false;
+  // an engine-drawn 2D result is appended to the 2D editor (never replacing the drawing)
+  const draw2d = out.actions.find((a) => a.kind === 'cad2d-entities');
+  if (draw2d && draw2d.kind === 'cad2d-entities') {
+    const { appendCadEntities } = await import('@/lib/ai/applyActions');
+    await appendCadEntities(draw2d.entities);
+    const arch = out.actions.find((a) => a.kind === 'arch-3d');
+    if (arch && arch.kind === 'arch-3d') {
+      const { rememberArchSet } = await import('@/cad/archSets');
+      rememberArchSet(arch.idPrefix, arch.program as never, arch.title);
+    }
+    if (!pathname.startsWith('/cad-editor')) navigate?.('/cad-editor/');
+  }
+  const nav = out.actions.find((a) => a.kind === 'navigate');
+  const isTr = language === 'tr';
+  push({
+    id: uid('ai-engine'),
+    sender: 'ai',
+    timestamp: now(),
+    text: out.brief,
+    facts: {
+      facts: out.facts,
+      assumptions: out.assumptions,
+      planSource: out.planSource,
+      tools: out.plan.map((s) => s.tool),
+      offers: out.actions.filter((a) => a.kind === 'design-parts' || a.kind === 'arch-3d'),
+    },
+    intent: (nav && nav.kind === 'navigate' && !pathname.startsWith(nav.route.replace(/\/$/, ''))
+      ? { actionUrl: nav.route, actionLabel: nav.label[isTr ? 'tr' : 'en'], assumptionsMade: [] }
+      : { actionUrl: null, assumptionsMade: [] }) as unknown as CopilotIntent,
+  });
+  return true;
+}
 
 export interface AegisGameOption {
   label: string;
@@ -35,6 +106,8 @@ export interface AegisMessage {
   gameOptions?: AegisGameOption[];
   /** set when the message handed work to a Text-to-CAD engine */
   cadTarget?: AegisCadTarget;
+  /** engine results (deterministic) behind this answer */
+  facts?: AegisFactsPayload;
 }
 
 export interface AegisCadRequest {
@@ -64,6 +137,8 @@ interface AegisState {
   send: (text: string, opts: AegisSendOptions) => Promise<void>;
   reset: () => void;
   requestCad: (target: AegisCadTarget, prompt: string) => void;
+  /** run an explicit engine plan a page built from its live values (facts card, no planning) */
+  runPlan: (text: string, plan: import('@/lib/ai/tools/executor').PlanStep[], opts: { language: string; pathname: string }) => Promise<void>;
   clearCadRequest: (id: number) => void;
 }
 
@@ -100,6 +175,18 @@ export const useAegisStore = create<AegisState>((set, get) => ({
   },
 
   requestCad: (target, prompt) => set({ cadRequest: { id: Date.now(), target, prompt } }),
+
+  runPlan: async (text, plan, { language, pathname }) => {
+    if (get().isThinking) return;
+    const push = (m: AegisMessage) => set((s) => ({ messages: [...s.messages, m] }));
+    push({ id: uid('user'), sender: 'user', text, timestamp: now() });
+    set({ isThinking: true, thinkingSteps: [] });
+    try {
+      await tryEngineAgent(text, language, pathname, push, undefined, plan);
+    } finally {
+      set({ isThinking: false });
+    }
+  },
   clearCadRequest: (id) => set((s) => (s.cadRequest?.id === id ? { cadRequest: null } : s)),
 
   send: async (text, { language, pathname, thinkingSteps = [], navigate }) => {
@@ -109,6 +196,19 @@ export const useAegisStore = create<AegisState>((set, get) => ({
     const push = (m: AegisMessage) => set((s) => ({ messages: [...s.messages, m] }));
 
     push({ id: uid('user'), sender: 'user', text: userText, timestamp: now() });
+
+    // 0 ── Engines first: a request with loads and dimensions is computed by the
+    //      deterministic engines (the AI, if connected, only plans). Works offline.
+    set({ isThinking: true, thinkingSteps: [] });
+    try {
+      if (await tryEngineAgent(userText, language, pathname, push, navigate)) {
+        set({ isThinking: false });
+        return;
+      }
+    } catch {
+      /* fall back to the chat path */
+    }
+    set({ isThinking: false });
 
     // 1 ── Text-to-CAD routing (3D / 2D / Flow) — deterministic, works offline.
     const cad = detectAegisCadIntent(userText, pathname);

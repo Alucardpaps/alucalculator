@@ -1,6 +1,12 @@
 
 import type { CalculatorSchemaV2 } from '@/types/calculator-schema-v2';
 import { createValidatedValue } from '@/types/engineering';
+import { buildEngineMetadata } from '@/lib/calculations/engineTrace';
+
+/*
+ * Normative tier — ISO 9906:2012 §3 definitions: pump power output Pu = ρ·g·Q·H,
+ * pump efficiency η = Pu / P (P = pump power input = shaft power); motor input = P / ηmot (IEC 60034-2-1).
+ */
 
 const pumpsSchema: CalculatorSchemaV2 = {
     id: 'pumps',
@@ -12,7 +18,7 @@ const pumpsSchema: CalculatorSchemaV2 = {
         author: 'AluCAD Engineering',
         lastUpdated: '2026-02-10',
         tags: ['pump', 'power', 'head', 'flow', 'efficiency'],
-        verifiedStandards: [],
+        verifiedStandards: ['ISO 9906:2012 §3 (Pu = ρgQH, η = Pu/P)', 'IEC 60034-2-1 (motor efficiency)'],
     },
 
     inputs: [
@@ -114,9 +120,19 @@ const pumpsSchema: CalculatorSchemaV2 = {
                 shaftPower: createValidatedValue(Ps_kW, 'kW', 'derived'),
                 motorPower: createValidatedValue(Pm_kW, 'kW', 'derived')
             },
-            verified: true,
-            warnings: [],
-            timestamp: Date.now()
+            verified: eta_p > 0 && eta_m > 0,
+            warnings: eta_p > 0 && eta_m > 0 ? [] : [{ field: 'pumpEfficiency', message: 'Efficiencies must be greater than zero.', severity: 'critical' as const }],
+            timestamp: Date.now(),
+            metadata: buildEngineMetadata({
+                moduleName: 'pumps',
+                engineVersion: '2.1.0',
+                tier: 'Normative',
+                standardReference: 'ISO 9906:2012 §3 (pump power output Pu = ρgQH, efficiency η = Pu/P); IEC 60034-2-1',
+                methodologyCitation: 'Hydraulic power from flow and total head; shaft and motor power by efficiency division',
+                assumptions: ['steady flow', 'H is the total dynamic head at the duty point', 'incompressible liquid'],
+                input: { Q, H, g, rho, eta_p, eta_m },
+                result: { Ph_kW, Ps_kW, Pm_kW },
+            })
         };
     },
 
@@ -162,8 +178,13 @@ const pumpsSchema: CalculatorSchemaV2 = {
     },
 
     documentation: {
-        assumptions: [],
-        standards: [],
+        assumptions: [
+            { id: 'steady', text: 'Steady flow at the duty point; H is the total dynamic head (static + friction + pressure).', impact: 'medium' }
+        ],
+        standards: [
+            { code: 'ISO 9906:2012', section: '§3', title: 'Pump power output Pu = ρgQH and efficiency (Normative tier)' },
+            { code: 'IEC 60034-2-1', title: 'Motor efficiency determination' }
+        ],
         formulaLatex: 'P_h = \\rho g Q H'
     },
 

@@ -28,6 +28,7 @@ import {
     Thermometer, Shield, Cpu, Scale, Flame, ArrowUpRight,
     Download, BarChart2, Hash, Gauge, Crosshair, ArrowDownRight
 } from 'lucide-react';
+import { HardnessConversionPanel } from '@/components/modules/reference/HardnessConversionPanel';
 import { HandbookChapter, HandbookSection, HandbookEntry } from '@/data/handbookData';
 import { getLocalizedHandbookData } from '@/data/locales/handbookTranslations';
 import { useI18nStore } from '@/store/i18nStore';
@@ -124,13 +125,17 @@ export function EngineeringHandbookModule({ defaultTab = 'standards', lang }: En
     const [activeEntryId, setActiveEntryId] = useState('');
     const [expandedChapters, setExpandedChapters] = useState<string[]>([]);
     const [activeTool, setActiveTool] = useState<'none' | 'iso286' | 'hardness' | 'pipes'>('none');
+    React.useEffect(() => {
+        // Deep link used by the retired /hardness-converter URL.
+        const tool = new URLSearchParams(window.location.search).get('tool');
+        if (tool === 'hardness' || tool === 'iso286' || tool === 'pipes') setActiveTool(tool);
+    }, []);
 
     // Interactive ISO 286 Tool State
     const [isoNominalD, setIsoNominalD] = useState<number>(50);
     const [isoFitClass, setIsoFitClass] = useState<string>('H7/g6');
 
     // Interactive Hardness Tool State
-    const [hrcInput, setHrcInput] = useState<number>(45);
 
     // Interactive Pipe Tool State
     const [selectedNps, setSelectedNps] = useState<string>('2"');
@@ -222,16 +227,7 @@ export function EngineeringHandbookModule({ defaultTab = 'standards', lang }: En
         };
     }, [isoNominalD, isoFitClass]);
 
-    // Hardness ASTM E140 calculation
-    const hardnessEquiv = useMemo(() => {
-        const c = Math.max(20, Math.min(68, hrcInput));
-        // High-precision ASTM E140 Table 1 regression
-        const hb = Math.round(180 + 7.5 * c + 0.12 * c * c);
-        const hv = Math.round(190 + 7.9 * c + 0.13 * c * c);
-        const rm = Math.round(600 + 26 * c + 0.35 * c * c);
-        const hrb = c <= 32 ? Math.min(100, Math.round(70 + 0.95 * c)) : 100;
-        return { hb, hv, rm, hrb, valid: true };
-    }, [hrcInput]);
+    // Hardness conversion lives in HardnessConversionPanel (ISO 18265 engine).
 
     // Pipe spec calculation
     const activePipe = useMemo(() => {
@@ -960,7 +956,7 @@ export function EngineeringHandbookModule({ defaultTab = 'standards', lang }: En
                                         <div className="relative h-20 bg-[var(--bg-0)] rounded border border-[var(--line)] flex items-center px-4">
                                             {/* Zero line */}
                                             <div className="absolute top-0 bottom-0 left-1/3 w-[1px] bg-[var(--cyan)]/40 flex items-center">
-                                                <span className="text-[8px] font-mono text-[var(--cyan)] -translate-x-1/2 -top-3 absolute">Zero Line</span>
+                                                <span className="text-[9px] font-mono text-[var(--cyan)] -translate-x-1/2 -top-3 absolute">Zero Line</span>
                                             </div>
                                             {/* Hole band */}
                                             <div className="h-6 bg-[var(--cyan)]/20 border border-[var(--cyan)] rounded absolute left-1/3 flex items-center px-2" style={{ width: `${Math.max(30, isoCalculation.holeES * 2)}px` }}>
@@ -978,64 +974,7 @@ export function EngineeringHandbookModule({ defaultTab = 'standards', lang }: En
 
                         {/* 2. INTERACTIVE TOOL 2: ASTM E140 HARDNESS CONVERTER */}
                         {activeTool === 'hardness' && (
-                            <div className="space-y-6 max-w-4xl mx-auto">
-                                <div className="border border-[var(--line)] rounded-lg p-5 bg-[var(--bg-1)] shadow-xl">
-                                    <div className="flex items-center justify-between pb-3 border-b border-[var(--line)] mb-4">
-                                        <div>
-                                            <div className="text-[10px] font-mono text-[var(--cyan)] font-bold uppercase tracking-wider">
-                                                ASTM E140-12B / ISO 6508 / ISO 6506
-                                            </div>
-                                            <h2 className="text-lg font-bold text-white tracking-tight">{i18n.toolHardnessConverter}</h2>
-                                        </div>
-                                        <button onClick={() => setActiveTool('none')} className="text-xs font-mono text-[var(--alu-dim)] hover:text-white px-2 py-1 rounded bg-[var(--bg-2)] border border-[var(--line)]">
-                                            ✕ {i18n.backToChapter}
-                                        </button>
-                                    </div>
-
-                                    <div className="p-4 rounded bg-[var(--bg-2)] border border-[var(--line)] mb-6">
-                                        <div className="flex justify-between items-center mb-2">
-                                            <label className="text-xs font-mono text-[var(--alu-dim)]">{i18n.hardnessInput} (Rockwell C - HRC)</label>
-                                            <span className="font-mono text-xl font-black text-[var(--cyan)]">{hrcInput} HRC</span>
-                                        </div>
-                                        <input
-                                            type="range"
-                                            min="20"
-                                            max="68"
-                                            value={hrcInput}
-                                            onChange={e => setHrcInput(Number(e.target.value))}
-                                            className="w-full accent-[var(--cyan)] cursor-pointer"
-                                        />
-                                        <div className="flex justify-between text-[10px] font-mono text-[var(--alu-dim)] mt-1">
-                                            <span>20 HRC (Mild/Pre-hardened)</span>
-                                            <span>45 HRC (Shafts/Gears)</span>
-                                            <span>65 HRC (Tool Steel/Bearings)</span>
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                                        <div className="p-4 rounded bg-[var(--bg-3)] border border-[var(--line)]">
-                                            <div className="text-[10px] font-mono text-[var(--alu-dim)]">Brinell Hardness (HB 30)</div>
-                                            <div className="text-xl font-mono font-bold text-white mt-1">{hardnessEquiv.hb} HB</div>
-                                            <div className="text-[10px] font-mono text-[var(--cyan)] mt-0.5">3000 kgf, 10mm ball</div>
-                                        </div>
-                                        <div className="p-4 rounded bg-[var(--bg-3)] border border-[var(--line)]">
-                                            <div className="text-[10px] font-mono text-[var(--alu-dim)]">Vickers Hardness (HV)</div>
-                                            <div className="text-xl font-mono font-bold text-white mt-1">{hardnessEquiv.hv} HV</div>
-                                            <div className="text-[10px] font-mono text-[var(--cyan)] mt-0.5">HV30 diamond pyramid</div>
-                                        </div>
-                                        <div className="p-4 rounded bg-[var(--bg-3)] border border-[var(--line)]">
-                                            <div className="text-[10px] font-mono text-[var(--alu-dim)]">Tensile Strength (Rm)</div>
-                                            <div className="text-xl font-mono font-bold text-white mt-1">{hardnessEquiv.rm} MPa</div>
-                                            <div className="text-[10px] font-mono text-[var(--cyan)] mt-0.5">DIN 50150 equivalent</div>
-                                        </div>
-                                        <div className="p-4 rounded bg-[var(--bg-3)] border border-[var(--line)]">
-                                            <div className="text-[10px] font-mono text-[var(--alu-dim)]">Rockwell B (HRB)</div>
-                                            <div className="text-xl font-mono font-bold text-white mt-1">{hardnessEquiv.hrb < 100 ? `${hardnessEquiv.hrb} HRB` : 'Out of HRB Scale'}</div>
-                                            <div className="text-[10px] font-mono text-[var(--cyan)] mt-0.5">1/16" ball, 100 kgf</div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
+                            <HardnessConversionPanel onClose={() => setActiveTool('none')} closeLabel={i18n.backToChapter} />
                         )}
 
                         {/* 3. INTERACTIVE TOOL 3: ASME B36.10M PIPE SCHEDULES */}
@@ -1429,7 +1368,7 @@ export function EngineeringHandbookModule({ defaultTab = 'standards', lang }: En
                                 onClick={() => setSelectedCategory(cat)}
                                 className={`px-2.5 py-0.5 rounded text-[11px] font-mono transition-all whitespace-nowrap ${
                                     selectedCategory === cat
-                                        ? 'bg-[var(--cyan)] text-[var(--bg-0)] font-black'
+                                        ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-black'
                                         : 'bg-[var(--bg-2)] text-[var(--alu-dim)] hover:text-white border border-[var(--line)]'
                                 }`}
                             >
@@ -2157,7 +2096,7 @@ export function EngineeringHandbookModule({ defaultTab = 'standards', lang }: En
                                         <div className="flex items-center gap-3">
                                             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[var(--cyan)]" /> Al</span>
                                             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[var(--std)]" /> Steel</span>
-                                            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#c084fc]" /> Superalloy</span>
+                                            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[var(--cyan)]" /> Superalloy</span>
                                             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[var(--ok)]" /> Composite</span>
                                         </div>
                                     </div>

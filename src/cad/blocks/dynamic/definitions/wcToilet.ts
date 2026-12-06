@@ -18,7 +18,7 @@ export const DYN_WC_TOILET: DynamicBlockDef = {
     category: 'Sanitary',
     subcategory: 'Plumbing & Fixtures',
     subcategoryTr: 'Sıhhi Tesisat ve Vitrifiye',
-    description: 'AutoCAD-grade parametric wall-hung toilet with concealed cistern, barrier-free grab rails, and user clearances.',
+    description: 'Professional-grade parametric wall-hung toilet with concealed cistern, barrier-free grab rails, and user clearances.',
     descriptionTr: 'Gömme rezervuar, DIN 18040 engelli tutunma barları ve ergonomik kullanım çeperli asma klozet.',
     icon: '🚽',
     citation: {

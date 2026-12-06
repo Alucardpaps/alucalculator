@@ -8,6 +8,7 @@
 import { Command } from '../types';
 import { Point, createGearEntity, CadEntity } from '../../kernel/types';
 import { useCadStore } from '../../store/cadStore';
+import { cadPrompt } from '../cadPrompt';
 
 interface MatingParams {
     targetTeeth: number;
@@ -26,7 +27,7 @@ export class MatingGearTool implements Command {
         this.step = 'SELECT_SOURCE';
         useCadStore.setState({
             commandState: 'AWAITING_POINT',
-            commandPrompt: 'Select a gear to mesh with:',
+            commandPrompt: cadPrompt('Select a gear to mesh with:'),
         });
     }
 
@@ -41,7 +42,7 @@ export class MatingGearTool implements Command {
         // If we already have a source gear, jump to placement
         if (this.sourceGear) {
             this.step = 'PLACE';
-            const newPrompt = `z=${this.params.targetTeeth} — Click to set meshing angle:`;
+            const newPrompt = cadPrompt('z={z} — Click to set meshing angle:', { z: this.params.targetTeeth });
             const current = useCadStore.getState();
             if (current.commandPrompt !== newPrompt || current.commandState !== 'AWAITING_POINT') {
                 useCadStore.setState({
@@ -66,10 +67,10 @@ export class MatingGearTool implements Command {
                 this.step = 'PLACE';
                 useCadStore.setState({
                     commandState: 'AWAITING_POINT',
-                    commandPrompt: `Source gear found (z=${(entity.geometry as any).teeth}). Click to place mating gear:`,
+                    commandPrompt: cadPrompt('Source gear found (z={z}). Click to place mating gear:', { z: (entity.geometry as any).teeth }),
                 });
             } else {
-                useCadStore.setState({ commandPrompt: 'No gear found. Click a gear center or body:' });
+                useCadStore.setState({ commandPrompt: cadPrompt('No gear found. Click a gear center or body:') });
             }
         } else if (this.step === 'PLACE') {
             this.generateMatingGear(point);
@@ -79,7 +80,7 @@ export class MatingGearTool implements Command {
     onValueInput(value: string): void {
         const num = parseInt(value);
         if (isNaN(num) || num <= 0) {
-            useCadStore.setState({ commandPrompt: 'Invalid teeth count. Enter a positive integer:' });
+            useCadStore.setState({ commandPrompt: cadPrompt('Invalid teeth count. Enter a positive integer:') });
             return;
         }
 
@@ -88,7 +89,7 @@ export class MatingGearTool implements Command {
             this.step = 'PLACE';
             useCadStore.setState({
                 commandState: 'AWAITING_POINT',
-                commandPrompt: 'Click to place mating gear:',
+                commandPrompt: cadPrompt('Click to place mating gear:'),
             });
         }
     }
@@ -168,7 +169,7 @@ export class MatingGearTool implements Command {
         useCadStore.setState({ 
             previewEntity: null, 
             commandState: 'AWAITING_POINT', 
-            commandPrompt: 'Mating gear created. Select another gear or ESC:' 
+            commandPrompt: cadPrompt('Mating gear created. Select another gear or ESC:') 
         });
         this.sourceGear = null;
         this.step = 'SELECT_SOURCE';

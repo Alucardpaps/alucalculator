@@ -5,6 +5,7 @@ import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUti
 import { Evaluator, Brush, SUBTRACTION } from 'three-bvh-csg';
 import { DesignPart, customCADGeometries, useDesignStore, Point2D } from './designStore';
 import { loadCADGeometry } from './cadGeometryStorage';
+import { cachedCsg, geometryFingerprint } from './csgCache';
 import { ISO_METRIC_HOLES, type HoleItem, type SurfaceFace, type SurfaceCutItem } from './holeStandards';
 import { getTSlotSpec, buildTSlotSection } from '@/cad/catalog/tSlotProfiles';
 import { type ProfileLoop, edgeStart } from '@/cad/geometry/profileLoop';
@@ -17,7 +18,18 @@ import {
 } from '@/engines/math/gear-involute-factory';
 import { generateSprocketContour, calculateSprocketSpecs } from '@/engines/math/sprocket-geometry-factory';
 import { generateTimingPulleyContour, calculatePulleySpecs, type PulleyProfileType } from '@/engines/math/pulley-geometry-factory';
+import { ISO4183_GROOVES, resolveVGrooveSection, vGrooveGeometry, vGrooveRimContour } from '@/engines/belts/vGroove';
+import type { PulleyProfileId } from '@/engines/gears';
 import { createDriveLoop } from '@/engines/math/drive-loop-engine';
+import { SOCKET_CAP_DATA } from '@/data/boltHeadStandards';
+import { DIN_7991 } from '@/data/machiningStandards';
+
+/** Screw seat sizes from the repo tables: DIN 974-1 counterbore (ISO 4762) and DIN 7991 countersink. */
+export function holeSeatDims(size: string): { cboreDiameter?: number; cboreDepth?: number; csinkDiameter?: number } {
+  const sc = SOCKET_CAP_DATA[size];
+  const cs = DIN_7991.find((r) => r.size === size);
+  return { cboreDiameter: sc?.cbDia, cboreDepth: sc?.cbDepth, csinkDiameter: cs?.d2 };
+}
 
 
 // Revolve Solid Generator (Lathe / Axis-Symmetric Revolve)
@@ -307,6 +319,22 @@ export function applyCSGHolesAndCuts(
   const center = new THREE.Vector3();
   bbox.getCenter(center);
 
+  // Same base geometry + same features → same result: served from the content-keyed CSG cache
+  // (viewport remounts, selection changes, exporters and drawings all re-ask for it).
+  const csgKey = `holes-cuts|${geometryFingerprint(baseGeom)}|${JSON.stringify(uniqueHoles)}|${JSON.stringify(uniqueCuts)}`;
+  // the Brush attaches a BVH + half-edge map to its geometry: give it a copy, so a shared stored
+  // mesh (imported / sheet-metal part) does not keep those structures alive
+  return cachedCsg(csgKey, () => evaluateHolesAndCuts(baseGeom.clone(), uniqueHoles, uniqueCuts, bbox, size, center)) ?? baseGeom;
+}
+
+function evaluateHolesAndCuts(
+  baseGeom: THREE.BufferGeometry,
+  uniqueHoles: HoleItem[],
+  uniqueCuts: SurfaceCutItem[],
+  bbox: THREE.Box3,
+  size: THREE.Vector3,
+  center: THREE.Vector3,
+): THREE.BufferGeometry | null {
   try {
     const evaluator = new Evaluator();
     evaluator.useGroups = false;
@@ -325,11 +353,17 @@ export function applyCSGHolesAndCuts(
         countersinkDiameter: 12.4,
       };
 
-      const dia = (h.type === 'tap' ? std.tapDrillDiameter : h.type === 'clearance' ? std.clearanceMedium : std.nominalDiameter) / 10;
+      // Counterbored / countersunk holes take a screw, so the through hole is the clearance hole
+      // (it used to be drilled at the nominal diameter, e.g. Ø8 for M8). Counterbore Ø/depth from
+      // DIN 974-1 (SOCKET_CAP_DATA) and countersink Ø from DIN 7991 when the size is in those tables;
+      // the older holeStandards values (screw head Ø, not the seat Ø) remain only as a fallback.
+      const seat = holeSeatDims(h.size);
+      // an explicit diameter (HoleItem.diameter, e.g. a drilled oil passage) wins over the size table
+      const dia = (h.diameter && h.diameter > 0 ? h.diameter : h.type === 'tap' ? std.tapDrillDiameter : std.clearanceMedium) / 10;
       const r = dia / 2;
-      const cbDia = (std.counterboreDiameter || 10) / 10;
+      const cbDia = (seat.cboreDiameter ?? std.counterboreDiameter ?? 10) / 10;
       const cbR = cbDia / 2;
-      const cbDepth = (std.counterboreDepth || 6) / 10;
+      const cbDepth = (seat.cboreDepth ?? std.counterboreDepth ?? 6) / 10;
       const face: SurfaceFace = h.face || 'top';
 
       const hx = h.x / 10;
@@ -390,7 +424,7 @@ export function applyCSGHolesAndCuts(
         cbBrush.updateMatrixWorld();
         currentBrush = evaluator.evaluate(currentBrush, cbBrush, SUBTRACTION);
       } else if (h.type === 'countersink') {
-        const csDia = (std.countersinkDiameter || 12.4) / 10;
+        const csDia = (seat.csinkDiameter ?? std.countersinkDiameter ?? 12.4) / 10;
         const csR = csDia / 2;
         const csDepth = Math.max(0.05, csR - r); // Standard 90° ISO Countersink
         const ext = 0.5;
@@ -550,7 +584,7 @@ export function applyCSGHolesAndCuts(
     return resultGeom;
   } catch (err) {
     console.warn('[CSG Boolean Evaluation Warning]:', err);
-    return baseGeom;
+    return null;
   }
 }
 
@@ -1130,6 +1164,16 @@ function extrudeClosedContour(shape: THREE.Shape, depthMm: number, steps = 1): T
 }
 
 /** Extrude +Z then stand the solid so its axis is +Y (same as cylinders / lathe pulleys). */
+/**
+ * Partial-sweep shells (tube cutaway and its closure) must stay on the tube axis: centre only along
+ * the extrusion, since bounding-box centring would shift the asymmetric section off the axis and open a gap.
+ */
+function finishAxialSolidOnAxis(geom: THREE.BufferGeometry, depth: number): THREE.BufferGeometry {
+  geom.translate(0, 0, -depth / 2);
+  geom.rotateX(-Math.PI / 2);
+  return geom;
+}
+
 function finishAxialSolid(geom: THREE.BufferGeometry): THREE.BufferGeometry {
   geom.center();
   geom.rotateX(-Math.PI / 2);
@@ -1583,6 +1627,22 @@ export function createRawBaseShapeGeometry(part: DesignPart, isSculpt = false): 
         if (outerRimContour.length >= 3 && innerTeethContour.length >= 3) {
           shape = contourToShape(outerRimContour);
           addContourHole(shape, innerTeethContour);
+          // Ring mounting holes (PCD, n × Ø) — axial through holes in the rim.
+          const nb = Math.round(Number(p.boltCount || 0));
+          const pcd = Number(p.boltPcd || 0);
+          const dh = Number(p.boltDiameter || 0);
+          if (nb > 0 && pcd > 0 && dh > 0) {
+            const start = (Number(p.boltStartDeg || 0) * Math.PI) / 180;
+            for (let i = 0; i < nb; i++) {
+              const t = start + (2 * Math.PI * i) / nb;
+              const c = { x: (pcd / 2) * Math.cos(t), y: (pcd / 2) * Math.sin(t) };
+              const ring = Array.from({ length: 24 }, (_, k) => ({
+                x: c.x + (dh / 2) * Math.cos((2 * Math.PI * k) / 24),
+                y: c.y + (dh / 2) * Math.sin((2 * Math.PI * k) / 24),
+              }));
+              addContourHole(shape, ring);
+            }
+          }
         }
       } else {
         const outer = generateExternalGearContour(gearParams);
@@ -1604,7 +1664,11 @@ export function createRawBaseShapeGeometry(part: DesignPart, isSculpt = false): 
     }
 
     if (shape) {
-      const steps = Math.abs(betaDeg) > 0.1 ? Math.max(16, Math.round((depthMm / CAD_MM) * 15)) : 1;
+      // helix: one extrusion step per ~0.75° of profile twist over the face width (4…64). The old
+      // fixed 15 steps/cm built ~330k triangles for a 40 mm wide z=60 helical wheel whose face only
+      // twists ~4°; on a headset that much geometry could fail to upload and the gear went missing.
+      const twistDeg = specs.pitchRadius > 0.01 ? (Math.abs(depthMm * Math.tan((betaDeg * Math.PI) / 180)) / specs.pitchRadius) * (180 / Math.PI) : 0;
+      const steps = Math.abs(betaDeg) > 0.1 ? Math.min(64, Math.max(4, Math.ceil(twistDeg / 0.75))) : 1;
       const geom = extrudeClosedContour(shape, depthMm, steps);
       if (Math.abs(betaDeg) > 0.1 && specs.pitchRadius > 0.01) {
         const betaRad = (betaDeg * Math.PI) / 180;
@@ -1664,6 +1728,7 @@ export function createRawBaseShapeGeometry(part: DesignPart, isSculpt = false): 
         boreDiameter: boreMm,
         hasKeyway: p.hasKeyway !== false,
         pointsPerTooth: 12,
+        kernelProfile: typeof p.kernelProfile === 'string' ? (p.kernelProfile as PulleyProfileId) : undefined,
       };
       const specs = calculatePulleySpecs(pulleyParams);
       const contour = generateTimingPulleyContour(pulleyParams);
@@ -1679,11 +1744,48 @@ export function createRawBaseShapeGeometry(part: DesignPart, isSculpt = false): 
           addContourHole(shape, borePts);
         }
         const geom = extrudeClosedContour(shape, depthMm, 1);
+        // Optional side flanges (annular discs, bore through) — exact kernel teeth stay in between.
+        const fD = Number(p.flangeDiameter || 0);
+        const fT = Number(p.flangeThickness || 0);
+        if (p.flanges && fD > specs.outsideDiameter && fT > 0) {
+          // Studio units (mm / CAD_MM), explicit polygons: absarc would get only 2 × curveSegments.
+          const ring = (rMm: number, n: number) =>
+            Array.from({ length: n }, (_, k) => ({ x: rMm * Math.cos((2 * Math.PI * k) / n), y: rMm * Math.sin((2 * Math.PI * k) / n) }));
+          const disc = contourToShape(ring(fD / 2, 128));
+          if (specs.boreDiameter > 0) addContourHole(disc, ring(specs.boreDiameter / 2, 64));
+          const f1 = extrudeClosedContour(disc, fT, 1);
+          const f2 = f1.clone();
+          f1.translate(0, 0, -Math.max(0.05, fT / CAD_MM));
+          f2.translate(0, 0, Math.max(0.05, depthMm / CAD_MM));
+          const merged = BufferGeometryUtils.mergeGeometries([geom.toNonIndexed(), f1.toNonIndexed(), f2.toNonIndexed()], false);
+          geom.dispose(); f1.dispose(); f2.dispose();
+          if (merged) return finishAxialSolid(merged);
+        }
         return finishAxialSolid(geom);
       }
     }
 
-    const dd = p.diameter || 50;
+    // Datum diameter: blocks pass pitchDiameter (+ diameter = de), the belt bridge passes diameter = dd.
+    const dd = p.pitchDiameter > 0 ? p.pitchDiameter : (p.diameter || 50);
+    const vSection = p.form === 'flat' || p.beltType === 'flat' ? null : resolveVGrooveSection(p.beltProfile);
+    if (vSection) {
+      // Exact ISO 4183 grooves (trapezoid to h min, flat bottom) revolved about the axis.
+      const n = Math.max(1, Math.round(Number(p.grooves) || 1));
+      const e = ISO4183_GROOVES[vSection].e;
+      const fFromDepth = (depthMm - (n - 1) * e) / 2;
+      const g = vGrooveGeometry({ section: vSection, dd, grooves: n, f: Math.max(ISO4183_GROOVES[vSection].fMin, fFromDepth) });
+      const rB = Math.max(0.1, boreMm / 2) / CAD_MM;
+      const half = g.faceWidth / 2 / CAD_MM;
+      const pts = [
+        new THREE.Vector2(rB, -half),
+        ...vGrooveRimContour(g).map((q) => new THREE.Vector2(q.r / CAD_MM, q.z / CAD_MM)),
+        new THREE.Vector2(rB, half),
+        new THREE.Vector2(rB, -half), // bore surface: closed, watertight section
+      ];
+      const lathe = new THREE.LatheGeometry(pts, 96);
+      lathe.center();
+      return lathe;
+    }
     const specs = calculatePulleySpecs({
       type: 'v-belt',
       datumDiameter: dd,
@@ -2152,17 +2254,22 @@ function createHelicalFemaleThread(
     const cutterGeom = BufferGeometryUtils.mergeVertices(rawCutter);
 
     try {
-      const hexBrush = new Brush(nutBody);
-      hexBrush.updateMatrixWorld();
-      const cutterBrush = new Brush(cutterGeom);
-      cutterBrush.updateMatrixWorld();
+      const nutKey = `hex-nut|${geometryFingerprint(nutBody)}|${geometryFingerprint(cutterGeom)}`;
+      const cached = cachedCsg(nutKey, () => {
+        const hexBrush = new Brush(nutBody);
+        hexBrush.updateMatrixWorld();
+        const cutterBrush = new Brush(cutterGeom);
+        cutterBrush.updateMatrixWorld();
 
-      const evaluator = new Evaluator();
-      evaluator.useGroups = false;
-      const result = evaluator.evaluate(hexBrush, cutterBrush, SUBTRACTION);
-      const finalGeom = BufferGeometryUtils.mergeVertices(result.geometry);
-      finalGeom.computeVertexNormals();
-      return finalGeom;
+        const evaluator = new Evaluator();
+        evaluator.useGroups = false;
+        const result = evaluator.evaluate(hexBrush, cutterBrush, SUBTRACTION);
+        const finalGeom = BufferGeometryUtils.mergeVertices(result.geometry);
+        finalGeom.computeVertexNormals();
+        return finalGeom;
+      });
+      if (!cached) throw new Error('nut CSG returned no geometry');
+      return cached;
     } catch (e) {
       console.warn('[AluCAD] CSG nut generation fallback to extruded bore:', e);
       const fallbackShape = new THREE.Shape();
@@ -2756,7 +2863,7 @@ function createHelicalFemaleThread(
       shape.absarc(0, 0, rInner, aStart + Math.PI * 2, aEnd, true); // Clockwise 270° sweep back along inner wall
       shape.closePath();
       const geom = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments });
-      return finishAxialSolid(geom);
+      return finishAxialSolidOnAxis(geom, h);
     }
 
     if (p.cutaway === 'cover' || p.cutawayCover === true) {
@@ -2771,7 +2878,7 @@ function createHelicalFemaleThread(
       shape.absarc(0, 0, rInner, aEnd, aStart, true);
       shape.closePath();
       const geom = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments });
-      return finishAxialSolid(geom);
+      return finishAxialSolidOnAxis(geom, h);
     }
 
     const shape = new THREE.Shape();

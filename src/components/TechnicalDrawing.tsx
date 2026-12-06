@@ -49,7 +49,7 @@ export const TechnicalDrawing = ({ mode = 'shape', shape = 'box', fitType, activ
                     <g transform="translate(50, 50)">
                         {/* Nominal Zero Line */}
                         <line x1="-20" y1="50" x2="120" y2="50" className="stroke-slate-300 stroke-dasharray-4" />
-                        <text x="125" y="52" className="text-[8px] fill-slate-400 font-mono">NOMINAL</text>
+                        <text x="125" y="52" className="text-[9px] fill-slate-400 font-mono">NOMINAL</text>
 
                         {/* HOLE (Upper Block) */}
                         <path d="M0 10 L100 10 L100 50 L0 50 Z" className={`${mainStr} ${holeFill}`} />
@@ -84,9 +84,9 @@ export const TechnicalDrawing = ({ mode = 'shape', shape = 'box', fitType, activ
                     <g transform="translate(100, 100)">
                         {/* Axis */}
                         <line x1="-80" y1="0" x2="80" y2="0" className={subtleStr} markerEnd="url(#arrow)" />
-                        <text x="85" y="0" className="text-[8px] fill-slate-400">σ</text>
+                        <text x="85" y="0" className="text-[9px] fill-slate-400">σ</text>
                         <line x1="0" y1="80" x2="0" y2="-80" className={subtleStr} markerEnd="url(#arrow)" />
-                        <text x="5" y="-80" className="text-[8px] fill-slate-400">τ</text>
+                        <text x="5" y="-80" className="text-[9px] fill-slate-400">τ</text>
 
                         {/* The Circle */}
                         {(() => {
@@ -205,10 +205,10 @@ export const TechnicalDrawing = ({ mode = 'shape', shape = 'box', fitType, activ
                     <g transform="translate(40, 140)">
                         {/* Axes */}
                         <line x1="0" y1="0" x2="140" y2="0" className="stroke-slate-300 stroke-[1]" markerEnd="url(#arrow)" /> {/* X: Flow */}
-                        <text x="130" y="12" className="text-[8px] fill-slate-400">Q</text>
+                        <text x="130" y="12" className="text-[9px] fill-slate-400">Q</text>
 
                         <line x1="0" y1="0" x2="0" y2="-120" className="stroke-slate-300 stroke-[1]" markerEnd="url(#arrow)" /> {/* Y: Head */}
-                        <text x="-10" y="-110" className="text-[8px] fill-slate-400">H</text>
+                        <text x="-10" y="-110" className="text-[9px] fill-slate-400">H</text>
 
                         {/* Theoretical Curve: H = Hmax - k*Q^2 */}
                         {/* Let's fit the curve so it passes through the Operating Point (Q_op, H_op) */}
@@ -239,7 +239,7 @@ export const TechnicalDrawing = ({ mode = 'shape', shape = 'box', fitType, activ
                                     <line x1={qPx} y1={hPx} x2={qPx} y2="0" className="stroke-slate-300 stroke-dashed" />
                                     <line x1={qPx} y1={hPx} x2="0" y2={hPx} className="stroke-slate-300 stroke-dashed" />
 
-                                    <text x={qPx + 5} y={hPx - 5} className="text-[8px] fill-ind-orange font-bold">OP</text>
+                                    <text x={qPx + 5} y={hPx - 5} className="text-[9px] fill-ind-orange font-bold">OP</text>
                                 </g>
                             );
                         })()}
@@ -603,7 +603,7 @@ const BlueprintView = ({ shape, inputs }: { shape: string, inputs: any }) => {
                         <Dim x1={W / 2} y1={-H / 2} x2={W / 2} y2={H / 2} label={`H=${h}`} offset={25} vertical />
                         {/* Wall thickness indicator */}
                         <line x1={-W / 2} y1={-H / 2 - 10} x2={-W / 2 + T} y2={-H / 2 - 10} stroke={strokeColor} strokeWidth="1" />
-                        <text x={-W / 2 + T / 2} y={-H / 2 - 15} textAnchor="middle" className="text-[8px] font-bold font-mono" fill={textFill}>t={t}</text>
+                        <text x={-W / 2 + T / 2} y={-H / 2 - 15} textAnchor="middle" className="text-[9px] font-bold font-mono" fill={textFill}>t={t}</text>
                     </g>
                 )
             })()}
@@ -709,8 +709,8 @@ const BlueprintView = ({ shape, inputs }: { shape: string, inputs: any }) => {
                         {/* Dimensions */}
                         <Dim x1={-b / 2} y1={h / 2} x2={b / 2} y2={h / 2} label={`B=${B}`} offset={25} />
                         <Dim x1={b / 2} y1={-h / 2} x2={b / 2} y2={h / 2} label={`H=${H}`} offset={25} vertical />
-                        <text x={-b / 2 - 10} y={0} textAnchor="end" className="text-[8px] font-mono" fill={textFill}>tw={tw}</text>
-                        <text x={0} y={-h / 2 - 5} textAnchor="middle" className="text-[8px] font-mono" fill={textFill}>tf={tf}</text>
+                        <text x={-b / 2 - 10} y={0} textAnchor="end" className="text-[9px] font-mono" fill={textFill}>tw={tw}</text>
+                        <text x={0} y={-h / 2 - 5} textAnchor="middle" className="text-[9px] font-mono" fill={textFill}>tf={tf}</text>
                     </g>
                 )
             })()}
@@ -768,7 +768,7 @@ const BlueprintView = ({ shape, inputs }: { shape: string, inputs: any }) => {
                         {/* Dimensions */}
                         <Dim x1={0} y1={b} x2={a} y2={b} label={`A=${A}`} offset={20} />
                         <Dim x1={a} y1={0} x2={a} y2={b} label={`B=${B}`} offset={20} vertical />
-                        <text x={thick + 10} y={b - thick - 5} className="text-[8px] font-mono" fill={textFill}>t={t}</text>
+                        <text x={thick + 10} y={b - thick - 5} className="text-[9px] font-mono" fill={textFill}>t={t}</text>
                     </g>
                 )
             })()}
@@ -797,8 +797,8 @@ const BlueprintView = ({ shape, inputs }: { shape: string, inputs: any }) => {
                         {/* Dimensions */}
                         <Dim x1={-b / 2} y1={h / 2} x2={b / 2} y2={h / 2} label={`B=${B}`} offset={25} />
                         <Dim x1={b / 2} y1={-h / 2} x2={b / 2} y2={h / 2} label={`H=${H}`} offset={25} vertical />
-                        <text x={web / 2 + 10} y={0} className="text-[8px] font-mono" fill={textFill}>tw={tw}</text>
-                        <text x={0} y={-h / 2 - 5} textAnchor="middle" className="text-[8px] font-mono" fill={textFill}>tf={tf}</text>
+                        <text x={web / 2 + 10} y={0} className="text-[9px] font-mono" fill={textFill}>tw={tw}</text>
+                        <text x={0} y={-h / 2 - 5} textAnchor="middle" className="text-[9px] font-mono" fill={textFill}>tf={tf}</text>
                     </g>
                 )
             })()}

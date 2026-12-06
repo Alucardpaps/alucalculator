@@ -191,6 +191,56 @@ function useActive(ref: React.RefObject<HTMLElement | null>): boolean {
   return onScreen && pageVisible;
 }
 
+/**
+ * Rest after `delayMs` without interaction: the SVG part animations pause (they cannot be
+ * composited, so each running one costs a style + layout + paint pass every frame — the home
+ * hero's ~25 of them kept a phone CPU busy and delayed first paint). Pointer/focus on the
+ * mascot, or a change of `wakeKey` (pose, expression, hover), wakes it for another round.
+ */
+function useResting(ref: React.RefObject<HTMLElement | null>, wakeKey: string, delayMs: number, enabled: boolean): boolean {
+  // start still: the page load (and a phone's first paint) never competes with the animations;
+  // the show begins once the page has loaded and the browser is idle
+  const [resting, setResting] = useState(true);
+  const [started, setStarted] = useState(false);
+  const [nudge, setNudge] = useState(0);
+  useEffect(() => {
+    let idle = 0;
+    const go = () => {
+      const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+      if (w.requestIdleCallback) idle = w.requestIdleCallback(() => setStarted(true), { timeout: 2500 });
+      else idle = window.setTimeout(() => setStarted(true), 600);
+    };
+    if (document.readyState === 'complete') go();
+    else window.addEventListener('load', go, { once: true });
+    return () => {
+      window.removeEventListener('load', go);
+      const w = window as Window & { cancelIdleCallback?: (h: number) => void };
+      if (w.cancelIdleCallback) w.cancelIdleCallback(idle);
+      clearTimeout(idle);
+    };
+  }, []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const wake = () => setNudge((n) => n + 1);
+    el.addEventListener('pointerenter', wake);
+    el.addEventListener('pointerdown', wake);
+    el.addEventListener('focusin', wake);
+    return () => {
+      el.removeEventListener('pointerenter', wake);
+      el.removeEventListener('pointerdown', wake);
+      el.removeEventListener('focusin', wake);
+    };
+  }, [ref]);
+  useEffect(() => {
+    if (!enabled || !started) return;
+    setResting(false);
+    const t = setTimeout(() => setResting(true), delayMs);
+    return () => clearTimeout(t);
+  }, [wakeKey, nudge, delayMs, enabled, started]);
+  return enabled && resting;
+}
+
 /** Random blinks and idle saccades written straight to the DOM (no React renders). */
 function useLife(ref: React.RefObject<HTMLElement | null>, enabled: boolean, saccades: boolean) {
   useEffect(() => {
@@ -364,8 +414,17 @@ export function AegisMascot({
   const [wink, setWink] = useState(false);
   const [caliper, setCaliper] = useState('40.00');
 
+  // small face icons (sidebar, menus, search box) rest quickly; the full figure gets a longer show
+  const resting = useResting(
+    rootRef,
+    `${pose}|${emotion}|${isHovered ? 1 : 0}|${overdrive ? 1 : 0}|${wink ? 1 : 0}`,
+    compact ? 2000 : 7000,
+    active && !reduced,
+  );
+
   useEffect(() => {
-    if (pose !== 'auto' || compact || !active || reduced) return;
+    // the auto pose show runs only while awake, otherwise it would keep the CPU busy forever
+    if (pose !== 'auto' || compact || !active || reduced || resting) return;
     const timer = setInterval(() => {
       setAutoIdx((prev) => {
         const next = (prev + 1) % AUTO_POSE_SEQUENCE.length;
@@ -374,7 +433,7 @@ export function AegisMascot({
       });
     }, 4200);
     return () => clearInterval(timer);
-  }, [pose, compact, active, reduced, onPoseChange]);
+  }, [pose, compact, active, reduced, resting, onPoseChange]);
 
   const rawPose: Exclude<AegisPose, 'auto'> = pose === 'auto' ? (compact ? 'idle' : AUTO_POSE_SEQUENCE[autoIdx]) : pose || 'idle';
   const resolved: Pose = rawPose === 'einstein' ? 'newton' : rawPose === 'walk' ? 'wave' : rawPose;
@@ -453,11 +512,12 @@ export function AegisMascot({
 
   const rootClass = `${styles.root} ${overdrive ? styles.overdrive : ''} ${className}`;
   const paused = active ? 'false' : 'true';
+  const restAttr = resting ? (compact ? 'still' : 'float') : undefined;
   const tiny = size < 40;
 
   if (compact) {
     return (
-      <div ref={rootRef} className={rootClass} style={rootStyle} data-paused={paused} aria-hidden="true">
+      <div ref={rootRef} className={rootClass} style={rootStyle} data-paused={paused} data-resting={restAttr} aria-hidden="true">
         <svg viewBox="-80 -152 160 136" className={`${styles.svg} ${styles.static}`}>
           <Defs uid={uid} />
           <Head uid={uid} expression={expression} statusColor={statusColor} detail={!tiny} />
@@ -478,7 +538,7 @@ export function AegisMascot({
       : undefined;
 
   return (
-    <div ref={rootRef} className={rootClass} style={rootStyle} data-paused={paused}>
+    <div ref={rootRef} className={rootClass} style={rootStyle} data-paused={paused} data-resting={restAttr}>
       <svg
         viewBox="-150 -170 300 318"
         className={`${styles.svg} ${interactive ? '' : styles.static}`}

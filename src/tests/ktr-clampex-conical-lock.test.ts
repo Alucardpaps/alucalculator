@@ -85,7 +85,7 @@ describe('Dynamic Involute Gear 3D Through-Bore & KTR Clamping Set Integration',
         expect(gearPart.params?.bore).toBe(25);
         expect(gearPart.params?.hasKeyway).toBe(true);
         expect(gearPart.params?.keywayWidth).toBe(8); // DIN 6885 for d=25
-        expect(gearPart.params?.keywayDepth).toBe(4); // DIN 6885 shaft keyway depth
+        expect(gearPart.params?.keywayDepth).toBe(3.3); // DIN 6885-1 hub keyseat depth t2 for 8x7 (shaft t1 would be 4.0)
 
         // Ensure NO dummy solid cylinders plugged the bore
         const pluggedCylinder = parts.find(p => p.kind === 'cylinder' && p.position.x === 0 && p.position.y === 0);

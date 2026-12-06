@@ -29,7 +29,6 @@ import {
     FileText, PowerOff, Gamepad2, Hammer, Scan, Shield,
     Factory, DollarSign, Box
 } from 'lucide-react';
-import { NeonIcon } from '@/components/ui/NeonIcon';
 
 // ═══════════════════════════════════════════════════════════════
 // TYPES
@@ -239,18 +238,10 @@ export function AluDock({ currentMode, onSwitchMode }: AluDockProps) {
                 transition={{ type: 'spring', stiffness: 300, damping: 30, delay: 0.5 }}
                 className="relative flex items-end gap-1 px-3 pb-2 pt-2 rounded-2xl border border-white/10 shadow-2xl"
                 style={{
-                    background: 'linear-gradient(180deg, rgba(15, 20, 25, 0.85) 0%, rgba(10, 14, 18, 0.95) 100%)',
-                    backdropFilter: 'blur(24px) saturate(1.8)',
-                    boxShadow: '0 8px 32px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255,255,255,0.05)',
+                    background: 'var(--bg-1)',
+                    boxShadow: 'var(--shadow-2)',
                 }}
             >
-                {/* Ambient Glow */}
-                <div className="absolute inset-0 rounded-2xl pointer-events-none"
-                    style={{
-                        background: 'radial-gradient(ellipse at 50% 100%, rgba(0, 229, 255, 0.06) 0%, transparent 70%)',
-                    }}
-                />
-
                 {/* Quick Launch Section */}
                 {quickLaunchItems.map((item, i) => (
                     <DockIconButton
@@ -331,15 +322,14 @@ function DockIconButton({
                         exit={{ opacity: 0, y: 4 }}
                         className="absolute -top-10 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-bold text-white z-50 pointer-events-none"
                         style={{
-                            background: 'rgba(0, 0, 0, 0.92)',
-                            border: '1px solid rgba(255,255,255,0.12)',
-                            boxShadow: '0 8px 24px rgba(0,0,0,0.6)',
-                            backdropFilter: 'blur(12px)',
+                            background: 'var(--bg-1)',
+                            border: '1px solid var(--line)',
+                            boxShadow: 'var(--shadow-2)',
                         }}
                     >
                         {item.label}
                         <div className="absolute left-1/2 -translate-x-1/2 -bottom-1 w-2 h-2 rotate-45"
-                            style={{ background: 'rgba(0, 0, 0, 0.92)', borderRight: '1px solid rgba(255,255,255,0.12)', borderBottom: '1px solid rgba(255,255,255,0.12)' }}
+                            style={{ background: 'var(--bg-1)', borderRight: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}
                         />
                     </motion.div>
                 )}
@@ -348,7 +338,7 @@ function DockIconButton({
             {/* Badge */}
             {item.badge && (
                 <div className="absolute -top-1 -right-1 z-50 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center shadow-lg"
-                    style={{ boxShadow: '0 2px 8px rgba(239,68,68,0.5)' }}
+                    style={{ boxShadow: 'var(--shadow-2)' }}
                 >
                     {item.badge}
                 </div>
@@ -359,34 +349,20 @@ function DockIconButton({
                 onClick={item.action}
                 onMouseEnter={() => setActiveTooltip(item.id)}
                 onMouseLeave={() => setActiveTooltip(null)}
-                className="relative flex items-center justify-center rounded-2xl active:scale-90 overflow-hidden"
+                className="relative flex items-center justify-center rounded-[var(--radius-l)] active:scale-95 overflow-hidden focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)]"
                 style={{
                     width: size,
                     height: size,
-                    transition: 'width 0.15s ease, height 0.15s ease, transform 0.1s ease, box-shadow 0.2s ease, filter 0.2s ease',
-                    background: `linear-gradient(145deg, ${item.color}cc, ${item.color}40 50%, ${item.color}20)`,
-                    border: `1px solid ${isActiveMode ? item.color : isHovered ? `${item.color}80` : `${item.color}30`}`,
-                    boxShadow: isActiveMode
-                        ? `0 0 24px ${item.color}50, 0 8px 20px ${item.color}20, inset 0 1px 0 rgba(255,255,255,0.25)`
-                        : isHovered
-                            ? `0 6px 20px ${item.color}30, 0 2px 8px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.2)`
-                            : `0 2px 8px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.1)`,
-                    filter: isHovered ? 'brightness(1.15)' : 'brightness(1)',
+                    transition: 'width 0.15s ease, height 0.15s ease, transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease',
+                    // instrument tile: flat surface, accent only for the active mode
+                    background: isActiveMode ? 'var(--accent-soft)' : isHovered ? 'var(--bg-3)' : 'var(--bg-2)',
+                    border: `1px solid ${isActiveMode ? 'var(--cyan)' : isHovered ? 'var(--line-strong)' : 'var(--line)'}`,
                 }}
             >
-                {/* Glass reflection overlay */}
-                <div className="absolute inset-0 pointer-events-none"
-                    style={{
-                        background: 'linear-gradient(180deg, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0.05) 40%, transparent 50%)',
-                        borderRadius: 'inherit',
-                    }}
-                />
-                <NeonIcon
-                    icon={Icon}
+                <Icon
                     size={iconSize}
-                    color={isActiveMode ? item.color : '#00e5ff'}
-                    strokeWidth={isActiveMode ? 2.5 : 2}
-                    animated={true}
+                    strokeWidth={2}
+                    className={isActiveMode ? 'text-[var(--cyan)]' : isHovered ? 'text-[var(--ink)]' : 'text-[var(--alu)]'}
                 />
             </button>
 

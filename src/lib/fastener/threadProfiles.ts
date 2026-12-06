@@ -1,3 +1,4 @@
+import { taperAngleLabels } from './taperAngle';
 /**
  * Universal screw-thread engineering engine.
  * Covers all 45 thread types from inpart24.com and international standards (ISO, ASME, BS, DIN, IEC).
@@ -567,8 +568,15 @@ export function pitchMmFromTpi(tpi: number): number {
   return tpi > 0 ? MM_PER_IN / tpi : 0;
 }
 
+/**
+ * ISO 2904 / DIN 103-1 crest clearance a_c: P = 1.5 → 0.15; P 2…5 → 0.25;
+ * P 6…12 → 0.5; P 14…44 → 1.0. (Was 0.25 / 0.5 only, wrong for P = 1.5 and P ≥ 14.)
+ */
 export function trapezoidalClearance(P: number): number {
-  return P >= 6 ? 0.5 : 0.25;
+  if (P <= 1.5) return 0.15;
+  if (P <= 5) return 0.25;
+  if (P <= 12) return 0.5;
+  return 1.0;
 }
 
 export function computeThreadProfile(
@@ -652,7 +660,7 @@ export function computeThreadProfile(
     angleLabel = '55°';
     isTapered = code === 'BSPT' || code === 'R' || code === 'Rc';
     taper = isTapered ? 1 / 16 : 0;
-    taperLabel = isTapered ? '1:16 (1°47\')' : undefined;
+    taperLabel = isTapered ? taperAngleLabels(1 / 16, 'en').chip : undefined;
     formulaLatex = 'h = 0.640327 P,\\; d_2 = d - h,\\; d_1 = d - 2h';
     notes.push('BS 84 / ISO 228 Whitworth 55° with rounded crest and root r = 0.137329 P.');
     if (code === 'G' || code === 'BSPP') {
@@ -677,7 +685,7 @@ export function computeThreadProfile(
     angleDeg = 60;
     isTapered = true;
     taper = NPT.taper;
-    taperLabel = '1:16 (1°47\')';
+    taperLabel = taperAngleLabels(1 / 16, 'en').chip;
     angleLabel = '60° + 1:16';
     formulaLatex = 'h = 0.8 P,\\; E = d - h \\; (1{:}16\\;\\mathrm{taper})';
     notes.push('ASME B1.20.1 truncated 60° pipe thread. Diameters at the gauge plane.');
@@ -887,16 +895,16 @@ export function roundedCatalogRow(profile: ThreadProfile): {
 
 /** Preferred coarse pitch (ISO 262) for a metric diameter. */
 export const METRIC_COARSE_PITCH: Record<number, number> = {
-  1.6: 0.35, 2: 0.4, 2.5: 0.45, 3: 0.5, 3.5: 0.6, 4: 0.7, 5: 0.8, 6: 1,
+  1: 0.25, 1.2: 0.25, 1.4: 0.3, 1.6: 0.35, 1.8: 0.35, 2: 0.4, 2.5: 0.45, 3: 0.5, 3.5: 0.6, 4: 0.7, 5: 0.8, 6: 1,
   8: 1.25, 10: 1.5, 12: 1.75, 14: 2, 16: 2, 18: 2.5, 20: 2.5, 22: 2.5,
   24: 3, 27: 3, 30: 3.5, 33: 3.5, 36: 4, 39: 4, 42: 4.5, 45: 4.5, 48: 5,
-  52: 5, 56: 5.5, 64: 6,
+  52: 5, 56: 5.5, 60: 5.5, 64: 6,
 };
 
 export const METRIC_FINE_PITCH: Record<number, number> = {
   3: 0.35, 4: 0.5, 5: 0.5, 6: 0.75, 8: 1, 10: 1.25, 12: 1.5, 14: 1.5,
   16: 1.5, 18: 1.5, 20: 1.5, 22: 1.5, 24: 2, 27: 2, 30: 2, 33: 2, 36: 3,
-  39: 3, 42: 3, 45: 3, 48: 3, 52: 3, 56: 4, 64: 4,
+  39: 3, 42: 3, 45: 3, 48: 3, 52: 4, 56: 4, 60: 4, 64: 4,
 };
 
 export function defaultPitchMm(type: string, d: number): number | null {
@@ -906,13 +914,12 @@ export function defaultPitchMm(type: string, d: number): number | null {
     return METRIC_COARSE_PITCH[d] ?? METRIC_COARSE_PITCH[Math.round(d)] ?? null;
   }
   if (kind === 'tr') {
-    if (d <= 10) return 2;
-    if (d <= 14) return 3;
-    if (d <= 20) return 4;
-    if (d <= 28) return 5;
-    if (d <= 36) return 6;
-    if (d <= 44) return 7;
-    return 8;
+    // ISO 2904 / DIN 103-2 preferred pitch per diameter band (first-choice series).
+    const TR: [number, number][] = [
+      [8, 1.5], [11, 2], [14, 3], [20, 4], [28, 5], [36, 6], [44, 7], [52, 8], [60, 9],
+      [80, 10], [110, 12], [140, 14], [170, 16], [200, 18], [240, 20], [260, 22], [300, 24],
+    ];
+    return (TR.find(([dMax]) => d <= dMax) ?? TR[TR.length - 1])[1];
   }
   return null;
 }

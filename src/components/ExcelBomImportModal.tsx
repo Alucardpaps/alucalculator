@@ -539,7 +539,7 @@ export function ExcelBomImportModal({
                         <button
                             onClick={handleExecuteImport}
                             disabled={parsedRows.length === 0}
-                            className="px-5 py-2 rounded-lg bg-[var(--cyan)] hover:bg-[var(--cyan)] text-[var(--bg-0)] text-xs font-black font-mono tracking-wider uppercase transition-all shadow-lg disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer"
+                            className="px-5 py-2 rounded-lg bg-[var(--cyan)] hover:bg-[var(--cyan)] text-[var(--accent-ink)] text-xs font-black font-mono tracking-wider uppercase transition-all shadow-lg disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer"
                         >
                             <Check size={14} />
                             Nesting Listesine Aktar

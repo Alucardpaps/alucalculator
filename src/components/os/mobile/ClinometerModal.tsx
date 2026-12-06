@@ -6,6 +6,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import type { FieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { getFieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
+import { sensorReadout } from '@/lib/fieldSensors/readingDisplay';
 import { playClickSound, playWarningSound, playSuccessSound } from '@/mobile/services/audioSynth';
 
 interface ClinometerModalProps {
@@ -24,6 +26,8 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
     const [eyeHeight, setEyeHeight] = useState(1.6); // Meters
     const [sensorPermission, setSensorPermission] = useState<'default' | 'granted' | 'denied'>('default');
     const [isSimulated, setIsSimulated] = useState(false);
+    const [sensorError, setSensorError] = useState(false);
+    const [gotReading, setGotReading] = useState(false);
     const [simPitch, setSimPitch] = useState(25); // Simulated slider angle
 
     const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -48,12 +52,12 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                     setSensorPermission('granted');
                 } else {
                     setSensorPermission('denied');
-                    setIsSimulated(true);
+                    setSensorError(true);
                 }
             } catch (e) {
-                console.warn('[Clinometer] Gyro permission error, fallback to sim:', e);
+                console.warn('[Clinometer] Gyro permission error:', e);
                 setSensorPermission('denied');
-                setIsSimulated(true);
+                setSensorError(true);
             }
         } else {
             setSensorPermission('granted');
@@ -69,8 +73,7 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                 videoRef.current.srcObject = stream;
             }
         } catch (e) {
-            console.warn('[Clinometer] Camera stream blocked, drawing mock blueprint sight:', e);
-            setIsSimulated(true);
+            console.warn('[Clinometer] Camera stream blocked (angle sensing continues without preview):', e);
         }
 
         startMeasurement();
@@ -85,6 +88,8 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
 
     const handleOrientation = (e: DeviceOrientationEvent) => {
         if (isSimulated) return;
+        if (e.beta == null) return;
+        setGotReading(true);
         // Pitch represents rotation around X-axis (tilt back and forth)
         // Usually beta represents pitch (-180 to 180). We normalize to horizontal level
         let rawPitch = e.beta || 0;
@@ -115,6 +120,8 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
     // Angle converted to radians: rad = deg * PI / 180
     const pitchRad = (activePitch * Math.PI) / 180;
     const computedHeight = Math.max(0, distance * Math.tan(pitchRad) + eyeHeight);
+    // No angle or height without a gyroscope reading or an explicit simulation.
+    const readingState = { gotReading, simulated: isSimulated, error: sensorError };
 
     return (
         <AnimatePresence>
@@ -159,7 +166,7 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                                     {/* Trig building visual graph */}
                                     <div className="absolute w-[200px] h-[120px] border border-cyan-500/20 bottom-10 left-10 rounded">
                                         {/* Building */}
-                                        <div className="absolute bottom-0 right-4 w-12 h-20 bg-slate-900 border border-slate-700 rounded-sm flex items-center justify-center text-[8px] font-mono text-slate-500">
+                                        <div className="absolute bottom-0 right-4 w-12 h-20 bg-slate-900 border border-slate-700 rounded-sm flex items-center justify-center text-[9px] font-mono text-slate-500">
                                             OBJ
                                         </div>
                                         {/* Baseline */}
@@ -174,8 +181,8 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                                         />
                                         {/* Eye height offset */}
                                         <div className="absolute bottom-0 left-4 w-1 h-3 bg-red-400" />
-                                        <span className="absolute bottom-1 left-7 text-[7px] font-mono text-cyan-400/60">d={distance}m</span>
-                                        <span className="absolute bottom-6 right-20 text-[7px] font-mono text-cyan-400">θ={activePitch.toFixed(0)}°</span>
+                                        <span className="absolute bottom-1 left-7 text-[9px] font-mono text-cyan-400/60">d={distance}m</span>
+                                        <span className="absolute bottom-6 right-20 text-[9px] font-mono text-cyan-400">θ={sensorReadout(activePitch, readingState, 0)}°</span>
                                     </div>
                                 </div>
                             )}
@@ -190,9 +197,9 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                                 
                                 {/* Real-time Angle Box */}
                                 <div className="absolute right-6 top-6 bg-black/60 border border-cyan-400/20 px-3 py-1.5 rounded-lg text-center font-mono">
-                                    <span className="text-[7px] text-slate-500 uppercase tracking-widest block">{ft.pitchAngle || 'Pitch Angle'}</span>
+                                    <span className="text-[9px] text-slate-500 uppercase tracking-widest block">{ft.pitchAngle || 'Pitch Angle'}</span>
                                     <span className="text-sm font-black text-cyan-400">
-                                        {activePitch.toFixed(1)}°
+                                        {sensorReadout(activePitch, readingState, 1)}°
                                     </span>
                                 </div>
                             </div>
@@ -204,12 +211,12 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                             {/* Height Result card */}
                             <div className="p-4 bg-slate-950/30 border border-cyan-500/20 rounded-2xl text-center space-y-1 relative overflow-hidden group ">
                                 <div className="absolute inset-0 pointer-events-none" />
-                                <span className="text-[8px] font-mono text-slate-500 uppercase tracking-widest block">{ft.calculatedHeight || 'Calculated Height'}</span>
+                                <span className="text-[9px] font-mono text-slate-500 uppercase tracking-widest block">{ft.calculatedHeight || 'Calculated Height'}</span>
                                 <span className="text-3xl font-black font-mono text-cyan-400 tracking-tighter block">
-                                    {computedHeight.toFixed(2)} <span className="text-xs font-normal text-slate-400 font-sans">m</span>
+                                    {sensorReadout(computedHeight, readingState, 2)} <span className="text-xs font-normal text-slate-400 font-sans">m</span>
                                 </span>
-                                <span className="text-[8px] text-slate-500 block font-mono">
-                                    {distance}m × tan({activePitch.toFixed(1)}°) + {eyeHeight}m
+                                <span className="text-[9px] text-slate-500 block font-mono">
+                                    {distance}m × tan({sensorReadout(activePitch, readingState, 1)}°) + {eyeHeight}m
                                 </span>
                             </div>
 
@@ -253,15 +260,33 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                                 />
                             </div>
 
-                            {/* Desktop Sandbox Sliders (simulation) */}
-                            {(isSimulated || sensorPermission === 'denied' || debugMode) && (
+                            {(sensorError || (isMeasuring && !gotReading)) && !isSimulated && (
+                                <div role="alert" className="p-3 border border-[var(--bad)] text-[var(--bad)] rounded-xl text-[11px]">
+                                    {t12(language, 'No orientation sensor reading (missing sensor or permission denied). The angle shown is not a measurement.', 'Yönelim sensörü okuması yok (sensör yok veya izin reddedildi). Gösterilen açı ölçüm değildir.')}
+                                </div>
+                            )}
+                            {isSimulated && (
+                                <div role="status" className="p-3 border border-[var(--warn)] text-[var(--warn)] rounded-xl text-[11px] font-bold">
+                                    {t12(language, 'Simulation — not a measurement. The angle is set by the slider below.', 'Simülasyon — ölçüm değildir. Açı aşağıdaki kaydırıcıyla ayarlanır.')}
+                                </div>
+                            )}
+
+                            {/* Sandbox sliders (explicit user action only) */}
+                            {(isSimulated || debugMode) && (
                                 <div className="p-4 bg-slate-950/60 border border-yellow-500/10 rounded-2xl space-y-3">
                                     <div className="flex items-center justify-between pb-1 border-b border-white/5">
-                                        <span className="text-[8px] font-mono font-bold text-yellow-500 uppercase tracking-wider flex items-center gap-1">
+                                        <span className="text-[9px] font-mono font-bold text-yellow-500 uppercase tracking-wider flex items-center gap-1">
                                             <Settings size={10} />
                                             {ft.simulatedTiltSliders || 'Simulated Tilt Sliders'}
                                         </span>
-                                        <span className="text-[8px] font-mono text-slate-500">SANDBOX</span>
+                                        <button
+                                            onClick={() => setIsSimulated(v => !v)}
+                                            className="px-2 py-1 border border-[var(--line)] rounded text-[10px] cursor-pointer"
+                                        >
+                                            {isSimulated
+                                                ? t12(language, 'Stop simulation', 'Simülasyonu durdur')
+                                                : t12(language, 'Start simulation (not a measurement)', 'Simülasyonu başlat (ölçüm değil)')}
+                                        </button>
                                     </div>
                                     <div className="space-y-2">
                                         <div className="flex justify-between font-mono text-[10px]">
@@ -291,7 +316,7 @@ export function ClinometerModal({ isOpen, onClose, ft: propFt, debugMode = false
                             {!isMeasuring ? (
                                 <button
                                     onClick={requestPermissionsAndStart}
-                                    className="flex-1 py-3.5 bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+                                    className="flex-1 py-3.5 bg-cyan-500 hover:bg-cyan-400 text-[var(--accent-ink)] font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
                                 >
                                     <Play size={14} className="fill-black" />
                                     {ft.enableGyroscope || 'Enable Gyroscope'}

@@ -3,6 +3,7 @@
 import { useRef, useState, useMemo, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { assembleLoop, generateInvoluteGear } from '@/engines/gears';
 
 interface GearMeshProps {
   id: string;
@@ -49,48 +50,14 @@ export const GearMesh = ({
   });
 
   const { geometry, edges } = useMemo(() => {
-    // Pitch radius, Outer radius, Root radius
+    // Pitch radius (world units) for the bore size
     const Rp = (m * N) / 2;
-    const Ro = Rp + m;
-    const Rr = Rp - 1.25 * m;
     const Rb = Rp * 0.4; // Center bore radius (e.g. 40% of pitch radius)
 
-    // 1. Generate Gear Outer Shape
-    const gearShape = new THREE.Shape();
-    const anglePerTooth = (Math.PI * 2) / N;
-
-    for (let i = 0; i < N; i++) {
-      const theta0 = i * anglePerTooth;
-      // 5-point tooth geometry approximation
-      const theta1 = theta0 + anglePerTooth * 0.25;
-      const theta2 = theta0 + anglePerTooth * 0.4;
-      const theta3 = theta0 + anglePerTooth * 0.6;
-      const theta4 = theta0 + anglePerTooth * 0.75;
-      const thetaEnd = (i + 1) * anglePerTooth;
-
-      // Point 0: Root start
-      const p0 = [Math.cos(theta0) * Rr, Math.sin(theta0) * Rr];
-      // Point 1: Flank base rise
-      const p1 = [Math.cos(theta1) * Rr, Math.sin(theta1) * Rr];
-      // Point 2: Tip peak start
-      const p2 = [Math.cos(theta2) * Ro, Math.sin(theta2) * Ro];
-      // Point 3: Tip peak end
-      const p3 = [Math.cos(theta3) * Ro, Math.sin(theta3) * Ro];
-      // Point 4: Flank base fall
-      const p4 = [Math.cos(theta4) * Rr, Math.sin(theta4) * Rr];
-      // Point End: Root end
-      const pEnd = [Math.cos(thetaEnd) * Rr, Math.sin(thetaEnd) * Rr];
-
-      if (i === 0) {
-        gearShape.moveTo(p0[0], p0[1]);
-      }
-      gearShape.lineTo(p1[0], p1[1]);
-      gearShape.lineTo(p2[0], p2[1]);
-      gearShape.lineTo(p3[0], p3[1]);
-      gearShape.lineTo(p4[0], p4[1]);
-      gearShape.lineTo(pEnd[0], pEnd[1]);
-    }
-    gearShape.closePath();
+    // 1. Exact gear outline (shared kernel, src/engines/gears), scaled to world units.
+    const kernel = generateInvoluteGear({ module, z: N }, Math.max(0.005, module * 0.03));
+    const loop = assembleLoop(kernel.halfProfile, { z: kernel.data.z, tol: Math.max(0.005, module * 0.03) });
+    const gearShape = new THREE.Shape(loop.map((p) => new THREE.Vector2(p.x / 200, p.y / 200)));
 
     // 2. Generate Center Bore Hole + Keyway
     // Keyway parameters (scaled)

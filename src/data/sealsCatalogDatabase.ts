@@ -268,27 +268,30 @@ export const KASTAS_SERIES: Record<string, KastasSeriesInfo> = {
         isoStandard: 'ISO 7425-1',
         features: 'Hidrodinamik basınç tahliye çentikli PTFE manşon, yüksek hız, minimum sürtünme ve hassas servo kontrol.'
     },
+    // Keys 'K01' / 'K03' are kept as saved-design ids only. In the Kastaş seal programme K01 is a
+    // rod packing (chevron set) and K03 a piston packing; the wipers are K05 (PU), K06 and K07
+    // (metal case). Codes, materials and limits below follow that programme table.
     'K01': {
-        code: 'K01',
+        code: 'K05',
         category: 'wiper',
-        name: 'Kastaş K01 (PU Standart Toz Keçesi / Sıyırıcı)',
-        material: 'PU9401 (Poliüretan)',
+        name: 'Kastaş K05 (PU sıyırıcı / toz keçesi)',
+        material: 'PU9501 (Poliüretan)',
         maxPressureBar: 0,
         maxSpeedMs: 1.0,
-        tempMinC: -35,
+        tempMinC: -30,
         tempMaxC: 100,
         isoStandard: 'ISO 6195 Tip A',
         features: 'Mil üzerindeki çamur, toz ve dış ortam pisliğini etkili sıyırır, kapalı yuvalara kolayca takılır.'
     },
     'K03': {
-        code: 'K03',
+        code: 'K07',
         category: 'wiper',
-        name: 'Kastaş K03 (Çift Dudaklı PU Toz Keçesi)',
-        material: 'PU9401 (Poliüretan)',
+        name: 'Kastaş K07 (metal gövdeli sıyırıcı)',
+        material: 'NB9001 (NBR) + metal gövde',
         maxPressureBar: 0,
         maxSpeedMs: 1.0,
-        tempMinC: -35,
-        tempMaxC: 100,
+        tempMinC: -30,
+        tempMaxC: 105,
         isoStandard: 'ISO 6195 Tip B',
         features: 'Dış dudak tozu engellerken iç sıyırıcı dudak rot üzerinde kalan mikro yağ filmini silindir haznesine geri süpürür.'
     }

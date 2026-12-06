@@ -192,8 +192,8 @@ export const HOMEPAGE_CONCEPTS: ConceptDefinition[] = [
   {
     id: 10,
     nameTr: 'AeGiS Holografik Mühendislik Asistanı',
-    nameEn: 'AeGiS Holographic AI Copilot Showroom',
-    tag: 'AUTONOMOUS AI COPILOT · VDI 2230 / ISO',
+    nameEn: 'AeGiS Holographic AI Assistant Showroom',
+    tag: 'AUTONOMOUS AI ASSISTANT · VDI 2230 / ISO',
     subtitleTr: 'Mascot AeGiS parıldayan 3D mekanik montajı sunar ve anında hesaplama yapar',
     subtitleEn: 'AeGiS mascot drone presenting interactive 3D assembly with instant math',
     icon: Bot,
@@ -290,7 +290,7 @@ export function HomeConceptShowcase() {
                 }}
                 className={`group flex items-center gap-2 px-3 py-1.5 rounded-[var(--radius-s)] text-xs font-mono transition-all whitespace-nowrap cursor-pointer ${
                   isSelected
-                    ? 'bg-[var(--cyan)] text-[var(--bg-0)] font-bold shadow-md'
+                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-bold shadow-md'
                     : 'bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-[var(--alu-dim)] hover:text-white'
                 }`}
                 title={language === 'tr' ? c.nameTr : c.nameEn}
@@ -735,7 +735,7 @@ export function HomeConceptShowcase() {
 
             <Link
               href="/calculators"
-              className="w-full flex items-center justify-center gap-2 h-9 px-4 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:bg-[var(--cyan)] text-[var(--bg-0)] font-tech font-bold text-xs tracking-wide transition-all "
+              className="w-full flex items-center justify-center gap-2 h-9 px-4 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:bg-[var(--cyan)] text-[var(--accent-ink)] font-tech font-bold text-xs tracking-wide transition-all "
             >
               <span>{t12(language, 'Launch Engineering Solvers', 'Mühendislik Çözücülerini Başlat')}</span>
               <ArrowRight size={13} />

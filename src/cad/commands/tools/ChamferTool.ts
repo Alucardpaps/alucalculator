@@ -16,6 +16,8 @@ import { polygonVertices } from '../../kernel/shapes';
 import { useCadStore } from '../../store/cadStore';
 import { findEntityAtPoint } from '../../geometry/GeometryUtils';
 import { intersectLineLine, distance, normalize } from '../../kernel/GeometryKernel';
+import { cadPrompt } from '../cadPrompt';
+import { hasBulges } from '../../kernel/polylineArcs';
 
 interface SelectedItem {
     entity: CadEntity;
@@ -47,7 +49,7 @@ export class ChamferTool implements Command {
             if (['RECTANGLE', 'POLYLINE', 'HEXAGON'].includes(single.geometry.type)) {
                 useCadStore.setState({
                     commandState: 'AWAITING_POINT',
-                    commandPrompt: `Chamfer: Click a corner to chamfer (${this.dist1}×${this.dist2}mm), or click [⚡ Tüm Köşeler] / type 'A' for all:`,
+                    commandPrompt: cadPrompt('Chamfer: click a corner to chamfer ({dist1}×{dist2} mm), or click [⚡ All corners] / type \'A\' for all:', { dist1: this.dist1, dist2: this.dist2 }),
                 });
                 return;
             }
@@ -62,7 +64,7 @@ export class ChamferTool implements Command {
 
         useCadStore.setState({
             commandState: 'AWAITING_POINT',
-            commandPrompt: `Select line or corner for chamfer (distances: ${this.dist1}mm, ${this.dist2}mm):`,
+            commandPrompt: cadPrompt('Select line or corner for chamfer (distances: {dist1}mm, {dist2}mm):', { dist1: this.dist1, dist2: this.dist2 }),
         });
     }
 
@@ -71,7 +73,7 @@ export class ChamferTool implements Command {
             this.dist1 = d1;
             this.dist2 = d2 && d2 > 0 ? d2 : d1;
             useCadStore.setState({
-                commandPrompt: `Chamfer distances: ${this.dist1}mm, ${this.dist2}mm. Select entities or corner:`,
+                commandPrompt: cadPrompt('Chamfer distances: {dist1}mm, {dist2}mm. Select entities or corner:', { dist1: this.dist1, dist2: this.dist2 }),
             });
         }
     }
@@ -87,7 +89,7 @@ export class ChamferTool implements Command {
         }
 
         if (!target) {
-            useCadStore.setState({ commandPrompt: 'Select a Rectangle or Polyline to chamfer all corners.' });
+            useCadStore.setState({ commandPrompt: cadPrompt('Select a Rectangle or Polyline to chamfer all corners.') });
             return;
         }
 
@@ -105,7 +107,7 @@ export class ChamferTool implements Command {
         const entity = findEntityAtPoint(point, entities, viewport.zoom);
 
         if (!entity) {
-            useCadStore.setState({ commandPrompt: 'No entity found. Click a corner, line, or shape:' });
+            useCadStore.setState({ commandPrompt: cadPrompt('No entity found. Click a corner, line, or shape:') });
             return;
         }
 
@@ -127,7 +129,7 @@ export class ChamferTool implements Command {
 
         if (entity.geometry.type !== 'LINE') {
             useCadStore.setState({
-                commandPrompt: `Chamfer not supported for ${entity.geometry.type}. Select LINE, RECTANGLE, or POLYLINE:`
+                commandPrompt: cadPrompt('Chamfer not supported for {type}. Select LINE, RECTANGLE, or POLYLINE:', { type: entity.geometry.type })
             });
             return;
         }
@@ -136,7 +138,7 @@ export class ChamferTool implements Command {
 
         if (this.selected.length === 1) {
             useCadStore.setState({
-                commandPrompt: `Select second line (distance: ${this.dist2}mm):`
+                commandPrompt: cadPrompt('Select second line (distance: {dist2}mm):', { dist2: this.dist2 })
             });
         } else if (this.selected.length === 2) {
             this.applyChamfer();
@@ -204,7 +206,7 @@ export class ChamferTool implements Command {
 
         const intersection = intersectLineLine(g1.start, g1.end, g2.start, g2.end, false);
         if (!intersection) {
-            useCadStore.setState({ commandPrompt: 'Lines are parallel. Cannot chamfer.' });
+            useCadStore.setState({ commandPrompt: cadPrompt('Lines are parallel. Cannot chamfer.') });
             this.selected = [];
             return;
         }
@@ -217,7 +219,7 @@ export class ChamferTool implements Command {
         const len2 = distance(intersection, far2);
 
         if (len1 < 0.001 || len2 < 0.001) {
-            useCadStore.setState({ commandPrompt: 'Line length too small to chamfer.' });
+            useCadStore.setState({ commandPrompt: cadPrompt('Line length too small to chamfer.') });
             this.selected = [];
             return;
         }
@@ -261,7 +263,7 @@ export class ChamferTool implements Command {
 
         const label = this.dist1 === this.dist2 ? `${this.dist1}×45°` : `${this.dist1}×${this.dist2}mm`;
         useCadStore.setState({
-            commandPrompt: `Chamfer applied (${label}). Select lines, or ESC:`
+            commandPrompt: cadPrompt('Chamfer applied ({label}). Select lines, or ESC:', { label })
         });
         this.selected = [];
         this.hoveredCandidate = null;
@@ -335,7 +337,7 @@ export class ChamferTool implements Command {
 
         const label = actD1 === actD2 ? `${actD1}×45°` : `${actD1}×${actD2}mm`;
         useCadStore.setState({
-            commandPrompt: `Corner chamfered (${label}). Click next corner, or ESC:`
+            commandPrompt: cadPrompt('Corner chamfered ({label}). Click next corner, or ESC:', { label })
         });
     }
 
@@ -389,7 +391,7 @@ export class ChamferTool implements Command {
 
         const label = actD1 === actD2 ? `${actD1}×45°` : `${actD1}×${actD2}mm`;
         useCadStore.setState({
-            commandPrompt: `All 4 corners chamfered (${label}). Select entities or ESC:`
+            commandPrompt: cadPrompt('All 4 corners chamfered ({label}). Select entities or ESC:', { label })
         });
     }
 
@@ -399,6 +401,7 @@ export class ChamferTool implements Command {
 
     private chamferPolylineCorner(entity: CadEntity, clickPoint: Point, d1: number, d2: number): void {
         if (entity.geometry.type !== 'POLYLINE') return;
+        if (hasBulges(entity.geometry)) { useCadStore.setState({ commandPrompt: cadPrompt('Polyline has arc segments — EXPLODE it (or PEDIT D) before this edit.') }); return; }
         const geom = entity.geometry;
         const verts = geom.vertices;
         if (verts.length < 3) return;
@@ -467,12 +470,13 @@ export class ChamferTool implements Command {
         });
 
         useCadStore.setState({
-            commandPrompt: `Polyline corner chamfered (${actD1}×${actD2}mm). Select entities or ESC:`
+            commandPrompt: cadPrompt('Polyline corner chamfered ({actD1}×{actD2}mm). Select entities or ESC:', { actD1, actD2 })
         });
     }
 
     private chamferAllPolylineCorners(entity: CadEntity, d1: number, d2: number): void {
         if (entity.geometry.type !== 'POLYLINE') return;
+        if (hasBulges(entity.geometry)) { useCadStore.setState({ commandPrompt: cadPrompt('Polyline has arc segments — EXPLODE it (or PEDIT D) before this edit.') }); return; }
         const geom = entity.geometry;
         const verts = geom.vertices;
         if (verts.length < 3) return;
@@ -539,7 +543,7 @@ export class ChamferTool implements Command {
         }
 
         useCadStore.setState({
-            commandPrompt: `All polyline corners chamfered (${d1}×${d2}mm). Select entities or ESC:`
+            commandPrompt: cadPrompt('All polyline corners chamfered ({d1}×{d2}mm). Select entities or ESC:', { d1, d2 })
         });
     }
 
@@ -599,7 +603,7 @@ export class ChamferTool implements Command {
         }
 
         useCadStore.setState({
-            commandPrompt: `Hexagon corner chamfered (${d1}×${d2}mm). Select entities or ESC:`
+            commandPrompt: cadPrompt('Hexagon corner chamfered ({d1}×{d2}mm). Select entities or ESC:', { d1, d2 })
         });
     }
 
@@ -643,7 +647,7 @@ export class ChamferTool implements Command {
         }
 
         useCadStore.setState({
-            commandPrompt: `All ${n} polygon corners chamfered (${d1}×${d2}mm). Select entities or ESC:`
+            commandPrompt: cadPrompt('All {n} polygon corners chamfered ({d1}×{d2}mm). Select entities or ESC:', { n, d1, d2 })
         });
     }
 

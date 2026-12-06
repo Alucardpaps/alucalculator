@@ -2,6 +2,7 @@
 'use client';
 
 import React, { useCallback } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useCadStore } from '../store/cadStore';
 import { distance } from '../kernel/GeometryKernel';
 import { 
@@ -16,6 +17,8 @@ import { Info } from 'lucide-react';
 import { DynamicBlockRegistry } from '../blocks/dynamic/registry';
 import { DynamicBlockPropertiesSection } from './DynamicBlockPropertiesSection';
 import { DynamicBlockConfigurator } from './DynamicBlockConfigurator';
+import { t12 } from '@/locales/t12';
+import { useI18nStore } from '@/store/i18nStore';
 
 const toDeg = (rad: number) => rad * (180 / Math.PI);
 const toRad = (deg: number) => deg * (Math.PI / 180);
@@ -36,7 +39,7 @@ export function PropertiesPanel() {
         updateModifier,
         updateDynamicBlock,
         explodeSelectedEntities
-    } = useCadStore();
+    } = useCadStore(useShallow((s) => ({ entities: s.entities, updateEntity: s.updateEntity, layers: s.layers, removeEntity: s.removeEntity, constraints: s.constraints, addModifier: s.addModifier, removeModifier: s.removeModifier, updateModifier: s.updateModifier, updateDynamicBlock: s.updateDynamicBlock, explodeSelectedEntities: s.explodeSelectedEntities })));
     const [isConfiguratorOpen, setIsConfiguratorOpen] = React.useState(false);
     const selectedEntities = entities.filter(e => e.isSelected);
 
@@ -309,6 +312,7 @@ function BeltCalculator({ geom }: { geom: BeltPulleyGeometry }) {
 // ═══════════════════════════════════════════════════════════════
 
 function GeometryEditor({ entity, updateEntity }: { entity: CadEntity; updateEntity: (id: string, data: any) => void }) {
+    const language = useI18nStore((s) => s.language);
     const geom = entity.geometry;
 
     const update = useCallback((patch: any) => {
@@ -530,7 +534,7 @@ function GeometryEditor({ entity, updateEntity }: { entity: CadEntity; updateEnt
             return (
                 <div className="space-y-2">
                     <div>
-                        <label className="text-[10px] text-gray-500 block mb-1">Not / Metin İçeriği</label>
+                        <label className="text-[10px] text-gray-500 block mb-1">{t12(language, 'Note / text content', 'Not / Metin İçeriği')}</label>
                         <textarea
                             value={(geom as any).content || ''}
                             onChange={e => update({ content: e.target.value })}
@@ -541,8 +545,8 @@ function GeometryEditor({ entity, updateEntity }: { entity: CadEntity; updateEnt
                     <div className="grid grid-cols-2 gap-x-2 gap-y-1.5">
                         <PropInput label="X Konumu" value={(geom as any).position?.x ?? 0} onChange={v => update({ position: { ...((geom as any).position || {}), x: v } })} />
                         <PropInput label="Y Konumu" value={(geom as any).position?.y ?? 0} onChange={v => update({ position: { ...((geom as any).position || {}), y: v } })} />
-                        <PropInput label="Yazı Boyutu" value={(geom as any).fontSize || 14} onChange={v => update({ fontSize: v })} />
-                        <PropInput label="Dönme Açısı°" value={toDeg((geom as any).rotation || 0)} onChange={v => update({ rotation: toRad(v) })} />
+                        <PropInput label={t12(language, 'Text size', 'Yazı Boyutu')} value={(geom as any).fontSize || 14} onChange={v => update({ fontSize: v })} />
+                        <PropInput label={t12(language, 'Rotation angle°', 'Dönme Açısı°')} value={toDeg((geom as any).rotation || 0)} onChange={v => update({ rotation: toRad(v) })} />
                     </div>
                     <div className="flex items-center gap-2 pt-1">
                         <button
@@ -550,14 +554,14 @@ function GeometryEditor({ entity, updateEntity }: { entity: CadEntity; updateEnt
                             onClick={() => update({ bold: !(geom as any).bold })}
                             className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-colors ${(geom as any).bold ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300' : 'bg-white/5 border-white/10 text-gray-400'}`}
                         >
-                            B (Kalın)
+                            {t12(language, 'B (bold)', 'B (Kalın)')}
                         </button>
                         <button
                             type="button"
                             onClick={() => update({ italic: !(geom as any).italic })}
                             className={`px-2 py-0.5 rounded text-[10px] italic border transition-colors ${(geom as any).italic ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300' : 'bg-white/5 border-white/10 text-gray-400'}`}
                         >
-                            I (İtalik)
+                            {t12(language, 'I (italic)', 'I (İtalik)')}
                         </button>
                     </div>
                 </div>
@@ -592,7 +596,7 @@ function GeometryEditor({ entity, updateEntity }: { entity: CadEntity; updateEnt
                     <PropInput label="Eksen 1 (Rx)" value={(geom as any).radiusX || 10} onChange={v => update({ radiusX: v })} />
                     <PropInput label="Eksen 2 (Ry)" value={(geom as any).radiusY || 10} onChange={v => update({ radiusY: v })} />
                     <div className="col-span-2">
-                        <PropInput label="Dönme Açısı°" value={toDeg((geom as any).rotation || 0)} onChange={v => update({ rotation: toRad(v) })} />
+                        <PropInput label={t12(language, 'Rotation angle°', 'Dönme Açısı°')} value={toDeg((geom as any).rotation || 0)} onChange={v => update({ rotation: toRad(v) })} />
                     </div>
                 </div>
             );
@@ -601,11 +605,11 @@ function GeometryEditor({ entity, updateEntity }: { entity: CadEntity; updateEnt
             return (
                 <div className="space-y-2">
                     <div className="flex items-center justify-between text-[11px] text-gray-300">
-                        <span>Kontrol Noktası:</span>
+                        <span>{t12(language, 'Control point:', 'Kontrol Noktası:')}</span>
                         <span className="font-mono text-cyan-400 font-bold">{(geom as any).controlPoints?.length ?? 0} Nokta</span>
                     </div>
                     <div className="flex items-center gap-2">
-                        <label className="text-[10px] text-gray-500 w-16">Kapalı Eğri</label>
+                        <label className="text-[10px] text-gray-500 w-16">{t12(language, 'Closed curve', 'Kapalı Eğri')}</label>
                         <button
                             type="button"
                             onClick={() => update({ closed: !(geom as any).closed })}
@@ -627,14 +631,14 @@ function GeometryEditor({ entity, updateEntity }: { entity: CadEntity; updateEnt
                             onChange={e => update({ pattern: e.target.value })}
                             className="w-full bg-[var(--bg-1)] border border-cyan-900/40 rounded px-2 py-1 text-gray-300 text-[11px]"
                         >
-                            <option value="ANSI31">ANSI31 (45° Çizgili)</option>
+                            <option value="ANSI31">{t12(language, 'ANSI31 (45° hatch)', 'ANSI31 (45° Çizgili)')}</option>
                             <option value="SOLID">Dolu (Solid)</option>
-                            <option value="CROSS">Çapraz (Cross)</option>
+                            <option value="CROSS">{t12(language, 'Cross', 'Çapraz (Cross)')}</option>
                             <option value="HONEYCOMB">Petek (Honeycomb)</option>
                         </select>
                     </div>
                     <div className="flex justify-between text-[10px] text-gray-400">
-                        <span>Sınır Noktaları:</span>
+                        <span>{t12(language, 'Boundary points:', 'Sınır Noktaları:')}</span>
                         <span className="font-mono text-cyan-400">{(geom as any).boundaryVertices?.length ?? 0} Nokta</span>
                     </div>
                 </div>

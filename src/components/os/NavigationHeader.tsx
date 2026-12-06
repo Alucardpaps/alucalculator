@@ -17,6 +17,7 @@ import { useShareUiStore } from '@/share/shareUiStore';
 import { AluCalcLogo, AluWordmark } from '@/components/ui/AluCalcLogo';
 import { ThemePicker, ThemeGrid } from '@/components/settings/ThemePicker';
 import { useAIReady } from '@/lib/ai/aiSettingsStore';
+import { linkPrefetch } from '@/lib/routes/heavyRoutes';
 
 const LANGUAGE_LIST = [
   { id: 'en', native: 'English' },
@@ -128,7 +129,7 @@ export function NavigationHeader() {
           {primary.map(({ href, label, icon: Icon, badge }, i) => (
             <Link
               key={href}
-              href={href}
+              href={href} prefetch={linkPrefetch(href)}
               aria-current={isActive(href) ? 'page' : undefined}
               className={`${navLink} ${i >= 3 ? 'hidden lg:inline-flex' : 'inline-flex'} ${
                 isActive(href) ? 'bg-[var(--active)] text-[var(--ink)]' : 'text-[var(--alu-dim)] hover:bg-[var(--hover)] hover:text-[var(--ink)]'
@@ -153,12 +154,12 @@ export function NavigationHeader() {
             {more.open && (
               <div className={`${menuPanel} left-0 right-auto w-64`}>
                 {primary.slice(3).map(({ href, label, icon: Icon }) => (
-                  <Link key={href} href={href} onClick={() => more.setOpen(false)} className={`${menuItem} lg:hidden`}>
+                  <Link key={href} href={href} prefetch={linkPrefetch(href)} onClick={() => more.setOpen(false)} className={`${menuItem} lg:hidden`}>
                     <Icon size={15} /> {label}
                   </Link>
                 ))}
                 {secondary.map(({ href, label, icon: Icon }) => (
-                  <Link key={href} href={href} onClick={() => more.setOpen(false)} className={menuItem}>
+                  <Link key={href} href={href} prefetch={linkPrefetch(href)} onClick={() => more.setOpen(false)} className={menuItem}>
                     <Icon size={15} /> {label}
                   </Link>
                 ))}
@@ -348,7 +349,7 @@ export function NavigationHeader() {
             {[...primary, ...secondary].map(({ href, label, icon: Icon }) => (
               <Link
                 key={href}
-                href={href}
+                href={href} prefetch={linkPrefetch(href)}
                 onClick={() => setMobileOpen(false)}
                 className={`flex items-center gap-2 rounded-[var(--radius-m)] border p-3 text-sm ${
                   isActive(href)

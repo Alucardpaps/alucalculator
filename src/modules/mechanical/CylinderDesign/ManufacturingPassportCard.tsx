@@ -80,7 +80,7 @@ export function ManufacturingPassportCard({
                         <span className="font-bold text-[var(--cyan)]">
                             1. {t12(language, 'Bore & Piston Guiding Fit', 'Honlu Boru & Piston Yataklama Geçmesi')}
                         </span>
-                        <span className="text-[10px] text-white font-bold bg-[var(--bg-2)] px-1.5 py-0.5 rounded border border-[var(--line)]">
+                        <span className="text-[10px] text-[var(--ink)] font-bold bg-[var(--bg-2)] px-1.5 py-0.5 rounded border border-[var(--line)]">
                             Ø{boreD} H8 / h8
                         </span>
                     </div>
@@ -88,11 +88,11 @@ export function ManufacturingPassportCard({
                     <div className="space-y-1.5 text-xs">
                         <div className="flex justify-between text-[11px]">
                             <span className="text-[var(--alu-dim)]">{t12(language, 'Honed Tube Tolerance:', 'Honlanmış Boru Toleransı:')}</span>
-                            <span className="text-white font-bold">Ø{boreD} H8 (+0.0{boreDevUpperUm} / 0 mm)</span>
+                            <span className="text-[var(--ink)] font-bold">Ø{boreD} H8 (+0.0{boreDevUpperUm} / 0 mm)</span>
                         </div>
                         <div className="flex justify-between text-[11px]">
                             <span className="text-[var(--alu-dim)]">{t12(language, 'Piston Body Tolerance:', 'Piston Gövdesi Toleransı:')}</span>
-                            <span className="text-white font-bold">Ø{boreD} h8 (0 / -0.0{boreDevUpperUm} mm)</span>
+                            <span className="text-[var(--ink)] font-bold">Ø{boreD} h8 (0 / -0.0{boreDevUpperUm} mm)</span>
                         </div>
 
                         {/* Graphic Tolerance Zone Bar */}
@@ -132,7 +132,7 @@ export function ManufacturingPassportCard({
                         <span className="font-bold text-[var(--std)]">
                             2. {t12(language, 'Rod & Gland Bushing Fit', 'Mil & Boğaz Kılavuz Yataklama Geçmesi')}
                         </span>
-                        <span className="text-[10px] text-white font-bold bg-[var(--bg-2)] px-1.5 py-0.5 rounded border border-[var(--line)]">
+                        <span className="text-[10px] text-[var(--ink)] font-bold bg-[var(--bg-2)] px-1.5 py-0.5 rounded border border-[var(--line)]">
                             Ø{rodD} f7 / H9
                         </span>
                     </div>
@@ -140,11 +140,11 @@ export function ManufacturingPassportCard({
                     <div className="space-y-1.5 text-xs">
                         <div className="flex justify-between text-[11px]">
                             <span className="text-[var(--alu-dim)]">{t12(language, 'Chrome Plated Rod Tolerance:', 'Krom Kaplı Mil Toleransı:')}</span>
-                            <span className="text-white font-bold">Ø{rodD} f7 ({rodDevUpperUm} / {rodDevLowerUm} µm)</span>
+                            <span className="text-[var(--ink)] font-bold">Ø{rodD} f7 ({rodDevUpperUm} / {rodDevLowerUm} µm)</span>
                         </div>
                         <div className="flex justify-between text-[11px]">
                             <span className="text-[var(--alu-dim)]">{t12(language, 'Gland Bushing Tolerance:', 'Boğaz Kılavuz Burcu:')}</span>
-                            <span className="text-white font-bold">Ø{rodD} H9 (+{glandDevUpperUm} / 0 µm)</span>
+                            <span className="text-[var(--ink)] font-bold">Ø{rodD} H9 (+{glandDevUpperUm} / 0 µm)</span>
                         </div>
 
                         {/* Graphic Tolerance Zone Bar */}
@@ -192,7 +192,7 @@ export function ManufacturingPassportCard({
                     <div className="space-y-1.5 text-[11px]">
                         <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                             <span className="text-[var(--alu-dim)]">{t12(language, 'Honed Tube ID (Honed ID):', 'Honlu Boru İç Yüzeyi (Honed ID):')}</span>
-                            <span className="text-white font-bold">Ra ≤ 0.40 µm · Rz ≤ 1.60 µm</span>
+                            <span className="text-[var(--ink)] font-bold">Ra ≤ 0.40 µm · Rz ≤ 1.60 µm</span>
                         </div>
                         <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                             <span className="text-[var(--alu-dim)]">{t12(language, 'Chrome Plating Thickness & Hardness:', 'Krom Kaplama Kalınlığı & Sertlik:')}</span>
@@ -200,7 +200,7 @@ export function ManufacturingPassportCard({
                         </div>
                         <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                             <span className="text-[var(--alu-dim)]">{t12(language, 'Chrome Rod Roughness:', 'Kromlu Mil Pürüzlülüğü:')}</span>
-                            <span className="text-white font-bold">Ra ≤ 0.20 µm · Rz ≤ 1.00 µm</span>
+                            <span className="text-[var(--ink)] font-bold">Ra ≤ 0.20 µm · Rz ≤ 1.00 µm</span>
                         </div>
                         <div className="flex justify-between py-0.5">
                             <span className="text-[var(--alu-dim)]">{t12(language, 'Corrosion Test (ISO 9227 NSS):', 'Korozyon Testi (ISO 9227 NSS):')}</span>
@@ -224,11 +224,11 @@ export function ManufacturingPassportCard({
                         </div>
                         <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                             <span className="text-[var(--alu-dim)]">{t12(language, 'External Leakage Criterion:', 'Dış Sızıntı Kriteri (External Leakage):')}</span>
-                            <span className="text-white font-bold">0 {t12(language, 'drops (Zero sweating / Class A)', 'damla (Sıfır terleme / Seviye A)')}</span>
+                            <span className="text-[var(--ink)] font-bold">0 {t12(language, 'drops (Zero sweating / Class A)', 'damla (Sıfır terleme / Seviye A)')}</span>
                         </div>
                         <div className="flex justify-between py-0.5 border-b border-[var(--line)]">
                             <span className="text-[var(--alu-dim)]">{t12(language, 'Internal Bypass Leakage Limit:', 'Piston İç Kaçak Limiti (Internal Bypass):')}</span>
-                            <span className="text-white font-bold">&lt; 0.5 cm³/dk (160 bar test)</span>
+                            <span className="text-[var(--ink)] font-bold">&lt; 0.5 cm³/dk (160 bar test)</span>
                         </div>
                         <div className="flex justify-between py-0.5">
                             <span className="text-[var(--alu-dim)]">{t12(language, 'Breakaway Starting Pressure:', 'Kopma / İlk Hareket Basıncı (Breakaway):')}</span>

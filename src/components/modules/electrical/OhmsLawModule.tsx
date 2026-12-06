@@ -308,7 +308,7 @@ function StatusItem({ icon, label, value }: any) {
         <div className="flex items-center gap-2">
             <span className="text-slate-500">{icon}</span>
             <div>
-                <div className="text-[8px] text-slate-600 font-black uppercase tracking-tighter leading-none">{label}</div>
+                <div className="text-[9px] text-slate-600 font-black uppercase tracking-tighter leading-none">{label}</div>
                 <div className="text-[10px] text-slate-400 font-bold tracking-tight">{value}</div>
             </div>
         </div>

@@ -57,7 +57,7 @@ export const DYN_ALUMINUM_PROFILE: DynamicBlockDef = {
     category: 'Structural',
     subcategory: 'Aluminum Profiles',
     subcategoryTr: 'Alüminyum Yapısal Profiller',
-    description: 'AutoCAD-grade dynamic aluminum extruded I-Beam, H-Beam, and T-Bar profiles with exact section geometry, stretch length, and Eurocode 9 inertia metrics.',
+    description: 'Professional-grade dynamic aluminum extruded I-Beam, H-Beam, and T-Bar profiles with exact section geometry, stretch length, and Eurocode 9 inertia metrics.',
     descriptionTr: 'EN 755 ve DIN 1748 normunda alüminyum I, H ve T yapısal profiller; kesit detayları, boyuna esnetme ve canlı Eurocode 9 sehim hesabı.',
     icon: '🏗️',
     calculatorRoute: '/calculators/beam-deflection/',

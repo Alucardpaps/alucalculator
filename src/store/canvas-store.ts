@@ -38,7 +38,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
             id: 'node-2',
             type: 'aiNode',
             position: { x: 500, y: 100 },
-            data: { title: 'AI CO-PILOT' }
+            data: { title: 'AeGiS AI' }
         },
         {
             id: 'node-3',

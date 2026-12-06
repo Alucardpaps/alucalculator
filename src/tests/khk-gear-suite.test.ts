@@ -136,6 +136,65 @@ describe('KHK Gear Suite Engine (KHK Reference Section 4 / ISO / DIN / JIS)', ()
             // Pinion tip diameter: da1 = 60 + 2 * 4.035 * cos(26.565 deg) = 67.218 mm
             expect(result.da1).toBeCloseTo(60 + 2 * 4.035 * Math.cos(26.565 * Math.PI / 180), 2);
         });
+
+        // Reference: KHK Technical Reference, "Calculation of Gear Dimensions", Table 4.16 worked
+        // example (straight Gleason, m 3, z 20/40, Σ 90°, b 22).
+        it('matches the KHK Table 4.16 worked example to the published decimals', () => {
+            const r = calculateKhkBevelGear({ module: 3, pinionTeeth: 20, gearTeeth: 40, system: 'gleason', faceWidthMm: 22 });
+            expect(r.coneDistanceRe).toBeCloseTo(67.08204, 4);
+            expect(r.hf1).toBeCloseTo(2.529, 3);
+            expect(r.hf2).toBeCloseTo(4.599, 3);
+            expect(r.thetaF1Deg).toBeCloseTo(2.15903, 4);
+            expect(r.thetaF2Deg).toBeCloseTo(3.92194, 4);
+            // Gleason: θa1 = θf2, θa2 = θf1
+            expect(r.thetaA1Deg).toBeCloseTo(3.92194, 4);
+            expect(r.thetaA2Deg).toBeCloseTo(2.15903, 4);
+            expect(r.deltaA1Deg).toBeCloseTo(30.48699, 4);
+            expect(r.deltaA2Deg).toBeCloseTo(65.59398, 4);
+            expect(r.deltaF1Deg).toBeCloseTo(24.40602, 4);
+            expect(r.deltaF2Deg).toBeCloseTo(59.51301, 4);
+            expect(r.da1).toBeCloseTo(67.2180, 3);
+            expect(r.da2).toBeCloseTo(121.7575, 3);
+            expect(r.pitchApexToCrown1).toBeCloseTo(58.1955, 3);
+            expect(r.pitchApexToCrown2).toBeCloseTo(28.2425, 3);
+            expect(r.axialFaceLengthXb1!).toBeCloseTo(19.0029, 3);
+            expect(r.axialFaceLengthXb2!).toBeCloseTo(9.0969, 3);
+            expect(r.innerTipDiameter1!).toBeCloseTo(44.8425, 3);
+            expect(r.innerTipDiameter2!).toBeCloseTo(81.6609, 3);
+            expect(r.metadata.tier).toBe('Scientific');
+        });
+
+        // Reference: KHK Table 4.20 worked example (Gleason spiral bevel, m 3, z 20/40, βm 35°, b 20).
+        it('matches the KHK Table 4.20 spiral bevel worked example', () => {
+            const r = calculateKhkBevelGear({ module: 3, pinionTeeth: 20, gearTeeth: 40, spiralAngleDeg: 35, system: 'gleason', faceWidthMm: 20 });
+            expect(r.ha1).toBeCloseTo(3.4275, 4);
+            expect(r.ha2).toBeCloseTo(1.6725, 4);
+            expect(r.hf1).toBeCloseTo(2.2365, 4);
+            expect(r.hf2).toBeCloseTo(3.9915, 4);
+            expect(r.thetaF1Deg).toBeCloseTo(1.90952, 4);
+            expect(r.thetaF2Deg).toBeCloseTo(3.40519, 4);
+            expect(r.thetaA1Deg).toBeCloseTo(3.40519, 4);
+            expect(r.deltaA1Deg).toBeCloseTo(29.97024, 4);
+            expect(r.deltaA2Deg).toBeCloseTo(65.34447, 4);
+            expect(r.da1).toBeCloseTo(66.1313, 3);
+            expect(r.da2).toBeCloseTo(121.4959, 3);
+            expect(r.pitchApexToCrown1).toBeCloseTo(58.4672, 3);
+            expect(r.pitchApexToCrown2).toBeCloseTo(28.5041, 3);
+            expect(r.axialFaceLengthXb1!).toBeCloseTo(17.3565, 3);
+            expect(r.axialFaceLengthXb2!).toBeCloseTo(8.3479, 3);
+            expect(r.innerTipDiameter1!).toBeCloseTo(46.1140, 3);
+            expect(r.innerTipDiameter2!).toBeCloseTo(85.1224, 3);
+        });
+
+        it('uses the equivalent ratio z2·cosδ1/(z1·cosδ2) for Σ ≠ 90° (reduces to u² at 90°)', () => {
+            const r90 = calculateKhkBevelGear({ module: 3, pinionTeeth: 20, gearTeeth: 40, shaftAngleDeg: 90 });
+            const r60 = calculateKhkBevelGear({ module: 3, pinionTeeth: 20, gearTeeth: 40, shaftAngleDeg: 60 });
+            expect(r90.ha2).toBeCloseTo(3 * (0.54 + 0.46 / 4), 6);
+            const d1 = (r60.delta1Deg * Math.PI) / 180, d2 = (r60.delta2Deg * Math.PI) / 180;
+            const eq = (40 * Math.cos(d1)) / (20 * Math.cos(d2));
+            expect(r60.ha2).toBeCloseTo(3 * (0.54 + 0.46 / eq), 6);
+            expect(r60.ha1 + r60.ha2).toBeCloseTo(6, 6);
+        });
     });
 
     describe('4. KHK Cylindrical Worm Gear Pair (Table 4.22 / DIN 3975)', () => {
@@ -159,16 +218,31 @@ describe('KHK Gear Suite Engine (KHK Reference Section 4 / ISO / DIN / JIS)', ()
             expect(result.centerDistance).toBeCloseTo(100.0, 4);
             // Lead angle gamma = arctan(z1 / q) = arctan(2 / 10) = 11.3099 deg
             expect(result.leadAngleGammaDeg).toBeCloseTo(11.31, 2);
-            // Worm tip da1 = 40 + 2 * 4 = 48 mm, df1 = 40 - 2.4 * 4 = 30.4 mm
+            // Worm tip da1 = 40 + 2 * 4 = 48 mm, df1 = da1 - 2h = 48 - 2 * 9 = 30 mm (h = 2.25 mx)
             expect(result.da1).toBeCloseTo(48.0, 4);
-            expect(result.df1).toBeCloseTo(30.4, 4);
-            // Wheel throat da2 = 160 + 8 = 168 mm
+            expect(result.df1).toBeCloseTo(30.0, 4);
+            // Wheel throat dt = 160 + 8 = 168 mm, root = dt - 2h = 150 mm
             expect(result.da2).toBeCloseTo(168.0, 4);
-            // Throat curvature radius: ri = a - da1/2 = 100 - 24 = 76 mm
-            expect(result.throatRadiusRi).toBeCloseTo(76.0, 4);
+            expect(result.df2).toBeCloseTo(150.0, 4);
+            // Throat radius ri = d1/2 - mx = 20 - 4 = 16 mm
+            expect(result.throatRadiusRi).toBeCloseTo(16.0, 4);
             // High efficiency with 2-start worm
             expect(result.meshEfficiencyEta).toBeGreaterThan(75);
             expect(result.isSelfLocking).toBe(false);
+        });
+
+        // Reference: KHK Table 4.23 worked example (axial module mx 3, z1 2, z2 30, d1 44).
+        it('matches the KHK Table 4.23 worm pair worked example', () => {
+            const r = calculateKhkWormGear({ axialModule: 3, wormStarts: 2, wheelTeeth: 30, wormPitchDiameterMm: 44 });
+            expect(r.centerDistance).toBeCloseTo(67, 6);
+            expect(r.leadAngleGammaDeg).toBeCloseTo(7.76517, 4);
+            expect(r.da1).toBeCloseTo(50, 6);
+            expect(r.da2).toBeCloseTo(96, 6); // throat dt
+            expect(r.de2).toBeCloseTo(99, 6); // outside diameter
+            expect(r.throatRadiusRi).toBeCloseTo(19, 6);
+            expect(r.df1).toBeCloseTo(36.5, 6);
+            expect(r.df2).toBeCloseTo(82.5, 6);
+            expect(r.metadata.tier).toBe('Scientific');
         });
 
         it('identifies self-locking condition on single-start worm with low lead angle', () => {

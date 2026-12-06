@@ -139,7 +139,7 @@ export function LiveSandbox() {
             type="button"
             onClick={() => setActiveTab('bolt')}
             className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all active:scale-95 ${
-              activeTab === 'bolt' ? 'bg-[var(--std)] text-black shadow-md shadow-[#6b9fff]/30' : 'text-slate-400 hover:text-white'
+              activeTab === 'bolt' ? 'bg-[var(--std)] text-black shadow-md' : 'text-slate-400 hover:text-white'
             }`}
           >
             {s.tabBolt}
@@ -148,7 +148,7 @@ export function LiveSandbox() {
             type="button"
             onClick={() => setActiveTab('alloy')}
             className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all active:scale-95 ${
-              activeTab === 'alloy' ? 'bg-[var(--std)] text-black shadow-md shadow-[#6b9fff]/30' : 'text-slate-400 hover:text-white'
+              activeTab === 'alloy' ? 'bg-[var(--std)] text-black shadow-md' : 'text-slate-400 hover:text-white'
             }`}
           >
             {s.tabAlloy}
@@ -157,7 +157,7 @@ export function LiveSandbox() {
             type="button"
             onClick={() => setActiveTab('beam')}
             className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all active:scale-95 ${
-              activeTab === 'beam' ? 'bg-[var(--std)] text-black shadow-md shadow-[#6b9fff]/30' : 'text-slate-400 hover:text-white'
+              activeTab === 'beam' ? 'bg-[var(--std)] text-black shadow-md' : 'text-slate-400 hover:text-white'
             }`}
           >
             {s.tabBeam}
@@ -258,7 +258,7 @@ export function LiveSandbox() {
 
             <Link
               href="/bolt-torque/"
-              className="w-full py-2.5 sm:py-2.5 rounded-xl bg-gradient-to-r from-[var(--std)] to-[var(--std)] text-black font-black text-xs flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-[0.98] transition-all shadow-md shadow-[#6b9fff]/20"
+              className="w-full py-2.5 sm:py-2.5 rounded-xl bg-gradient-to-r from-[var(--std)] to-[var(--std)] text-black font-black text-xs flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-[0.98] transition-all shadow-md"
             >
               <span>{s.openSolver}</span>
               <ArrowRight size={14} />

@@ -1,6 +1,14 @@
 
 import type { CalculatorSchemaV2 } from '@/types/calculator-schema-v2';
 import { createValidatedValue } from '@/types/engineering';
+import { buildEngineMetadata } from '@/lib/calculations/engineTrace';
+
+/*
+ * Scientific tier — exact geometry: m = ρ·A·L with A from thin-rectangle composition (sharp corners;
+ * rolled sections with root radii differ from EN 10365 tabulated masses by a few per cent).
+ * Densities: steel 7850 kg/m³ (EN 1993-1-1 §3.2.6), aluminium 2700 kg/m³ (EN 1999-1-1 §3.2.5),
+ * austenitic stainless 1.4301 7900 kg/m³ (EN 10088-1 Annex).
+ */
 import { generateProfileSVG, ProfileDimensions, ProfileType } from '@/lib/visualizers/profile-engine';
 
 const profileWeightSchema: CalculatorSchemaV2 = {
@@ -13,7 +21,7 @@ const profileWeightSchema: CalculatorSchemaV2 = {
         author: 'AluCAD Engineering',
         lastUpdated: '2026-02-10',
         tags: ['weight', 'cost', 'profile', 'materials'],
-        verifiedStandards: [],
+        verifiedStandards: ['EN 1993-1-1 §3.2.6 (ρ steel)', 'EN 1999-1-1 §3.2.5 (ρ aluminium)', 'EN 10088-1 (ρ stainless)'],
     },
 
     inputs: [
@@ -204,9 +212,19 @@ const profileWeightSchema: CalculatorSchemaV2 = {
                 volume: createValidatedValue(Volume_mm3, 'mm3', 'derived'),
                 totalCost: createValidatedValue(Cost, '-', 'derived')
             },
-            verified: true,
-            warnings: [],
-            timestamp: Date.now()
+            verified: Area > 0,
+            warnings: Area > 0 ? [] : [{ field: 'area', message: 'Thicknesses do not fit the outer dimensions — area is zero or negative.', severity: 'critical' as const }],
+            timestamp: Date.now(),
+            metadata: buildEngineMetadata({
+                moduleName: 'profile-weight',
+                engineVersion: '2.1.0',
+                tier: 'Scientific',
+                standardReference: 'EN 1993-1-1 §3.2.6, EN 1999-1-1 §3.2.5, EN 10088-1 (densities); exact sharp-corner geometry',
+                methodologyCitation: 'm = ρ·A·L, A from thin-rectangle composition without root radii',
+                assumptions: ['sharp corners (no root/toe radii)', 'nominal density'],
+                input: { matType, rho, typeVal, h, b, t1, t2, L, costRate },
+                result: { Area, Volume_mm3, Weight_kg, Cost },
+            })
         };
     },
 
@@ -316,8 +334,15 @@ const profileWeightSchema: CalculatorSchemaV2 = {
     },
 
     documentation: {
-        assumptions: [],
-        standards: [],
+        assumptions: [
+            { id: 'sharp', text: 'Sharp corners — root and toe radii of rolled sections are ignored (a few % vs EN 10365 tables).', impact: 'low' },
+            { id: 'rho', text: 'Nominal densities: steel 7850, aluminium 2700, stainless 7900 kg/m³.', impact: 'low', source: 'EN 1993-1-1 §3.2.6 / EN 1999-1-1 §3.2.5 / EN 10088-1' }
+        ],
+        standards: [
+            { code: 'EN 1993-1-1', section: '§3.2.6', title: 'Steel density 7850 kg/m³' },
+            { code: 'EN 1999-1-1', section: '§3.2.5', title: 'Aluminium density 2700 kg/m³' },
+            { code: 'EN 10088-1', title: 'Stainless steels — physical properties' }
+        ],
         formulaLatex: 'W = A \\cdot L \\cdot \\rho'
     },
 

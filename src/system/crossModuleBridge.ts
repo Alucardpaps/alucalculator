@@ -1,3 +1,4 @@
+import { taperAngleLabels } from '@/lib/fastener/taperAngle';
 /**
  * AluCAD OS — Comprehensive Cross-Module Intelligence Bridge
  * 
@@ -12,7 +13,8 @@
 
 import { useAssemblyStore } from '@/lib/store/assemblyStore';
 import { useOSStore } from '@/store/osStore';
-import { useDesignStore, type DesignPart, type SubAssembly } from '@/design-studio/designStore';
+import { useDesignStore, customCADGeometries, type DesignPart, type SubAssembly } from '@/design-studio/designStore';
+import { buildClevisForkSolid, buildPistonSolid, buildRodSolid, rodInputFromCylinder, rodJournalDia } from './cylinderSolids';
 import { useCadStore } from '@/cad/store/cadStore';
 import { CadEntity, Point, createLineEntity, createCircleEntity, createGearEntity, createPolylineEntity } from '@/cad/kernel/types';
 import { ISO_METRIC_HOLES } from '@/design-studio/holeStandards';
@@ -25,6 +27,7 @@ import { pointsToProfileLoop, circleLoop } from '@/cad/geometry/profileLoop';
 import { calculateInvoluteGearSpecs } from '@/engines/math/gear-involute-factory';
 import { calculateSprocketSpecs, getStandardRollerDiameter } from '@/engines/math/sprocket-geometry-factory';
 import { calculatePulleySpecs } from '@/engines/math/pulley-geometry-factory';
+import { generateTimingPulley, type PulleyProfileId } from '@/engines/gears';
 import { computeThreadProfile } from '@/lib/fastener/threadProfiles';
 import { getFastenerGeometry } from '@/data/boltNutStandards';
 import { getFastenerStandardSpecs } from '@/lib/fastener/sharedEngine';
@@ -32,6 +35,8 @@ import { DynamicBlockRegistry } from '@/cad/blocks/dynamic/registry';
 import { DynamicBlockEngine } from '@/cad/blocks/dynamic/DynamicBlockEngine';
 import { useFlowStore } from '@/store/flowStore';
 import { BLOCK_ENGINEERING_MESH } from './blockEngineeringMesh';
+import { portBAxialPos, portPassageDia } from '@/data/mechanical/cylinderPorts';
+import { SLYDRING_PISTON, SLYDRING_ROD, dasCompactFor, glydRingFor, slydringClearance, slydringFor, stepsealFor } from '@/data/mechanical/sealHousings';
 import type { Part2D, Polygon as NestingPolygon } from '@/types/nesting2d.types';
 import { buildPartHierarchy } from '@/cam/core/hierarchy';
 import { computeSignedArea, computeBoundingBox, isPolygonClockwise } from '@/cam/core/geometry';
@@ -198,6 +203,10 @@ export interface GearTransferItem {
   isInternal?: boolean;
   gearType?: 'external' | 'internal' | 'planetary_stage' | 'hybrid';
   ringOuterDia?: number;
+  /** Ring gear mounting holes: pitch circle diameter, count, hole diameter (mm). */
+  boltPcd?: number;
+  boltCount?: number;
+  boltDiameter?: number;
   material?: string;
   shaftId?: number;
   isCoaxial?: boolean;
@@ -890,6 +899,9 @@ export class CrossModuleBridge {
           isInternal,
           gearType: isInternal ? 'internal' : 'external',
           ringOuterDia: isInternal ? d_ring : undefined,
+          boltPcd: isInternal ? g.boltPcd : undefined,
+          boltCount: isInternal ? g.boltCount : undefined,
+          boltDiameter: isInternal ? g.boltDiameter : undefined,
           pitchDiameter: d_p,
           tipDiameter: d_a,
           rootDiameter: d_f,
@@ -1197,6 +1209,8 @@ export class CrossModuleBridge {
     flangeThicknessMm?: number;
     footOffsetMm?: number;
     pistonSealType?: 'K16' | 'K21' | 'K40';
+    /** Pneumatic cylinder: hydraulic housing tables do not apply, seals are drawn schematic and named so. */
+    pneumatic?: boolean;
     rodSealType?: 'K33' | 'K35';
     wiperType?: 'K01' | 'K03';
     hasCushioningFront?: boolean;
@@ -1236,6 +1250,10 @@ export class CrossModuleBridge {
     const portHoleDia = Number(params.portInnerDiaMm || Math.max(10, Math.round(boreD * 0.16)));
     const portBossDia = portHoleDia + 16;
     const portBossH = 14;
+    // Drilled oil passages (shared layout with the 2D section and the part sheets): port A on the rear cap
+    // centre, port B near the inner face of the front head, ahead of the rod seal.
+    const passDia = portPassageDia(boreD, rodD, params.portInnerDiaMm);
+    const portBZ = tubeLen + portBAxialPos(glandLen, passDia);
     const portLabel = params.portSize || 'G 1/2"';
 
     // Sub-Assembly tree hierarchy
@@ -1261,7 +1279,7 @@ export class CrossModuleBridge {
     parts.push({
       id: `cyl-tube-${stamp}`,
       kind: 'tube',
-      name: `Honlanmış Boru (Honed Tube Ø${tubeOD}/Ø${boreD} L=${tubeLen} - 270° Kesit Görünümü)`,
+      name: `Honlanmış Boru (Honed Tube Ø${tubeOD}/Ø${boreD} L=${tubeLen})`,
       color: '#2a3c54',
       visible: true,
       locked: false,
@@ -1276,7 +1294,6 @@ export class CrossModuleBridge {
         length: tubeLen,
         radius: tubeOD / 2,
         height: tubeLen,
-        cutaway: 'quarter',
       },
       manufacturingFormulas: [
         { label: 'İç Çap (Bore)', formula: 'D', result: `Ø${boreD} mm (H8)`, standard: 'ISO 3320 / ISO 286' },
@@ -1285,32 +1302,8 @@ export class CrossModuleBridge {
       ],
       manufacturingNotes: [
         `Seamless cold drawn steel tube E355/St52-BK+S honed to Ra <= 0.20 um per ISO 3320.`,
-        `Exported with 270° inspection window so internal piston seal grooves and Kastaş wear rings are visible.`
+        `One hollow solid (ID Ø${boreD} H8, wall ${tubeWallT.toFixed(1)} mm). To see the piston and seals use the studio section tool, not a split body.`
       ],
-      designStandard: 'ISO 6020-2 / DIN 2413',
-    });
-
-    // 1b. Complementary 90° Tube Closure Shell (Toggleable via eye icon in tree)
-    parts.push({
-      id: `cyl-tube-cover-${stamp}`,
-      kind: 'tube',
-      name: `Silindir Borusu Kesit Kapağı (Tube Cutaway Closure Shell 90° - Aç/Kapat)`,
-      color: '#2a3c54',
-      visible: false, // Hidden by default for clear inspection, can be made visible in 1 click
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyBarrel,
-      position: { x: 0, y: 0, z: tubeLen / 2 },
-      rotation: { x: 0, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: {
-        diameter: tubeOD,
-        wall: tubeWallT,
-        length: tubeLen,
-        radius: tubeOD / 2,
-        height: tubeLen,
-        cutaway: 'cover',
-      },
       designStandard: 'ISO 6020-2 / DIN 2413',
     });
 
@@ -1525,24 +1518,46 @@ export class CrossModuleBridge {
     // Piston Z coordinates and groove dimensions
     const zPistonStart = 15;
     const pSealType = params.pistonSealType || 'K16';
-    let sealGrooveW = 14;
-    let sealRootDia = Math.max(rodD + 10, boreD - 12);
-
-    if (pSealType === 'K21') {
-      sealGrooveW = 10;
-      sealRootDia = Math.max(rodD + 8, boreD - 10);
-    } else if (pSealType === 'K40') {
-      sealGrooveW = 6.5;
-      sealRootDia = Math.max(rodD + 8, boreD - 10);
+    // Groove sizes 1:1 from the maker housing tables (same source as the 2D section and part sheets):
+    //   K16 → D-A-S compact set type A (B+S Table XLIII, ISO 6547 bores): seal groove d1 between two steps d2, piston OD d3
+    //   K40 → Glyd Ring (Trelleborg Table 100, ISO 7425-1) between two Slydring guides (ISO 10766), land gap per Slydring table
+    //   K21 → no housing table: previous schematic sizes, named as such
+    let sealGrooveW = 10;
+    let sealRootDia = Math.max(rodD + 8, boreD - 10);
+    let guideW = 9.0;
+    let guideRootDia = Math.max(rodD + 6, boreD - 6);
+    let guideOD = boreD - 0.2;
+    let landDia = boreD - 0.6;
+    let midLandW = 7.0;
+    const isPneu = params.pneumatic === true;
+    let pistonHousingSource = isPneu
+      ? 'schematic: pneumatic seals follow the cylinder maker, no housing table here'
+      : 'schematic (no housing table for this seal type)';
+    const das = !isPneu && pSealType === 'K16' ? dasCompactFor(boreD) : undefined;
+    const glyd = !isPneu && pSealType === 'K40' ? glydRingFor(boreD) : undefined;
+    const pGuide = slydringFor(SLYDRING_PISTON, boreD);
+    if (das) {
+      sealGrooveW = Number((das.L1 - 2 * das.L2).toFixed(2));
+      sealRootDia = das.d1;
+      guideW = das.L2;
+      guideRootDia = das.d2;
+      guideOD = boreD;
+      landDia = das.d3;
+      midLandW = 0;
+      pistonHousingSource = `D-A-S type A, B+S Table XLIII (ISO 6547)${das.d3Misprint ? ' — d3 misprinted in the catalogue, not verified' : ''}`;
+    } else if (glyd && pGuide) {
+      const clr = slydringClearance(boreD);
+      sealGrooveW = glyd.width;
+      sealRootDia = Number((boreD - glyd.offset).toFixed(2));
+      guideW = pGuide.width;
+      guideRootDia = Number((boreD - pGuide.offset).toFixed(2));
+      guideOD = boreD;
+      landDia = Number((boreD - 2 * (clr?.min ?? 0.3)).toFixed(2));
+      midLandW = Math.max(3, Math.round(0.04 * boreD));
+      pistonHousingSource = `Glyd Ring Table 100 (ISO 7425-1) + Slydring ${pGuide.series} (ISO 10766)`;
     }
 
-    const guideW = 9.0;
-    const guideRootDia = Math.max(rodD + 6, boreD - 6);
-    const guideOD = boreD - 0.2;
-    const landDia = boreD - 0.6; // Bearing clearance diameter (ISO 7425 land)
-
     // Segment widths along piston length
-    const midLandW = 7.0;
     const remainingW = Math.max(12, pistonLen - (guideW * 2 + sealGrooveW + midLandW * 2));
     const rearLandW = Math.round(remainingW / 2);
     const frontLandW = remainingW - rearLandW;
@@ -1556,147 +1571,52 @@ export class CrossModuleBridge {
     const zFrontGuide = zPistonStart + rearLandW + guideW + midLandW * 2 + sealGrooveW + guideW / 2;
     const zFrontLand = zPistonStart + pistonLen - frontLandW / 2;
 
-    // 4. Physical Stepped Piston Body with CNC Grooves (Coaxial Z)
-    // 4a. Rear Land Collar
-    parts.push({
-      id: `cyl-piston-land-rear-${stamp}`,
-      kind: 'cylinder',
-      name: `Piston Arka Faturası (Piston Rear Land Ø${landDia.toFixed(1)} L=${rearLandW})`,
-      color: '#0284c7',
-      visible: true,
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyPistonRod,
-      position: { x: 0, y: 0, z: zRearLand },
-      rotation: { x: 90, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: { diameter: landDia, length: rearLandW, radius: landDia / 2, height: rearLandW },
-      designStandard: 'ISO 6020-2 / ISO 7425-1',
-    });
-
-    // 4b. Rear Guide Ring Channel Core
-    parts.push({
-      id: `cyl-piston-core-guide-r-${stamp}`,
-      kind: 'cylinder',
-      name: `Piston Arka Yataklama Kanalı Yuvası (Rear Guide Channel Core Ø${guideRootDia} L=${guideW})`,
-      color: '#0369a1',
-      visible: true,
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyPistonRod,
-      position: { x: 0, y: 0, z: zRearGuide },
-      rotation: { x: 90, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: { diameter: guideRootDia, length: guideW, radius: guideRootDia / 2, height: guideW },
-      designStandard: 'Kastaş K73 / ISO 7425',
-    });
-
-    // 4c. Center Land Collar 1
-    parts.push({
-      id: `cyl-piston-land-mid1-${stamp}`,
-      kind: 'cylinder',
-      name: `Piston Orta Faturası 1 (Center Land 1 Ø${landDia.toFixed(1)} L=${midLandW})`,
-      color: '#0284c7',
-      visible: true,
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyPistonRod,
-      position: { x: 0, y: 0, z: zMidLand1 },
-      rotation: { x: 90, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: { diameter: landDia, length: midLandW, radius: landDia / 2, height: midLandW },
-      designStandard: 'ISO 6020-2 / ISO 7425-1',
-    });
-
-    // 4d. Main Dynamic Seal Groove Channel Core
-    parts.push({
-      id: `cyl-piston-core-seal-${stamp}`,
-      kind: 'cylinder',
-      name: `Piston Ana Keçe Kanal Yuvası (Seal Groove Core Ø${sealRootDia} L=${sealGrooveW})`,
-      color: '#0369a1',
-      visible: true,
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyPistonRod,
-      position: { x: 0, y: 0, z: zSealGroove },
-      rotation: { x: 90, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: { diameter: sealRootDia, length: sealGrooveW, radius: sealRootDia / 2, height: sealGrooveW },
-      manufacturingFormulas: [
-        { label: 'Kanal Dibi Çapı', formula: 'd_groove', result: `Ø${sealRootDia} mm (h9)`, standard: 'ISO 7425-1' },
-        { label: 'Kanal Genişliği', formula: 'L_groove', result: `${sealGrooveW} mm (+0.2)`, standard: 'ISO 7425-1' },
-      ],
-      designStandard: 'ISO 7425-1',
-    });
-
-    // 4e. Center Land Collar 2
-    parts.push({
-      id: `cyl-piston-land-mid2-${stamp}`,
-      kind: 'cylinder',
-      name: `Piston Orta Faturası 2 (Center Land 2 Ø${landDia.toFixed(1)} L=${midLandW})`,
-      color: '#0284c7',
-      visible: true,
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyPistonRod,
-      position: { x: 0, y: 0, z: zMidLand2 },
-      rotation: { x: 90, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: { diameter: landDia, length: midLandW, radius: landDia / 2, height: midLandW },
-      designStandard: 'ISO 6020-2 / ISO 7425-1',
-    });
-
-    // 4f. Front Guide Ring Channel Core
-    parts.push({
-      id: `cyl-piston-core-guide-f-${stamp}`,
-      kind: 'cylinder',
-      name: `Piston Ön Yataklama Kanalı Yuvası (Front Guide Channel Core Ø${guideRootDia} L=${guideW})`,
-      color: '#0369a1',
-      visible: true,
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyPistonRod,
-      position: { x: 0, y: 0, z: zFrontGuide },
-      rotation: { x: 90, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: { diameter: guideRootDia, length: guideW, radius: guideRootDia / 2, height: guideW },
-      designStandard: 'Kastaş K73 / ISO 7425',
-    });
-
-    // 4g. Front Land Collar
-    parts.push({
-      id: `cyl-piston-land-front-${stamp}`,
-      kind: 'cylinder',
-      name: `Piston Ön Faturası (Piston Front Land Ø${landDia.toFixed(1)} L=${frontLandW})`,
-      color: '#0284c7',
-      visible: true,
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyPistonRod,
-      position: { x: 0, y: 0, z: zFrontLand },
-      rotation: { x: 90, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: { diameter: landDia, length: frontLandW, radius: landDia / 2, height: frontLandW },
-      designStandard: 'ISO 6020-2 / ISO 7425-1',
-    });
-
-    // 5a. Rear Cushioning Spear Boss (when rear cushioning active)
-    if (params.hasCushioningRear !== false) {
+    // 4. Piston: ONE revolved solid (bore = rod journal Ø) with its seal / guide grooves and, when rear
+    //    cushioning is on, the rear cushion spear (it doubles as the piston nut on the journal thread).
+    const journalDia = rodJournalDia(rodD);
+    const rearSpear = params.hasCushioningRear !== false ? { dia: cushionDia, len: cushionLen } : null;
+    {
+      const bands: { x0: number; x1: number; r: number }[] = [];
+      let x = 0;
+      for (const [w, d] of [
+        [rearLandW, landDia], [guideW, guideRootDia], [midLandW, landDia], [sealGrooveW, sealRootDia],
+        [midLandW, landDia], [guideW, guideRootDia], [frontLandW, landDia],
+      ] as const) {
+        bands.push({ x0: x, x1: x + w, r: d / 2 });
+        x += w;
+      }
+      const pistonBodyLen = x;
+      const geom = buildPistonSolid({ boreOnRod: journalDia, pistonLen: pistonBodyLen, bands, spear: rearSpear });
+      const id = `cyl-piston-${stamp}`;
+      customCADGeometries.set(id, geom);
       parts.push({
-        id: `cyl-cushion-spear-rear-${stamp}`,
-        kind: 'cylinder',
-        name: `Arka Yastıklama Mızrağı Faturası (Rear Cushioning Spear Boss Ø${cushionDia} L=${cushionLen})`,
-        color: '#334155',
+        id,
+        kind: 'imported-model',
+        name: `Piston (Ø${landDia.toFixed(1)} / bore Ø${journalDia} H7, L=${pistonBodyLen}${rearSpear ? ` + spear Ø${cushionDia}×${cushionLen}` : ''})`,
+        color: '#0284c7',
         visible: true,
         locked: false,
         parentId: null,
         subAssemblyId: subAssyPistonRod,
-        position: { x: 0, y: 0, z: zPistonStart - cushionLen / 2 },
-        rotation: { x: 90, y: 0, z: 0 },
+        position: { x: 0, y: 0, z: zPistonStart },
+        rotation: { x: 0, y: -90, z: 0 },
         scale: { x: 1, y: 1, z: 1 },
-        params: { diameter: cushionDia, length: cushionLen, radius: cushionDia / 2, height: cushionLen },
-        manufacturingNotes: ['15° lead-in cone on rear piston face that enters the rear cap throttle chamber for kinetic energy absorption.'],
-        designStandard: 'ISO 6020-2 / ISO/TR 10461',
+        params: {
+          diameter: landDia, length: pistonBodyLen, boreDiameter: journalDia,
+          landDiameter: landDia, sealGrooveRootDia: sealRootDia, sealGrooveWidth: sealGrooveW,
+          guideGrooveRootDia: guideRootDia, guideGrooveWidth: guideW, centreLandWidth: midLandW,
+          width: landDia, height: landDia, depth: pistonBodyLen,
+        },
+        customGeometry: geom.toJSON(),
+        manufacturingFormulas: [
+          { label: 'Keçe kanalı dibi', formula: 'd_groove', result: `Ø${sealRootDia} × ${sealGrooveW} mm (h9)`, standard: 'ISO 7425-1 / ISO 6547' },
+          { label: 'Yataklama kanalı dibi', formula: 'd_guide', result: `Ø${guideRootDia} × ${guideW} mm (h8)`, standard: 'ISO 10766' },
+        ],
+        manufacturingNotes: [
+          `Grooves: ${pistonHousingSource}.`,
+          `Single revolved solid; the seal and guide rings are separate parts seated in these grooves.`,
+        ],
+        designStandard: 'ISO 6020-2 / ISO 7425-1 / ISO 10766',
       });
     }
 
@@ -1720,59 +1640,52 @@ export class CrossModuleBridge {
       });
     }
 
-    // 6. Chrome Plated Piston Rod (Coaxial Z)
-    const rodZ = 15 + pistonLen + rodLen / 2;
-    parts.push({
-      id: `cyl-rod-${stamp}`,
-      kind: 'cylinder',
-      name: `Krom Kaplı Piston Mili (Chrome Rod Ø${rodD} f7 L=${rodLen})`,
-      color: '#e2e8f0',
-      visible: true,
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyPistonRod,
-      position: { x: 0, y: 0, z: rodZ },
-      rotation: { x: 90, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: {
-        diameter: rodD,
-        length: rodLen,
-        radius: rodD / 2,
-        height: rodLen,
-      },
-      manufacturingFormulas: [
-        { label: 'Mil Çapı (d)', formula: 'd', result: `Ø${rodD} mm (f7)`, standard: 'ISO 3320 / ISO 286' },
-        { label: 'Mil Boyu (L_rod)', formula: 'L_rod', result: `${rodLen} mm`, standard: 'ISO 6020-2' },
-        { label: 'İtme Kuvveti (F_push)', formula: 'F_push = p · A1', result: `${(params.pushForceKN || 0).toFixed(2)} kN`, standard: 'ISO 3320' },
-      ],
-      manufacturingNotes: [`Induction hardened 20MnV6/42CrMo4 steel with 25 um hard chrome plating, Ra <= 0.15 um, corrosion tested 200h NSS.`],
-      designStandard: 'ISO 6020-2 / ISO 3320',
-    });
-
-    // 7. Wrench Flats Collar on Rod (Anahtar Ağzı SW)
+    // 6. Piston rod: ONE revolved shaft from the ShaftDesign pipeline (buildMonolithicShaftSolid):
+    //    journal Ø (h7) with the piston thread through the piston, shoulder, rod Ø f7, optional male KK
+    //    thread, lead-in chamfers, wrench flats cut in the same body.
     const wrenchW = Math.round(rodD * 0.84);
     const wrenchLen = 16;
-    const wrenchZ = 15 + pistonLen + rodLen - 30;
-    parts.push({
-      id: `cyl-rod-wrench-flats-${stamp}`,
-      kind: 'box',
-      name: `Mil Anahtar Ağzı (Wrench Flats SW=${wrenchW} L=${wrenchLen})`,
-      color: '#cbd5e1',
-      visible: true,
-      locked: false,
-      parentId: null,
-      subAssemblyId: subAssyPistonRod,
-      position: { x: 0, y: 0, z: wrenchZ },
-      rotation: { x: 0, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      params: {
-        width: wrenchW,
-        height: rodD,
-        depth: wrenchLen,
-      },
-      designStandard: 'DIN 24338 / ISO 6020-2',
-    });
-
+    const rodTipZ = 15 + pistonLen + rodLen;
+    {
+      const journalStartZ = zPistonStart - (rearSpear ? rearSpear.len : 0);
+      const rodInput = rodInputFromCylinder({ rodD, strokeS, pistonLen, glandLen, cushionLen, rearCushion: !!rearSpear, rodEnd, rodEndThread: params.rodEndThread });
+      const journalLen = rodInput.journalLen;
+      const male = rodInput.maleThread;
+      const built = buildRodSolid(rodInput);
+      const id = `cyl-rod-${stamp}`;
+      customCADGeometries.set(id, built.geometry);
+      parts.push({
+        id,
+        kind: 'imported-model',
+        name: `Krom Kaplı Piston Mili (Chrome Rod Ø${rodD} f7 L=${built.totalLen}${male ? ` + ${male.designation}` : ''})`,
+        color: '#e2e8f0',
+        visible: true,
+        locked: false,
+        parentId: null,
+        subAssemblyId: subAssyPistonRod,
+        position: { x: 0, y: 0, z: journalStartZ + built.totalLen / 2 },
+        rotation: { x: 0, y: -90, z: 0 },
+        scale: { x: 1, y: 1, z: 1 },
+        params: {
+          diameter: rodD, length: built.totalLen, journalDiameter: journalDia, journalLength: journalLen,
+          rodLength: rodLen, wrenchFlats: wrenchW, width: rodD, height: rodD, depth: built.totalLen,
+        },
+        customGeometry: built.geometry.toJSON(),
+        shaftSegments: built.segments,
+        manufacturingFormulas: [
+          { label: 'Mil Çapı (d)', formula: 'd', result: `Ø${rodD} mm (f7)`, standard: 'ISO 3320 / ISO 286' },
+          { label: 'Piston yatağı', formula: 'd_j', result: `Ø${journalDia} h7 × ${journalLen} mm`, standard: 'Heuristic' },
+          { label: 'Mil Boyu (L_rod)', formula: 'L_rod', result: `${built.totalLen} mm`, standard: 'ISO 6020-2' },
+          { label: 'İtme Kuvveti (F_push)', formula: 'F_push = p · A1', result: `${(params.pushForceKN || 0).toFixed(2)} kN`, standard: 'ISO 3320' },
+        ],
+        manufacturingNotes: [
+          'One solid built by the Shaft Design pipeline (/shafts): journal, shoulder, rod, KK thread, chamfers and wrench flats.',
+          `Wrench flats SW${wrenchW} × ${wrenchLen} mm near the rod end (DIN 24338).`,
+          'Induction hardened CK45 / 42CrMo4 with hard chrome plating, Ra ≤ 0.2 µm (ISO 6020-2 / ISO 3320).',
+        ],
+        designStandard: 'ISO 6020-2 / ISO 3320 / DIN 743',
+      } as DesignPart);
+    }
     // 8. Optional Stop Tube Spacer
     if (params.needsStopTube && (params.stopTubeLengthMm ?? 0) > 0) {
       const stopLen = Math.round(params.stopTubeLengthMm!);
@@ -1803,32 +1716,9 @@ export class CrossModuleBridge {
       });
     }
 
-    // 9. Rod End Attachment
-    const rodTipZ = 15 + pistonLen + rodLen;
+    // 9. Rod End Attachment (male KK thread is machined on the rod itself)
     if (rodEnd === 'male_thread') {
-      const thdDia = Math.round(rodD * 0.9);
-      const thdLen = 38;
-      parts.push({
-        id: `cyl-rod-male-thread-${stamp}`,
-        kind: 'cylinder',
-        name: `Erkek Dişli Mil Ucu (Male Thread Stud M${params.rodEndThread || `${thdDia}x2`} L=${thdLen})`,
-        color: '#94a3b8',
-        visible: true,
-        locked: false,
-        parentId: null,
-        subAssemblyId: subAssyPistonRod,
-        position: { x: 0, y: 0, z: rodTipZ + thdLen / 2 },
-        rotation: { x: 90, y: 0, z: 0 },
-        scale: { x: 1, y: 1, z: 1 },
-        params: {
-          diameter: thdDia,
-          length: thdLen,
-          radius: thdDia / 2,
-          height: thdLen,
-        },
-        manufacturingNotes: ['Metric fine thread ISO 965 6g with 45° lead-in chamfer.'],
-        designStandard: 'ISO 6020-2 / ISO 965',
-      });
+      // KK thread is part of the rod solid (ShaftDesign segment), no separate stud part
     } else if (rodEnd === 'spherical_rod_eye_ap4' || rodEnd === 'spherical_eye') {
       const eyeOD = Math.round(rodD * 1.85);
       const eyeBore = Math.max(16, Math.round(rodD * 0.65));
@@ -1999,6 +1889,7 @@ export class CrossModuleBridge {
       : pSealType === 'K21'
       ? `Kastaş K21 PU Hidrolik U-Cup Piston Keçesi (PU U-Cup Ø${boreD}x${sealGrooveW})`
       : `Kastaş K16 Kompakt Takım Piston Keçesi (PU/NBR Compact Seal Ø${boreD}x${sealGrooveW})`;
+    const sealHousingNote = `Groove: ${pistonHousingSource}; root Ø${sealRootDia} × ${sealGrooveW} mm.`;
 
     const sealProfileColor = pSealType === 'K40' ? '#d97706' : pSealType === 'K21' ? '#06b6d4' : '#f59e0b';
     const sealProfileStd = pSealType === 'K40' ? 'Kastaş K40 / ISO 7425-1' : pSealType === 'K21' ? 'Kastaş K21 / ISO 7425-1' : 'Kastaş K16 / ISO 7425-1';
@@ -2025,7 +1916,7 @@ export class CrossModuleBridge {
         innerDiameter: sealRootDia,
         depth: sealGrooveW,
       },
-      manufacturingNotes: sealProfileNotes,
+      manufacturingNotes: [...sealProfileNotes, sealHousingNote],
       designStandard: sealProfileStd,
     });
 
@@ -2051,11 +1942,16 @@ export class CrossModuleBridge {
       designStandard: 'Kastaş K73 / ISO 10766',
     });
 
-    // 13. Front Gland DU Bronze/PTFE Rod Guide Bushing
+    // 13. Rod guide ring: Slydring rod table (ISO 10766); fallback to the previous bushing.
+    const rGuide = isPneu ? undefined : slydringFor(SLYDRING_ROD, rodD);
+    const rodGuideOD = rGuide ? Number((rodD + rGuide.offset).toFixed(2)) : rodD + 8;
+    const rodGuideW = rGuide ? rGuide.width : 18;
     parts.push({
       id: `cyl-gland-bushing-${stamp}`,
       kind: 'washer',
-      name: `Boğaz Kılavuz Yataklama Burcu (Bronze/PTFE Rod Guide Bushing Ø${rodD + 8}/Ø${rodD} L=18)`,
+      name: rGuide
+        ? `Mil Yataklama Bandı (Rod Guide Ring ${rGuide.series} Ø${rodGuideOD}/Ø${rodD} × ${rodGuideW} - ISO 10766)`
+        : `Boğaz Kılavuz Yataklama Burcu (Bronze/PTFE Rod Guide Bushing Ø${rodD + 8}/Ø${rodD} L=18)`,
       color: '#b45309', // Bronze
       visible: true,
       locked: false,
@@ -2065,20 +1961,25 @@ export class CrossModuleBridge {
       rotation: { x: 0, y: 0, z: 0 },
       scale: { x: 1, y: 1, z: 1 },
       params: {
-        diameter: rodD + 8,
+        diameter: rodGuideOD,
         innerDiameter: rodD,
-        depth: 18,
+        depth: rodGuideW,
       },
-      manufacturingNotes: ['DU dry bearing bushing (steel backed with sintered porous bronze and PTFE overlay per ISO 7425-2).'],
-      designStandard: 'ISO 7425-2 / DIN 1494',
+      manufacturingNotes: rGuide
+        ? [`Groove D2 = Ø${rodGuideOD} H8 × ${rodGuideW} mm from the Slydring rod table (Trelleborg, ISO 10766).`]
+        : ['DU dry bearing bushing; no housing table for this rod diameter.'],
+      designStandard: rGuide ? 'ISO 10766' : 'DIN 1494',
     });
 
     // 14. Dynamic Rod Seal in Front Gland (K33 / K35)
     const rSealType = params.rodSealType || 'K33';
+    // Rod seal groove 1:1 from the Stepseal 2K table (ISO 7425-2), as in the 2D section; fallback is schematic.
+    const rRow = isPneu ? undefined : stepsealFor(rodD);
+    const rodSealOD = rRow ? Number((rodD + rRow.offset).toFixed(2)) : rodD + 12;
+    const rodSealDepth = rRow ? rRow.width : rSealType === 'K35' ? 11 : 9.5;
     const rodSealName = rSealType === 'K35'
-      ? `Kastaş K35 Çift Dudaklı Boğaz Keçesi (Tandem Rod Seal Ø${rodD + 12}/Ø${rodD} x 11)`
-      : `Kastaş K33 Asimetrik PU Boğaz Keçesi (Rod U-Cup Seal Ø${rodD + 12}/Ø${rodD} x 9.5)`;
-    const rodSealDepth = rSealType === 'K35' ? 11 : 9.5;
+      ? `Kastaş K35 Çift Dudaklı Boğaz Keçesi (Tandem Rod Seal Ø${rodSealOD}/Ø${rodD} x ${rodSealDepth})`
+      : `Kastaş K33 Asimetrik PU Boğaz Keçesi (Rod U-Cup Seal Ø${rodSealOD}/Ø${rodD} x ${rodSealDepth})`;
     const rodSealNotes = rSealType === 'K35'
       ? ['Twin-lip heavy-duty PU tandem rod seal with POM anti-extrusion ring at the heel.']
       : ['Asymmetric single-lip PU rod seal energized by hydraulic system pressure.'];
@@ -2096,25 +1997,28 @@ export class CrossModuleBridge {
       rotation: { x: 0, y: 0, z: 0 },
       scale: { x: 1, y: 1, z: 1 },
       params: {
-        diameter: rodD + 12,
+        diameter: rodSealOD,
         innerDiameter: rodD,
         depth: rodSealDepth,
       },
-      manufacturingNotes: rodSealNotes,
+      manufacturingNotes: [
+        ...rodSealNotes,
+        rRow ? `Groove D1 = Ø${rodSealOD} H9 × ${rodSealDepth} mm, Stepseal 2K Table XII (ISO 7425-2).` : 'Groove schematic: no housing table for this rod diameter.',
+      ],
       designStandard: rSealType === 'K35' ? 'Kastaş K35 / ISO 5597' : 'Kastaş K33 / ISO 5597',
     });
 
     // 15. Wiper Scraper Seal (K01 PU Snap-in or K03 Metal Caged)
     const wType = params.wiperType || 'K01';
     const wiperName = wType === 'K03'
-      ? `Kastaş K03 Sac Gövdeli Sıyırıcı Toz Keçesi (Metal-Caged Scraper Wiper Ø${rodD + 14}/Ø${rodD} x 7)`
-      : `Kastaş K01 Geçmeli PU Toz Keçesi (Snap-In Wiper Ø${rodD + 10}/Ø${rodD} x 5)`;
+      ? `Kastaş K07 Sac Gövdeli Sıyırıcı Toz Keçesi (Metal-Caged Scraper Wiper Ø${rodD + 14}/Ø${rodD} x 7)`
+      : `Kastaş K05 Geçmeli PU Toz Keçesi (Snap-In Wiper Ø${rodD + 10}/Ø${rodD} x 5)`;
     const wiperOD = wType === 'K03' ? rodD + 14 : rodD + 10;
     const wiperDepth = wType === 'K03' ? 7 : 5;
     const wiperColor = wType === 'K03' ? '#64748b' : '#38bdf8';
     const wiperNotes = wType === 'K03'
-      ? ['Precision L-shaped steel casing press-fit into ISO 6195 Type B housing with NBR/PU acute scraper lip.']
-      : ['Snap-in flexible polyurethane wiper seated in internal housing groove per ISO 6195 Type A.'];
+      ? ['Precision L-shaped steel casing press-fit into ISO 6195 Type B housing with NBR/PU acute scraper lip.', 'Housing size not verified: no readable ISO 6195 / maker table.']
+      : ['Snap-in flexible polyurethane wiper seated in internal housing groove per ISO 6195 Type A.', 'Housing size not verified: no readable ISO 6195 / maker table.'];
 
     parts.push({
       id: `cyl-seal-wiper-${stamp}`,
@@ -2178,7 +2082,7 @@ export class CrossModuleBridge {
         locked: false,
         parentId: null,
         subAssemblyId: subAssyHardware,
-        position: { x: 0, y: portY, z: tubeLen + glandLen / 2 },
+        position: { x: 0, y: portY, z: portBZ },
         rotation: { x: 90, y: 0, z: 0 },
         scale: { x: 1, y: 1, z: 1 },
         params: {
@@ -2190,39 +2094,44 @@ export class CrossModuleBridge {
         designStandard: 'ISO 6149 / ISO 228-1',
       });
     } else {
-      // Welded Port Collars on Honed Tube OD (Y = +tubeOD / 2)
-      const portY = tubeOD / 2 + portBossH / 2;
+      // Ports sit on the end caps, not on the honed tube: a boss on the bore would cut through the
+      // honed running surface and leave dead volume past the piston. Port A is drilled radially in the
+      // rear cap into the cap-end chamber, port B in the front head (gland) into the rod-end chamber.
+      const rearCapR = connStyle === 'bolted_flange' ? (tubeOD + 48) / 2 : tubeOD / 2;
+      const frontHeadR = connStyle === 'welded_cap_threaded_gland' ? (tubeOD + 6) / 2 : (tubeOD + 10) / 2;
 
       parts.push({
         id: `cyl-port-a-welded-${stamp}`,
         kind: 'tube',
-        name: `Boru Manşonu Port A (${portLabel} Kaynaklı Manşon)`,
+        name: `Arka Kapak Portu A (${portLabel} - ISO 6149 / BSPP)`,
         color: '#38bdf8',
         visible: true,
         locked: false,
         parentId: null,
         subAssemblyId: subAssyHardware,
-        position: { x: 0, y: portY, z: 25 },
+        position: { x: 0, y: rearCapR + portBossH / 2, z: -rearCapLen / 2 },
         rotation: { x: 90, y: 0, z: 0 },
         scale: { x: 1, y: 1, z: 1 },
         params: { diameter: portBossDia, wall: (portBossDia - portHoleDia) / 2, length: portBossH },
-        designStandard: 'ISO 6149 / DIN 2413',
+        manufacturingNotes: ['Radial port in the rear cap with an internal gallery into the cap-end chamber (chamber A).'],
+        designStandard: 'ISO 6149 / ISO 228-1',
       });
 
       parts.push({
         id: `cyl-port-b-welded-${stamp}`,
         kind: 'tube',
-        name: `Boru Manşonu Port B (${portLabel} Kaynaklı Manşon)`,
+        name: `Ön Kapak Portu B (${portLabel} - ISO 6149 / BSPP)`,
         color: '#38bdf8',
         visible: true,
         locked: false,
         parentId: null,
         subAssemblyId: subAssyHardware,
-        position: { x: 0, y: portY, z: tubeLen - 25 },
+        position: { x: 0, y: frontHeadR + portBossH / 2, z: portBZ },
         rotation: { x: 90, y: 0, z: 0 },
         scale: { x: 1, y: 1, z: 1 },
         params: { diameter: portBossDia, wall: (portBossDia - portHoleDia) / 2, length: portBossH },
-        designStandard: 'ISO 6149 / DIN 2413',
+        manufacturingNotes: ['Radial port in the front head with an internal gallery into the rod-end chamber (chamber B).'],
+        designStandard: 'ISO 6149 / ISO 228-1',
       });
     }
 
@@ -2632,56 +2541,28 @@ export class CrossModuleBridge {
         const earL = clevisL - baseL;
         const pinL = clevisW + 16;
 
-        // Clevis Mounting Base Plate
-        parts.push({
-          id: `cyl-rear-clevis-base-${stamp}`,
-          kind: 'box',
-          name: `Arka Çatal Gövde Tabanı (Rear Clevis Base ${clevisW}x${clevisH}x${baseL})`,
-          color: '#1b2430',
-          visible: true,
-          locked: false,
-          parentId: null,
-          subAssemblyId: subAssyHardware,
-          position: { x: 0, y: 0, z: -rearCapLen - baseL / 2 },
-          rotation: { x: 0, y: 0, z: 0 },
-          scale: { x: 1, y: 1, z: 1 },
-          params: { width: clevisW, height: clevisH, depth: baseL },
-          designStandard: 'ISO 6020-2 / MP1',
-        });
-
-        // Left Fork Ear (Sol Çatal Kulağı)
-        parts.push({
-          id: `cyl-rear-clevis-ear-l-${stamp}`,
-          kind: 'box',
-          name: `Arka Çatal Sol Kulağı (Left Fork Ear ${earThk}x${clevisH}x${earL})`,
-          color: '#1e293b',
-          visible: true,
-          locked: false,
-          parentId: null,
-          subAssemblyId: subAssyHardware,
-          position: { x: -(gapW / 2 + earThk / 2), y: 0, z: -rearCapLen - baseL - earL / 2 },
-          rotation: { x: 0, y: 0, z: 0 },
-          scale: { x: 1, y: 1, z: 1 },
-          params: { width: earThk, height: clevisH, depth: earL },
-          designStandard: 'ISO 6020-2 / MP1',
-        });
-
-        // Right Fork Ear (Sağ Çatal Kulağı)
-        parts.push({
-          id: `cyl-rear-clevis-ear-r-${stamp}`,
-          kind: 'box',
-          name: `Arka Çatal Sağ Kulağı (Right Fork Ear ${earThk}x${clevisH}x${earL})`,
-          color: '#1e293b',
-          visible: true,
-          locked: false,
-          parentId: null,
-          subAssemblyId: subAssyHardware,
-          position: { x: +(gapW / 2 + earThk / 2), y: 0, z: -rearCapLen - baseL - earL / 2 },
-          rotation: { x: 0, y: 0, z: 0 },
-          scale: { x: 1, y: 1, z: 1 },
-          params: { width: earThk, height: clevisH, depth: earL },
-          designStandard: 'ISO 6020-2 / MP1',
-        });
+        // Clevis fork: ONE solid (base + two ears, pin bore through both ears)
+        {
+          const id = `cyl-rear-clevis-${stamp}`;
+          const geom = buildClevisForkSolid({ width: clevisW, height: clevisH, baseL, earL, earThk, pinD, pinZ: -baseL - earL * 0.55 });
+          customCADGeometries.set(id, geom);
+          parts.push({
+            id,
+            kind: 'imported-model',
+            name: `Arka Çatal (Rear Clevis Fork ISO MP1 ${clevisW}x${clevisH}x${baseL + earL}, pin bore Ø${pinD})`,
+            color: '#1b2430',
+            visible: true,
+            locked: false,
+            parentId: null,
+            subAssemblyId: subAssyHardware,
+            position: { x: 0, y: 0, z: -rearCapLen },
+            rotation: { x: 0, y: 0, z: 0 },
+            scale: { x: 1, y: 1, z: 1 },
+            params: { width: clevisW, height: clevisH, depth: baseL + earL, earThickness: earThk, pinBore: pinD },
+            customGeometry: geom.toJSON(),
+            designStandard: 'ISO 6020-2 / MP1',
+          });
+        }
 
         // Cross Pivot Pin passing through both ears across the open central gap
         parts.push({
@@ -2782,6 +2663,52 @@ export class CrossModuleBridge {
       });
     }
 
+    // Drill the oil passages into the end caps (CSG holes in each part's local frame):
+    // a radial drill under the port down to rBot and an axial drill from the inner face into the chamber.
+    {
+      const rTop = boreD / 2;
+      const rBot = rTop - passDia;
+      const rc = rTop - passDia / 2;
+      const hole = (id: string, face: 'top' | 'bottom' | 'front' | 'back', x: number, y: number, depth: number) =>
+        ({ id: `${id}-${stamp}`, size: `Ø${passDia}`, type: 'clearance' as const, face, x, y, depth: Number(depth.toFixed(2)), isThroughAll: false, diameter: passDia });
+      const head = parts.find((q) => /^cyl-(head-block|threaded-gland|bolted-gland)-/.test(q.id));
+      const rear = parts.find((q) => /^cyl-(rear-block|rear-flange-cap|rear-welded)-/.test(q.id));
+      const xpB = portBZ - tubeLen;
+      if (head) {
+        const zOff = xpB - glandLen / 2; // from the head centre, toward the rod end
+        if (head.kind === 'box') {
+          // box: local axes = world; port on +Y ('top'), inner face at −Z ('back', x mirrored)
+          head.holes = [hole('pass-b-radial', 'top', 0, zOff, squareE / 2 - rBot), hole('pass-b-axial', 'back', 0, rc, xpB + passDia / 2)];
+        } else {
+          // tube along local Y (world Z after X+90°): +Y world = local −Z ('back'), inner face = local −Y ('bottom')
+          const outerR = Number(head.params.diameter) / 2;
+          head.holes = [hole('pass-b-radial', 'back', 0, zOff, outerR - rBot), hole('pass-b-axial', 'bottom', 0, -rc, xpB + passDia / 2)];
+        }
+        head.manufacturingNotes = [...(head.manufacturingNotes ?? []), `Port B passage Ø${passDia}: radial drill ${xpB} mm from the inner face to Ø${(2 * rBot).toFixed(1)}, axial drill from the inner face into chamber B (annulus Ø${rodD}–Ø${boreD}).`];
+      }
+      if (rear) {
+        if (rear.kind === 'box') {
+          rear.holes = [hole('pass-a-radial', 'top', 0, 0, squareE / 2 - rBot), hole('pass-a-axial', 'front', 0, rc, rearCapLen / 2 + passDia / 2)];
+        } else {
+          // solid cylinder along local Y: +Y world = local −Z ('back'), inner face toward the tube = local +Y ('top')
+          const outerR = Number(rear.params.diameter) / 2;
+          rear.holes = [hole('pass-a-radial', 'back', 0, 0, outerR - rBot), hole('pass-a-axial', 'top', 0, -rc, rearCapLen / 2 + passDia / 2)];
+        }
+        rear.manufacturingNotes = [...(rear.manufacturingNotes ?? []), `Port A passage Ø${passDia}: radial drill at the cap centre to Ø${(2 * rBot).toFixed(1)}, axial drill from the inner face into chamber A.`];
+      }
+    }
+
+    // Tube and washer solids are built along +Y by the geometry factory (finishAxialSolid), like
+    // cylinders; the poses above were written for the older +Z build. Map them onto the cylinder axis
+    // (Z): no rotation → X 90°, X 90° (radial, e.g. ports) → none, Y 90° (cross eye) → Z 90°.
+    for (const part of parts) {
+      if (part.kind !== 'tube' && part.kind !== 'washer') continue;
+      const r = part.rotation ?? { x: 0, y: 0, z: 0 };
+      if (r.x === 0 && r.y === 0 && r.z === 0) part.rotation = { x: 90, y: 0, z: 0 };
+      else if (r.x === 90 && r.y === 0 && r.z === 0) part.rotation = { x: 0, y: 0, z: 0 };
+      else if (r.x === 0 && r.y === 90 && r.z === 0) part.rotation = { x: 0, y: 0, z: 90 };
+    }
+
     commitDesignParts(parts, null, subAssemblies);
     if (params.switchWindow) this.openDesignStudio();
     return { createdIds: parts.map(p => p.id), totalParts: parts.length };
@@ -2833,7 +2760,7 @@ export class CrossModuleBridge {
           diameterFactorQ: q,
           pitchDiameter: d1,
           tipDiameter: params.da1 || (d1 + 2 * mx),
-          rootDiameter: params.df1 || (d1 - 2.4 * mx),
+          rootDiameter: params.df1 || (d1 - 2.5 * mx),
           length: Math.max(60, 14 * mx),
           leadAngleDeg: gamma,
           depth: Math.max(60, 14 * mx),
@@ -2862,14 +2789,14 @@ export class CrossModuleBridge {
           axialModule: mx,
           wheelTeeth: z2,
           throatDiameter: params.da2 || (d2 + 2 * mx),
-          rootDiameter: params.df2 || (d2 - 2.4 * mx),
-          throatRadius: params.throatRadiusRi || (a - d1 / 2),
+          rootDiameter: params.df2 || (d2 - 2.5 * mx),
+          throatRadius: params.throatRadiusRi || (d1 / 2 - mx),
           depth: Math.max(16, 8 * mx),
           faceWidth: Math.max(16, 8 * mx),
         },
         manufacturingFormulas: [
           { label: 'Bölüm Çapı (d₂)', formula: 'd2 = mx · z2', result: `${d2.toFixed(3)} mm`, unit: 'mm', standard: 'DIN 3975' },
-          { label: 'Boğaz Yarıçapı (ri)', formula: 'ri = a - da1/2', result: `${(params.throatRadiusRi || (a - d1 / 2)).toFixed(3)} mm`, unit: 'mm', standard: 'DIN 3975' },
+          { label: 'Boğaz Yarıçapı (ri)', formula: 'ri = d1/2 - mx (KHK Table 4.23)', result: `${(params.throatRadiusRi || (d1 / 2 - mx)).toFixed(3)} mm`, unit: 'mm', standard: 'DIN 3975' },
         ],
         manufacturingNotes: [`DIN 3975 Globoid Wheel with Concave Throat Curvature. Bronze rim on cast iron hub.`],
         designStandard: 'DIN 3975 / KHK 4.22',
@@ -3298,7 +3225,9 @@ export class CrossModuleBridge {
         : calculatePulleySpecs({
             type: 'v-belt',
             datumDiameter: d,
-            outsideDiameter: od || (d + Math.max(6, (options?.heightMm || 8) * 0.4)),
+            // ISO 4183 groove of the belt section: de = dd + 2·b min (was dd + max(6, 0.4·h), a guess).
+            beltSection: options?.beltProfile,
+            outsideDiameter: od || undefined,
             boreDiameter: bore,
           });
       const name = isTiming
@@ -3323,7 +3252,9 @@ export class CrossModuleBridge {
           diameter: specs.pitchDiameter,
           outsideDiameter: specs.outsideDiameter,
           innerDiameter: specs.boreDiameter,
-          depth: w,
+          // V-pulley rim width for one groove = 2·f min (ISO 4183); other belts: belt width.
+          depth: specs.vGroove && beltType !== 'flat' ? specs.vGroove.faceWidth : w,
+          grooves: specs.vGroove && beltType !== 'flat' ? 1 : undefined,
           teeth: isTiming ? specs.teeth : undefined,
           pitch: isTiming ? specs.pitch : undefined,
           topWidthMm: options?.topWidthMm,
@@ -3396,6 +3327,63 @@ export class CrossModuleBridge {
     commitDesignParts(parts, parts[0].id);
     if (options?.switchWindow) this.openDesignStudio();
     return { createdIds: parts.map((p) => p.id), totalParts: parts.length };
+  }
+
+  /**
+   * One timing pulley with the exact kernel groove (any kernel profile id, incl. AT / XL / G),
+   * optional side flanges, bore + DIN 6885 keyway → 3D Design Studio.
+   */
+  static exportTimingPulleyTo3D(opts: {
+    profile: PulleyProfileId;
+    z: number;
+    faceWidth: number;
+    bore?: number;
+    flanges?: boolean;
+    flangeDiameter?: number;
+    flangeThickness?: number;
+    switchWindow?: boolean;
+  }): { createdIds: string[]; totalParts: number } {
+    const k = generateTimingPulley({ profile: opts.profile, z: opts.z, faceWidth: opts.faceWidth, flanges: opts.flanges }, 0.01).data;
+    const fam = k.profile.startsWith('HTD') ? 'timing-htd' : k.profile.startsWith('G') ? 'timing-gt' : 'timing-t';
+    const bore = opts.bore && opts.bore > 0 ? opts.bore : Math.max(8, Math.round(k.OD * 0.25));
+    const part: DesignPart = {
+      id: `pulley-${k.profile.toLowerCase()}-${Date.now().toString(36)}`,
+      kind: 'pulley',
+      name: `Timing Pulley ${k.label} z=${k.z}`,
+      color: '#94a3b8',
+      visible: true,
+      locked: false,
+      parentId: null,
+      position: { x: 0, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      scale: { x: 1, y: 1, z: 1 },
+      params: {
+        form: 'timing',
+        pulleyProfileType: fam,
+        kernelProfile: k.profile,
+        diameter: k.PD,
+        outsideDiameter: k.OD,
+        innerDiameter: bore,
+        bore,
+        depth: opts.faceWidth,
+        teeth: k.z,
+        pitch: k.pitch,
+        hasKeyway: true,
+        flanges: !!opts.flanges,
+        flangeDiameter: opts.flangeDiameter ?? k.flangeDiameter,
+        flangeThickness: opts.flangeThickness ?? k.flangeThickness,
+      },
+      manufacturingFormulas: [
+        { label: 'Pitch Diameter', formula: 'PD = p · z / π', result: `${k.PD.toFixed(3)} mm`, unit: 'mm', standard: 'ISO 13050 / ISO 5294' },
+        { label: 'Outside Dia', formula: 'OD = PD − 2a', result: `${k.OD.toFixed(3)} mm`, unit: 'mm', standard: k.verified.pdOd ? 'sourced' : 'UNVERIFIED a' },
+        { label: 'Groove depth', formula: 'hg', result: `${k.grooveDepth.toFixed(3)} mm`, unit: 'mm', standard: k.verified.groove ? 'sourced' : 'UNVERIFIED groove' },
+      ],
+      manufacturingNotes: [...k.sources, ...k.warnings],
+      designStandard: k.verified.groove ? 'ISO 13050 / ISO 5294 / catalogue' : 'UNVERIFIED groove form',
+    };
+    commitDesignParts([part], part.id);
+    if (opts.switchWindow) this.openDesignStudio();
+    return { createdIds: [part.id], totalParts: 1 };
   }
 
   /**
@@ -3858,7 +3846,7 @@ export class CrossModuleBridge {
     ];
     if (g.isTapered) {
       boltFormulas.push(
-        { label: 'Konik Eğim (Taper Ratio)', formula: '1:16 (1°47\'24")', result: g.taperLabel || '1:16', unit: 'ratio', standard: g.standardCode },
+        { label: 'Konik Eğim (Taper Ratio)', formula: taperAngleLabels(1 / 16, 'tr').full, result: g.taperLabel || '1:16', unit: 'ratio', standard: g.standardCode },
         { label: 'Uç Bölüm Çapı (E0)', formula: 'E_0 = d_2 - L_1/16', result: `${(g.d2 - (d * 0.38 / 16)).toFixed(3)} mm`, unit: 'mm', standard: g.standardCode }
       );
     }
@@ -5145,5 +5133,61 @@ export class CrossModuleBridge {
         rewardGems: 55,
       }
     ];
+  }
+
+  /**
+   * Applies a Flow "Drive Geometry" patch (mm) to a real model parameter.
+   * Called only from an explicit user "Apply" click — never from a node's compute().
+   *  - design-part: an EXISTING numeric `params[property]` of a 3D Design Studio part
+   *    (locked parts are refused; no new keys are invented).
+   *  - cad-entity: radius / diameter of a 2D CAD CIRCLE or ARC entity.
+   * Returns the previous value so the UI can report the change.
+   */
+  static applyFlowGeometryPatch(patch: {
+    target: 'design-part' | 'cad-entity';
+    entityId: string;
+    property: string;
+    value: number;
+  }): { success: boolean; message: string; previous?: number } {
+    const value = Number(patch.value);
+    if (!Number.isFinite(value) || value <= 0) {
+      return { success: false, message: 'Value must be a positive length in mm.' };
+    }
+
+    if (patch.target === 'design-part') {
+      const design = useDesignStore.getState();
+      const part = design.parts.find((p) => p.id === patch.entityId);
+      if (!part) return { success: false, message: `3D part '${patch.entityId}' not found.` };
+      if (part.locked) return { success: false, message: `3D part '${part.name}' is locked.` };
+      const previous = part.params?.[patch.property];
+      if (typeof previous !== 'number') {
+        const numeric = Object.keys(part.params ?? {}).filter((k) => typeof part.params[k] === 'number');
+        return {
+          success: false,
+          message: `Part '${part.name}' has no numeric parameter '${patch.property}'. Available: ${numeric.join(', ') || '—'}.`,
+        };
+      }
+      design.updatePartParams(part.id, { [patch.property]: value });
+      return { success: true, previous, message: `${part.name}.${patch.property}: ${previous} → ${value} mm` };
+    }
+
+    if (patch.target === 'cad-entity') {
+      const cad = useCadStore.getState();
+      const entity = cad.entities.find((e) => e.id === patch.entityId);
+      if (!entity) return { success: false, message: `2D CAD entity '${patch.entityId}' not found.` };
+      const geom = entity.geometry as { type: string; radius?: number };
+      if ((geom.type !== 'CIRCLE' && geom.type !== 'ARC') || typeof geom.radius !== 'number') {
+        return { success: false, message: `2D CAD entity '${patch.entityId}' is a ${geom.type}; only circles and arcs can be driven.` };
+      }
+      let radius: number;
+      if (patch.property === 'radius') radius = value;
+      else if (patch.property === 'diameter') radius = value / 2;
+      else return { success: false, message: `2D CAD entities accept radius or diameter, not '${patch.property}'.` };
+      const previous = patch.property === 'diameter' ? geom.radius * 2 : geom.radius;
+      cad.updateEntity(entity.id, { geometry: { ...entity.geometry, radius } as CadEntity['geometry'] });
+      return { success: true, previous, message: `${entity.id}.${patch.property}: ${previous} → ${value} mm` };
+    }
+
+    return { success: false, message: `Unknown target '${String(patch.target)}'.` };
   }
 }

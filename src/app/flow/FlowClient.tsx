@@ -26,7 +26,7 @@ const FlowCanvas = dynamic(
             <span className="w-2 h-2 rounded-full bg-[var(--cyan)] animate-pulse" />
             <span>ENGINEERING FLOW ENGINE</span>
             <span className="text-[var(--line-strong)]">|</span>
-            <span className="text-[var(--alu-dim)] font-normal">Node-RED / NX Visual Pipeline</span>
+            <span className="text-[var(--alu-dim)] font-normal">Visual Node Pipeline</span>
           </div>
           <div className="flex items-center gap-2 text-[10px] text-[var(--muted)]">
             <span className="px-2 py-0.5 rounded bg-[var(--bg-2)] border border-[var(--line)] text-[var(--ok)]">
@@ -108,7 +108,7 @@ export function FlowClient() {
         <div className="flex items-center gap-3 text-[10px] font-mono text-[var(--alu-dim)]">
           <span className="flex items-center gap-1 text-[var(--ok)]">
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--ok)] animate-pulse" />
-            <span>70+ DETERMINISTIC NODES</span>
+            <span>DETERMINISTIC NODES</span>
           </span>
           <span className="text-[var(--line)]">|</span>
           <span className="hidden sm:inline">ISO/DIN/EN FORMULA CITATIONS</span>

@@ -3,6 +3,7 @@ import { useCadStore } from '../../store/cadStore';
 import { useAnalysisStore } from '../../../lib/store/analysisStore';
 import { Point } from '../../kernel/types';
 import { v4 as uuidv4 } from 'uuid';
+import { cadPrompt } from '../cadPrompt';
 
 export class MohrsCircleTool implements Command {
     id = 'MOHR';
@@ -103,7 +104,7 @@ export class MohrsCircleTool implements Command {
 
         useCadStore.setState({ 
             commandState: 'IDLE', 
-            commandPrompt: `Mohr's Circle drawn (Center: ${center.toFixed(1)}, Radius: ${radius.toFixed(1)})` 
+            commandPrompt: cadPrompt('Mohr\'s Circle drawn (Center: {center}, Radius: {radius})', { center: center.toFixed(1), radius: radius.toFixed(1) }) 
         });
 
         this.cancel(); // Finish command

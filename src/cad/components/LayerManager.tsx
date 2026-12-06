@@ -9,6 +9,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { Plus, Trash2, Eye, EyeOff, Lock, Unlock, Snowflake, Sun, Check } from 'lucide-react';
 import { useCadStore } from '../store/cadStore';
 import { useI18nStore } from '@/store/i18nStore';
@@ -31,7 +32,7 @@ export function LayerManager() {
   const {
     layers, entities, activeLayerId, setActiveLayer, addLayer, removeLayer, updateLayer,
     toggleLayerVisibility, toggleLayerFreeze, toggleLayerLock, setLayerColor,
-  } = useCadStore();
+  } = useCadStore(useShallow((s) => ({ layers: s.layers, entities: s.entities, activeLayerId: s.activeLayerId, setActiveLayer: s.setActiveLayer, addLayer: s.addLayer, removeLayer: s.removeLayer, updateLayer: s.updateLayer, toggleLayerVisibility: s.toggleLayerVisibility, toggleLayerFreeze: s.toggleLayerFreeze, toggleLayerLock: s.toggleLayerLock, setLayerColor: s.setLayerColor })));
   const [newLayerName, setNewLayerName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');

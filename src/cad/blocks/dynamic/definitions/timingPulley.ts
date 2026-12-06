@@ -67,7 +67,7 @@ export const DYN_TIMING_BELT_PULLEY: DynamicBlockDef = {
     category: 'Mechanical',
     subcategory: 'Gears & Power Transmission',
     subcategoryTr: 'Dişliler ve Güç Aktarımı',
-    description: 'AutoCAD-grade dynamic timing belt drive: HTD/GT/T profiles, single or 2-pulley pair, center distance, belt length, flanges, KTR CLAMPEX® conical lock & DIN 6885 bore.',
+    description: 'Professional-grade dynamic timing belt drive: HTD/GT/T profiles, single or 2-pulley pair, center distance, belt length, flanges, KTR CLAMPEX® conical lock & DIN 6885 bore.',
     descriptionTr: 'ISO 13050 curvilinear triger kasnak ve 2\'li aktarım çifti: eksen mesafesi, kayış boyu, KTR CLAMPEX® konik kilit, yanaklar ve kamalı mil delikleri.',
     icon: '⏱️',
     calculatorRoute: '/belt-drive',

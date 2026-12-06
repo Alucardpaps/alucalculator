@@ -22,6 +22,7 @@ import { AluCalcLogo } from '@/components/ui/AluCalcLogo';
 import { ALL_NAV_GROUPS } from './DesktopSidebar';
 import { getLocalizedNavTitle, getLocalizedNavItemLabel } from '@/locales/sidebarTranslations';
 import { getChrome } from '@/locales/chromeTranslations';
+import { linkPrefetch } from '@/lib/routes/heavyRoutes';
 
 const CATEGORY_TABS = [
   { id: 'all', labelEn: 'All', labelTr: 'Hepsi' },
@@ -147,7 +148,7 @@ export function MobileBottomNav() {
                     return (
                       <Link
                         key={item.id}
-                        href={item.href}
+                        href={item.href} prefetch={linkPrefetch(item.href)}
                         onClick={() => setDrawerOpen(false)}
                         onMouseEnter={() => setHoveredItemId(item.id)}
                         onMouseLeave={() => setHoveredItemId(null)}
@@ -171,7 +172,7 @@ export function MobileBottomNav() {
 
                         {item.badge && (
                           <span
-                            className="px-1.5 py-0.5 rounded-[var(--radius-s)] text-[8px] font-mono font-bold uppercase shrink-0"
+                            className="px-1.5 py-0.5 rounded-[var(--radius-s)] text-[9px] font-mono font-bold uppercase shrink-0"
                             style={{
                               backgroundColor: `${item.color || 'var(--cyan)'}15`,
                               color: item.color || 'var(--cyan)',
@@ -204,7 +205,7 @@ export function MobileBottomNav() {
                 <AegisMascot size={28} variant="face" pose="auto" />
                 <div className="text-left">
                   <div className="text-xs font-bold text-[var(--cyan)] flex items-center gap-1.5">
-                    <span>AeGiS AI Copilot</span>
+                    <span>AeGiS AI Assistant</span>
                     <Sparkles size={11} className="text-[var(--cyan)]" />
                   </div>
                   <div className="text-[10px] text-[var(--alu-dim)]">{c.copilotSub}</div>
@@ -229,7 +230,7 @@ export function MobileBottomNav() {
             }`}
           >
             <LayoutGrid size={16} className={pathname === '/' ? 'stroke-[2.4]' : 'stroke-[1.8]'} />
-            <span className="text-[8px] font-mono font-bold uppercase tracking-tight mt-1 leading-none">
+            <span className="text-[9px] font-mono font-bold uppercase tracking-tight mt-1 leading-none">
               {c.dash}
             </span>
           </Link>
@@ -245,7 +246,7 @@ export function MobileBottomNav() {
             }`}
           >
             <Calculator size={16} className={drawerOpen ? 'stroke-[2.4]' : 'stroke-[1.8]'} />
-            <span className="text-[8px] font-mono font-bold uppercase tracking-tight mt-1 leading-none">
+            <span className="text-[9px] font-mono font-bold uppercase tracking-tight mt-1 leading-none">
               {c.solvers}
             </span>
           </button>
@@ -259,21 +260,21 @@ export function MobileBottomNav() {
             }`}
           >
             <GraduationCap size={16} className={pathname.startsWith('/academy') ? 'stroke-[2.4]' : 'stroke-[1.8]'} />
-            <span className="text-[8px] font-mono font-bold uppercase tracking-tight mt-1 leading-none">
+            <span className="text-[9px] font-mono font-bold uppercase tracking-tight mt-1 leading-none">
               {c.academy}
             </span>
           </Link>
 
           {/* 4. CAD / Workspace */}
           <Link
-            href="/design-studio"
+            href="/design-studio" prefetch={false}
             onClick={() => setDrawerOpen(false)}
             className="flex flex-1 flex-col items-center justify-center py-1 rounded-[var(--radius-s)] transition-colors text-[var(--cyan)]"
           >
-            <div className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--bg-0)]">
+            <div className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)]">
               <AluCalcLogo size={16} animate={false} />
             </div>
-            <span className="text-[8px] font-mono font-bold uppercase text-[var(--cyan)] mt-0.5 tracking-tight leading-none">
+            <span className="text-[9px] font-mono font-bold uppercase text-[var(--cyan)] mt-0.5 tracking-tight leading-none">
               CAD
             </span>
           </Link>
@@ -287,7 +288,7 @@ export function MobileBottomNav() {
             }`}
           >
             <Wrench size={16} className={pathname.startsWith('/field') ? 'stroke-[2.4]' : 'stroke-[1.8]'} />
-            <span className="text-[8px] font-mono font-bold uppercase tracking-tight mt-1 leading-none">
+            <span className="text-[9px] font-mono font-bold uppercase tracking-tight mt-1 leading-none">
               {c.field}
             </span>
           </Link>
@@ -302,7 +303,7 @@ export function MobileBottomNav() {
             className="flex flex-1 flex-col items-center justify-center py-1 rounded-[var(--radius-s)] transition-colors text-[var(--alu-dim)] hover:text-white"
           >
             <AegisMascot size={18} variant="face" pose="auto" />
-            <span className="text-[8px] font-mono font-bold uppercase tracking-tight mt-1 leading-none">
+            <span className="text-[9px] font-mono font-bold uppercase tracking-tight mt-1 leading-none">
               AeGiS
             </span>
           </button>
@@ -316,7 +317,7 @@ export function MobileBottomNav() {
             }`}
           >
             <Menu size={16} className={drawerOpen ? 'stroke-[2.4]' : 'stroke-[1.8]'} />
-            <span className="text-[8px] font-mono font-bold uppercase tracking-tight mt-1 leading-none">
+            <span className="text-[9px] font-mono font-bold uppercase tracking-tight mt-1 leading-none">
               {c.menu}
             </span>
           </button>

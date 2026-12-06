@@ -27,7 +27,7 @@ export const DYN_ELEVATOR: DynamicBlockDef = {
     category: 'Architectural',
     subcategory: 'Circulation & Lifts',
     subcategoryTr: 'Düşey Sirkülasyon ve Asansörler',
-    description: 'AutoCAD-grade dynamic elevator: 4 to 16 persons, standard and stretcher cabins, telescopic and central opening doors with shaft walls.',
+    description: 'Professional-grade dynamic elevator: 4 to 16 persons, standard and stretcher cabins, telescopic and central opening doors with shaft walls.',
     descriptionTr: 'EN 81-20 standardında 4-16 kişilik yolcu ve sedye asansörü; kuyu, kabin, karşı ağırlık ve teleskopik/merkezi kapı detayları.',
     icon: '🛗',
     citation: {

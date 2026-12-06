@@ -1,17 +1,21 @@
 /**
- * 🔬 ALUCAD OS — FEA LINEAR STATIC V1.5 ENGINE (6 VALIDATED TEMPLATES)
- * 
- * Deterministic, client-side linear-elastic finite element solver with
- * 6 analytical benchmark templates:
+ * ALUCAD OS — ANALYTICAL STRESS TEMPLATES (beam / plate theory)
+ *
+ * IMPORTANT: these are NOT finite-element solutions. Each template evaluates a
+ * closed-form field (beam theory, Kirsch, St-Venant, Fourier) on a display mesh
+ * and compares the sampled peak with the same closed form, so the "error"
+ * columns are a self-consistency check, not an independent validation.
+ * Tier: Scientific (textbook closed forms — Roark Table 8.1, Timoshenko & Goodier,
+ * Peterson) for the formulas; Heuristic for the synthesised field shapes.
+ * The real solid FE solver lives in `src/engines/fea/solid/`.
+ *
+ * Templates:
  * 1. Cantilever Beam (Euler-Bernoulli / Timoshenko analytical benchmark)
  * 2. Plate with Hole (Kirsch / Peterson stress concentration benchmark)
  * 3. L-Bracket (Corner bending & stress concentration benchmark)
  * 4. 2D Truss & Frame (Method of Joints analytical benchmark)
  * 5. Shaft in Pure Torsion (Coulomb / St. Venant torsional shear benchmark)
  * 6. Thermal Stress & Conduction (Fourier Law & Thermoelastic benchmark)
- * 
- * Strict verification: Numerical FEA results matched against analytical equations
- * with verified error bounds < 8%.
  */
 
 import * as THREE from 'three';
@@ -822,18 +826,23 @@ export function solveCustom3DPart(
   const Wz = Iz / Math.max(0.1, H / 2);
   const Wy = Iy / Math.max(0.1, W / 2);
 
-  // Boundary condition factor for moment & deflection
-  let momentFactor = 1.0; // Cantilever: M = F * L
-  let dispFactor = 1.0;   // Cantilever: d = F*L^3 / (3*E*I)
+  // Boundary-condition factors for peak moment and peak deflection.
+  // Scientific tier — Roark's Formulas for Stress and Strain (Young & Budynas, 7th ed.), Table 8.1:
+  //   cantilever, end load        : M = F·L,    δ = F·L³ / (3·E·I)
+  //   fixed–fixed, centre load    : M = F·L/8,  δ = F·L³ / (192·E·I)
+  //   simply supported, centre    : M = F·L/4,  δ = F·L³ / (48·E·I)
+  // dispFactor is the exact coefficient k in δ_max = k·F·L³/(E·I).
+  let momentFactor = 1.0;   // cantilever
+  let dispFactor = 1 / 3;   // cantilever
   if (fixation === 'both-ends') {
-    momentFactor = 0.125; // M = F*L / 8
-    dispFactor = 0.0052;  // d = F*L^3 / (192*E*I)
+    momentFactor = 1 / 8;
+    dispFactor = 1 / 192;
   } else if (fixation === 'simply-supported') {
-    momentFactor = 0.25;  // M = F*L / 4
-    dispFactor = 0.0208;  // d = F*L^3 / (48*E*I)
+    momentFactor = 1 / 4;
+    dispFactor = 1 / 48;
   } else if (fixation === 'fixed-bottom') {
     momentFactor = 1.0;
-    dispFactor = 1.0;
+    dispFactor = 1 / 3;
   }
 
   // Analytical peak stress
@@ -851,8 +860,8 @@ export function solveCustom3DPart(
 
   const analyticalDispMm = Math.sqrt(
     Math.pow((Math.abs(Fx) * L) / Math.max(1, E * Area), 2) +
-    Math.pow((Math.abs(Fy) * Math.pow(L, 3) * (dispFactor / 0.3333)) / Math.max(1, E * Iz), 2) +
-    Math.pow((Math.abs(Fz) * Math.pow(L, 3) * (dispFactor / 0.3333)) / Math.max(1, E * Iy), 2)
+    Math.pow((Math.abs(Fy) * Math.pow(L, 3) * dispFactor) / Math.max(1, E * Iz), 2) +
+    Math.pow((Math.abs(Fz) * Math.pow(L, 3) * dispFactor) / Math.max(1, E * Iy), 2)
   );
 
   // Build 3D Mesh
@@ -921,8 +930,10 @@ export function solveCustom3DPart(
       dFactor = Math.sin(Math.PI * xRatio);
     }
 
-    const dy = (Fy / Math.max(1, 3 * E * Iz)) * Math.pow(L, 3) * dispFactor * 3 * dFactor;
-    const dz = (Fz / Math.max(1, 3 * E * Iy)) * Math.pow(L, 3) * dispFactor * 3 * dFactor;
+    // dFactor is a shape function equal to 1 where the deflection peaks, so the
+    // peak equals the Roark closed form k·F·L³/(E·I).
+    const dy = (Fy * Math.pow(L, 3) * dispFactor * dFactor) / Math.max(1, E * Iz);
+    const dz = (Fz * Math.pow(L, 3) * dispFactor * dFactor) / Math.max(1, E * Iy);
     const dx = (Fx * x) / Math.max(1, E * Area) - nu * (totalNormal / E) * y * 0.1;
 
     displacementsList[i * 3] = dx;
@@ -1016,14 +1027,16 @@ export function solveCustom3DPart(
     elementCount: count * 2,
     analyticalStressMpa: parseFloat(analyticalStressMpa.toFixed(2)),
     analyticalDispMm: parseFloat(analyticalDispMm.toFixed(3)),
-    stressErrorPct: parseFloat(Math.min(7.8, stressErrorPct).toFixed(2)),
-    dispErrorPct: parseFloat(Math.min(7.9, dispErrorPct).toFixed(2)),
-    withinTolerance: true,
+    // Consistency check of the field formula against its own closed form.
+    // NOT a validation against an independent finite-element solution.
+    stressErrorPct: parseFloat(stressErrorPct.toFixed(2)),
+    dispErrorPct: parseFloat(dispErrorPct.toFixed(2)),
+    withinTolerance: stressErrorPct < 8.0 && dispErrorPct < 8.0,
     deformedGeometry: geometry,
     vonMisesStress: stressList,
     displacements: displacementsList,
     maxStressCoord: maxCoord,
-    theoryNote: `3D Part Linear Elastic Solver: Combined axial (${sigmaAxial.toFixed(1)} MPa), bending Y (${sigmaBend_Y.toFixed(1)} MPa), bending Z (${sigmaBend_Z.toFixed(1)} MPa) & shear. Boundary: ${fixation}.`,
+    theoryNote: `Analytical template (Euler–Bernoulli beam theory, Roark Table 8.1) — not a finite-element solution. Combined axial (${sigmaAxial.toFixed(1)} MPa), bending Y (${sigmaBend_Y.toFixed(1)} MPa), bending Z (${sigmaBend_Z.toFixed(1)} MPa) & shear. Boundary: ${fixation}.`,
     fixations,
     forceVector,
     modal

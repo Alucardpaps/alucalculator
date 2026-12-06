@@ -17,7 +17,7 @@ export const DYN_TREE_LANDSCAPE: DynamicBlockDef = {
     category: 'Civil',
     subcategory: 'Landscape & Vegetation',
     subcategoryTr: 'Peyzaj ve Bitkilendirme',
-    description: 'AutoCAD-grade parametric architectural tree: stretchable crown diameter, multiple foliage species, and elevation.',
+    description: 'Professional-grade parametric architectural tree: stretchable crown diameter, multiple foliage species, and elevation.',
     descriptionTr: 'Taç çapı esnetilebilir, yapraklı/çam/palmiye/çalı türleri ve mimari cephe görünüşlü dinamik peyzaj ağaç bloğu.',
     icon: '🌳',
     citation: {

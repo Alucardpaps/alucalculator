@@ -168,10 +168,17 @@ export default async function AlloyPage({ params }: PageProps) {
 
       {/* Density vs the 2.70 Myth */}
       <section className="work-card mb-6">
-        <h2 className="text-sm font-bold text-white mb-2">Density vs the 2.70 g/cm³ Assumption</h2>
-        <p className="text-[13px] text-slate-400 mb-4">
-          True certified density for {data.name} is <strong className="text-white">{data.density.toFixed(2)} g/cm³</strong> ({Math.round(data.density * 1000)} kg/m³). Assuming a generic 2.70 g/cm³ aluminum density introduces a{' '}
-          <strong className="text-cyan-300">{err >= 0 ? `+${err.toFixed(2)}%` : `${err.toFixed(2)}%`}</strong> mass error across BOM and freight calculations.
+        <h2 className="text-sm font-bold text-white mb-2">Standard Nominal Density vs Generic 2.70 g/cm³ Baseline</h2>
+        <p className="text-[13px] text-slate-400 mb-3">
+          Nominal standard density for {data.name} is <strong className="text-white">{data.density.toFixed(2)} g/cm³</strong> ({Math.round(data.density * 1000)} kg/m³ per {data.standard}).{' '}
+          {Math.abs(err) < 0.01 ? (
+            <span>For {data.name}, this nominal density coincides with the generic 2.70 g/cm³ baseline. However, for higher-alloyed grades (such as 6082 at 2.71 g/cm³ or 7075 at 2.81 g/cm³), true handbook values must be used to avoid mass deviations.</span>
+          ) : (
+            <span>Assuming a generic 2.70 g/cm³ aluminum density introduces a <strong className="text-cyan-300">{err >= 0 ? `+${err.toFixed(2)}%` : `${err.toFixed(2)}%`}</strong> mass discrepancy across BOM, structural payload, and freight logistics calculations.</span>
+          )}
+        </p>
+        <p className="text-[11px] text-slate-400/80 mb-4 border-l-2 border-cyan-500/40 pl-2.5">
+          <strong>Normative Specification vs Lot Inspection:</strong> Values shown are normative nominal design baselines per {data.standard} and EN 573-3. Lot-specific physical properties and chemical compositions are documented on manufacturer Mill Test Certificates (EN 10204 Type 3.1 / 3.2). Mechanical strength values represent standard minimum guarantees for extruded profiles (typically wall thickness t ≤ 5 mm); thicker gauges, plate products (EN 485), and specific tempers follow dedicated standard sub-clauses.
         </p>
         <div className="grid sm:grid-cols-3 gap-3 font-mono">
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/15 p-3">

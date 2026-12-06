@@ -22,6 +22,13 @@ export interface HelicalGearInput {
     torque_nm?: number;
     rpm?: number;
     profile_shift?: number;
+    Ka?: number;
+    x2?: number;
+    sigma_Hlim?: number;
+    sigma_Flim?: number;
+    E_mpa?: number;
+    nu?: number;
+    quality?: number;
 }
 
 export interface HelicalGearOutput {
@@ -76,6 +83,15 @@ export const HelicalGearNode: EngineeringNodeSchema<HelicalGearInput, HelicalGea
         { id: 'torque_nm', label: 'Pinion torque T', type: 'torque_nm', required: false, defaultValue: 200 },
         { id: 'rpm', label: 'Input speed n', type: 'rpm', required: false, defaultValue: 0 },
         { id: 'profile_shift', label: 'Shift x', type: 'ratio', required: false, defaultValue: 0 },
+        // optional ISO 6336 factors (defaults = previous behaviour): set by page adapters so Flow
+        // reproduces the page's mesh exactly (application factor, material limits, elastic data)
+        { id: 'Ka', label: 'Application factor K_A', type: 'ratio', required: false, min: 1 },
+        { id: 'x2', label: 'Wheel shift x2', type: 'ratio', required: false },
+        { id: 'sigma_Hlim', label: 'Contact limit σHlim', type: 'stress_mpa', required: false },
+        { id: 'sigma_Flim', label: 'Bending limit σFlim', type: 'stress_mpa', required: false },
+        { id: 'E_mpa', label: 'Young modulus E', type: 'stress_mpa', required: false },
+        { id: 'nu', label: 'Poisson ν', type: 'ratio', required: false },
+        { id: 'quality', label: 'ISO 1328 quality', type: 'ratio', required: false },
     ],
     outputs: [
         { id: 'mt_mm', label: 'Transverse mt', type: 'module_mm' },
@@ -175,6 +191,16 @@ export const HelicalGearNode: EngineeringNodeSchema<HelicalGearInput, HelicalGea
                 x1: x,
                 torqueNm: T,
                 rpmPinion: nIn > 0 ? nIn : 1450,
+                applicationFactor: input.Ka ?? undefined,
+                x2: input.x2 ?? undefined,
+                sigmaHlim: input.sigma_Hlim ?? undefined,
+                sigmaFlim1: input.sigma_Flim ?? undefined,
+                sigmaFlim2: input.sigma_Flim ?? undefined,
+                E1GPa: input.E_mpa ? input.E_mpa / 1000 : undefined, // MPa → GPa, explicit
+                E2GPa: input.E_mpa ? input.E_mpa / 1000 : undefined,
+                nu1: input.nu ?? undefined,
+                nu2: input.nu ?? undefined,
+                qualityGrade: input.quality ?? undefined,
             })
             : null;
         const Ft = iso ? iso.Ft : (d1 > 0 ? (2000 * T) / d1 : 0);

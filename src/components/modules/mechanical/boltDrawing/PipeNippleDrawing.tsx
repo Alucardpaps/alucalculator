@@ -11,6 +11,8 @@
  * on-screen size (same approach as ThreadDrawings).
  */
 import React, { useMemo } from 'react';
+import { coneOf } from '@/lib/fastener/pipeThreadGeometry';
+import { taperAngleLabels } from '@/lib/fastener/taperAngle';
 import { C, HDim, HatchRect, Kit, Leader, Txt, VDim, CenterLine, makeKit, textW, useContainerWidth } from './drawingKit';
 
 export type PipeKind = 'npt' | 'nptf' | 'bspt' | 'bspp' | 'npsm';
@@ -57,6 +59,8 @@ interface Props {
   /** make-up turns from hand-tight (+ = tighten) */
   turns: number;
   labels: PipeLabels;
+  /** UI language for the angle labels (t12) */
+  lang?: string;
   svgRef?: React.Ref<SVGSVGElement>;
 }
 
@@ -112,16 +116,22 @@ function build(p: Props, k: Kit) {
   const Lb = g.Lt + neck;
   const xT = Lb;
   const u = (x: number) => xT - x; // distance from the free end
-  const rMaj = (x: number) => Math.min(g.od / 2, g.dTip / 2 + (t * u(x)) / 2);
-  const rMin = (x: number) => rMaj(x) - g.h;
+  // true cone over the whole thread: radius = dTip/2 + u·taper/2 (no clamp to the pipe OD)
+  const cone = coneOf({ dTip: g.dTip, h: g.h, taper: t });
+  const angL = taperAngleLabels(t > 0 ? t : 1 / 16, p.lang ?? 'en');
+  const angTxt = { full: angL.full, half: p.lang === 'tr' ? `yarım açı ${angL.secondary.match(/\d+°\d+′\d+″/)?.[0]}` : `half angle ${angL.secondary.match(/\d+°\d+′\d+″/)?.[0]}` };
+  const rMaj = (x: number) => cone.rMajor(u(x));
+  const rMin = (x: number) => cone.rMinor(u(x));
   const xThreadEnd = xT - g.Lt;
+  // shoulder radius: the pipe OD, or the cone at L4 when the cone outgrows the pipe (turned blank)
+  const odB = Math.max(g.od, t > 0 ? 2 * rMaj(xThreadEnd) : 0);
   const rBore = Math.max(g.dTip / 2 - g.h - Math.max(1.2, 0.09 * g.od), g.od * 0.25);
   const ch = Math.min(g.h * 1.1, g.P); // 45° end chamfer down to ~minor Ø
   const R = e / 2;
   const cop = p.showPort;
 
   // where major line meets body OD (vanish cone for taper)
-  const xVan = t > 0 ? Math.max(xThreadEnd, xT - ((g.od - g.dTip) / t)) : xThreadEnd;
+  const xVan = t > 0 ? Math.max(xThreadEnd, xT - ((odB - g.dTip) / t)) : xThreadEnd;
 
   // ── coupling (female) geometry
   const handTightFromTip = g.L1 ?? Math.max(g.Lt - 2 * g.P, g.Lt * 0.7);
@@ -131,18 +141,18 @@ function build(p: Props, k: Kit) {
   const xc1 = xc + Lc;
   const rCo = Math.max(g.od / 2 * 1.22, g.od / 2 + 3);
   // female thread: same cone, matched at the gauge plane (hand-tight) and shifted with make-up
-  const rFemMaj = (x: number) => g.dTip / 2 + (t * u(x)) / 2; // female cone = male cone (flank contact)
-  const rFemMin = (x: number) => rFemMaj(x) - g.h;
+  const rFemMaj = (x: number) => cone.rMajor(u(x)); // female cone = male cone (flank contact), continues inward past the male end
+  const rFemMin = (x: number) => cone.rMinor(u(x));
 
   // ── part outline, upper half (section) and lower half (view) use the same contour
   const N = 2;
   const contour = (sgn: number) => {
     const pts: [number, number][] = [];
-    pts.push([0, g.od / 2]);
+    pts.push([0, odB / 2]);
     if (g.undercut) {
       pts.push([0, g.undercut.d / 2], [g.undercut.w, g.undercut.d / 2], [g.undercut.w, rMaj(g.undercut.w)]);
     } else {
-      pts.push([xThreadEnd < xVan ? xVan : xThreadEnd, g.od / 2]);
+      pts.push([xThreadEnd < xVan ? xVan : xThreadEnd, odB / 2]);
     }
     const xs = Math.max(g.undercut ? g.undercut.w : xVan, xThreadEnd);
     for (let i = 0; i <= N; i++) { const x = xs + ((xT - ch - xs) * i) / N; pts.push([x, rMaj(x)]); }
@@ -192,6 +202,14 @@ function build(p: Props, k: Kit) {
   for (const sg of [-1, 1]) {
     parts.push(<line key={`mn${sg}`} x1={xm0} y1={sg * rMin(xm0)} x2={xm1} y2={sg * rMin(xm1)} stroke={C.outline} strokeWidth={k.thin * 1.3} />);
   }
+  // true-cone reference lines (major / pitch / minor), both halves — also what the tests sample
+  for (const sg of [-1, 1]) {
+    const side = sg < 0 ? 'top' : 'bottom';
+    const xa = Math.max(xThreadEnd, g.undercut ? g.undercut.w : 0), xb = xT;
+    parts.push(<line key={`coneMaj${sg}`} data-role={`cone-major-${side}`} x1={xa} y1={sg * rMaj(xa)} x2={xb} y2={sg * rMaj(xb)} stroke={C.outline} strokeWidth={k.thin} />);
+    parts.push(<line key={`conePit${sg}`} data-role={`cone-pitch-${side}`} x1={xa} y1={sg * cone.rPitch(u(xa))} x2={xb} y2={sg * cone.rPitch(u(xb))} stroke={C.thin} strokeWidth={k.thin} strokeDasharray={`${k.fs * 0.9} ${k.fs * 0.3}`} />);
+    parts.push(<line key={`coneMin${sg}`} data-role={`cone-minor-${side}`} x1={xa} y1={sg * rMin(xa)} x2={xb} y2={sg * rMin(xb)} stroke={C.outline} strokeWidth={k.thin * 0.8} />);
+  }
   parts.push(<line key="te" x1={xThreadEnd} y1={rMin(xThreadEnd)} x2={xThreadEnd} y2={rMaj(xThreadEnd)} stroke={C.outline} strokeWidth={k.thick} />);
 
   // centre line
@@ -205,8 +223,9 @@ function build(p: Props, k: Kit) {
       const steps = 6;
       // inside the engagement the coupling meets the male major line; past the male end it shows its own minor Ø
       for (let i = 0; i <= steps; i++) { const x = xc + ((xT - xc) * i) / steps; inner.push([x, rMaj(x)]); }
-      inner.push([xT, rFemMin(xT)]);
-      inner.push([xc1, rFemMin(xT)]);
+      const xEnd = xc1 - ch;
+      for (let i = 1; i <= steps; i++) { const x = xT + ((xEnd - xT) * i) / steps; inner.push([x, Math.max(rFemMin(x), rBore + k.fs * 0.2)]); }
+      inner.push([xc1, Math.max(rFemMin(xEnd), rBore + k.fs * 0.2)]);
       const poly: [number, number][] = [[xc, rCo], [xc1, rCo], ...inner.slice().reverse()];
       const d = path(poly.map(([x, y]) => [x, sg * -y] as [number, number])) + 'Z';
       const cid = id(`c${sg}`);
@@ -218,18 +237,22 @@ function build(p: Props, k: Kit) {
             <HatchRect k={k} id={id(`ch${sg}`)} angle={-45} x={xc} y={sg > 0 ? -rCo : 0} w={xc1 - xc} h={rCo} pitch={k.fs * 1.15} />
           </g>
           {/* female major Ø past the male end (thin) */}
-          <line x1={xT} y1={sg * -rFemMaj(xT)} x2={xc1 - ch} y2={sg * -rFemMaj(xT)} stroke={C.outline} strokeWidth={k.thin * 1.3} />
+          <line x1={xT} y1={sg * -rFemMaj(xT)} x2={xc1 - ch} y2={sg * -rFemMaj(xc1 - ch)} stroke={C.outline} strokeWidth={k.thin * 1.3} data-role={`cone-female-major-${sg > 0 ? 'top' : 'bottom'}`} />
         </g>,
       );
     }
   }
 
   // ── gauge planes (taper)
+  // pitch Ø at a plane at distance u from the free end: E0 + u·taper (E0 = pitch Ø at the small end)
+  const e0Pitch = g.E0 ?? g.dTip - g.h;
+  const dPl = (uu: number) => `Ød₂ ${f2(e0Pitch + uu * t)}`;
   const planes: { x: number; lab: string; col: string }[] = [];
   if (t > 0) {
-    planes.push({ x: xT, lab: g.E0 ? 'E₀' : 'E₀', col: C.muted });
-    if (g.L1) planes.push({ x: xT - g.L1, lab: 'E₁', col: C.ok });
-    if (g.L2) planes.push({ x: xT - g.L2, lab: 'L₂', col: C.warn });
+    planes.push({ x: xT, lab: `E₀ ${dPl(0)}`, col: C.muted });
+    if (g.L1) planes.push({ x: xT - g.L1, lab: `E₁ ${dPl(g.L1)}`, col: C.ok });
+    if (g.L2) planes.push({ x: xT - g.L2, lab: `E₂ ${dPl(g.L2)}`, col: C.warn });
+    if (cop && Math.abs(p.turns) > 0.01) planes.push({ x: xc, lab: `M ${p.turns > 0 ? '+' : ''}${f2(p.turns)}t ${dPl(xT - xc)}`, col: C.dim });
   }
   const yTopPlane = -Math.max(R, cop ? rCo : g.od / 2) - k.fs * 1.4;
   for (const pl of planes) {
@@ -276,9 +299,9 @@ function build(p: Props, k: Kit) {
   const xL = -kh - k.fs * 1.4;
   const eTxt = `e ${f2(e)}`;
   parts.push(<VDim key="dE" k={k} y1={-R} y2={R} xA={-kh} xd={xL} side="left" text={eTxt} />);
-  const odTxt = `Ø${f2(g.od)}`;
+  const odTxt = `Ø${f2(odB)}`;
   const xOD = xL - textW(eTxt, k.fs) - k.fs * 1.8;
-  if (!g.undercut) parts.push(<VDim key="dOD" k={k} y1={-g.od / 2} y2={g.od / 2} xA={0} xd={xOD} side="left" text={odTxt} />);
+  if (!g.undercut) parts.push(<VDim key="dOD" k={k} y1={-odB / 2} y2={odB / 2} xA={0} xd={xOD} side="left" text={odTxt} />);
   const xLeftDims = (g.undercut ? xL - textW(eTxt, k.fs) : xOD - textW(odTxt, k.fs)) - k.fs;
 
   // ── leaders above
@@ -288,7 +311,15 @@ function build(p: Props, k: Kit) {
   parts.push(<Leader key="call" k={k} x={xMid} y={-rMaj(xMid)} tx={xMid + k.fs * 1.5} ty={yLead2} text={p.callout} textColor={C.dimText} />);
   if (t > 0) {
     const xq = xThreadEnd + g.Lt * 0.3;
-    parts.push(<Leader key="tp" k={k} x={xq} y={-rMaj(xq)} tx={xq - k.fs * 1.2} ty={yLead2} text={`${T.taper} 1:16 Ø`} color={C.warn} textColor={C.warn} />);
+    parts.push(<Leader key="tp" k={k} x={xq} y={-rMaj(xq)} tx={xq - k.fs * 1.2} ty={yLead2} text={`${T.taper} · ${angTxt.full}`} color={C.warn} textColor={C.warn} />);
+    // angle dimension on the cone: axis-parallel reference line + arc to the cone line
+    {
+      const xa = xThreadEnd + g.Lt * 0.62, ya = -rMaj(xa), Lr = Math.min(g.Lt * 0.3, k.fs * 9);
+      const ang = (cone.halfAngleDeg * Math.PI) / 180;
+      parts.push(<line key="ar0" x1={xa} y1={ya} x2={xa + Lr * 1.15} y2={ya} stroke={C.warn} strokeWidth={k.thin} data-role="angle-ref" />);
+      parts.push(<path key="ar1" d={`M${(xa + Lr).toFixed(4)} ${ya.toFixed(4)} A${Lr.toFixed(4)} ${Lr.toFixed(4)} 0 0 1 ${(xa + Lr * Math.cos(ang)).toFixed(4)} ${(ya + Lr * Math.sin(ang)).toFixed(4)}`} fill="none" stroke={C.warn} strokeWidth={k.thin} data-role="angle-arc" />);
+      parts.push(<Txt key="ar2" k={k} x={xa + Lr * 1.2} y={ya - k.fs * 0.5} anchor="start" color={C.warn} size={0.85}>{angTxt.half}</Txt>);
+    }
   }
   if (g.undercut) {
     parts.push(<Leader key="uc" k={k} x={g.undercut.w / 2} y={g.undercut.d / 2} tx={-kh * 0.2} ty={yDimBottom + k.fs * 2.2} text={`${T.undercut} Ø${f2(g.undercut.d)} × ${f2(g.undercut.w)}`} />);

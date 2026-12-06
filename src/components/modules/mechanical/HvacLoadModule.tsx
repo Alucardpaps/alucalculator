@@ -210,8 +210,8 @@ export default function HvacLoadModule({ lang: propLang }: { lang?: string }) {
     } else {
       // In heating: Transmission + Ventilation LOSE heat. Internal loads reduce heating demand!
       const totalHeatLoss = (qWall + qWindowTransmission + qRoof + qFloor) + qVentSensible;
-      // Net heating demand (accounting for internal heat credit with 0.7 safety factor)
-      sensibleLoadW = Math.max(0, totalHeatLoss - (totalInternalSensibleW * 0.7));
+      // EN 12831 design heat load: internal gains are NOT credited (was −0.7 × internal sensible — audit fix).
+      sensibleLoadW = totalHeatLoss;
       latentLoadW = 0;
       totalLoadW = sensibleLoadW;
     }

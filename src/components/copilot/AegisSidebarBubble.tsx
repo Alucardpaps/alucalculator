@@ -10,6 +10,7 @@ import { useRouter } from 'next/navigation';
 import { useAegisStore, type AegisMessage } from '@/store/aegisStore';
 import { getCopilotStrings } from '@/locales/copilotTranslations';
 import { t12 } from '@/locales/t12';
+import { AegisFactsCard } from './AegisFactsCard';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface AegisSidebarBubbleProps {
@@ -51,7 +52,7 @@ const BUBBLE_TEXTS: Record<Language, {
   },
   en: {
     title: 'AeGiS · Chief Research Engineer',
-    subtitle: 'Scientific Advisor & Copilot',
+    subtitle: 'Scientific Advisor & Assistant',
     greeting: 'Hello Engineer! Welcome to the AluCAD OS Lab. Which formula, material property, or 3D CAD design should we analyze today?',
     quickActions: 'Quick Engineering Topics:',
     askPlaceholder: 'Ask a formula or question...',
@@ -68,7 +69,7 @@ const BUBBLE_TEXTS: Record<Language, {
     ],
   },
   zh: {
-    title: 'AeGiS Copilot',
+    title: 'AeGiS Assistant',
     subtitle: '工程智能副驾驶',
     greeting: '您好，工程师！需要进行哪项力学求解、公差核对或 3D CAD 建模？',
     quickActions: '快速工程推导与求解：',
@@ -104,7 +105,7 @@ const BUBBLE_TEXTS: Record<Language, {
     ],
   },
   de: {
-    title: 'AeGiS Copilot',
+    title: 'AeGiS Assistant',
     subtitle: 'Ingenieur-Assistent',
     greeting: 'Hallo Ingenieur! Bei welcher Berechnung oder CAD-Modellierung kann ich helfen?',
     quickActions: 'Schnelle Themen:',
@@ -122,7 +123,7 @@ const BUBBLE_TEXTS: Record<Language, {
     ],
   },
   es: {
-    title: 'AeGiS Copilot',
+    title: 'AeGiS Assistant',
     subtitle: 'Asistente de Ingeniería',
     greeting: '¡Hola Ingeniero! ¿En qué cálculo o modelado 3D CAD puedo ayudarte hoy?',
     quickActions: 'Temas Rápidos:',
@@ -140,7 +141,7 @@ const BUBBLE_TEXTS: Record<Language, {
     ],
   },
   fr: {
-    title: 'AeGiS Copilot',
+    title: 'AeGiS Assistant',
     subtitle: "Assistant d'Ingénierie",
     greeting: 'Bonjour Ingénieur ! Quel calcul ou modélisation 3D puis-je vous aider à réaliser ?',
     quickActions: 'Sujets Rapides :',
@@ -158,7 +159,7 @@ const BUBBLE_TEXTS: Record<Language, {
     ],
   },
   it: {
-    title: 'AeGiS Copilot',
+    title: 'AeGiS Assistant',
     subtitle: 'Assistente di Ingegneria',
     greeting: 'Ciao Ingegnere! In quale calcolo o modellazione 3D posso assisterti oggi?',
     quickActions: 'Argomenti Rapidi:',
@@ -176,7 +177,7 @@ const BUBBLE_TEXTS: Record<Language, {
     ],
   },
   pt: {
-    title: 'AeGiS Copilot',
+    title: 'AeGiS Assistant',
     subtitle: 'Assistente de Engenharia',
     greeting: 'Olá Engenheiro! Em qual cálculo ou modelagem 3D posso ajudar hoje?',
     quickActions: 'Tópicos Rápidos:',
@@ -194,7 +195,7 @@ const BUBBLE_TEXTS: Record<Language, {
     ],
   },
   ru: {
-    title: 'AeGiS Copilot',
+    title: 'AeGiS Assistant',
     subtitle: 'Инженерный ассистент',
     greeting: 'Здравствуйте, инженер! В каких расчетах или 3D CAD моделировании вам помочь?',
     quickActions: 'Быстрые темы:',
@@ -212,7 +213,7 @@ const BUBBLE_TEXTS: Record<Language, {
     ],
   },
   ja: {
-    title: 'AeGiS Copilot',
+    title: 'AeGiS Assistant',
     subtitle: 'エンジニアリングアシスタント',
     greeting: 'エンジニアさん、こんにちは！計算や 3D CAD モデリングでお手伝いできることはありますか？',
     quickActions: 'クイック項目：',
@@ -230,7 +231,7 @@ const BUBBLE_TEXTS: Record<Language, {
     ],
   },
   ko: {
-    title: 'AeGiS Copilot',
+    title: 'AeGiS Assistant',
     subtitle: '엔지니어링 코파일럿',
     greeting: '엔지니어님, 안녕하세요! 어떤 계산이나 3D CAD 모델링을 도와드릴까요?',
     quickActions: '빠른 질문:',
@@ -350,8 +351,8 @@ export function AegisSidebarBubble({ collapsed = false }: AegisSidebarBubbleProp
             className="absolute bottom-full mb-2 left-0 right-0 rounded-[var(--radius-m)] bg-[var(--bg-1)] border border-[var(--line)] p-2.5 z-50 pointer-events-auto"
           >
             <div className="flex items-center justify-between gap-1 mb-1.5 border-b border-[var(--line)] pb-1">
-              <span className="text-[9px] font-mono font-semibold text-[var(--cyan)] truncate">AeGiS Copilot</span>
-              <span className="text-[8px] font-mono text-[var(--alu-dim)] shrink-0">ISO / DIN / VDI</span>
+              <span className="text-[9px] font-mono font-semibold text-[var(--cyan)] truncate">AeGiS Assistant</span>
+              <span className="text-[9px] font-mono text-[var(--alu-dim)] shrink-0">ISO / DIN / VDI</span>
             </div>
 
             <p className="text-[10px] text-[var(--alu)] leading-snug mb-2">
@@ -420,7 +421,7 @@ export function AegisSidebarBubble({ collapsed = false }: AegisSidebarBubbleProp
               <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--cyan)] truncate">
                 AeGiS
               </div>
-              <div className="text-[8.5px] font-mono text-[var(--alu-dim)] truncate">
+              <div className="text-[9px] font-mono text-[var(--alu-dim)] truncate">
                 {t.subtitle}
               </div>
             </div>
@@ -500,6 +501,7 @@ export function AegisSidebarBubble({ collapsed = false }: AegisSidebarBubbleProp
                       }`}
                     >
                       <div className="whitespace-pre-wrap">{msg.text}</div>
+                      {msg.facts && <AegisFactsCard data={msg.facts} language={language} />}
 
                       {/* Action Link (if any detected intent has solver URL) */}
                       {msg.intent?.actionUrl && (
@@ -516,7 +518,7 @@ export function AegisSidebarBubble({ collapsed = false }: AegisSidebarBubbleProp
                         </div>
                       )}
                     </div>
-                    <span className="text-[8px] text-[var(--muted)] px-1">
+                    <span className="text-[9px] text-[var(--muted)] px-1">
                       {msg.timestamp}
                     </span>
                   </div>
@@ -524,7 +526,7 @@ export function AegisSidebarBubble({ collapsed = false }: AegisSidebarBubbleProp
 
                 {/* Thinking Indicator */}
                 {isThinking && (
-                  <div className="flex items-center gap-2 text-[var(--cyan)] text-[10.5px] p-2 bg-[var(--cyan)]/10 rounded-xl border border-cyan-500/20 animate-pulse">
+                  <div className="flex items-center gap-2 text-[var(--cyan)] text-[11px] p-2 bg-[var(--cyan)]/10 rounded-xl border border-cyan-500/20 animate-pulse">
                     <Sparkles size={13} className="animate-spin" />
                     <span>{t.thinking}</span>
                   </div>
@@ -535,7 +537,7 @@ export function AegisSidebarBubble({ collapsed = false }: AegisSidebarBubbleProp
               {/* Quick Topics Pill Bar (when conversation is fresh) */}
               {messages.length <= 2 && (
                 <div className="px-3 pb-2 pt-1 border-t border-[var(--line)] space-y-1">
-                  <p className="text-[8.5px] font-mono font-bold uppercase tracking-wider text-[var(--muted)]">
+                  <p className="text-[9px] font-mono font-bold uppercase tracking-wider text-[var(--muted)]">
                     {t.quickActions}
                   </p>
                   <div className="grid grid-cols-1 gap-1">
@@ -544,7 +546,7 @@ export function AegisSidebarBubble({ collapsed = false }: AegisSidebarBubbleProp
                         key={i}
                         type="button"
                         onClick={() => handleSendMessage(act.prompt)}
-                        className="flex items-center justify-between w-full px-2 py-1 rounded-lg bg-[var(--bg-2)] hover:bg-cyan-500/15 border border-[var(--line)] hover:border-cyan-500/30 text-[var(--alu)] hover:text-[var(--cyan)] text-[9.5px] font-mono transition-all text-left group min-w-0"
+                        className="flex items-center justify-between w-full px-2 py-1 rounded-lg bg-[var(--bg-2)] hover:bg-cyan-500/15 border border-[var(--line)] hover:border-cyan-500/30 text-[var(--alu)] hover:text-[var(--cyan)] text-[10px] font-mono transition-all text-left group min-w-0"
                       >
                         <span className="truncate flex-1 min-w-0">{act.label}</span>
                         <ChevronRight size={10} className="text-[var(--muted)] group-hover:text-[var(--cyan)] group-hover:translate-x-0.5 transition-all shrink-0 ml-1" />
@@ -586,12 +588,12 @@ export function AegisSidebarBubble({ collapsed = false }: AegisSidebarBubbleProp
                   value={inputVal}
                   onChange={(e) => setInputVal(e.target.value)}
                   placeholder={language === 'tr' ? 'Soru ya da “/2d DN50 flanş”…' : language === 'en' ? 'Ask, or “/2d DN50 flange”…' : t.askPlaceholder}
-                  className="min-w-0 flex-1 rounded-xl bg-[var(--bg-2)] border border-[var(--line)] px-2.5 py-1.5 text-[10.5px] text-[var(--ink)] placeholder-[var(--muted)] font-mono outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/30 transition-all truncate"
+                  className="min-w-0 flex-1 rounded-xl bg-[var(--bg-2)] border border-[var(--line)] px-2.5 py-1.5 text-[11px] text-[var(--ink)] placeholder-[var(--muted)] font-mono outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/30 transition-all truncate"
                 />
                 <button
                   type="submit"
                   disabled={!inputVal.trim() || isThinking}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--cyan)] text-[var(--accent-ink)] font-black font-mono text-[9.5px] uppercase hover:opacity-90 active:scale-95 transition-all shadow-md shrink-0 disabled:opacity-40"
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--cyan)] text-[var(--accent-ink)] font-black font-mono text-[10px] uppercase hover:opacity-90 active:scale-95 transition-all shadow-md shrink-0 disabled:opacity-40"
                 >
                   <Send size={10} className="stroke-[2.5]" />
                   <span>{t.askBtn}</span>

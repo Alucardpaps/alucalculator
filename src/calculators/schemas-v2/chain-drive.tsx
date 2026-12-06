@@ -298,7 +298,8 @@ const chainDriveSchema: CalculatorSchemaV2 = {
         const od2 = sprocketOutsideDiameterMm(p, z2);
         const v = (Math.PI * d1 * n1) / 60000;
 
-        const L = 2 * C + (p * (z1 + z2)) / 2 + (p * Math.pow(z2 - z1, 2)) / (4 * Math.PI * Math.PI * C);
+        // ISO 10823 / Shigley eq. (17-35): last term is p²(z2 − z1)²/(4π²C) (a factor p was missing — audit fix).
+        const L = 2 * C + (p * (z1 + z2)) / 2 + (p * p * Math.pow(z2 - z1, 2)) / (4 * Math.PI * Math.PI * C);
         const F = v > 0 ? (designPower * 1000) / v : 0;
         const strandTension = chain.loadShare > 0 ? F / chain.loadShare : F;
         const links = L / p;

@@ -187,7 +187,7 @@ export default function CSAlgorithms() {
                                                 layoutId="pointer"
                                                 className="absolute -top-8 left-1/2 -translate-x-1/2 flex flex-col items-center"
                                             >
-                                                <div className="text-[8px] font-black text-teal-400 mb-1">{val}</div>
+                                                <div className="text-[9px] font-black text-teal-400 mb-1">{val}</div>
                                                 <Zap size={10} className="text-teal-400 fill-teal-400/20" />
                                             </motion.div>
                                         )}

@@ -351,7 +351,7 @@ export function SpringBlueprint({
 
             {/* Quick-Jump Landmark State Buttons */}
             <div className="absolute top-12 left-3 z-20 flex items-center gap-1.5 bg-[var(--bg-1)] px-2 py-1 rounded-md border border-[var(--line)] text-[9px]">
-                <span className="text-[var(--alu-dim)] uppercase tracking-widest text-[8px] font-bold mr-1">{t.position}:</span>
+                <span className="text-[var(--alu-dim)] uppercase tracking-widest text-[9px] font-bold mr-1">{t.position}:</span>
                 <button
                     type="button"
                     onClick={() => jumpToState(0)}

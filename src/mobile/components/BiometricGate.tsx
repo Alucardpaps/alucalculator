@@ -28,7 +28,7 @@ export function BiometricGate({ m, onUnlock, isChecking }: Props) {
         <button
           onClick={onUnlock}
           disabled={isChecking}
-          className="w-full py-4 bg-cyan-500 text-black font-black text-xs uppercase tracking-widest rounded-xl flex items-center justify-center gap-2 disabled:opacity-50"
+          className="w-full py-4 bg-cyan-500 text-[var(--accent-ink)] font-black text-xs uppercase tracking-widest rounded-xl flex items-center justify-center gap-2 disabled:opacity-50"
         >
           <Fingerprint size={18} />
           {isChecking ? m.loading : m.biometricUnlock}

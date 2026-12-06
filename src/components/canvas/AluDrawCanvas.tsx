@@ -11,6 +11,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { Camera } from '../../engine/core/Camera';
 import { Scene } from '../../engine/core/Scene';
 import { Pointer } from '../../engine/core/Pointer';
@@ -270,7 +271,7 @@ export function AluDrawCanvas() {
     }, [cmdInput]);
 
     // Use CAD Store for prompt
-    const { commandPrompt, commandState } = useCadStore();
+    const { commandPrompt, commandState } = useCadStore(useShallow((s) => ({ commandPrompt: s.commandPrompt, commandState: s.commandState })));
 
     return (
         <div className="relative w-full h-full font-mono">
@@ -317,7 +318,7 @@ function ToolButton({ active, onClick, icon }: { active: boolean, onClick: () =>
     return (
         <button
             onClick={onClick}
-            className={`w-8 h-8 flex items-center justify-center rounded ${active ? 'bg-[var(--cyan)] text-black' : 'text-gray-400 hover:bg-[var(--line-strong)]'}`}
+            className={`w-8 h-8 flex items-center justify-center rounded ${active ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'text-gray-400 hover:bg-[var(--line-strong)]'}`}
         >
             {icon}
         </button>

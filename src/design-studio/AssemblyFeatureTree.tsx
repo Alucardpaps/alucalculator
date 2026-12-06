@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -36,11 +36,20 @@ import {
   Split,
   Plus,
   Flame,
+  ExternalLink,
+  Save,
 } from 'lucide-react';
 import { useDesignStore, type DesignPart, type SubAssembly } from './designStore';
+import { saveAssemblyCommand, savePartCommand } from './fileio/studioFileCommands';
 import { useI18nStore } from '@/store/i18nStore';
-import { t12 } from '@/locales/t12';
+import { MateDriveControl } from './assembly/MateDriveControl';
+import { t12, t12f } from '@/locales/t12';
+import { WELDMENT_RIGID_NAME } from './weldments/weldmentAssembly';
 import type { SurfaceCutItem, HoleItem } from './holeStandards';
+import { MateConflictSummary } from './assembly/MateConflictPanel';
+
+const PART_DRAG_MIME = 'application/x-alucad-part';
+const ROOT_DROP_ID = '__root__';
 
 interface AssemblyFeatureTreeProps {
   maximized?: boolean;
@@ -75,6 +84,7 @@ export function AssemblyFeatureTree({
   const setIsolatedPartId = useDesignStore((s) => s.setIsolatedPartId);
   const setEditingPartId = useDesignStore((s) => s.setEditingPartId);
   const setEditingSubAssemblyId = useDesignStore((s) => s.setEditingSubAssemblyId);
+  const openSubAssembly = useDesignStore((s) => s.openSubAssembly);
   const demoteToSubAssembly = useDesignStore((s) => s.demoteToSubAssembly);
   const promotePart = useDesignStore((s) => s.promotePart);
   const showAllParts = useDesignStore((s) => s.showAllParts);
@@ -106,16 +116,19 @@ export function AssemblyFeatureTree({
   const removeMate = useDesignStore((s) => s.removeMate);
   const toggleMateSuppressed = useDesignStore((s) => s.toggleMateSuppressed);
   const toggleMateFlip = useDesignStore((s) => s.toggleMateFlip);
+  const lastMateResult = useDesignStore((s) => s.lastMateResult);
   const openMateModal = useDesignStore((s) => s.openMateModal);
 
   // Weldments store state & actions (Mode 2)
   const cadMode = useDesignStore((s) => s.cadMode);
-  const weldBeads = useDesignStore((s) => s.weldBeads);
-  const selectedWeldId = useDesignStore((s) => s.selectedWeldId);
-  const setSelectedWeldId = useDesignStore((s) => s.setSelectedWeldId);
-  const removeWeldBead = useDesignStore((s) => s.removeWeldBead);
-  const openWeldModal = useDesignStore((s) => s.openWeldModal);
-  const [weldsExpanded, setWeldsExpanded] = useState(true);
+  // a weldment's own mates (and its hidden rigid locks) belong to Weld Studio, not this tree
+  const weldmentIds = new Set(subAssemblies.filter((sa) => sa.weldment).map((sa) => sa.id));
+  const treeMates = mates.filter((m) => {
+    if (m.name === WELDMENT_RIGID_NAME) return false;
+    const a = parts.find((p) => p.id === m.partAId)?.subAssemblyId;
+    const b = parts.find((p) => p.id === m.partBId)?.subAssemblyId;
+    return !(a && a === b && weldmentIds.has(a));
+  });
 
   // Active in-place editing part
   const editingPart = useMemo(() => {
@@ -129,7 +142,80 @@ export function AssemblyFeatureTree({
   const [newSubAssyName, setNewSubAssyName] = useState('');
   const [editingSubAssyId, setEditingSubAssyId] = useState<string | null>(null);
   const [editingSubAssyName, setEditingSubAssyName] = useState('');
-  const [movingPartId, setMovingPartId] = useState<string | null>(null);
+  // Drag & drop / context-menu state for moving parts between the root and sub-assemblies
+  const [draggingPartId, setDraggingPartId] = useState<string | null>(null);
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  const [partMenu, setPartMenu] = useState<{ partId: string; x: number; y: number } | null>(null);
+  const partMenuRef = useRef<HTMLDivElement>(null);
+  const menuPart = partMenu ? parts.find((p) => p.id === partMenu.partId) || null : null;
+
+  useEffect(() => {
+    if (!partMenu) return;
+    const close = (e: Event) => {
+      if (e.type === 'keydown' && (e as KeyboardEvent).key !== 'Escape') return;
+      if (e.type === 'pointerdown' && partMenuRef.current?.contains(e.target as Node)) return;
+      setPartMenu(null);
+    };
+    window.addEventListener('pointerdown', close, true);
+    window.addEventListener('keydown', close);
+    return () => {
+      window.removeEventListener('pointerdown', close, true);
+      window.removeEventListener('keydown', close);
+    };
+  }, [partMenu]);
+
+  const openPartMenu = (partId: string, x: number, y: number) => {
+    // The menu is position:fixed so the tree's scroll box and folder borders cannot clip it;
+    // clamp it inside the viewport instead.
+    const maxX = window.innerWidth - 216;
+    const maxY = window.innerHeight - (130 + subAssemblies.length * 26);
+    setPartMenu({ partId, x: Math.max(4, Math.min(x, maxX)), y: Math.max(4, Math.min(y, maxY)) });
+  };
+
+  const handleDropPart = (e: React.DragEvent, targetId: string | null) => {
+    const partId = e.dataTransfer.getData(PART_DRAG_MIME) || draggingPartId;
+    setDraggingPartId(null);
+    setDropTargetId(null);
+    if (!partId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    movePartToSubAssembly(partId, targetId);
+    const target = targetId ? subAssemblies.find((sa) => sa.id === targetId) : null;
+    if (target && target.expanded === false) toggleSubAssemblyExpanded(target.id);
+  };
+
+  const dropZoneProps = (targetId: string | null) => {
+    const key = targetId ?? ROOT_DROP_ID;
+    return {
+      onDragOver: (e: React.DragEvent) => {
+        if (!draggingPartId && !e.dataTransfer.types.includes(PART_DRAG_MIME)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = 'move';
+        if (dropTargetId !== key) setDropTargetId(key);
+      },
+      onDragLeave: (e: React.DragEvent) => {
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        if (dropTargetId === key) setDropTargetId(null);
+      },
+      onDrop: (e: React.DragEvent) => handleDropPart(e, targetId),
+    };
+  };
+
+  const partDragProps = {
+    onDragStartPart: (partId: string, e: React.DragEvent) => {
+      e.dataTransfer.setData(PART_DRAG_MIME, partId);
+      e.dataTransfer.setData('text/plain', partId);
+      e.dataTransfer.effectAllowed = 'move';
+      setDraggingPartId(partId);
+      setPartMenu(null);
+    },
+    onDragEndPart: () => {
+      setDraggingPartId(null);
+      setDropTargetId(null);
+    },
+    onOpenMenu: openPartMenu,
+  };
 
   // Filtered lists
   const filteredParts = useMemo(() => {
@@ -164,7 +250,7 @@ export function AssemblyFeatureTree({
 
   const handleCreateSubAssembly = () => {
     if (!newSubAssyName.trim()) {
-      addSubAssembly(t12(language, `Sub-Assembly ${subAssemblies.length + 1}`, `Alt Montaj ${subAssemblies.length + 1}`));
+      addSubAssembly(t12f(language, 'Sub-Assembly {n}', 'Alt Montaj {n}', { n: subAssemblies.length + 1 }));
     } else {
       addSubAssembly(newSubAssyName.trim());
     }
@@ -266,7 +352,7 @@ export function AssemblyFeatureTree({
             <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse shrink-0" />
             <div className="min-w-0">
               <div className="text-[7.5px] uppercase tracking-wider text-cyan-400 font-bold">
-                // {t12(language, 'INVENTOR PART EDIT', 'PARÇA DÜZENLEME MODU')}
+                // {t12(language, 'IN-PLACE PART EDIT', 'PARÇA DÜZENLEME MODU')}
               </div>
               <div className="text-[9.5px] font-bold text-white truncate">
                 {editingPart.name}
@@ -399,7 +485,11 @@ export function AssemblyFeatureTree({
               return (
                 <div
                   key={sa.id}
-                  className="rounded-[var(--radius-s)] border border-emerald-500/30 bg-emerald-950/15 overflow-hidden transition-all"
+                  data-subassembly-drop={sa.id}
+                  {...dropZoneProps(sa.id)}
+                  className={`rounded-[var(--radius-s)] border bg-emerald-950/15 overflow-hidden transition-all ${
+                    dropTargetId === sa.id ? 'border-[var(--cyan)] ring-1 ring-[var(--cyan)]' : 'border-emerald-500/30'
+                  }`}
                 >
                   {/* Sub-Assembly Header Row */}
                   <div className="flex items-center justify-between gap-1 px-1.5 py-1 bg-emerald-950/30 border-b border-emerald-500/20">
@@ -412,7 +502,16 @@ export function AssemblyFeatureTree({
                         {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
                       </button>
 
-                      <Folder size={11} className="text-emerald-400 shrink-0" />
+                      {sa.weldment ? (
+                        <Flame
+                          size={11}
+                          className="text-[var(--warn)] shrink-0 cursor-pointer"
+                          onDoubleClick={() => openSubAssembly(sa.id)}
+                          aria-label={t12(language, 'Weldment', 'Kaynaklı montaj')}
+                        />
+                      ) : (
+                        <Folder size={11} className="text-emerald-400 shrink-0 cursor-pointer" onDoubleClick={() => openSubAssembly(sa.id)} />
+                      )}
 
                       {editingSubAssyId === sa.id ? (
                         <div className="flex items-center gap-1 flex-1">
@@ -452,6 +551,16 @@ export function AssemblyFeatureTree({
 
                     {/* Sub-Assembly Actions */}
                     <div className="flex items-center gap-0.5 shrink-0">
+                      {/* Open on its own (Part Studio-style); a weldment opens in Weld Studio */}
+                      <button
+                        type="button"
+                        data-testid={`open-subassembly-${sa.id}`}
+                        onClick={() => openSubAssembly(sa.id)}
+                        className="p-1 rounded transition text-[var(--alu)] hover:text-[var(--cyan)] hover:bg-[var(--bg-3)] cursor-pointer"
+                        title={sa.weldment ? t12(language, 'Open weldment in Weld Studio', "Kaynaklı montajı Weld Studio'da aç") : t12(language, 'Open sub-assembly on its own', 'Alt montajı kendi başına aç')}
+                      >
+                        <ExternalLink size={10} />
+                      </button>
                       {/* Focus / In-Place Sub-Assembly Edit (Autodesk Inventor) */}
                       <button
                         type="button"
@@ -464,7 +573,7 @@ export function AssemblyFeatureTree({
                         title={
                           editingSubAssemblyId === sa.id
                             ? t12(language, 'Exit Sub-Assembly Focus', 'Alt Montaj Odaklamasından Çık')
-                            : t12(language, 'Focus / Edit Sub-Assembly (Ghost others / Inventor)', 'Alt Montaja Odaklan (Diğerlerini Yarı Saydam Yap)')
+                            : t12(language, 'Focus / Edit Sub-Assembly (ghost others)', 'Alt Montaja Odaklan (Diğerlerini Yarı Saydam Yap)')
                         }
                       >
                         <FolderTree size={10} />
@@ -490,8 +599,18 @@ export function AssemblyFeatureTree({
 
                       <button
                         type="button"
+                        onClick={() => void saveAssemblyCommand(sa.id)}
+                        className="p-1 text-slate-400 hover:text-[var(--cyan)] hover:bg-white/10 rounded transition"
+                        title={t12(language, 'Save sub-assembly to file (.aluasm)', 'Alt montajı dosyaya kaydet (.aluasm)')}
+                        data-testid="save-subassembly"
+                      >
+                        <Save size={10} />
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => {
-                          if (confirm(t12(language, `Dissolve "${sa.name}"? (Child parts will move to Root)`, `"${sa.name}" alt montajı dağıtılsın mı? (Parçalar kök montaja taşınır)`))) {
+                          if (confirm(t12f(language, 'Dissolve "{name}"? (Child parts will move to Root)', '"{name}" alt montajı dağıtılsın mı? (Parçalar kök montaja taşınır)', { name: sa.name }))) {
                             removeSubAssembly(sa.id, true);
                           }
                         }}
@@ -508,7 +627,11 @@ export function AssemblyFeatureTree({
                     <div className="p-1 space-y-1 border-l-2 border-emerald-500/40 ml-2.5 my-1">
                       {groupParts.length === 0 ? (
                         <div className="py-1 px-2 flex items-center justify-between text-[8px] text-slate-500 italic bg-black/30 rounded border border-white/5">
-                          <span>{t12(language, 'Empty sub-assembly', 'Boş alt montaj')}</span>
+                          <span>
+                            {draggingPartId
+                              ? t12(language, 'Drop the part here', 'Parçayı buraya bırakın')
+                              : t12(language, 'Empty sub-assembly — drag a part here', 'Boş alt montaj — parçayı buraya sürükleyin')}
+                          </span>
                           <button
                             type="button"
                             onClick={() => removeSubAssembly(sa.id, false)}
@@ -528,8 +651,7 @@ export function AssemblyFeatureTree({
                             isEditing={editingPartId === part.id}
                             isExpanded={expandedPartIds.includes(part.id)}
                             subAssemblies={subAssemblies}
-                            movingPartId={movingPartId}
-                            onSetMovingPartId={setMovingPartId}
+                            {...partDragProps}
                             onSelect={select}
                             onToggleExpanded={togglePartExpanded}
                             onToggleVisible={toggleVisible}
@@ -559,12 +681,23 @@ export function AssemblyFeatureTree({
             })}
 
             {/* 2. ROOT PARTS SECTION */}
-            {subAssyGroups.rootParts.length > 0 && (
-              <div className="space-y-1 pt-1">
+            {(subAssyGroups.rootParts.length > 0 || subAssemblies.length > 0) && (
+              <div
+                data-subassembly-drop="root"
+                {...dropZoneProps(null)}
+                className={`space-y-1 pt-1 rounded-[var(--radius-s)] transition-all ${
+                  dropTargetId === ROOT_DROP_ID ? 'ring-1 ring-[var(--cyan)] bg-[var(--bg-2)]' : ''
+                }`}
+              >
                 {subAssemblies.length > 0 && (
-                  <div className="px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1 border-t border-white/5 pt-1">
+                  <div className="px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-[var(--muted)] flex items-center gap-1 border-t border-[var(--line)] pt-1">
                     <Box size={9} className="text-[var(--cyan)]" />
                     <span>// {t12(language, 'ROOT ASSEMBLY PARTS', 'KÖK MONTAJ PARÇALARI')} ({subAssyGroups.rootParts.length})</span>
+                  </div>
+                )}
+                {subAssemblies.length > 0 && subAssyGroups.rootParts.length === 0 && (
+                  <div className="py-1.5 px-2 text-[8px] font-mono text-[var(--muted)] border border-dashed border-[var(--line)] rounded-[var(--radius-s)]">
+                    {t12(language, 'Drag a part here to move it back to the root assembly', 'Parçayı kök montaja geri taşımak için buraya sürükleyin')}
                   </div>
                 )}
                 {subAssyGroups.rootParts.map((part) => (
@@ -576,8 +709,7 @@ export function AssemblyFeatureTree({
                     isEditing={editingPartId === part.id}
                     isExpanded={expandedPartIds.includes(part.id)}
                     subAssemblies={subAssemblies}
-                    movingPartId={movingPartId}
-                    onSetMovingPartId={setMovingPartId}
+                    {...partDragProps}
                     onSelect={select}
                     onToggleExpanded={togglePartExpanded}
                     onToggleVisible={toggleVisible}
@@ -602,115 +734,7 @@ export function AssemblyFeatureTree({
               </div>
             )}
 
-            {/* ─── WELDMENTS & FABRICATION WELD BEADS (KAYNAK DİKİŞLERİ) FOLDER ─── */}
-            <div className="mt-2 rounded-[var(--radius-s)] border border-amber-500/30 bg-[var(--bg-1)] overflow-hidden shadow-xs">
-              {/* Header */}
-              <div
-                onClick={() => setWeldsExpanded(!weldsExpanded)}
-                className="flex items-center justify-between px-2 py-1.5 bg-amber-950/40 hover:bg-amber-950/60 border-b border-amber-500/20 cursor-pointer transition"
-              >
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setWeldsExpanded(!weldsExpanded);
-                    }}
-                    className="p-0.5 text-amber-400 hover:text-white"
-                  >
-                    {weldsExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-                  </button>
-                  <Flame size={12} className="text-amber-400 shrink-0" />
-                  <span className="text-[8.5px] font-mono font-bold uppercase tracking-wider text-amber-300 truncate">
-                    // {t12(language, 'WELDS (KAYNAKLAR - ISO 2553)', 'KAYNAK DİKİŞLERİ (ISO 2553)')}
-                  </span>
-                  <span className="text-[7.5px] font-mono px-1 py-0.2 rounded bg-amber-500/20 border border-amber-500/30 text-amber-200 font-bold shrink-0">
-                    {weldBeads.length}
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openWeldModal();
-                  }}
-                  className="px-1.5 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-[8px] flex items-center gap-1 shadow-xs cursor-pointer active:scale-95"
-                  title={t12(language, 'Add New Weld Bead (ISO 2553)', 'Yeni Kaynak Dikişi Ekle')}
-                >
-                  <Plus size={9} />
-                  <span>{t12(language, '+ Weld', '+ Kaynak')}</span>
-                </button>
-              </div>
-
-              {/* Welds Content */}
-              {weldsExpanded && (
-                <div className="p-1 space-y-1">
-                  {weldBeads.length === 0 ? (
-                    <div className="px-2 py-2 text-[8px] text-[var(--alu-dim)] italic text-center">
-                      {t12(
-                        language,
-                        'No weld beads yet. Click "+ Weld" to join parts with physical cuttable welds.',
-                        'Henüz kaynak dikişi eklenmedi. "+ Kaynak" ile parçaları kaynatın (kesilebilir kaynak).'
-                      )}
-                    </div>
-                  ) : (
-                    weldBeads.map((weld) => {
-                      const isSelected = selectedWeldId === weld.id;
-                      const partA = parts.find((p) => p.id === weld.partAId);
-                      const partB = parts.find((p) => p.id === weld.partBId);
-                      const cutsCount = (weld.cuts?.length || 0) + (weld.holes?.length || 0);
-
-                      return (
-                        <div
-                          key={weld.id}
-                          onClick={() => setSelectedWeldId(isSelected ? null : weld.id)}
-                          className={`p-1.5 rounded-[var(--radius-s)] border transition flex items-center justify-between gap-1.5 cursor-pointer ${
-                            isSelected
-                              ? 'border-amber-400 bg-amber-500/20 shadow-xs'
-                              : 'border-[var(--line)] bg-[var(--bg-2)] hover:border-amber-500/40'
-                          }`}
-                        >
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <Flame size={11} className={isSelected ? 'text-amber-300' : 'text-amber-500'} />
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1">
-                                <span className="text-[9px] font-bold text-white truncate">{weld.name}</span>
-                                <span className="text-[7.5px] px-1 py-0.2 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20">
-                                  a={weld.throatThicknessA || Math.round(weld.legSizeMm * 0.707)}mm
-                                </span>
-                              </div>
-                              <div className="text-[7.5px] text-slate-400 flex items-center gap-1">
-                                <span>{partA?.name || 'P1'} ↔ {partB?.name || 'P2'}</span>
-                                {cutsCount > 0 && (
-                                  <span className="text-rose-400 font-bold">
-                                    · ✂️ {cutsCount} {t12(language, 'cuts', 'kesi')}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                removeWeldBead(weld.id);
-                              }}
-                              className="p-1 text-slate-500 hover:text-rose-400 rounded transition"
-                              title={t12(language, 'Delete Weld', 'Kaynağı Sil')}
-                            >
-                              <Trash2 size={10} />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              )}
-            </div>
+            {/* Weld beads are listed only in Weld Studio: a weldment shows here as its sub-assembly node. */}
 
             {/* ─── SOLIDWORKS ASSEMBLY MATES (MONTAJ İLİŞKİLERİ) FOLDER ─── */}
             <div className="mt-2 rounded-[var(--radius-s)] border border-cyan-500/30 bg-[var(--bg-1)] overflow-hidden shadow-xs">
@@ -735,7 +759,7 @@ export function AssemblyFeatureTree({
                     // {t12(language, 'MATES (MONTAJ İLİŞKİLERİ)', 'MONTAJ İLİŞKİLERİ')}
                   </span>
                   <span className="text-[7.5px] font-mono px-1 py-0.2 rounded bg-cyan-500/20 border border-cyan-500/30 text-cyan-200 font-bold shrink-0">
-                    {mates.length}
+                    {treeMates.length}
                   </span>
                 </div>
 
@@ -746,7 +770,7 @@ export function AssemblyFeatureTree({
                     openMateModal();
                   }}
                   className="px-1.5 py-0.5 rounded bg-[var(--cyan)] hover:bg-[var(--cyan)] text-black font-extrabold text-[8px] flex items-center gap-1 shadow-xs cursor-pointer active:scale-95"
-                  title={t12(language, 'Add New Assembly Mate (SolidWorks)', 'Yeni Montaj İlişkisi Ekle')}
+                  title={t12(language, 'Add New Assembly Mate', 'Yeni Montaj İlişkisi Ekle')}
                 >
                   <Plus size={9} />
                   <span>{t12(language, '+ Mate', '+ İlişki')}</span>
@@ -756,7 +780,8 @@ export function AssemblyFeatureTree({
               {/* Mates Content */}
               {matesExpanded && (
                 <div className="p-1 space-y-1">
-                  {mates.length === 0 ? (
+                  <MateConflictSummary />
+                  {treeMates.length === 0 ? (
                     <div className="px-2 py-2 text-[8px] text-[var(--alu-dim)] italic text-center">
                       {t12(
                         language,
@@ -765,14 +790,15 @@ export function AssemblyFeatureTree({
                       )}
                     </div>
                   ) : (
-                    mates.map((mate) => {
+                    treeMates.map((mate) => {
                       const isSelected = selectedMateId === mate.id;
                       const partA = parts.find((p) => p.id === mate.partAId);
                       const partB = parts.find((p) => p.id === mate.partBId);
 
+                      const conflict = lastMateResult?.overconstrainedMates.includes(mate.id);
                       return (
+                        <React.Fragment key={mate.id}>
                         <div
-                          key={mate.id}
                           onClick={() => setSelectedMateId(isSelected ? null : mate.id)}
                           className={`p-1.5 rounded-[var(--radius-s)] border transition flex items-center justify-between gap-1.5 cursor-pointer ${
                             isSelected
@@ -825,6 +851,11 @@ export function AssemblyFeatureTree({
                                   offset: {mate.offset}mm {mate.flip ? '(flipped)' : ''}
                                 </div>
                               )}
+                              {conflict && (
+                                <div className="text-[7.5px] text-[var(--warn)] font-mono">
+                                  {t12(language, 'conflicts with other mates (over-constrained)', 'diğer ilişkilerle çelişiyor (aşırı kısıtlı)')}
+                                </div>
+                              )}
                             </div>
                           </div>
 
@@ -867,6 +898,8 @@ export function AssemblyFeatureTree({
                             </button>
                           </div>
                         </div>
+                        {isSelected && <MateDriveControl mate={mate} isTr={language === 'tr'} />}
+                        </React.Fragment>
                       );
                     })
                   )}
@@ -876,6 +909,98 @@ export function AssemblyFeatureTree({
           </>
         )}
       </div>
+
+      {/* ─── PART CONTEXT MENU (right-click / folder button): Move to sub-assembly ─── */}
+      {partMenu && menuPart && (
+        <div
+          ref={partMenuRef}
+          role="menu"
+          data-testid="part-context-menu"
+          style={{ left: partMenu.x, top: partMenu.y }}
+          className="fixed z-[200] w-52 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-1)] p-1 shadow-xl font-mono text-[9px] text-[var(--ink)]"
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <div className="px-1.5 py-1 truncate font-bold text-[var(--alu)] border-b border-[var(--line)]">{menuPart.name}</div>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setPartMenu(null);
+              openPartStudioForPart(menuPart.id);
+            }}
+            className="w-full text-left px-1.5 py-1 rounded flex items-center gap-1.5 hover:bg-[var(--bg-2)]"
+          >
+            <Pencil size={10} className="text-[var(--cyan)]" />
+            <span>{t12(language, 'Edit in Part Modeler', 'Parça Modelleyicide Düzenle')}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setPartMenu(null);
+              void savePartCommand(menuPart.id);
+            }}
+            className="w-full text-left px-1.5 py-1 rounded flex items-center gap-1.5 hover:bg-[var(--bg-2)]"
+          >
+            <Save size={10} className="text-[var(--cyan)]" />
+            <span>{t12(language, 'Save part… (.alupart)', 'Parçayı kaydet… (.alupart)')}</span>
+          </button>
+          <div className="px-1.5 pt-1.5 pb-0.5 text-[8px] font-bold uppercase tracking-wider text-[var(--muted)] border-t border-[var(--line)] mt-0.5">
+            {t12(language, 'Move to', 'Taşı')}
+          </div>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!menuPart.subAssemblyId}
+            onClick={() => {
+              movePartToSubAssembly(menuPart.id, null);
+              setPartMenu(null);
+            }}
+            className="w-full text-left px-1.5 py-1 rounded flex items-center justify-between gap-1 hover:bg-[var(--bg-2)] disabled:opacity-60 disabled:cursor-default disabled:hover:bg-transparent"
+          >
+            <span className="flex items-center gap-1.5 truncate">
+              <Box size={10} className="text-[var(--cyan)] shrink-0" />
+              {t12(language, 'Root assembly', 'Kök montaj')}
+            </span>
+            {!menuPart.subAssemblyId && <Check size={10} className="text-[var(--ok)] shrink-0" />}
+          </button>
+          {subAssemblies.map((sa) => {
+            const isCurrent = menuPart.subAssemblyId === sa.id;
+            return (
+              <button
+                key={sa.id}
+                type="button"
+                role="menuitem"
+                disabled={isCurrent}
+                onClick={() => {
+                  movePartToSubAssembly(menuPart.id, sa.id);
+                  if (sa.expanded === false) toggleSubAssemblyExpanded(sa.id);
+                  setPartMenu(null);
+                }}
+                className="w-full text-left px-1.5 py-1 rounded flex items-center justify-between gap-1 hover:bg-[var(--bg-2)] disabled:opacity-60 disabled:cursor-default disabled:hover:bg-transparent"
+              >
+                <span className="flex items-center gap-1.5 truncate">
+                  <Folder size={10} className="text-[var(--ok)] shrink-0" />
+                  <span className="truncate">{sa.name}</span>
+                </span>
+                {isCurrent && <Check size={10} className="text-[var(--ok)] shrink-0" />}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              demoteToSubAssembly([menuPart.id], `${menuPart.name} Sub-Assy`);
+              setPartMenu(null);
+            }}
+            className="w-full text-left px-1.5 py-1 mt-0.5 rounded flex items-center gap-1.5 border-t border-[var(--line)] text-[var(--ok)] hover:bg-[var(--bg-2)]"
+          >
+            <FolderPlus size={10} className="shrink-0" />
+            <span>{t12(language, 'New sub-assembly (Demote)', 'Yeni alt montaja taşı (Demote)')}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -891,8 +1016,9 @@ interface PartFeatureNodeProps {
   isEditing: boolean;
   isExpanded: boolean;
   subAssemblies: SubAssembly[];
-  movingPartId: string | null;
-  onSetMovingPartId: (id: string | null) => void;
+  onDragStartPart: (partId: string, e: React.DragEvent) => void;
+  onDragEndPart: () => void;
+  onOpenMenu: (partId: string, x: number, y: number) => void;
   onSelect: (id: string) => void;
   onToggleExpanded: (id: string) => void;
   onToggleVisible: (id: string) => void;
@@ -919,8 +1045,9 @@ function PartFeatureNode({
   isEditing,
   isExpanded,
   subAssemblies,
-  movingPartId,
-  onSetMovingPartId,
+  onDragStartPart,
+  onDragEndPart,
+  onOpenMenu,
   onSelect,
   onToggleExpanded,
   onToggleVisible,
@@ -961,9 +1088,16 @@ function PartFeatureNode({
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        onEditInPartStudio(part.id);
+        onOpenMenu(part.id, e.clientX, e.clientY);
       }}
-      className={`rounded-[var(--radius-s)] border transition-all ${
+      draggable
+      data-part-row={part.id}
+      onDragStart={(e) => {
+        e.stopPropagation();
+        onDragStartPart(part.id, e);
+      }}
+      onDragEnd={onDragEndPart}
+      className={`rounded-[var(--radius-s)] border transition-all cursor-grab active:cursor-grabbing ${
         isEditing
           ? 'border-cyan-400 bg-cyan-950/60 ring-1 ring-cyan-400/50'
           : isIsolated
@@ -994,7 +1128,7 @@ function PartFeatureNode({
             type="button"
             onClick={() => onSelect(part.id)}
             className="flex items-center gap-1.5 min-w-0 flex-1 text-left truncate cursor-pointer"
-            title={t12(language, 'Click to select · Double-click to Edit in Place (Inventor)', 'Tıklayarak seçin · Çift tıklayarak Parça Modunda Düzenleyin (Inventor)')}
+            title={t12(language, 'Click to select · Double-click to Edit in Place', 'Tıklayarak seçin · Çift tıklayarak Parça Modunda Düzenleyin')}
           >
             <span
               className="w-2 h-2 rounded-full shrink-0 border border-white/20"
@@ -1024,7 +1158,7 @@ function PartFeatureNode({
               onEditInPartStudio(part.id);
             }}
             className="p-1 rounded transition text-[8.5px] font-bold flex items-center gap-0.5 text-cyan-400 hover:text-white hover:bg-cyan-500/20"
-            title={t12(language, 'Edit in Part Studio (Full parametric sketch & solid modeling)', 'Parça Stüdyosunda Düzenle (Parametrik eskiz ve katı modelleme)')}
+            title={t12(language, 'Edit in Part Modeler (Full parametric sketch & solid modeling)', 'Parça Modelleyicide Düzenle (Parametrik eskiz ve katı modelleme)')}
           >
             <Pencil size={10} />
           </button>
@@ -1043,8 +1177,8 @@ function PartFeatureNode({
             }`}
             title={
               part.grounded
-                ? t12(language, 'Grounded Component (Pinned in place / Inventor 📌) - Click to unpin', 'Sabit Bileşen (Inventor 📌 Grounded) - Tıklayarak serbest bırakın')
-                : t12(language, 'Ground Component (Pin in place / Inventor 📌)', 'Bileşeni Sabitle (Inventor 📌 Ground)')
+                ? t12(language, 'Grounded Component (Pinned in place 📌) - Click to unpin', 'Sabit Bileşen (📌 yerine sabitlendi) - Tıklayarak serbest bırakın')
+                : t12(language, 'Ground Component (Pin in place 📌)', 'Bileşeni Sabitle (📌 yerine sabitle)')
             }
           >
             📌
@@ -1059,77 +1193,39 @@ function PartFeatureNode({
                 onPromote(part.id);
               }}
               className="p-1 text-slate-400 hover:text-emerald-300 hover:bg-white/10 rounded transition"
-              title={t12(language, 'Promote to Root/Parent Assembly (Inventor)', 'Üst / Kök Montaja Çıkar (Inventor Promote)')}
+              title={t12(language, 'Promote to Root/Parent Assembly', 'Üst / Kök Montaja Çıkar')}
             >
               <ArrowUp size={10} />
             </button>
           )}
 
-          {/* Move to Sub-Assembly Popover Trigger */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => onSetMovingPartId(movingPartId === part.id ? null : part.id)}
-              className={`p-1 rounded transition text-[8px] font-bold ${
-                movingPartId === part.id
-                  ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
-                  : 'text-slate-400 hover:text-emerald-300 hover:bg-white/10'
-              }`}
-              title={t12(language, 'Move to Sub-Assembly / Demote', 'Alt Montaja Taşı / Demote...')}
-            >
-              <Folder size={10} />
-            </button>
+          {/* Move to Sub-Assembly: opens the same fixed menu as right-click */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              onOpenMenu(part.id, r.right - 208, r.bottom + 4);
+            }}
+            className="p-1 rounded transition text-[8px] font-bold text-slate-400 hover:text-emerald-300 hover:bg-white/10"
+            title={t12(language, 'Move to Sub-Assembly / Demote (or drag the row onto a folder)', 'Alt Montaja Taşı / Demote (veya satırı klasöre sürükleyin)')}
+          >
+            <Folder size={10} />
+          </button>
 
-            {/* Sub-Assembly Selection Menu */}
-            {movingPartId === part.id && (
-              <div className="absolute right-0 top-full mt-1 w-48 bg-[var(--bg-1)] border border-emerald-500/40 rounded-lg shadow-2xl p-1 z-50 space-y-0.5 font-mono text-[8.5px]">
-                <div className="px-1.5 py-1 text-emerald-400 font-bold border-b border-white/10 uppercase tracking-wider">
-                  {t12(language, 'Move Part To:', 'Parçayı Taşı:')}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onMoveToSubAssy(part.id, null);
-                    onSetMovingPartId(null);
-                  }}
-                  className={`w-full text-left px-1.5 py-1 rounded flex items-center justify-between hover:bg-white/10 ${
-                    !part.subAssemblyId ? 'text-cyan-300 font-bold bg-cyan-500/10' : 'text-slate-300'
-                  }`}
-                >
-                  <span>📦 {t12(language, 'Root (Main Assembly)', 'Kök (Ana Montaj)')}</span>
-                  {!part.subAssemblyId && <span>✓</span>}
-                </button>
-                {subAssemblies.map((sa) => (
-                  <button
-                    key={sa.id}
-                    type="button"
-                    onClick={() => {
-                      onMoveToSubAssy(part.id, sa.id);
-                      onSetMovingPartId(null);
-                    }}
-                    className={`w-full text-left px-1.5 py-1 rounded flex items-center justify-between hover:bg-white/10 ${
-                      part.subAssemblyId === sa.id ? 'text-emerald-300 font-bold bg-emerald-500/15' : 'text-slate-300'
-                    }`}
-                  >
-                    <span className="truncate">📁 {sa.name}</span>
-                    {part.subAssemblyId === sa.id && <span>✓</span>}
-                  </button>
-                ))}
-                {/* Inventor Demote: Create new subassembly from this part */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    onDemoteToNewSubAssy(part.id);
-                    onSetMovingPartId(null);
-                  }}
-                  className="w-full text-left px-1.5 py-1 rounded flex items-center gap-1.5 text-emerald-300 hover:bg-emerald-500/20 border-t border-white/10 pt-1 font-bold"
-                >
-                  <FolderPlus size={10} />
-                  <span>+ {t12(language, 'Create Sub-Assembly (Demote)', 'Yeni Alt Montaja Taşı (Demote)')}</span>
-                </button>
-              </div>
-            )}
-          </div>
+          {/* Save part to file */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void savePartCommand(part.id);
+            }}
+            className="p-1 rounded transition text-slate-400 hover:text-[var(--cyan)] hover:bg-white/10"
+            title={t12(language, 'Save part to file (.alupart)', 'Parçayı dosyaya kaydet (.alupart)')}
+            data-testid="save-part"
+          >
+            <Save size={10} />
+          </button>
 
           {/* Isolate */}
           <button
@@ -1202,7 +1298,7 @@ function PartFeatureNode({
                     type="button"
                     onClick={() => onEditInPartStudio(part.id, { featureId: feat.id, featureSubtype: isSk ? 'sketch' : 'feature' })}
                     className="px-1.5 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/40 text-cyan-300 border border-cyan-500/40 text-[8px] font-bold transition flex items-center gap-1 shrink-0 cursor-pointer shadow-sm"
-                    title={t12(language, 'Edit in Part Studio', 'Parça Stüdyosunda Düzenle')}
+                    title={t12(language, 'Edit in Part Modeler', 'Parça Modelleyicide Düzenle')}
                   >
                     <Pencil size={8} />
                     <span>{t12(language, 'Edit', 'Düzenle')}</span>
@@ -1241,7 +1337,7 @@ function PartFeatureNode({
                   type="button"
                   onClick={() => onEditInPartStudio(part.id, { featureSubtype: 'sketch' })}
                   className="px-1.5 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/40 text-cyan-300 border border-cyan-500/40 text-[8px] font-bold transition flex items-center gap-1 shrink-0 cursor-pointer shadow-sm"
-                  title={t12(language, 'Edit 2D sketch profile in Part Studio', '2D taban profilini Parça Stüdyosunda düzenle')}
+                  title={t12(language, 'Edit 2D sketch profile in Part Modeler', '2D taban profilini Parça Modelleyicide düzenle')}
                 >
                   <Pencil size={8} />
                   <span>{t12(language, 'Edit', 'Düzenle')}</span>
@@ -1267,7 +1363,7 @@ function PartFeatureNode({
                       ? t12(language, 'Boss-Revolve', 'Katı-Döndürme')
                       : part.solidOp === 'loft'
                       ? t12(language, 'Boss-Loft', 'Katı-Loft')
-                      : t12(language, 'Boss-Extrude', 'Katı-Ekstrüzyon')}
+                      : t12(language, 'Extrude', 'Katı Yap')}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -1281,7 +1377,7 @@ function PartFeatureNode({
                       onEditInPartStudio(part.id, { featureSubtype: 'feature' });
                     }}
                     className="px-1.5 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 border border-emerald-500/40 text-[8px] font-bold transition flex items-center gap-1 shrink-0 cursor-pointer shadow-sm"
-                    title={t12(language, 'Edit Extrude in Part Studio', 'Ekstrüzyonu Parça Stüdyosunda düzenle')}
+                    title={t12(language, 'Edit Extrude in Part Modeler', 'Ekstrüzyonu Parça Modelleyicide düzenle')}
                   >
                     <Pencil size={8} />
                     <span>{t12(language, 'Edit', 'Düzenle')}</span>

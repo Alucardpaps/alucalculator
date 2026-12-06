@@ -14,6 +14,8 @@ import {
   type BucklingCurve, type EndCondition, type SectionKind,
 } from '@/lib/structural/columnBuckling';
 import { BucklingChart, ColumnDiagram, SectionSketch } from './column/ColumnBucklingViz';
+import { usePageAdapter } from '@/lib/ai/pageAdapter';
+import { columnReading } from '@/lib/ai/pageAdapters';
 
 export type { BucklingCurve } from '@/lib/structural/columnBuckling';
 
@@ -112,6 +114,13 @@ export default function ColumnBucklingModule() {
   const kN = (v: number) => f(v / 1000);
   const verdictOk = r.ec3Util <= 1;
 
+  // live values → parameter bus, AeGiS page context and the Bağla bar; N may follow a linked force
+  // (e.g. a cylinder push force)
+  const liveReading = useMemo(() => columnReading({ L, N, E, fy, r }), [L, N, E, fy, r]);
+  usePageAdapter(liveReading, (key, value) => {
+    if (key === 'N') setN(Math.round(value));
+  });
+
   const endLabel = (e: EndCondition) =>
     e === 'pinned-pinned' ? tr('Pinned – pinned', 'Mafsallı – mafsallı')
     : e === 'fixed-pinned' ? tr('Fixed – pinned', 'Ankastre – mafsallı')
@@ -140,8 +149,8 @@ export default function ColumnBucklingModule() {
               <AlignVerticalSpaceAround size={18} />
             </div>
             <div>
-              <h1 className="text-[15px] font-semibold">{tr('Column buckling', 'Kolon burkulma')}</h1>
-              <p className="font-mono text-[10.5px] text-[var(--alu-dim)]">EN 1993-1-1 §6.3.1 · AISC 360-16 E3 · Euler</p>
+              <h1 className="text-base font-semibold">{tr('Column buckling', 'Kolon burkulma')}</h1>
+              <p className="font-mono text-[11px] text-[var(--alu-dim)]">EN 1993-1-1 §6.3.1 · AISC 360-16 E3 · Euler</p>
             </div>
           </div>
 
@@ -150,7 +159,7 @@ export default function ColumnBucklingModule() {
               {ENDS.map((e) => (
                 <button key={e} type="button" className={chip(end === e)} onClick={() => setEnd(e)} aria-pressed={end === e}>
                   <span className="block text-left">{endLabel(e)}</span>
-                  <span className="block text-left text-[10.5px] text-[var(--muted)]">K = {(kMode === 'design' ? K_DESIGN : K_THEORY)[e]}</span>
+                  <span className="block text-left text-[11px] text-[var(--muted)]">K = {(kMode === 'design' ? K_DESIGN : K_THEORY)[e]}</span>
                 </button>
               ))}
             </div>
@@ -247,7 +256,7 @@ export default function ColumnBucklingModule() {
             </p>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <SmartInputField id="cb-g" label="γM1" valueSi={gammaM1} onChangeSi={(v) => setGammaM1(Math.min(2, Math.max(0.8, v)))} units={[{ label: '–', symbol: '', toSiRatio: 1, decimals: 2 }]} className={field} />
-              <p className="self-end pb-2 font-mono text-[10.5px] text-[var(--muted)]">{tr('EN: 1.00 (NA may differ)', 'EN: 1.00 (MEK farklı olabilir)')}</p>
+              <p className="self-end pb-2 font-mono text-[11px] text-[var(--muted)]">{tr('EN: 1.00 (NA may differ)', 'EN: 1.00 (MEK farklı olabilir)')}</p>
             </div>
           </Panel>
         </aside>
@@ -262,9 +271,9 @@ export default function ColumnBucklingModule() {
               { k: tr('Safety vs. Nk', 'Nk’ya göre emniyet'), v: Number.isFinite(r.fos) ? r.fos.toFixed(2) : '∞', s: regimeLabel, c: r.fos >= 1.5 ? 'var(--ink)' : 'var(--warn)' },
             ].map((x) => (
               <div key={x.k} className="rounded-[var(--radius-l)] border border-[var(--line)] bg-[var(--bg-2)] px-3 py-2.5">
-                <div className="font-mono text-[10.5px] text-[var(--alu-dim)]">{x.k}</div>
-                <div className="font-mono text-[20px] font-semibold tabular-nums" style={{ color: x.c }}>{x.v}</div>
-                <div className="font-mono text-[10.5px] text-[var(--muted)]">{x.s}</div>
+                <div className="font-mono text-[11px] text-[var(--alu-dim)]">{x.k}</div>
+                <div className="font-mono text-xl font-semibold tabular-nums" style={{ color: x.c }}>{x.v}</div>
+                <div className="font-mono text-[11px] text-[var(--muted)]">{x.s}</div>
               </div>
             ))}
           </div>
@@ -331,7 +340,7 @@ export default function ColumnBucklingModule() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[520px] font-mono text-[12px]">
                 <thead>
-                  <tr className="text-left text-[10.5px] text-[var(--alu-dim)]">
+                  <tr className="text-left text-[11px] text-[var(--alu-dim)]">
                     <th className="py-1 pr-3 font-normal">{tr('Method', 'Yöntem')}</th>
                     <th className="py-1 pr-3 text-right font-normal">σ (MPa)</th>
                     <th className="py-1 pr-3 text-right font-normal">N (kN)</th>

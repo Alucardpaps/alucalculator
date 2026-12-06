@@ -211,7 +211,7 @@ export const NodePalette: React.FC<NodePaletteProps> = ({ onClose }) => {
                                                         <div className="text-[11px] font-bold text-slate-200 group-hover:text-cyan-200 truncate">
                                                             {node.title}
                                                         </div>
-                                                        <div className="text-[8px] font-mono text-slate-500 truncate flex items-center gap-1">
+                                                        <div className="text-[9px] font-mono text-slate-500 truncate flex items-center gap-1">
                                                             <span>{node.id}</span>
                                                             {node.iso && <span className="text-cyan-500/80">· {node.iso}</span>}
                                                         </div>

@@ -431,7 +431,7 @@ export function AlloyInteractiveWorkbench({ alloy }: AlloyInteractiveWorkbenchPr
               <div className="font-mono text-[10px] uppercase text-cyan-300 font-bold">
                 {t12(language, 'Engineering Mass Traceability Note', 'Mühendislik Kütle İzlenebilirlik Notu')}
               </div>
-              <p className="text-slate-300 text-[11.5px] leading-relaxed">
+              <p className="text-slate-300 text-[12px] leading-relaxed">
                 {t12(
                   language,
                   `${alloy.name} contains alloying elements (${alloy.family} series) that shift its density to ${alloy.density.toFixed(2)} g/cm³ (${Math.round(alloy.density * 1000)} kg/m³). On a ${quantity}-piece batch, generic 2.70 g/cm³ calculators miscalculate shipping and structural mass by ${(Math.abs(weightCalc.massDeltaKg) * 1000).toFixed(0)} grams.`,

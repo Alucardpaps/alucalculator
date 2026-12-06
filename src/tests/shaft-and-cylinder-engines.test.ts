@@ -168,7 +168,7 @@ describe('CylinderDesignEngine Tests', () => {
         expect(result.billOfMaterials.length).toBe(11);
         expect(result.sealingBOM.pistonSeal).toContain('K16');
         expect(result.sealingBOM.rodSeal).toContain('K33');
-        expect(result.sealingBOM.wiperSeal).toContain('K01');
+        expect(result.sealingBOM.wiperSeal).toContain('K05'); // Kastaş wiper code (K01 is their rod packing)
     });
 
     test('Pneumatic Air Cylinder Sizing (6 bar)', () => {

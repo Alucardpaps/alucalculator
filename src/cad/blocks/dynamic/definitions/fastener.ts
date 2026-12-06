@@ -60,16 +60,16 @@ export interface MetricFastenerSpec {
     dhClose: number;         // ISO 273 Close clearance hole (mm)
     dhMed: number;           // ISO 273 Medium clearance hole (mm)
     dhFree: number;          // ISO 273 Free clearance hole (mm)
-    cbDia: number;           // DIN 974-1 counterbore diameter (mm)
-    cbDepth: number;         // DIN 974-1 counterbore depth (mm)
-    csDia: number;           // DIN 74 Form A countersink diameter (mm)
+    cbDia: number;           // DIN 974-1 row 1 counterbore diameter for ISO 4762 (mm); M3-M20 confirmed (Strobel DIN 974-1 series 1 + engineersbible), M36 58 engineersbible only; M27/M30 unverified (Heuristic)
+    cbDepth: number;         // Counterbore depth (mm): Heuristic (head height + allowance); DIN 974-1 depth depends on washer/fit
+    csDia: number;           // DIN 74 Form A countersink diameter (mm): Heuristic, not checked against ISO 15065 / DIN 74 text
     As: number;              // Nominal tensile stress area (mm²)
     preload88: number;       // VDI 2230 standard preload FM (kN) for grade 8.8 (approx mu=0.14)
     torque88: number;        // VDI 2230 standard tightening torque MA (N.m) for grade 8.8 (approx mu=0.14)
 }
 
 export const METRIC_FASTENER_SPECS: Record<string, MetricFastenerSpec> = {
-    M3:  { pitch: 0.5,  finePitches: [0.35],       mNut: 2.4,  mThin: 1.8, mNyloc: 4.0,  hCap: 6.0,  mFlange: 4.0,  dFlangeNut: 8.0,  sHex: 5.5,  tWasher: 0.5, dWasher: 7.0,  tWasherLarge: 0.8, dWasherLarge: 9.0,  tSpring: 0.8, dSpring: 6.2,  dTap: 2.5,  dhClose: 3.2,  dhMed: 3.4,  dhFree: 3.6,  cbDia: 6.0,  cbDepth: 3.5,  csDia: 6.5,  As: 5.03, preload88: 2.21, torque88: 1.28 },
+    M3:  { pitch: 0.5,  finePitches: [0.35],       mNut: 2.4,  mThin: 1.8, mNyloc: 4.0,  hCap: 6.0,  mFlange: 4.0,  dFlangeNut: 8.0,  sHex: 5.5,  tWasher: 0.5, dWasher: 7.0,  tWasherLarge: 0.8, dWasherLarge: 9.0,  tSpring: 0.8, dSpring: 6.2,  dTap: 2.5,  dhClose: 3.2,  dhMed: 3.4,  dhFree: 3.6,  cbDia: 6.5,  cbDepth: 3.5,  csDia: 6.5,  As: 5.03, preload88: 2.21, torque88: 1.28 },
     M4:  { pitch: 0.7,  finePitches: [0.5],        mNut: 3.2,  mThin: 2.2, mNyloc: 5.0,  hCap: 8.0,  mFlange: 4.6,  dFlangeNut: 10.0, sHex: 7.0,  tWasher: 0.8, dWasher: 9.0,  tWasherLarge: 1.0, dWasherLarge: 12.0, tSpring: 1.0, dSpring: 7.6,  dTap: 3.3,  dhClose: 4.3,  dhMed: 4.5,  dhFree: 4.8,  cbDia: 8.0,  cbDepth: 4.5,  csDia: 8.6,  As: 8.78, preload88: 3.90, torque88: 2.90 },
     M5:  { pitch: 0.8,  finePitches: [0.5],        mNut: 4.7,  mThin: 2.7, mNyloc: 5.0,  hCap: 10.0, mFlange: 5.0,  dFlangeNut: 11.8, sHex: 8.0,  tWasher: 1.0, dWasher: 10.0, tWasherLarge: 1.2, dWasherLarge: 15.0, tSpring: 1.2, dSpring: 9.2,  dTap: 4.2,  dhClose: 5.3,  dhMed: 5.5,  dhFree: 5.8,  cbDia: 10.0, cbDepth: 5.5,  csDia: 10.4, As: 14.2, preload88: 6.30, torque88: 5.90 },
     M6:  { pitch: 1.0,  finePitches: [0.75],       mNut: 5.2,  mThin: 3.2, mNyloc: 6.0,  hCap: 12.0, mFlange: 6.0,  dFlangeNut: 14.2, sHex: 10.0, tWasher: 1.6, dWasher: 12.0, tWasherLarge: 1.6, dWasherLarge: 18.0, tSpring: 1.6, dSpring: 11.8, dTap: 5.0,  dhClose: 6.4,  dhMed: 6.6,  dhFree: 7.0,  cbDia: 11.0, cbDepth: 6.5,  csDia: 12.4, As: 20.1, preload88: 8.90, torque88: 10.1 },
@@ -80,12 +80,12 @@ export const METRIC_FASTENER_SPECS: Record<string, MetricFastenerSpec> = {
     M16: { pitch: 2.0,  finePitches: [1.5],        mNut: 14.8, mThin: 8.0, mNyloc: 16.0, hCap: 28.0, mFlange: 16.0, dFlangeNut: 34.5, sHex: 24.0, tWasher: 3.0, dWasher: 30.0, tWasherLarge: 3.0, dWasherLarge: 50.0, tSpring: 3.5, dSpring: 27.4, dTap: 14.0, dhClose: 17.0, dhMed: 17.5, dhFree: 18.5, cbDia: 26.0, cbDepth: 16.5, csDia: 30.0, As: 157,  preload88: 70.6, torque88: 206.0 },
     M18: { pitch: 2.5,  finePitches: [2.0, 1.5],   mNut: 15.8, mThin: 9.0, mNyloc: 18.5, hCap: 32.0, mFlange: 18.0, dFlangeNut: 38.0, sHex: 27.0, tWasher: 3.0, dWasher: 34.0, tWasherLarge: 4.0, dWasherLarge: 56.0, tSpring: 3.5, dSpring: 29.4, dTap: 15.5, dhClose: 19.0, dhMed: 20.0, dhFree: 21.0, cbDia: 30.0, cbDepth: 18.5, csDia: 34.0, As: 192,  preload88: 86.4, torque88: 290.0 },
     M20: { pitch: 2.5,  finePitches: [2.0, 1.5],   mNut: 18.0, mThin: 10.0,mNyloc: 20.0, hCap: 34.0, mFlange: 20.0, dFlangeNut: 42.8, sHex: 30.0, tWasher: 3.0, dWasher: 37.0, tWasherLarge: 4.0, dWasherLarge: 60.0, tSpring: 4.0, dSpring: 33.6, dTap: 17.5, dhClose: 21.0, dhMed: 22.0, dhFree: 24.0, cbDia: 33.0, cbDepth: 20.5, csDia: 38.0, As: 245,  preload88: 110.0, torque88: 410.0 },
-    M22: { pitch: 2.5,  finePitches: [2.0, 1.5],   mNut: 19.4, mThin: 11.0,mNyloc: 22.0, hCap: 39.0, mFlange: 22.0, dFlangeNut: 46.5, sHex: 34.0, tWasher: 3.0, dWasher: 39.0, tWasherLarge: 4.0, dWasherLarge: 66.0, tSpring: 4.0, dSpring: 35.9, dTap: 19.5, dhClose: 23.0, dhMed: 24.0, dhFree: 26.0, cbDia: 36.0, cbDepth: 22.5, csDia: 42.0, As: 303,  preload88: 136.0, torque88: 550.0 },
-    M24: { pitch: 3.0,  finePitches: [2.0],        mNut: 21.5, mThin: 12.0,mNyloc: 24.0, hCap: 42.0, mFlange: 24.0, dFlangeNut: 51.0, sHex: 36.0, tWasher: 4.0, dWasher: 44.0, tWasherLarge: 4.0, dWasherLarge: 72.0, tSpring: 5.0, dSpring: 40.0, dTap: 21.0, dhClose: 25.0, dhMed: 26.0, dhFree: 28.0, cbDia: 40.0, cbDepth: 24.5, csDia: 46.0, As: 353,  preload88: 159.0, torque88: 710.0 },
-    M27: { pitch: 3.0,  finePitches: [2.0],        mNut: 23.8, mThin: 13.5,mNyloc: 27.0, hCap: 47.0, mFlange: 27.0, dFlangeNut: 57.0, sHex: 41.0, tWasher: 4.0, dWasher: 50.0, tWasherLarge: 5.0, dWasherLarge: 85.0, tSpring: 5.0, dSpring: 45.0, dTap: 24.0, dhClose: 28.0, dhMed: 30.0, dhFree: 32.0, cbDia: 43.0, cbDepth: 27.5, csDia: 51.0, As: 459,  preload88: 207.0, torque88: 1050.0 },
-    M30: { pitch: 3.5,  finePitches: [2.0],        mNut: 25.6, mThin: 15.0,mNyloc: 30.0, hCap: 52.0, mFlange: 30.0, dFlangeNut: 63.0, sHex: 46.0, tWasher: 4.0, dWasher: 56.0, tWasherLarge: 5.0, dWasherLarge: 92.0, tSpring: 6.0, dSpring: 48.2, dTap: 26.5, dhClose: 31.0, dhMed: 33.0, dhFree: 35.0, cbDia: 48.0, cbDepth: 30.5, csDia: 56.0, As: 561,  preload88: 252.0, torque88: 1450.0 },
+    M22: { pitch: 2.5,  finePitches: [2.0, 1.5],   mNut: 19.4, mThin: 11.0,mNyloc: 22.0, hCap: 39.0, mFlange: 22.0, dFlangeNut: 46.5, sHex: 34.0, tWasher: 3.0, dWasher: 39.0, tWasherLarge: 5.0, dWasherLarge: 66.0, tSpring: 4.0, dSpring: 35.9, dTap: 19.5, dhClose: 23.0, dhMed: 24.0, dhFree: 26.0, cbDia: 36.0, cbDepth: 22.5, csDia: 42.0, As: 303,  preload88: 136.0, torque88: 550.0 },
+    M24: { pitch: 3.0,  finePitches: [2.0],        mNut: 21.5, mThin: 12.0,mNyloc: 24.0, hCap: 42.0, mFlange: 24.0, dFlangeNut: 51.0, sHex: 36.0, tWasher: 4.0, dWasher: 44.0, tWasherLarge: 5.0, dWasherLarge: 72.0, tSpring: 5.0, dSpring: 40.0, dTap: 21.0, dhClose: 25.0, dhMed: 26.0, dhFree: 28.0, cbDia: 40.0, cbDepth: 24.5, csDia: 46.0, As: 353,  preload88: 159.0, torque88: 710.0 },
+    M27: { pitch: 3.0,  finePitches: [2.0],        mNut: 23.8, mThin: 13.5,mNyloc: 27.0, hCap: 47.0, mFlange: 27.0, dFlangeNut: 57.0, sHex: 41.0, tWasher: 4.0, dWasher: 50.0, tWasherLarge: 6.0, dWasherLarge: 85.0, tSpring: 5.0, dSpring: 45.0, dTap: 24.0, dhClose: 28.0, dhMed: 30.0, dhFree: 32.0, cbDia: 43.0, cbDepth: 27.5, csDia: 51.0, As: 459,  preload88: 207.0, torque88: 1050.0 },
+    M30: { pitch: 3.5,  finePitches: [2.0],        mNut: 25.6, mThin: 15.0,mNyloc: 30.0, hCap: 52.0, mFlange: 30.0, dFlangeNut: 63.0, sHex: 46.0, tWasher: 4.0, dWasher: 56.0, tWasherLarge: 6.0, dWasherLarge: 92.0, tSpring: 6.0, dSpring: 48.2, dTap: 26.5, dhClose: 31.0, dhMed: 33.0, dhFree: 35.0, cbDia: 48.0, cbDepth: 30.5, csDia: 56.0, As: 561,  preload88: 252.0, torque88: 1450.0 },
     M33: { pitch: 3.5,  finePitches: [2.0],        mNut: 28.7, mThin: 16.5,mNyloc: 33.0, hCap: 58.0, mFlange: 33.0, dFlangeNut: 69.0, sHex: 50.0, tWasher: 5.0, dWasher: 60.0, tWasherLarge: 6.0, dWasherLarge: 105.0,tSpring: 6.0, dSpring: 53.2, dTap: 29.5, dhClose: 34.0, dhMed: 36.0, dhFree: 38.0, cbDia: 52.0, cbDepth: 33.5, csDia: 61.0, As: 694,  preload88: 312.0, torque88: 1950.0 },
-    M36: { pitch: 4.0,  finePitches: [3.0],        mNut: 31.0, mThin: 18.0,mNyloc: 36.0, hCap: 64.0, mFlange: 36.0, dFlangeNut: 75.0, sHex: 55.0, tWasher: 5.0, dWasher: 66.0, tWasherLarge: 6.0, dWasherLarge: 110.0,tSpring: 7.0, dSpring: 58.2, dTap: 32.0, dhClose: 37.0, dhMed: 39.0, dhFree: 42.0, cbDia: 57.0, cbDepth: 36.5, csDia: 66.0, As: 817,  preload88: 368.0, torque88: 2500.0 },
+    M36: { pitch: 4.0,  finePitches: [3.0],        mNut: 31.0, mThin: 18.0,mNyloc: 36.0, hCap: 64.0, mFlange: 36.0, dFlangeNut: 75.0, sHex: 55.0, tWasher: 5.0, dWasher: 66.0, tWasherLarge: 6.0, dWasherLarge: 110.0,tSpring: 7.0, dSpring: 58.2, dTap: 32.0, dhClose: 37.0, dhMed: 39.0, dhFree: 42.0, cbDia: 58.0, cbDepth: 36.5, csDia: 66.0, As: 817,  preload88: 368.0, torque88: 2500.0 },
 };
 
 // Backward-compatible alias
@@ -164,7 +164,7 @@ export const DYN_FASTENER: DynamicBlockDef = {
     category: 'Fasteners',
     subcategory: 'Universal Fasteners',
     subcategoryTr: 'Evrensel Bağlantı Elemanları & Delikler',
-    description: 'AutoCAD-grade universal fastener & hole: M3 to M36, stretch length/pitch/thread length, 2D cross-sections with 45° hatching, clearance & tapped holes, VDI 2230 calculation.',
+    description: 'Professional-grade universal fastener & hole: M3 to M36, stretch length/pitch/thread length, 2D cross-sections with 45° hatching, clearance & tapped holes, VDI 2230 calculation.',
     descriptionTr: 'Tek blokla tüm bağlantılar: M3-M36 metrik çap, serbest gövde/diş/delik esnetme, adım (paso) seçimi, 45° ISO 128 taramalı kesit görünüşü, geçiş ve kılavuz delikler.',
     icon: '🔩',
     calculatorRoute: '/bolt-torque',

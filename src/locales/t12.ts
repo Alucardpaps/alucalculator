@@ -78,3 +78,17 @@ export function t12(lang: Language | string | undefined, en: string, tr?: string
   }
   return table[en] ?? table[en.trim()] ?? lowerLookup(lang, en) ?? en;
 }
+
+/**
+ * `t12` with named placeholders, for strings that embed runtime values. The English text with
+ * `{name}` tokens is the table key, so translators can move the value anywhere in the sentence:
+ *   t12f(lang, 'Profile {n}', 'Profil {n}', { n: idx + 1 })
+ */
+export function t12f(
+  lang: Language | string | undefined,
+  en: string,
+  tr: string | undefined,
+  vars: Record<string, string | number>,
+): string {
+  return t12(lang, en, tr).replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+}

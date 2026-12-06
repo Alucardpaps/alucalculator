@@ -90,16 +90,16 @@ const PaletteCard = ({ item }: { item: PaletteItem }) => {
       onClick={handleClick}
       className="group w-full p-3 rounded-lg border transition-all duration-200 text-left"
       style={{
-        background: 'rgba(255,255,255,0.02)',
-        borderColor: 'rgba(255,255,255,0.06)',
+        background: 'var(--bg-2)',
+        borderColor: 'var(--line)',
       }}
       onMouseEnter={(e) => {
         e.currentTarget.style.background = `${item.color}10`;
         e.currentTarget.style.borderColor = `${item.color}40`;
       }}
       onMouseLeave={(e) => {
-        e.currentTarget.style.background = 'rgba(255,255,255,0.02)';
-        e.currentTarget.style.borderColor = 'rgba(255,255,255,0.06)';
+        e.currentTarget.style.background = 'var(--bg-2)';
+        e.currentTarget.style.borderColor = 'var(--line)';
       }}
     >
       <div className="flex items-center gap-3">
@@ -147,7 +147,7 @@ export const ComponentPalette = () => {
       {/* Header */}
       <div
         className="px-4 py-3 border-b"
-        style={{ borderColor: 'rgba(255,255,255,0.06)' }}
+        style={{ borderColor: 'var(--line)' }}
       >
         <h2 className="text-[10px] font-bold text-white/50 uppercase tracking-[0.2em] font-mono">
           Components
@@ -164,7 +164,7 @@ export const ComponentPalette = () => {
       {/* Footer hint */}
       <div
         className="px-4 py-3 border-t text-center"
-        style={{ borderColor: 'rgba(255,255,255,0.06)' }}
+        style={{ borderColor: 'var(--line)' }}
       >
         <span className="text-[9px] text-white/25 font-mono">
           Click to add • Drag in scene to move

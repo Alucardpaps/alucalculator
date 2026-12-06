@@ -4,6 +4,7 @@ import React, { useState, useId, useMemo } from 'react';
 import { ZoomIn, Maximize2, Info } from 'lucide-react';
 import { useI18nStore, Language } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
+import { HorizDim, VertDim, DimNote } from '@/components/drawing/dims/Dims';
 
 export interface UndercutVisualizerProps {
     dSmall: number;
@@ -692,7 +693,7 @@ function DetailZView({
                     strokeWidth="1.6"
                     markerEnd={`url(#${arrowAmber})`}
                 />
-                <DimBadge
+                <DimNote
                     x={faceX + 50}
                     y={bottomY - 65}
                     text={`r = R ${r.toFixed(1)} mm`}
@@ -710,7 +711,7 @@ function DetailZView({
                             strokeWidth="1.4"
                             markerEnd={`url(#${arrowAmber})`}
                         />
-                        <DimBadge
+                        <DimNote
                             x={xc2 + 48}
                             y={bottomY + 55}
                             text={`r = R ${r.toFixed(1)}`}
@@ -725,7 +726,7 @@ function DetailZView({
                 <g transform={`translate(${rampEndX}, ${shaftY})`}>
                     <line x1="-35" y1="0" x2="35" y2="0" stroke="#fbbf24" strokeWidth="1" strokeDasharray="3 2" />
                     <path d="M -24,0 A 24 24 0 0 1 -20,8" fill="none" stroke="#fbbf24" strokeWidth="1.5" />
-                    <DimBadge
+                    <DimNote
                         x={-28}
                         y={24}
                         text={`${angleCylinder}°`}
@@ -744,7 +745,7 @@ function DetailZView({
                         stroke="#e879f9"
                         strokeWidth="1.5"
                     />
-                    <DimBadge
+                    <DimNote
                         x={22}
                         y={-28}
                         text={`${angleFace}°`}
@@ -773,12 +774,7 @@ function DetailZView({
             </g>
 
             {/* d1 Shaft Dimension Tag - Positioned cleanly inside shaft body */}
-            <g transform={`translate(${shaftEndX - 50}, ${shaftY + 80})`}>
-                <rect x="-35" y="-11" width="70" height="22" rx="4" fill="var(--bg-1)" stroke="var(--cyan, #38bdf8)" strokeWidth="1.2" />
-                <text x="0" y="4" textAnchor="middle" fill="var(--cyan, #38bdf8)" fontSize="11" fontFamily="ui-monospace, monospace" fontWeight="900">
-                    Ø d₁ = {dSmall}
-                </text>
-            </g>
+            <DimNote x={shaftEndX - 50} y={shaftY + 80} text={`d₁ = Ø${dSmall}`} />
         </g>
     );
 }
@@ -1117,116 +1113,5 @@ function FullShaftView({
 // CAD HELPER DRAWING PRIMITIVES
 // =============================================================================
 
-function DimBadge({
-    x,
-    y,
-    text,
-    color = 'var(--cyan, #00e5ff)',
-    bg = 'var(--bg-1, #030712)'
-}: {
-    x: number;
-    y: number;
-    text: string;
-    color?: string;
-    bg?: string;
-}) {
-    const w = Math.max(34, text.length * 6.0 + 10);
-    const h = 16;
-    return (
-        <g transform={`translate(${x}, ${y})`}>
-            <rect
-                x={-w / 2}
-                y={-h / 2}
-                width={w}
-                height={h}
-                rx="3"
-                fill={bg}
-                stroke={color}
-                strokeWidth="0.8"
-                strokeOpacity="0.95"
-            />
-            <text
-                x="0"
-                y="0"
-                dominantBaseline="central"
-                textAnchor="middle"
-                fontSize="8.5"
-                fontWeight="bold"
-                fill={color}
-                fontFamily="ui-monospace, monospace"
-            >
-                {text}
-            </text>
-        </g>
-    );
-}
 
-function HorizDim({
-    x1,
-    x2,
-    y,
-    extY1,
-    extY2,
-    label,
-    color = '#00e5ff',
-    arrowId
-}: {
-    x1: number;
-    x2: number;
-    y: number;
-    extY1: number;
-    extY2?: number;
-    label: string;
-    color?: string;
-    arrowId?: string;
-}) {
-    const ey2 = extY2 ?? extY1;
-    const minX = Math.min(x1, x2);
-    const maxX = Math.max(x1, x2);
-    const midX = (minX + maxX) / 2;
-    const markerAttr = arrowId ? { markerStart: `url(#${arrowId})`, markerEnd: `url(#${arrowId})` } : {};
 
-    return (
-        <g>
-            <line x1={x1} y1={extY1} x2={x1} y2={y > extY1 ? y + 6 : y - 6} stroke={color} strokeWidth="0.9" strokeDasharray="3 2" opacity="0.6" />
-            <line x1={x2} y1={ey2} x2={x2} y2={y > ey2 ? y + 6 : y - 6} stroke={color} strokeWidth="0.9" strokeDasharray="3 2" opacity="0.6" />
-            <line x1={minX} y1={y} x2={maxX} y2={y} stroke={color} strokeWidth="1.3" {...markerAttr} />
-            <DimBadge x={midX} y={y} text={label} color={color} />
-        </g>
-    );
-}
-
-function VertDim({
-    x,
-    y1,
-    y2,
-    extX1,
-    extX2,
-    label,
-    color = '#00e5ff',
-    arrowId
-}: {
-    x: number;
-    y1: number;
-    y2: number;
-    extX1: number;
-    extX2?: number;
-    label: string;
-    color?: string;
-    arrowId?: string;
-}) {
-    const ex2 = extX2 ?? extX1;
-    const minY = Math.min(y1, y2);
-    const maxY = Math.max(y1, y2);
-    const midY = (minY + maxY) / 2;
-    const markerAttr = arrowId ? { markerStart: `url(#${arrowId})`, markerEnd: `url(#${arrowId})` } : {};
-
-    return (
-        <g>
-            <line x1={extX1} y1={y1} x2={x > extX1 ? x + 6 : x - 6} y2={y1} stroke={color} strokeWidth="0.9" strokeDasharray="3 2" opacity="0.6" />
-            <line x1={ex2} y1={y2} x2={x > ex2 ? x + 6 : x - 6} y2={y2} stroke={color} strokeWidth="0.9" strokeDasharray="3 2" opacity="0.6" />
-            <line x1={x} y1={minY} x2={x} y2={maxY} stroke={color} strokeWidth="1.3" {...markerAttr} />
-            <DimBadge x={x} y={midY} text={label} color={color} />
-        </g>
-    );
-}

@@ -46,7 +46,7 @@ export function GearManufacturingPassport({ gear }: GearManufacturingPassportPro
   return (
     <div className="rounded-2xl border border-white/10 bg-[var(--bg-1)]/80 overflow-hidden shadow-2xl flex flex-col font-sans">
       {/* Header with Active Gear Identity */}
-      <div className="px-5 py-4 border-b border-white/5 bg-gradient-to-r from-cyan-950/30 to-purple-950/20 flex flex-wrap items-center justify-between gap-3">
+      <div className="px-5 py-4 border-b border-white/5 flex flex-wrap items-center justify-between gap-3 bg-[var(--accent-soft)]">
         <div className="flex items-center gap-3">
           <div className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-[var(--cyan)]">
             <Wrench size={18} />
@@ -206,7 +206,7 @@ export function GearManufacturingPassport({ gear }: GearManufacturingPassportPro
               onClick={() => setPlanetarySubGear('all_summary')}
               className={`px-3 py-1 rounded-lg font-bold transition-all flex items-center gap-1 ${
                 planetarySubGear === 'all_summary'
-                  ? 'bg-gradient-to-r from-cyan-500 via-emerald-500 to-purple-500 text-black '
+                  ? 'text-[var(--accent-ink)] bg-[var(--cyan)] '
                   : 'text-amber-300/70 hover:text-amber-300'
               }`}
             >
@@ -689,7 +689,7 @@ export function GearManufacturingPassport({ gear }: GearManufacturingPassportPro
                 isInternal: activeGearData.gearType === 'internal',
                 hasKeyway: activeGearData.gearType !== 'internal',
               }, `${activeGearData.name.replace(/\s+/g, '_')}_1to1.dxf`)}
-              className="p-4 rounded-xl bg-gradient-to-br from-purple-950/40 to-purple-900/20 border border-purple-500/40 hover:border-purple-400 transition-all text-left flex items-start gap-3 group"
+              className="p-4 rounded-xl border border-purple-500/40 hover:border-purple-400 transition-all text-left flex items-start gap-3 group bg-[var(--accent-soft)]"
             >
               <div className="p-2.5 rounded-lg bg-purple-500/20 border border-purple-500/30 text-purple-300 group-hover:scale-110 transition-transform">
                 <Download size={20} />

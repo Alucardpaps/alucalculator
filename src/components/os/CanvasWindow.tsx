@@ -270,7 +270,7 @@ export function CanvasWindow({
                                 : 'bg-white/[0.02] border-white/[0.04]'
                             }
                         `}
-                        style={{ boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.04)' }}
+                        style={{ boxShadow: 'var(--shadow-2)' }}
                         onDoubleClick={() => toggleMaximize(id)}
                     >
                         <div className="flex items-center gap-2">
@@ -278,25 +278,25 @@ export function CanvasWindow({
                                 onClick={(e) => { e.stopPropagation(); closeWindow(id); }}
                                 aria-label="Close Window"
                                 className="w-3.5 h-3.5 rounded-full bg-[var(--bad)] hover:brightness-110 transition-all flex items-center justify-center group"
-                                style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.15)' }}
+                                style={{ boxShadow: 'var(--shadow-2)' }}
                             >
-                                <X size={8} className="opacity-0 group-hover:opacity-100 text-[#4a0002] transition-opacity" />
+                                <X size={8} className="opacity-0 group-hover:opacity-100 text-[var(--accent-ink)] transition-opacity" />
                             </button>
                             <button
                                 onClick={(e) => { e.stopPropagation(); minimizeWindow(id); }}
                                 aria-label="Minimize Window"
                                 className="w-3.5 h-3.5 rounded-full bg-[var(--warn)] hover:brightness-110 transition-all flex items-center justify-center group"
-                                style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.15)' }}
+                                style={{ boxShadow: 'var(--shadow-2)' }}
                             >
-                                <Minus size={8} className="opacity-0 group-hover:opacity-100 text-[#5c4700] transition-opacity" />
+                                <Minus size={8} className="opacity-0 group-hover:opacity-100 text-[var(--accent-ink)] transition-opacity" />
                             </button>
                             <button
                                 onClick={(e) => { e.stopPropagation(); toggleMaximize(id); }}
                                 aria-label="Toggle Maximize"
                                 className="w-3.5 h-3.5 rounded-full bg-[var(--ok)] hover:brightness-110 transition-all flex items-center justify-center group"
-                                style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.15)' }}
+                                style={{ boxShadow: 'var(--shadow-2)' }}
                             >
-                                <Maximize2 size={7} className="opacity-0 group-hover:opacity-100 text-[#006500] transition-opacity" />
+                                <Maximize2 size={7} className="opacity-0 group-hover:opacity-100 text-[var(--accent-ink)] transition-opacity" />
                             </button>
                         </div>
                         <span 

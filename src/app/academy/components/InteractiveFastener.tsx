@@ -126,11 +126,11 @@ export const InteractiveFastener: React.FC = () => {
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                             <div className="flex flex-col">
-                                <span className="text-[8px] text-slate-600 font-bold uppercase">Stress Area</span>
+                                <span className="text-[9px] text-slate-600 font-bold uppercase">Stress Area</span>
                                 <span className="text-xs font-mono text-slate-300">{fastenerData?.stressArea} mm²</span>
                             </div>
                             <div className="flex flex-col">
-                                <span className="text-[8px] text-slate-600 font-bold uppercase">Yield Strength</span>
+                                <span className="text-[9px] text-slate-600 font-bold uppercase">Yield Strength</span>
                                 <span className="text-xs font-mono text-slate-300">{fastenerData?.yieldStrength} MPa</span>
                             </div>
                         </div>

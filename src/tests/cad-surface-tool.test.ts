@@ -22,7 +22,7 @@ describe('AutoCAD Surface Finish & Leader Tool Suite (SURFACE / SURF_LEADER)', (
             expect(tool.id).toBe('SURFACE');
             expect(tool.getMode()).toBe('LEADER');
             tool.start();
-            expect(useCadStore.getState().commandPrompt).toContain('Yüzey İşareti Lideri');
+            expect(useCadStore.getState().commandPrompt).toContain('Surface finish leader');
             expect(useCadStore.getState().commandPrompt).toContain('Ra 3.2');
         });
 
@@ -34,7 +34,7 @@ describe('AutoCAD Surface Finish & Leader Tool Suite (SURFACE / SURF_LEADER)', (
             });
             expect(tool.getMode()).toBe('DIRECT');
             tool.start();
-            expect(useCadStore.getState().commandPrompt).toContain('Doğrudan Yerleşim');
+            expect(useCadStore.getState().commandPrompt).toContain('direct placement');
             expect(useCadStore.getState().commandPrompt).toContain('Ra 1.6');
         });
 
@@ -43,11 +43,11 @@ describe('AutoCAD Surface Finish & Leader Tool Suite (SURFACE / SURF_LEADER)', (
             tool.start();
             tool.setMode('DIRECT');
             expect(tool.getMode()).toBe('DIRECT');
-            expect(useCadStore.getState().commandPrompt).toContain('Doğrudan Yerleşim');
+            expect(useCadStore.getState().commandPrompt).toContain('direct placement');
 
             tool.setMode('LEADER');
             expect(tool.getMode()).toBe('LEADER');
-            expect(useCadStore.getState().commandPrompt).toContain('Lideri');
+            expect(useCadStore.getState().commandPrompt).toContain('leader');
         });
     });
 
@@ -83,7 +83,7 @@ describe('AutoCAD Surface Finish & Leader Tool Suite (SURFACE / SURF_LEADER)', (
             // 1st click: arrowhead position on part surface
             tool.onPointInput({ x: 10, y: 10 });
             expect(useCadStore.getState().entities.length).toBe(0);
-            expect(useCadStore.getState().commandPrompt).toContain('İniş');
+            expect(useCadStore.getState().commandPrompt).toContain('landing');
 
             // 2nd click: landing position where symbol sits
             tool.onPointInput({ x: 40, y: 30 });

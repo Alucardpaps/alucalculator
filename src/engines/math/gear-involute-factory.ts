@@ -19,6 +19,14 @@
  * 9. Production-ready 1:1 DXF generation (AutoCAD R12/R14 LWPOLYLINE/POLYLINE)
  */
 
+import {
+    assembleLoop,
+    circleLoop,
+    generateInvoluteGear as generateKernelGear,
+    type InvoluteGearInput as KernelGearInput,
+} from '@/engines/gears';
+import { getStandardKeywayDimensions } from '@/lib/calculations/keywayConnection';
+
 export interface Point2D {
     x: number;
     y: number;
@@ -33,7 +41,7 @@ export interface InvoluteGearParameters {
     boreDiameter?: number;       // Shaft bore diameter (mm, optional)
     hasKeyway?: boolean;         // Include DIN 6885-1 keyway (default true if bore > 0)
     keywayWidth?: number;        // Custom keyway width (mm, optional)
-    keywayDepth?: number;        // Custom keyway depth t1 (mm, optional)
+    keywayDepth?: number;        // Custom HUB keyseat depth t2 (mm, optional)
     pointsPerFlank?: number;     // Resolution per flank (default 16)
     faceWidth?: number;          // Face width b (mm)
     center?: Point2D;            // Center coordinates in mm (default {x: 0, y: 0})
@@ -43,6 +51,7 @@ export interface InvoluteGearParameters {
     tipShortening?: number;      // Addendum alteration / kafa kısaltma (+/- k) factor (DIN 3960 / Yavuzlar Dişli)
     kFactor?: number;            // Direct crest shortening coefficient k: da = d + 2m(1 + x + k)
     outsideDiameter?: number;    // Direct outside diameter da override (mm) for exact crest shortening rendering
+    contourTolerance?: number;   // Chord tolerance of generated contours (mm); DXF uses 0.001
 }
 
 export interface GearCalculatedSpecs {
@@ -214,44 +223,31 @@ export function calculateInvoluteGearSpecs(params: InvoluteGearParameters): Gear
 }
 
 /**
- * DIN 6885-1 Standard Parallel Key dimensions
+ * DIN 6885-1 parallel key, HUB keyseat (every caller cuts the keyseat into a bore: gear, pulley,
+ * sprocket, coupling hub). `depth` is the hub depth t2, measured from the bore surface on the key
+ * centre line (drawing dimension d + t2). It used to return the SHAFT depth t1, which cut hub
+ * keyseats 0.5–3.6 mm too deep (e.g. Ø40: 12×8 key, t1 5.0 vs t2 3.3).
+ * Table: `DIN_6885_TABLE` (src/lib/calculations/keywayConnection.ts, DIN 6885-1:1968 sizes up to Ø500).
  */
 export function getDin6885Keyway(
     shaftDiameter: number,
     customWidth?: number,
     customDepth?: number
-): { width: number; depth: number; standard: string } {
+): { width: number; depth: number; standard: string; shaftDepth?: number; keyHeight?: number } {
     if (shaftDiameter <= 0) {
         return { width: 0, depth: 0, standard: 'None' };
     }
     if (customWidth !== undefined && customDepth !== undefined) {
         return { width: customWidth, depth: customDepth, standard: 'Custom' };
     }
-
-    const d = shaftDiameter;
-    let b = 6;
-    let t1 = 3.5;
-
-    if (d <= 6) { b = 2; t1 = 1.2; }
-    else if (d <= 8) { b = 2; t1 = 1.2; }
-    else if (d <= 10) { b = 3; t1 = 1.8; }
-    else if (d <= 12) { b = 4; t1 = 2.5; }
-    else if (d <= 17) { b = 5; t1 = 3.0; }
-    else if (d <= 22) { b = 6; t1 = 3.5; }
-    else if (d <= 30) { b = 8; t1 = 4.0; }
-    else if (d <= 38) { b = 10; t1 = 5.0; }
-    else if (d <= 44) { b = 12; t1 = 5.0; }
-    else if (d <= 50) { b = 14; t1 = 5.5; }
-    else if (d <= 58) { b = 16; t1 = 6.0; }
-    else if (d <= 65) { b = 18; t1 = 7.0; }
-    else if (d <= 75) { b = 20; t1 = 7.5; }
-    else if (d <= 85) { b = 22; t1 = 9.0; }
-    else if (d <= 95) { b = 25; t1 = 9.0; }
-    else if (d <= 110) { b = 28; t1 = 10.0; }
-    else if (d <= 130) { b = 32; t1 = 11.0; }
-    else { b = 36; t1 = 12.0; }
-
-    return { width: b, depth: t1, standard: `DIN 6885-1 (${b}x${t1})` };
+    const k = getStandardKeywayDimensions(shaftDiameter);
+    return {
+        width: k.b,
+        depth: k.t2,
+        shaftDepth: k.t1,
+        keyHeight: k.h,
+        standard: `DIN 6885-1 (${k.b}x${k.h}, t2 ${k.t2})`,
+    };
 }
 
 // ============================================
@@ -302,394 +298,65 @@ export function validateAndCleanContour(points: Point2D[], epsilon: number = 0.0
 }
 
 /**
- * Generates a mathematically continuous, completely closed 2D polygon of an external spur/helical gear.
- * Points are ordered sequentially counterclockwise to form a single continuous cut path.
+ * Kernel input derived from the legacy parameter set (src/engines/gears is the single source of
+ * tooth geometry). Tip alterations (k factor, tip shortening, da override) map to tipDiameter.
  */
-export function generateExternalGearContour(params: InvoluteGearParameters): Point2D[] {
+export function toKernelGearInput(params: InvoluteGearParameters): KernelGearInput {
     const specs = calculateInvoluteGearSpecs(params);
-    const {
-        teeth: z,
-        pitchRadius: r,
-        baseRadius: rb,
-        outsideRadius: ra,
-        rootRadius: rf,
-        angularPitchRad: pitchAngle,
-        halfToothAngleRad: halfPsi,
-        involuteAlpha: invAlpha,
-        rootFilletRadius: rhoF,
-    } = specs;
-
-    const center = params.center ?? { x: 0, y: 0 };
-    const rotRad = ((params.rotationAngle ?? 0) * Math.PI) / 180;
-    const flankSteps = Math.max(8, params.pointsPerFlank ?? 16);
-
-    // Involute profile lookup from r_start to ra
-    // If rf < rb, involute begins at rb. Below rb, we connect with a trochoidal root fillet.
-    const rStart = Math.max(rf, rb);
-    const alphaRa = Math.acos(Math.max(0.01, Math.min(1.0, rb / ra)));
-    const invAlphaRa = Math.tan(alphaRa) - alphaRa;
-    const halfToothAngleTip = Math.max(0.0002, halfPsi + invAlpha - invAlphaRa);
-
-    // Generate relative radius steps along involute with denser sampling near root
-    const flankRadii: number[] = [];
-    for (let i = 0; i <= flankSteps; i++) {
-        const u = i / flankSteps;
-        // Quadratic spacing for denser points near root curvature transition
-        const curvedU = Math.pow(u, 0.85);
-        flankRadii.push(rStart + (ra - rStart) * curvedU);
-    }
-
-    // Compute involute angle at a given radius
-    const involuteAngleAtRadius = (rad: number): number => {
-        const clamped = Math.max(0.01, Math.min(0.9999, rb / rad));
-        const alphaR = Math.acos(clamped);
-        return Math.tan(alphaR) - alphaR;
+    const beta = params.helixAngle ?? 0;
+    const standardDa = params.isInternal
+        ? specs.pitchDiameter - 2 * specs.module * (1 - specs.profileShift)
+        : specs.pitchDiameter + 2 * specs.module * (1 + specs.profileShift);
+    return {
+        kind: params.isInternal ? 'internal' : 'external',
+        module: specs.module,
+        z: specs.teeth,
+        alphaDeg: params.pressureAngle ?? 20,
+        betaDeg: Math.abs(beta),
+        hand: beta < 0 ? 'left' : 'right',
+        x: specs.profileShift,
+        faceWidth: params.faceWidth,
+        tipDiameter: Math.abs(specs.outsideDiameter - standardDa) > 1e-9 ? specs.outsideDiameter : undefined,
     };
+}
 
-    // Left involute flank start angle (at rStart)
-    const invAlphaStart = rStart <= rb ? 0 : involuteAngleAtRadius(rStart);
-    const leftFlankStartAngle = (tca: number) => tca - (halfPsi + invAlpha - invAlphaStart);
-    // Right involute flank end angle (at rStart)
-    const rightFlankEndAngle = (tca: number) => tca + (halfPsi + invAlpha - invAlphaStart);
-
-    // Trochoidal fillet resolution — more steps for smoother C1-continuous blend
-    const filletSteps = Math.max(5, Math.ceil(rhoF * 3));
-
-    // Dynamic tip arc resolution — proportional to arc length for smooth crest
-    const tipArcLength = 2 * halfToothAngleTip * ra;
-    const tipSteps = Math.max(4, Math.ceil(tipArcLength / 0.3));
-
-    const contourPoints: Point2D[] = [];
-
-    for (let k = 0; k < z; k++) {
-        const toothCenterAngle = k * pitchAngle + rotRad;
-
-        // Previous tooth's right flank end angle → this tooth's left flank start angle
-        // = the angular span of the root trough at rf
-        const prevToothCenter = (k === 0 ? z - 1 : k - 1) * pitchAngle + rotRad + (k === 0 ? 2 * Math.PI : 0);
-        const prevRightEnd = rightFlankEndAngle(prevToothCenter);
-        const thisLeftStart = leftFlankStartAngle(toothCenterAngle);
-
-        // ══════════════════════════════════════════════
-        // SECTION 1: ROOT TROUGH (Arc at rf between tooth spaces)
-        // Geometrically precise: arc from previous right fillet end to this left fillet start
-        // ══════════════════════════════════════════════
-
-        // For k=0, we skip the root trough before the first tooth (it wraps from last tooth)
-        if (k > 0) {
-            // The root trough angular span
-            let troughStartAngle: number;
-            let troughEndAngle: number;
-
-            if (rf < rb) {
-                // With fillet: trough goes from prev right fillet bottom to this left fillet bottom
-                troughStartAngle = rightFlankEndAngle((k - 1) * pitchAngle + rotRad);
-                troughEndAngle = leftFlankStartAngle(toothCenterAngle);
-            } else {
-                // rf >= rb: involute touches root circle directly
-                troughStartAngle = rightFlankEndAngle((k - 1) * pitchAngle + rotRad);
-                troughEndAngle = leftFlankStartAngle(toothCenterAngle);
-            }
-
-            // Dynamic trough resolution based on arc length
-            const troughArcLen = Math.abs(troughEndAngle - troughStartAngle) * rf;
-            const troughSteps = Math.max(3, Math.ceil(troughArcLen / 0.5));
-
-            for (let i = 0; i <= troughSteps; i++) {
-                const u = i / troughSteps;
-                const a = troughStartAngle + (troughEndAngle - troughStartAngle) * u;
-                contourPoints.push({
-                    x: center.x + rf * Math.cos(a),
-                    y: center.y + rf * Math.sin(a),
-                });
-            }
-        }
-
-        // ══════════════════════════════════════════════
-        // SECTION 2: LEFT TROCHOIDAL ROOT FILLET (rf → rb, C1-continuous)
-        // DIN 867: tangential blend from root circle to involute start
-        // Uses circular arc approximation of the trochoid for manufacturing accuracy
-        // ══════════════════════════════════════════════
-
-        if (rf < rb) {
-            const leftInvStart = leftFlankStartAngle(toothCenterAngle);
-
-            // Fillet center sits at radius (rf + rhoF) along the root fillet angle
-            // We interpolate from rf at leftInvStart direction to rb at involute start
-            // using a smooth sinusoidal blend that guarantees tangent continuity
-            for (let i = 1; i <= filletSteps; i++) {
-                const u = i / (filletSteps + 1);
-                // Sinusoidal ease for C1-continuity (zero slope at both endpoints)
-                const smoothU = 0.5 - 0.5 * Math.cos(u * Math.PI);
-                const currentR = rf + (rb - rf) * smoothU;
-
-                // Angular interpolation: from the root trough end angle to involute start angle
-                // The fillet sweeps a small angular range near the involute base
-                const filletAngularSpan = (rb - rf) / (2 * Math.PI * rf) * pitchAngle * 0.4;
-                const blendAngle = leftInvStart - filletAngularSpan * (1 - smoothU);
-
-                contourPoints.push({
-                    x: center.x + currentR * Math.cos(blendAngle),
-                    y: center.y + currentR * Math.sin(blendAngle),
-                });
-            }
-        }
-
-        // ══════════════════════════════════════════════
-        // SECTION 3: LEFT INVOLUTE FLANK (rising from rStart to ra)
-        // θ(r) = toothCenterAngle - (halfPsi + invAlpha - inv(αr))
-        // ══════════════════════════════════════════════
-
-        for (let i = 0; i <= flankSteps; i++) {
-            const rad = flankRadii[i];
-            const invAlphaR = involuteAngleAtRadius(rad);
-            const theta = toothCenterAngle - (halfPsi + invAlpha - invAlphaR);
-
-            contourPoints.push({
-                x: center.x + rad * Math.cos(theta),
-                y: center.y + rad * Math.sin(theta),
-            });
-        }
-
-        // ══════════════════════════════════════════════
-        // SECTION 4: TOOTH TIP CREST ARC (at ra from left flank to right flank)
-        // Dynamic resolution proportional to arc length
-        // ══════════════════════════════════════════════
-
-        const tipLeftAngle = toothCenterAngle - halfToothAngleTip;
-        const tipRightAngle = toothCenterAngle + halfToothAngleTip;
-
-        for (let i = 1; i < tipSteps; i++) {
-            const u = i / tipSteps;
-            const a = tipLeftAngle + (tipRightAngle - tipLeftAngle) * u;
-            contourPoints.push({
-                x: center.x + ra * Math.cos(a),
-                y: center.y + ra * Math.sin(a),
-            });
-        }
-
-        // ══════════════════════════════════════════════
-        // SECTION 5: RIGHT INVOLUTE FLANK (falling from ra to rStart)
-        // θ(r) = toothCenterAngle + (halfPsi + invAlpha - inv(αr))
-        // ══════════════════════════════════════════════
-
-        for (let i = flankSteps; i >= 0; i--) {
-            const rad = flankRadii[i];
-            const invAlphaR = involuteAngleAtRadius(rad);
-            const theta = toothCenterAngle + (halfPsi + invAlpha - invAlphaR);
-
-            contourPoints.push({
-                x: center.x + rad * Math.cos(theta),
-                y: center.y + rad * Math.sin(theta),
-            });
-        }
-
-        // ══════════════════════════════════════════════
-        // SECTION 6: RIGHT TROCHOIDAL ROOT FILLET (rb → rf, C1-continuous)
-        // Mirror of left fillet
-        // ══════════════════════════════════════════════
-
-        if (rf < rb) {
-            const rightInvEnd = rightFlankEndAngle(toothCenterAngle);
-            const filletAngularSpan = (rb - rf) / (2 * Math.PI * rf) * pitchAngle * 0.4;
-
-            for (let i = filletSteps; i >= 1; i--) {
-                const u = i / (filletSteps + 1);
-                const smoothU = 0.5 - 0.5 * Math.cos(u * Math.PI);
-                const currentR = rf + (rb - rf) * smoothU;
-                const blendAngle = rightInvEnd + filletAngularSpan * (1 - smoothU);
-
-                contourPoints.push({
-                    x: center.x + currentR * Math.cos(blendAngle),
-                    y: center.y + currentR * Math.sin(blendAngle),
-                });
-            }
-        }
-    }
-
-    // Handle the final root trough connecting last tooth to first tooth
-    if (z > 0) {
-        const lastToothCenter = (z - 1) * pitchAngle + rotRad;
-        const firstToothCenter = rotRad; // k=0
-
-        let troughStartAngle: number;
-        let troughEndAngle: number;
-
-        if (rf < rb) {
-            troughStartAngle = rightFlankEndAngle(lastToothCenter);
-            troughEndAngle = leftFlankStartAngle(firstToothCenter) + 2 * Math.PI;
-        } else {
-            troughStartAngle = rightFlankEndAngle(lastToothCenter);
-            troughEndAngle = leftFlankStartAngle(firstToothCenter) + 2 * Math.PI;
-        }
-
-        const troughArcLen = Math.abs(troughEndAngle - troughStartAngle) * rf;
-        const troughSteps = Math.max(3, Math.ceil(troughArcLen / 0.5));
-
-        for (let i = 0; i <= troughSteps; i++) {
-            const u = i / troughSteps;
-            const a = troughStartAngle + (troughEndAngle - troughStartAngle) * u;
-            contourPoints.push({
-                x: center.x + rf * Math.cos(a),
-                y: center.y + rf * Math.sin(a),
-            });
-        }
-    }
-
-    return validateAndCleanContour(contourPoints);
+/** Chord tolerance used for drawing contours: explicit, else from the legacy resolution hint. */
+function contourTolerance(params: InvoluteGearParameters): number {
+    if (params.contourTolerance && params.contourTolerance > 0) return params.contourTolerance;
+    const m = Math.max(0.1, params.module);
+    const ppf = params.pointsPerFlank ?? 16;
+    return Math.max(0.0005, (m * 0.004 * 16) / Math.max(4, ppf));
 }
 
 /**
- * Generates an internal ring gear contour (inner tooth profile pointing inwards).
+ * Exact closed outline (CCW) of an external spur/helical gear — transverse section.
+ * Geometry from the shared generating-cutter kernel (src/engines/gears): true involute,
+ * trochoidal root fillet, undercut. Tooth 0 is centred at rotationAngle from +X.
+ */
+export function generateExternalGearContour(params: InvoluteGearParameters): Point2D[] {
+    const center = params.center ?? { x: 0, y: 0 };
+    const rotRad = ((params.rotationAngle ?? 0) * Math.PI) / 180;
+    const tol = contourTolerance(params);
+    const g = generateKernelGear(toKernelGearInput(params), tol);
+    return assembleLoop(g.halfProfile, { z: g.data.z, tol, rotation: rotRad - Math.PI / 2, center });
+}
+
+/**
+ * Internal ring gear: exact tooth loop (generated by a pinion-type shaper) and outer rim circle.
  */
 export function generateInternalGearContour(params: InvoluteGearParameters): {
     innerTeethContour: Point2D[];
     outerRimContour: Point2D[];
 } {
     const specs = calculateInvoluteGearSpecs({ ...params, isInternal: true });
-    const {
-        teeth: z,
-        baseRadius: rb,
-        outsideRadius: ra, // For internal gear, ra is inside (tip of internal tooth)
-        rootRadius: rf,    // rf is outside (root of internal tooth)
-        angularPitchRad: pitchAngle,
-        halfToothAngleRad: halfPsi,
-        involuteAlpha: invAlpha,
-        rootFilletRadius: rhoF,
-        outerRingDiameter,
-    } = specs;
-
     const center = params.center ?? { x: 0, y: 0 };
     const rotRad = ((params.rotationAngle ?? 0) * Math.PI) / 180;
-    const flankSteps = Math.max(6, params.pointsPerFlank ?? 12);
-
-    const innerPoints: Point2D[] = [];
-
-    // Compute involute angle at a given radius
-    const involuteAngleAtRadius = (rad: number): number => {
-        const clamped = Math.max(0.01, Math.min(0.9999, rb / rad));
-        const alphaR = Math.acos(clamped);
-        return Math.tan(alphaR) - alphaR;
-    };
-
-    // Flank radii from ra (inner tip) to rf (outer root)
-    const flankRadii: number[] = [];
-    for (let i = 0; i <= flankSteps; i++) {
-        const u = i / flankSteps;
-        flankRadii.push(ra + (rf - ra) * Math.pow(u, 0.85));
-    }
-
-    // Internal gear tip fillet steps
-    const tipFilletSteps = Math.max(3, Math.ceil(rhoF * 2));
-
-    for (let k = 0; k < z; k++) {
-        const toothCenterAngle = k * pitchAngle + rotRad;
-        const nextToothCenterAngle = (k + 1) * pitchAngle + rotRad;
-        const spaceCenterAngle = (toothCenterAngle + nextToothCenterAngle) / 2;
-
-        // ══════ LEFT FLANK (from ra inward tip to rf outward root) ══════
-        // Tip fillet: smooth sinusoidal blend at ra (internal gear tip)
-        const leftFlankStartAngle = toothCenterAngle - (halfPsi + invAlpha - involuteAngleAtRadius(ra));
-        for (let i = 1; i <= tipFilletSteps; i++) {
-            const u = i / (tipFilletSteps + 1);
-            const smoothU = 0.5 - 0.5 * Math.cos(u * Math.PI);
-            // Blend radius slightly inside ra to smooth the tip
-            const blendR = ra - (ra - ra * 0.995) * (1 - smoothU);
-            const blendAngle = leftFlankStartAngle - (1 - smoothU) * 0.005 * pitchAngle;
-            innerPoints.push({
-                x: center.x + blendR * Math.cos(blendAngle),
-                y: center.y + blendR * Math.sin(blendAngle),
-            });
-        }
-
-        // Involute flank from ra to rf
-        for (let i = 0; i <= flankSteps; i++) {
-            const rad = flankRadii[i];
-            const invAlphaR = involuteAngleAtRadius(rad);
-            const theta = toothCenterAngle - (halfPsi + invAlpha - invAlphaR);
-            innerPoints.push({
-                x: center.x + rad * Math.cos(theta),
-                y: center.y + rad * Math.sin(theta),
-            });
-        }
-
-        // ══════ ROOT TROUGH ARC (multiple points at rf between teeth) ══════
-        const leftRootAngle = toothCenterAngle - (halfPsi + invAlpha - involuteAngleAtRadius(rf));
-        const rightRootAngle = toothCenterAngle + (halfPsi + invAlpha - involuteAngleAtRadius(rf));
-
-        // Root trough spans from left flank end to right flank start of NEXT space
-        // For internal gears, root is at the OUTER edge (larger rf)
-        const troughStart = leftRootAngle; // approximate
-        const troughEnd = spaceCenterAngle;
-        const troughArcLen = Math.abs(troughEnd - troughStart) * rf;
-        const troughSteps = Math.max(4, Math.ceil(troughArcLen / 0.5));
-
-        for (let i = 0; i <= troughSteps; i++) {
-            const u = i / troughSteps;
-            const a = troughStart + (troughEnd - troughStart) * u;
-            innerPoints.push({
-                x: center.x + rf * Math.cos(a),
-                y: center.y + rf * Math.sin(a),
-            });
-        }
-
-        // Root trough second half: from spaceCenterAngle to right flank start
-        const troughStart2 = spaceCenterAngle;
-        const rightFlankRootAngle = nextToothCenterAngle + (halfPsi + invAlpha - involuteAngleAtRadius(rf));
-        const troughEnd2 = rightFlankRootAngle;
-        const troughArcLen2 = Math.abs(troughEnd2 - troughStart2) * rf;
-        const troughSteps2 = Math.max(4, Math.ceil(troughArcLen2 / 0.5));
-
-        for (let i = 1; i <= troughSteps2; i++) {
-            const u = i / troughSteps2;
-            const a = troughStart2 + (troughEnd2 - troughStart2) * u;
-            innerPoints.push({
-                x: center.x + rf * Math.cos(a),
-                y: center.y + rf * Math.sin(a),
-            });
-        }
-
-        // ══════ RIGHT FLANK (from rf outward root to ra inward tip) ══════
-        for (let i = flankSteps; i >= 0; i--) {
-            const rad = flankRadii[i];
-            const invAlphaR = involuteAngleAtRadius(rad);
-            const theta = toothCenterAngle + (halfPsi + invAlpha - invAlphaR);
-            innerPoints.push({
-                x: center.x + rad * Math.cos(theta),
-                y: center.y + rad * Math.sin(theta),
-            });
-        }
-
-        // Tip fillet at ra (right side)
-        const rightFlankEndAngleVal = toothCenterAngle + (halfPsi + invAlpha - involuteAngleAtRadius(ra));
-        for (let i = tipFilletSteps; i >= 1; i--) {
-            const u = i / (tipFilletSteps + 1);
-            const smoothU = 0.5 - 0.5 * Math.cos(u * Math.PI);
-            const blendR = ra - (ra - ra * 0.995) * (1 - smoothU);
-            const blendAngle = rightFlankEndAngleVal + (1 - smoothU) * 0.005 * pitchAngle;
-            innerPoints.push({
-                x: center.x + blendR * Math.cos(blendAngle),
-                y: center.y + blendR * Math.sin(blendAngle),
-            });
-        }
-    }
-
-    // Outer rim circle
-    const rOuter = (outerRingDiameter ?? (rf * 2 + 30)) / 2;
-    const rimPoints: Point2D[] = [];
-    const rimSteps = Math.max(72, z * 3);
-    for (let i = 0; i < rimSteps; i++) {
-        const a = (i / rimSteps) * 2 * Math.PI;
-        rimPoints.push({
-            x: center.x + rOuter * Math.cos(a),
-            y: center.y + rOuter * Math.sin(a),
-        });
-    }
-
-    return {
-        innerTeethContour: validateAndCleanContour(innerPoints),
-        outerRimContour: validateAndCleanContour(rimPoints),
-    };
+    const tol = contourTolerance(params);
+    const g = generateKernelGear(toKernelGearInput({ ...params, isInternal: true }), tol);
+    const innerTeethContour = assembleLoop(g.halfProfile, { z: g.data.z, tol, rotation: rotRad - Math.PI / 2, center });
+    const rOuter = (specs.outerRingDiameter ?? specs.rootDiameter + 30) / 2;
+    const outerRimContour = circleLoop(center, rOuter, tol, Math.max(72, specs.teeth * 3));
+    return { innerTeethContour, outerRimContour };
 }
 
 /**
@@ -721,7 +388,7 @@ export function generateBoreAndKeywayContour(
 
     // DIN 6885 Keyway located at the top (angle = π/2 = 90°)
     const b = keyway.width;
-    const t1 = keyway.depth;
+    const t1 = keyway.depth; // hub keyseat depth t2 (DIN 6885-1), floor at R + t2
     const halfB = b / 2;
 
     // Y at bottom of keyway opening into the bore
@@ -732,10 +399,12 @@ export function generateBoreAndKeywayContour(
     const openingAngle = Math.atan2(chordY, halfB);
     const leftOpeningAngle = Math.PI - openingAngle;
 
-    // Arc from opening right around bottom to opening left
+    // Bore arc from the left edge of the opening, round the bottom, to the right edge
+    // (sweep 2π − opening; it used to run from the right edge over the top, re-tracing
+    // the bore arc under the keyseat).
     const arcSteps = 40;
-    const startAngle = openingAngle;
-    const endAngle = 2 * Math.PI + leftOpeningAngle;
+    const startAngle = leftOpeningAngle;
+    const endAngle = 2 * Math.PI + openingAngle;
 
     for (let i = 0; i <= arcSteps; i++) {
         const a = startAngle + (endAngle - startAngle) * (i / arcSteps);
@@ -745,10 +414,9 @@ export function generateBoreAndKeywayContour(
         });
     }
 
-    // Keyway slot walls: up to keyTop, across, down
-    points.push({ x: center.x - halfB, y: center.y + keyTopY });
+    // Keyseat walls: right wall up to the floor, across, left wall back down to the start
     points.push({ x: center.x + halfB, y: center.y + keyTopY });
-    points.push({ x: center.x + halfB, y: center.y + chordY });
+    points.push({ x: center.x - halfB, y: center.y + keyTopY });
 
     return points;
 }
@@ -988,6 +656,8 @@ ${leads}    </g>
  * Standard format for wire EDM, waterjet, and CNC milling.
  */
 export function generateProductionGearDxf(params: InvoluteGearParameters): string {
+    // Exact curves for CAM: chord error ≤ 0.001 mm.
+    params = { ...params, contourTolerance: params.contourTolerance ?? 0.001 };
     const specs = calculateInvoluteGearSpecs(params);
     const center = params.center ?? { x: 0, y: 0 };
     const isInternal = !!params.isInternal;

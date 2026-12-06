@@ -8,6 +8,7 @@
 import { CANONICAL_TOOLS, CANONICAL_PILLARS } from '@/data/canonicalInventory';
 import { streamChat, type ChatMessage } from './providers';
 import { getActiveConnection } from './aiSettingsStore';
+import { busSummary } from '@/system/parameterBus';
 
 const LANGUAGE_NAMES: Record<string, string> = {
   en: 'English', tr: 'Turkish', de: 'German', es: 'Spanish', fr: 'French', it: 'Italian',
@@ -62,10 +63,13 @@ export function collectPageContext(): string | null {
       /* ignore broken provider */
     }
   });
+  // values on the typed parameter bus (shaft Ø, cylinder force, …) are page context too
+  const bus = busSummary(16);
+  if (bus) parts.push(`PARAMETER BUS (engine values shared between modules):\n${bus}`);
   return parts.length ? parts.join('\n\n') : null;
 }
 
-export function buildSystemPrompt(language: string, pathname: string, pageContext?: string | null) {
+export function buildSystemPrompt(language: string, pathname: string, pageContext?: string | null, catalogText?: string) {
   const lang = LANGUAGE_NAMES[language] || 'English';
   const current = CANONICAL_TOOLS.find((t) => pathname === t.route || pathname.startsWith(t.route + '/'));
   return `You are AeGiS, the engineering copilot inside AluCAD OS (alucalculator.com) — a browser workstation with deterministic ISO/DIN/VDI/ASME solvers, 3D/2D CAD, FEA and a Flow Engine.
@@ -82,8 +86,8 @@ LANGUAGE: Write the "answer" field entirely in ${lang}.
 
 CURRENT PAGE: ${pathname}${current ? ` (${current.titleEn})` : ''}
 ${pageContext ? `\nLIVE PAGE DATA (inputs/results the user sees right now):\n${pageContext}\n` : ''}
-AVAILABLE TOOLS (route — name [standards]):
-${catalog()}
+AVAILABLE TOOLS (${catalogText ? 'most relevant for this request' : 'route — name [standards]'}):
+${catalogText ?? catalog()}
 
 ROUTING: If the user wants to open/do something a tool covers, set actionUrl to that route (with trailing slash) and actionLabel to a short button text in ${lang}. If they are already on it, actionUrl = null.
 SUPPORT: If the user reports a bug or wrong result, set showSupportButton = true.
@@ -134,8 +138,20 @@ export class CopilotNotConnectedError extends Error {
 export async function askCopilot(req: CopilotRequest): Promise<CopilotAnswer> {
   const conn = getActiveConnection();
   if (!conn.ready) throw new CopilotNotConnectedError();
+  // small local models: send only the capability cards relevant to this request
+  let catalogText: string | undefined;
+  if (conn.provider === 'ollama') {
+    try {
+      const { getRetriever } = await import('./planner/agent');
+      const { cardsWithinBudget } = await import('./capabilities/retrieval');
+      const r = await getRetriever();
+      catalogText = cardsWithinBudget(r.rank(req.query, { k: 14 }), 2200, req.language === 'tr' ? 'tr' : 'en') || undefined;
+    } catch {
+      /* full catalog */
+    }
+  }
   const messages: ChatMessage[] = [
-    { role: 'system', content: buildSystemPrompt(req.language, req.pathname, req.pageContext ?? collectPageContext()) },
+    { role: 'system', content: buildSystemPrompt(req.language, req.pathname, req.pageContext ?? collectPageContext(), catalogText) },
     ...req.history.slice(-12),
     { role: 'user', content: req.query },
   ];

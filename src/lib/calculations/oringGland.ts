@@ -14,6 +14,10 @@
  *   - Stretched cord W' = W / √(1 + ε) (constant-volume approximation — engineering estimate tier;
  *     Parker ORD 5700 gives an empirical curve that is within ~1 % of this up to 5 % stretch)
  *   - Fill F = (π·W'²/4) / (b·h)
+ * Default groove ratios (depthRatio / widthRatio) are Heuristic tier: the static-radial
+ *   0.78 / 1.35 reproduce the ISO 3601-2 static radial groove (t/W ≈ 0.77–0.81, b/W ≈ 1.33–1.36
+ *   over W = 1.8…7.0) but are not looked up per size; the dynamic and axial ratios are
+ *   design guidance (Parker ORD 5700 ranges) and were not checked row by row.
  * Guideline tier: extrusion-gap limits vs. pressure & hardness (Parker ORD 5700 Fig. 3-2 / ISO 3601-4).
  */
 
@@ -30,13 +34,20 @@ export const STANDARD_CORDS: ORingStandardCord[] = [
     { id: 'as-353', label: '3.53 mm (AS568 - 2xx)', cordDiameter: 3.53, standardType: 'AS568' },
     { id: 'as-533', label: '5.33 mm (AS568 - 3xx)', cordDiameter: 5.33, standardType: 'AS568' },
     { id: 'as-699', label: '6.99 mm (AS568 - 4xx)', cordDiameter: 6.99, standardType: 'AS568' },
-    { id: 'iso-150', label: '1.50 mm (Metric ISO)', cordDiameter: 1.50, standardType: 'Metric' },
-    { id: 'iso-200', label: '2.00 mm (Metric ISO)', cordDiameter: 2.00, standardType: 'Metric' },
-    { id: 'iso-250', label: '2.50 mm (Metric ISO)', cordDiameter: 2.50, standardType: 'Metric' },
-    { id: 'iso-300', label: '3.00 mm (Metric ISO)', cordDiameter: 3.00, standardType: 'Metric' },
-    { id: 'iso-400', label: '4.00 mm (Metric ISO)', cordDiameter: 4.00, standardType: 'Metric' },
-    { id: 'iso-500', label: '5.00 mm (Metric ISO)', cordDiameter: 5.00, standardType: 'Metric' },
-    { id: 'iso-600', label: '6.00 mm (Metric ISO)', cordDiameter: 6.00, standardType: 'Metric' },
+    // ISO 3601-1 cross-sections (series G/A: 1.80, 2.65, 3.55, 5.30, 7.00 mm).
+    { id: 'iso-180', label: '1.80 mm (ISO 3601-1)', cordDiameter: 1.80, standardType: 'Metric' },
+    { id: 'iso-265', label: '2.65 mm (ISO 3601-1)', cordDiameter: 2.65, standardType: 'Metric' },
+    { id: 'iso-355', label: '3.55 mm (ISO 3601-1)', cordDiameter: 3.55, standardType: 'Metric' },
+    { id: 'iso-530', label: '5.30 mm (ISO 3601-1)', cordDiameter: 5.30, standardType: 'Metric' },
+    { id: 'iso-700', label: '7.00 mm (ISO 3601-1)', cordDiameter: 7.00, standardType: 'Metric' },
+    // Common commercial metric cords — not ISO 3601-1 sizes (were labelled "Metric ISO").
+    { id: 'iso-150', label: '1.50 mm (metric, non-ISO)', cordDiameter: 1.50, standardType: 'Metric' },
+    { id: 'iso-200', label: '2.00 mm (metric, non-ISO)', cordDiameter: 2.00, standardType: 'Metric' },
+    { id: 'iso-250', label: '2.50 mm (metric, non-ISO)', cordDiameter: 2.50, standardType: 'Metric' },
+    { id: 'iso-300', label: '3.00 mm (metric, non-ISO)', cordDiameter: 3.00, standardType: 'Metric' },
+    { id: 'iso-400', label: '4.00 mm (metric, non-ISO)', cordDiameter: 4.00, standardType: 'Metric' },
+    { id: 'iso-500', label: '5.00 mm (metric, non-ISO)', cordDiameter: 5.00, standardType: 'Metric' },
+    { id: 'iso-600', label: '6.00 mm (metric, non-ISO)', cordDiameter: 6.00, standardType: 'Metric' },
 ];
 
 export type GlandApplicationType = 

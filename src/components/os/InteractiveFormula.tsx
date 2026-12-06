@@ -25,8 +25,8 @@ interface InteractiveFormulaProps {
 }
 
 const COLORS = {
-  accent: '#00e5ff',
-  glow: 'rgba(0, 229, 255, 0.3)',
+  accent: 'var(--cyan)',
+  glow: 'var(--cyan-glow)',
 };
 
 // ════════════════════════════════════════════
@@ -945,7 +945,7 @@ export const InteractiveFormula: React.FC<InteractiveFormulaProps> = ({ id, form
                       setActiveUnit(opt.label);
                       setFactor(opt.factor);
                     }}
-                    className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase transition-all font-mono border ${activeUnit === opt.label ? 'bg-[var(--cyan)] border-[var(--cyan)] text-black ' : 'bg-white/5 border-white/10 text-white/30 hover:border-white/20'}`}
+                    className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase transition-all font-mono border ${activeUnit === opt.label ? 'bg-[var(--cyan)] border-[var(--cyan)] text-[var(--accent-ink)] ' : 'bg-white/5 border-white/10 text-white/30 hover:border-white/20'}`}
                   >
                     {opt.label}
                   </button>

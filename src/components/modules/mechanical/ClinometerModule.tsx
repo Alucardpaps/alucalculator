@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Compass, Settings, Play, Square } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
 import { getFieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { playClickSound } from '@/mobile/services/audioSynth';
 import { useWorkspaceStore } from '@/store/workspaceStore';
@@ -56,7 +57,8 @@ export default function ClinometerModule() {
         }
     };
 
-    const activePitch = isSimulated ? simPitch : pitch;
+    // The tilt angle is always the manual slider value: no device-orientation sensor is read here.
+    const activePitch = simPitch;
     const pitchRad = (activePitch * Math.PI) / 180;
     const computedHeight = Math.max(0, distance * Math.tan(pitchRad) + eyeHeight);
 
@@ -85,6 +87,9 @@ export default function ClinometerModule() {
                         <span className="text-[9px] font-mono text-slate-500 uppercase tracking-widest block">{ft.calculatedHeight || 'Calculated Height'}</span>
                         <span className="text-4xl font-black font-mono text-cyan-400 tracking-tighter block">
                             {formatEngineeringValue(computedHeight, precision, false)} <span className="text-base font-normal text-slate-400 font-sans">m</span>
+                        </span>
+                        <span role="status" className="text-[10px] font-bold block text-[var(--warn)]">
+                            {t12(language, 'Manual angle input — not a sensor measurement', 'Elle girilen açı — sensör ölçümü değildir')}
                         </span>
                         <span className="text-[9px] text-slate-500 block font-mono">
                             {distance}m × tan({formatEngineeringValue(activePitch, precision, false)}°) + {eyeHeight}m
@@ -136,7 +141,7 @@ export default function ClinometerModule() {
                         {!isMeasuring ? (
                             <button
                                 onClick={requestPermissionsAndStart}
-                                className="flex-1 py-3.5 bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+                                className="flex-1 py-3.5 bg-cyan-500 hover:bg-cyan-400 text-[var(--accent-ink)] font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
                             >
                                 <Play size={14} className="fill-black" />
                                 {ft.enableGyroscope || 'Start Camera View'}
@@ -202,7 +207,7 @@ export default function ClinometerModule() {
                         <div className="absolute h-40 w-0.5 border-l border-cyan-500/20" />
                         
                         <div className="absolute right-6 top-6 bg-black/75 border border-cyan-400/20 px-4 py-2 rounded-xl text-center font-mono">
-                            <span className="text-[8px] text-slate-500 uppercase tracking-widest block">{ft.pitchAngle || 'Pitch Angle'}</span>
+                            <span className="text-[9px] text-slate-500 uppercase tracking-widest block">{ft.pitchAngle || 'Pitch Angle'}</span>
                             <span className="text-base font-black text-cyan-400">
                                 {formatEngineeringValue(activePitch, precision, false)}°
                             </span>
@@ -210,11 +215,11 @@ export default function ClinometerModule() {
                     </div>
 
                     {/* Angle simulator controls */}
-                    {(isSimulated || sensorPermission === 'denied' || debugMode) && (
+                    {true && (
                         <div className="absolute bottom-4 left-4 right-4 p-4 bg-slate-950/80 border border-yellow-500/10 rounded-xl flex items-center justify-between gap-6 z-20">
                             <div className="flex items-center gap-2 shrink-0">
                                 <Settings size={14} className="text-yellow-500 animate-spin-slow" />
-                                <span className="text-[9px] font-mono font-bold text-yellow-500 uppercase tracking-wider">{ft.simulatedTiltSliders || 'Angle Sim'}</span>
+                                <span className="text-[9px] font-mono font-bold text-yellow-500 uppercase tracking-wider">{t12(language, 'Manual angle', 'Elle açı')}</span>
                             </div>
                             <div className="flex-1 flex items-center gap-4">
                                 <input 

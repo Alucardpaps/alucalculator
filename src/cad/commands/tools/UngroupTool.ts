@@ -12,7 +12,7 @@ export class UngroupTool extends BaseCommand {
         const store = useCadStore.getState();
         if (store.selectedIds.length > 0) {
             const count = store.ungroupSelectedEntities();
-            this.setPrompt(count > 0 ? `Ungrouped ${count} entities.` : 'Selected entities are not grouped.');
+            this.setPrompt(count > 0 ? 'Ungrouped {n} entities.' : 'Selected entities are not grouped.', { n: count });
             this.finish();
         } else {
             this.setPrompt('Select group to ungroup:');
@@ -25,7 +25,7 @@ export class UngroupTool extends BaseCommand {
         if (entity) {
             store.selectEntity(entity.id, false);
             const count = store.ungroupSelectedEntities();
-            this.setPrompt(count > 0 ? `Ungrouped ${count} entities.` : 'Entity is not in a group.');
+            this.setPrompt(count > 0 ? 'Ungrouped {n} entities.' : 'Entity is not in a group.', { n: count });
             this.finish();
         }
     }

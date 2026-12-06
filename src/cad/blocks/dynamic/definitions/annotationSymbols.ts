@@ -25,7 +25,7 @@ export const DYN_ANNOTATION_SYMBOLS: DynamicBlockDef = {
     category: 'Architectural',
     subcategory: 'Annotation & Symbols',
     subcategoryTr: 'Anotasyon ve Semboller',
-    description: 'AutoCAD-grade dynamic drawing symbols: north arrows, stretchable section cuts, elevation markers, detail bubbles.',
+    description: 'Professional-grade dynamic drawing symbols: north arrows, stretchable section cuts, elevation markers, detail bubbles.',
     descriptionTr: 'ISO 128 normunda kuzey oku, boyu esnetilebilir A-A kesit çizgisi, plan ve kesit kot işaretleri, detay balonu.',
     icon: '🧭',
     citation: {

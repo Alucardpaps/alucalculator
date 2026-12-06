@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Compass, Settings } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
+import { t12 } from '@/locales/t12';
 import { getFieldToolsStrings } from '@/locales/fieldToolsTranslations';
 import { playClickSound, playSuccessSound } from '@/mobile/services/audioSynth';
 import { useWorkspaceStore } from '@/store/workspaceStore';
@@ -15,9 +16,11 @@ export default function GPSSurveyorModule() {
     const debugMode = useWorkspaceStore((s) => s.debugMode);
 
     const [coords, setCoords] = useState<{ lat: number; lon: number; alt: number | null; accuracy: number | null } | null>(null);
-    const [heading, setHeading] = useState<number>(0);
+    const [heading, setHeading] = useState<number | null>(null);
+    const [geoError, setGeoError] = useState(false);
     const [isTracking, setIsTracking] = useState(false);
-    const [isSimulated, setIsSimulated] = useState(true); // Default to true on desktop
+    // Simulation is only ever enabled by an explicit user action (debug panel); never as a silent fallback.
+    const [isSimulated, setIsSimulated] = useState(false);
 
     // Simulation states
     const [simLat, setSimLat] = useState(41.0082); // Istanbul coordinates
@@ -38,13 +41,15 @@ export default function GPSSurveyorModule() {
                         alt: pos.coords.altitude,
                         accuracy: pos.coords.accuracy
                     });
-                    setIsSimulated(false);
+                    setGeoError(false);
                 },
                 () => {
-                    setIsSimulated(true);
+                    setGeoError(true);
                 },
                 { enableHighAccuracy: true, timeout: 5000 }
             );
+        } else {
+            setGeoError(true);
         }
 
         // Compass orientation listener
@@ -52,10 +57,8 @@ export default function GPSSurveyorModule() {
             const webkitHeading = (e as any).webkitCompassHeading;
             if (webkitHeading !== undefined) {
                 setHeading(webkitHeading);
-                setIsSimulated(false);
             } else if (e.alpha !== null) {
                 setHeading(e.alpha);
-                setIsSimulated(false);
             }
         };
 
@@ -66,11 +69,13 @@ export default function GPSSurveyorModule() {
         };
     }, []);
 
-    const activeLat = isSimulated ? simLat : (coords?.lat ?? 0);
-    const activeLon = isSimulated ? simLon : (coords?.lon ?? 0);
-    const activeAlt = isSimulated ? simAlt : (coords?.alt ?? 0);
-    const activeAcc = isSimulated ? 3.0 : (coords?.accuracy ?? 999.0);
+    // null = no real reading available (shown as "—"); simulated values only when explicitly enabled.
+    const activeLat = isSimulated ? simLat : (coords?.lat ?? null);
+    const activeLon = isSimulated ? simLon : (coords?.lon ?? null);
+    const activeAlt = isSimulated ? simAlt : (coords?.alt ?? null);
+    const activeAcc = isSimulated ? null : (coords?.accuracy ?? null);
     const activeHeading = isSimulated ? simHeading : heading;
+    const fmt = (v: number | null, unit: string) => (v === null ? '—' : `${formatEngineeringValue(v, precision, false)}${unit}`);
 
     return (
         <div className="flex flex-col h-full bg-[var(--bg-0)] p-6 text-white overflow-hidden relative">
@@ -99,7 +104,7 @@ export default function GPSSurveyorModule() {
                         {/* Rotating ring */}
                         <div 
                             className="w-full h-full rounded-full border border-dashed border-cyan-500/30 transition-transform duration-300 relative flex items-center justify-center"
-                            style={{ transform: `rotate(${-activeHeading}deg)` }}
+                            style={{ transform: `rotate(${-(activeHeading ?? 0)}deg)` }}
                         >
                             <span className="absolute top-3 font-mono font-black text-sm text-red-400">N</span>
                             <span className="absolute bottom-3 font-mono font-black text-sm text-cyan-400">S</span>
@@ -113,38 +118,48 @@ export default function GPSSurveyorModule() {
                         {/* Dial center readout */}
                         <div className="absolute w-24 h-24 rounded-full bg-[var(--bg-0)] border border-cyan-500/10 flex flex-col items-center justify-center shadow-lg">
                             <span className="text-2xl font-black font-mono text-cyan-400 tracking-tighter">
-                                {Math.round(activeHeading)}°
+                                {activeHeading === null ? '—' : `${Math.round(activeHeading)}°`}
                             </span>
-                            <span className="text-[8px] font-mono text-slate-500 uppercase tracking-widest">HEADING</span>
+                            <span className="text-[9px] font-mono text-slate-500 uppercase tracking-widest">HEADING</span>
                         </div>
                     </div>
                 </div>
 
                 {/* Right: Data Readings & Simulation */}
                 <div className="col-span-3 space-y-4 flex flex-col justify-between">
+                    {geoError && !isSimulated && (
+                        <div role="alert" className="p-3 border border-[var(--bad)] text-[var(--bad)] rounded-xl text-xs">
+                            {t12(language, 'Location unavailable (permission denied, no GPS or timeout). No position is shown.', 'Konum alınamıyor (izin reddedildi, GPS yok veya zaman aşımı). Konum gösterilmiyor.')}
+                        </div>
+                    )}
+                    {isSimulated && (
+                        <div role="status" className="p-3 border border-[var(--warn)] text-[var(--warn)] rounded-xl text-xs font-bold">
+                            {t12(language, 'Simulation — not a measurement. Position and heading are set by the sliders below.', 'Simülasyon — ölçüm değildir. Konum ve yön aşağıdaki kaydırıcılarla ayarlanır.')}
+                        </div>
+                    )}
                     <div className="grid grid-cols-2 gap-4">
                         <div className="p-4 bg-slate-950/40 border border-white/5 rounded-2xl text-center space-y-1">
                             <span className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block">{ft.latitude || 'Latitude'}</span>
                             <span className="text-lg font-black font-mono text-cyan-400">
-                                {formatEngineeringValue(activeLat, precision, false)}°
+                                {fmt(activeLat, '°')}
                             </span>
                         </div>
                         <div className="p-4 bg-slate-950/40 border border-white/5 rounded-2xl text-center space-y-1">
                             <span className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block">{ft.longitude || 'Longitude'}</span>
                             <span className="text-lg font-black font-mono text-cyan-400">
-                                {formatEngineeringValue(activeLon, precision, false)}°
+                                {fmt(activeLon, '°')}
                             </span>
                         </div>
                         <div className="p-4 bg-slate-950/40 border border-white/5 rounded-2xl text-center space-y-1">
                             <span className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block">{ft.altitude || 'Altitude'}</span>
                             <span className="text-lg font-black font-mono text-cyan-400">
-                                {activeAlt !== null ? `${formatEngineeringValue(activeAlt, precision, false)} m` : 'N/A'}
+                                {activeAlt !== null ? `${formatEngineeringValue(activeAlt, precision, false)} m` : '—'}
                             </span>
                         </div>
                         <div className="p-4 bg-slate-950/40 border border-white/5 rounded-2xl text-center space-y-1">
                             <span className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block">{ft.accuracy || 'Accuracy'}</span>
                             <span className="text-lg font-black font-mono text-cyan-400">
-                                ±{formatEngineeringValue(activeAcc, precision, false)} m
+                                {activeAcc === null ? '—' : `±${formatEngineeringValue(activeAcc, precision, false)} m`}
                             </span>
                         </div>
                     </div>
@@ -154,7 +169,15 @@ export default function GPSSurveyorModule() {
                         <div className="p-4 bg-slate-950/60 border border-yellow-500/10 rounded-2xl space-y-3">
                             <div className="flex items-center gap-2">
                                 <Settings size={14} className="text-yellow-500" />
-                                <span className="text-[9px] font-mono font-bold text-yellow-500 uppercase tracking-wider">Simulator Controls</span>
+                                <span className="text-[9px] font-mono font-bold text-yellow-500 uppercase tracking-wider">{t12(language, 'Simulator Controls', 'Simülatör Kontrolleri')}</span>
+                                <button
+                                    onClick={() => setIsSimulated(v => !v)}
+                                    className="ml-auto px-2 py-1 border border-[var(--line)] rounded text-[10px] cursor-pointer"
+                                >
+                                    {isSimulated
+                                        ? t12(language, 'Stop simulation', 'Simülasyonu durdur')
+                                        : t12(language, 'Start simulation (not a measurement)', 'Simülasyonu başlat (ölçüm değil)')}
+                                </button>
                             </div>
                             
                             <div className="grid grid-cols-2 gap-4">

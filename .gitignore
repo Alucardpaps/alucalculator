@@ -92,3 +92,6 @@ test_*.jpg
 test_*.webp
 *.png.tmp
 
+
+# Local Codex config (holds access tokens)
+.codex/

@@ -480,7 +480,7 @@ export function InteractiveAssemblyMatesShowcase() {
     }
     if (isConcentric && isCoincident && isNutClamped && explodeProgress === 0) {
       return {
-        label: t12(language, 'FULLY DEFINED (SOLIDWORKS MATE OK)', 'TAM TANIMLI (SOLIDWORKS İLİŞKİSİ OK)'),
+        label: t12(language, 'FULLY DEFINED (ALL MATES OK)', 'TAM TANIMLI (TÜM BAĞLANTILAR OK)'),
         color: 'text-[var(--ok)] border-[var(--ok)]/40 bg-[var(--ok)]/10',
         dofCount: 0,
         badge: 'FULLY DEFINED',
@@ -601,10 +601,10 @@ export function InteractiveAssemblyMatesShowcase() {
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-[var(--ink)]">
-                {t12(language, 'SolidWorks-Style 3D Assembly & Smart Fasteners', 'SolidWorks Tipi 3D Montaj İlişkileri ve Otomatik Civata Montajı')}
+                {t12(language, '3D Assembly Mates & Auto Fasteners', '3D Montaj Bağlantıları ve Otomatik Bağlantı Elemanları')}
               </h2>
-              <span className="hidden sm:inline-block px-1.5 py-0.5 rounded text-[8.5px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
-                SOLIDWORKS 2026 MATE ENGINE
+              <span className="hidden sm:inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
+                ALUCAD MATE ENGINE
               </span>
             </div>
             <p className="text-[10px] text-[var(--alu-dim)] font-mono">
@@ -734,12 +734,12 @@ export function InteractiveAssemblyMatesShowcase() {
                 onClick={() => setActiveTab('fasteners')}
                 className={`flex-1 py-1.5 rounded-[var(--radius-s)] font-bold transition flex items-center justify-center gap-1 ${
                   activeTab === 'fasteners'
-                    ? 'bg-[var(--cyan)] text-black shadow-xs font-black'
+                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)] shadow-xs font-black'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
                 <Sparkles size={11} />
-                <span>Smart Fasteners</span>
+                <span>Auto Fasteners</span>
               </button>
 
               <button
@@ -747,7 +747,7 @@ export function InteractiveAssemblyMatesShowcase() {
                 onClick={() => setActiveTab('mates')}
                 className={`flex-1 py-1.5 rounded-[var(--radius-s)] font-bold transition flex items-center justify-center gap-1 ${
                   activeTab === 'mates'
-                    ? 'bg-[var(--cyan)] text-black shadow-xs font-black'
+                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)] shadow-xs font-black'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -760,7 +760,7 @@ export function InteractiveAssemblyMatesShowcase() {
                 onClick={() => setActiveTab('vdi')}
                 className={`flex-1 py-1.5 rounded-[var(--radius-s)] font-bold transition flex items-center justify-center gap-1 ${
                   activeTab === 'vdi'
-                    ? 'bg-[var(--cyan)] text-black shadow-xs font-black'
+                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)] shadow-xs font-black'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -773,7 +773,7 @@ export function InteractiveAssemblyMatesShowcase() {
             {activeTab === 'fasteners' && (
               <div className="space-y-3 animate-in fade-in">
                 {/* Auto Detection Telemetry Card */}
-                <div className="p-3 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] space-y-2 text-[10.5px]">
+                <div className="p-3 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] space-y-2 text-[11px]">
                   <div className="flex items-center justify-between text-[9px] text-[var(--alu-dim)] uppercase tracking-wider">
                     <span>// HOLE WIZARD FEATURE STACK</span>
                     <span className="text-emerald-400 font-bold">MATCH FOUND</span>
@@ -781,19 +781,19 @@ export function InteractiveAssemblyMatesShowcase() {
 
                   <div className="grid grid-cols-2 gap-2 text-[10px]">
                     <div className="bg-[var(--bg-0)] p-2 rounded border border-[var(--line)]">
-                      <div className="text-[8.5px] text-slate-400">STACK THICKNESS</div>
+                      <div className="text-[9px] text-slate-400">STACK THICKNESS</div>
                       <div className="font-bold text-white text-[12px]">30.0 mm</div>
-                      <div className="text-[8px] text-slate-500">2× 15mm Plates</div>
+                      <div className="text-[9px] text-slate-500">2× 15mm Plates</div>
                     </div>
                     <div className="bg-[var(--bg-0)] p-2 rounded border border-[var(--line)]">
-                      <div className="text-[8.5px] text-slate-400">CLEARANCE HOLE</div>
+                      <div className="text-[9px] text-slate-400">CLEARANCE HOLE</div>
                       <div className="font-bold text-cyan-300 text-[12px]">Ø 9.0 mm</div>
-                      <div className="text-[8px] text-slate-500">ISO 273 (Fine)</div>
+                      <div className="text-[9px] text-slate-500">ISO 273 (Fine)</div>
                     </div>
                   </div>
 
                   {/* Standard Hardware Bill of Material */}
-                  <div className="space-y-1.5 pt-1 border-t border-[var(--line)] text-[9.5px]">
+                  <div className="space-y-1.5 pt-1 border-t border-[var(--line)] text-[10px]">
                     <div className="flex items-center justify-between">
                       <span className="text-slate-300 font-bold">1. Bolt:</span>
                       <span className="text-white font-mono bg-cyan-950/60 px-1.5 py-0.5 rounded border border-cyan-500/30">
@@ -837,7 +837,7 @@ export function InteractiveAssemblyMatesShowcase() {
 
             {/* ─── TAB 2: SOLIDWORKS MATE CONTROLLER ─── */}
             {activeTab === 'mates' && (
-              <div className="space-y-2 animate-in fade-in text-[10.5px]">
+              <div className="space-y-2 animate-in fade-in text-[11px]">
                 {/* Mate 1: Concentric (Eşmerkezli) */}
                 <div
                   className={`p-2.5 rounded-[var(--radius-s)] border transition-all ${
@@ -865,7 +865,7 @@ export function InteractiveAssemblyMatesShowcase() {
                       {isConcentric ? t12(language, 'Active', 'Aktif') : t12(language, 'Suppressed', 'Askıda')}
                     </button>
                   </div>
-                  <div className="text-[8.5px] text-slate-400 mt-1 space-y-0.5">
+                  <div className="text-[9px] text-slate-400 mt-1 space-y-0.5">
                     <div>• Axis A: Plate_Clearance_Hole.Axis</div>
                     <div>• Axis B: Bolt_M8_Shank.Centerline</div>
                     <div className="text-cyan-400 font-mono">
@@ -901,7 +901,7 @@ export function InteractiveAssemblyMatesShowcase() {
                       {isCoincident ? t12(language, 'Active', 'Aktif') : t12(language, 'Suppressed', 'Askıda')}
                     </button>
                   </div>
-                  <div className="text-[8.5px] text-slate-400 mt-1 space-y-0.5">
+                  <div className="text-[9px] text-slate-400 mt-1 space-y-0.5">
                     <div>• Face A: Plate_Top.Upper_Surface (z = +15.0mm)</div>
                     <div>• Face B: Bolt_Head.Bearing_Face</div>
                     <div className="text-emerald-400 font-mono">
@@ -937,7 +937,7 @@ export function InteractiveAssemblyMatesShowcase() {
                       {isNutClamped ? t12(language, 'Active', 'Aktif') : t12(language, 'Suppressed', 'Askıda')}
                     </button>
                   </div>
-                  <div className="text-[8.5px] text-slate-400 mt-1 space-y-0.5">
+                  <div className="text-[9px] text-slate-400 mt-1 space-y-0.5">
                     <div>• Face A: Plate_Bottom.Lower_Face (z = -15.0mm)</div>
                     <div>• Face B: Washer + Nut_M8.Bearing_Face</div>
                   </div>
@@ -947,27 +947,27 @@ export function InteractiveAssemblyMatesShowcase() {
 
             {/* ─── TAB 3: VDI 2230 TELEMETRY ─── */}
             {activeTab === 'vdi' && (
-              <div className="space-y-2.5 animate-in fade-in text-[10.5px]">
+              <div className="space-y-2.5 animate-in fade-in text-[11px]">
                 <div className="p-3 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] space-y-2">
-                  <div className="flex items-center justify-between text-[8.5px] text-[var(--alu-dim)] uppercase">
+                  <div className="flex items-center justify-between text-[9px] text-[var(--alu-dim)] uppercase">
                     <span>VDI 2230 BLATT 1 TIGHTENING TELEMETRY</span>
                     <span className="text-emerald-400 font-bold">PASS (S_F ≥ 1.2)</span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 text-[10px]">
                     <div className="bg-[var(--bg-0)] p-2 rounded border border-[var(--line)]">
-                      <div className="text-[8px] text-slate-400">TIGHTENING TORQUE (M_A)</div>
+                      <div className="text-[9px] text-slate-400">TIGHTENING TORQUE (M_A)</div>
                       <div className="text-[13px] font-bold text-amber-300">24.5 N·m</div>
-                      <div className="text-[7.5px] text-slate-500">μ_tot = 0.12 (Zinc Flake)</div>
+                      <div className="text-[9px] text-slate-500">μ_tot = 0.12 (Zinc Flake)</div>
                     </div>
                     <div className="bg-[var(--bg-0)] p-2 rounded border border-[var(--line)]">
-                      <div className="text-[8px] text-slate-400">ASSEMBLY PRELOAD (F_M)</div>
+                      <div className="text-[9px] text-slate-400">ASSEMBLY PRELOAD (F_M)</div>
                       <div className="text-[13px] font-bold text-cyan-300">18.2 kN</div>
-                      <div className="text-[7.5px] text-slate-500">90% of ReL Yield</div>
+                      <div className="text-[9px] text-slate-500">90% of ReL Yield</div>
                     </div>
                   </div>
 
-                  <div className="text-[8.5px] text-slate-400 pt-1 border-t border-[var(--line)]">
+                  <div className="text-[9px] text-slate-400 pt-1 border-t border-[var(--line)]">
                     Joint compliance: δ_P = 0.42 μm/kN, δ_S = 1.15 μm/kN. No separation under working load.
                   </div>
                 </div>
@@ -980,7 +980,7 @@ export function InteractiveAssemblyMatesShowcase() {
             <Link
               href="/design-studio"
               onClick={handleLaunchInStudio}
-              className="w-full h-10 px-4 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:bg-[var(--cyan)] text-[var(--bg-0)] font-tech font-bold text-xs tracking-wider flex items-center justify-center gap-2 transition cursor-pointer"
+              className="w-full h-10 px-4 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:bg-[var(--cyan)] text-[var(--accent-ink)] font-tech font-bold text-xs tracking-wider flex items-center justify-center gap-2 transition cursor-pointer"
             >
               <Boxes size={15} />
               <span>{t12(language, 'Open in 3D CAD Studio with Mates', 'Montaj İlişkileri ile 3D Stüdyoda Aç')}</span>

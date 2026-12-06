@@ -90,16 +90,16 @@ export const gasLawsSchema: CalculatorSchemaV2 = {
                     {/* Bar Chart comparing P_id and P_real */}
                     <div className="flex gap-8 items-end h-48 border-b-2 border-white/20 pb-2 w-64 justify-center">
                         <div className="flex flex-col items-center w-20 group">
-                            <div className="text-[#a855f7] font-mono text-xl mb-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <div className="text-[var(--cyan)] font-mono text-xl mb-2 opacity-0 group-hover:opacity-100 transition-opacity">
                                 {P_ideal.toFixed(2)}
                             </div>
                             <div
-                                className="w-full bg-gradient-to-t from-[#7e22ce] to-[#d8b4fe] rounded-t transition-all duration-500 relative overflow-hidden"
+                                className="w-full bg-gradient-to-t from-[var(--cyan)] to-[var(--cyan)] rounded-t transition-all duration-500 relative overflow-hidden"
                                 style={{ height: `${hId}%` }}
                             >
                                 <div className="absolute inset-0 bg-[linear-gradient(45deg,rgba(255,255,255,0.1)_25%,transparent_25%,transparent_50%,rgba(255,255,255,0.1)_50%,rgba(255,255,255,0.1)_75%,transparent_75%,transparent)] bg-[length:10px_10px]"></div>
                             </div>
-                            <div className="mt-4 text-[#d8b4fe] text-xs font-bold uppercase tracking-wider">Ideal</div>
+                            <div className="mt-4 text-[var(--cyan)] text-xs font-bold uppercase tracking-wider">Ideal</div>
                         </div>
 
                         <div className="flex flex-col items-center w-20 group">
@@ -107,10 +107,10 @@ export const gasLawsSchema: CalculatorSchemaV2 = {
                                 {P_real.toFixed(2)}
                             </div>
                             <div
-                                className="w-full bg-gradient-to-t from-[#1d4ed8] to-[var(--std)] rounded-t transition-all duration-500 "
+                                className="w-full bg-gradient-to-t from-[var(--cyan)] to-[var(--std)] rounded-t transition-all duration-500 "
                                 style={{ height: `${hReal}%` }}
                             >
-                                <div className="absolute inset-0 bg-white/10" style={{ boxShadow: 'inset 0 10px 10px rgba(255,255,255,0.5)' }}></div>
+                                <div className="absolute inset-0 bg-white/10" style={{ boxShadow: 'var(--shadow-2)' }}></div>
                             </div>
                             <div className="mt-4 text-[var(--std)] text-xs font-bold uppercase tracking-wider">Van der Waals</div>
                         </div>

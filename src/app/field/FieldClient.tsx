@@ -1002,7 +1002,7 @@ export default function FieldToolsSuitePage() {
             <button
               type="button"
               onClick={() => setActiveModal('widget-modal')}
-              className="flex-1 sm:flex-none h-10 px-4 rounded-[var(--radius-s)] bg-[var(--cyan)] text-black font-bold font-mono text-xs uppercase flex items-center justify-center gap-1.5 shadow active:scale-95 transition"
+              className="flex-1 sm:flex-none h-10 px-4 rounded-[var(--radius-s)] bg-[var(--cyan)] text-[var(--accent-ink)] font-bold font-mono text-xs uppercase flex items-center justify-center gap-1.5 shadow active:scale-95 transition"
             >
               <Smartphone size={14} />
               <span>{t12(language, 'Launch Widget', 'Widget\'ı Başlat')}</span>
@@ -1050,7 +1050,7 @@ export default function FieldToolsSuitePage() {
                 onClick={() => setActiveCategory(cat.id as FieldCategory)}
                 className={`flex items-center gap-1.5 min-h-10 px-3 py-2 rounded-[var(--radius-s)] border whitespace-nowrap text-xs font-mono ${
                   isCatActive
-                    ? 'bg-[var(--cyan)] text-[var(--bg-0)] border-[var(--cyan)] font-semibold'
+                    ? 'bg-[var(--cyan)] text-[var(--accent-ink)] border-[var(--cyan)] font-semibold'
                     : 'bg-[var(--bg-0)] border-[var(--line)] text-[var(--alu)]'
                 }`}
               >
@@ -1093,7 +1093,7 @@ export default function FieldToolsSuitePage() {
                     </h3>
                     {tool.badge && (
                       <span
-                        className="px-1.5 py-0.5 rounded text-[8px] font-mono font-black uppercase tracking-wider shrink-0"
+                        className="px-1.5 py-0.5 rounded text-[9px] font-mono font-black uppercase tracking-wider shrink-0"
                         style={{
                           backgroundColor: `${tool.color}15`,
                           color: tool.color,
@@ -1164,7 +1164,7 @@ export default function FieldToolsSuitePage() {
               <Link
                 href="/field/widget"
                 target="_blank"
-                className="flex-1 py-2.5 rounded-xl bg-cyan-500 text-black font-bold font-mono text-xs uppercase flex items-center justify-center gap-1.5"
+                className="flex-1 py-2.5 rounded-xl bg-cyan-500 text-[var(--accent-ink)] font-bold font-mono text-xs uppercase flex items-center justify-center gap-1.5"
               >
                 <ExternalLink size={14} />
                 <span>{t12(language, 'Open Standalone Widget URL', 'Tam Ekran Widget Aç')}</span>
@@ -2309,7 +2309,7 @@ export default function FieldToolsSuitePage() {
                     navigator.clipboard.writeText(text);
                     alert(t12(language, 'Pipe specs copied to clipboard!', 'Boru ölçüleri kopyalandı!'));
                   }}
-                  className="flex-1 py-2.5 rounded-xl bg-cyan-500 text-black font-bold font-mono text-xs uppercase flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-transform"
+                  className="flex-1 py-2.5 rounded-xl bg-cyan-500 text-[var(--accent-ink)] font-bold font-mono text-xs uppercase flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-transform"
                 >
                   <Copy size={14} />
                   <span>{t12(language, 'Copy Specs', 'Ölçüleri Kopyala')}</span>
