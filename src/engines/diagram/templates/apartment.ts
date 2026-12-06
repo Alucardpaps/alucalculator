@@ -133,7 +133,7 @@ export const apartmentTemplate: DiagramTemplate = {
     const briefKey = `${bedrooms}|${area}`;
     const prevKey = previous ? `${Math.round(globalNum(apartmentTemplate, previous, 'bedrooms'))}|${globalNum(apartmentTemplate, previous, 'area_m2')}` : '';
     let underlay = doc.underlay ?? (previous && prevKey === briefKey ? previous.underlay : undefined);
-    if (!underlay || (previous && prevKey !== briefKey && underlay.source.startsWith('archPlan'))) underlay = underlayFromBrief(bedrooms, area);
+    if (!underlay || (!doc.link && previous && prevKey !== briefKey && underlay.source.startsWith('archPlan'))) underlay = underlayFromBrief(bedrooms, area);
     const opts: PopulateOptions = {
       smartLevel: String(g('smart_level')) as PopulateOptions['smartLevel'],
       protocol: String(g('protocol')) as Protocol,

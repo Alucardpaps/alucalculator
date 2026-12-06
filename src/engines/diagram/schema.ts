@@ -39,6 +39,10 @@ export type QuantityKind =
   | 'percent'
   | 'power_w'
   | 'height_m'
+  | 'temperature_c'
+  | 'temp_diff_k'
+  | 'u_value'
+  | 'flow_l_s'
   | 'ratio'
   | 'efficiency'
   | 'power_factor'
@@ -81,6 +85,10 @@ export const UNIT_LABEL: Record<QuantityKind, string> = {
   percent: '%',
   power_w: 'W',
   height_m: 'm',
+  temperature_c: '°C',
+  temp_diff_k: 'K',
+  u_value: 'W/(m²·K)',
+  flow_l_s: 'L/s',
   ratio: '—',
   efficiency: '—',
   power_factor: '—',
@@ -186,6 +194,8 @@ export interface UnderlayOpening {
   width: number;
   /** room ids on either side ('outside' for the facade) */
   rooms: [string, string];
+  /** clear height from the project's opening schedule (cm), when known */
+  height?: number;
 }
 export interface PlanUnderlay {
   /** where the plan came from (archPlan generator, import, user) */
@@ -193,6 +203,32 @@ export interface PlanUnderlay {
   rooms: UnderlayRoom[];
   walls: { x0: number; y0: number; x1: number; y1: number; exterior: boolean }[];
   openings: UnderlayOpening[];
+  /** model position of the underlay origin (cm): CAD mm = (x + origin[0]) × 10, (y + origin[1]) × 10 */
+  origin?: [number, number];
+  /** vertical shafts of the level (cm, underlay coordinates) */
+  shafts?: { id: string; kind: string; x0: number; y0: number; x1: number; y1: number }[];
+  /** storey height (m) of the linked project */
+  storeyHeightM?: number;
+}
+
+/**
+ * Link of a plan diagram to a generated architecture project (archPlan BuildingProgram kept with
+ * the 2D drawing). The installation is regenerated from the project's rooms; the hash and the
+ * room snapshot tell when the project changed since the last generation.
+ */
+export interface ProjectLink {
+  /** 2D entity id prefix of the building set (= project id) */
+  projectId: string;
+  title: string;
+  /** hash of the BuildingProgram at generation time (project version) */
+  programHash: string;
+  /** archPlan level key (BuildingLevel.key) */
+  levelKey: string;
+  /** flat index for per-flat templates (electrical plan); null = whole level */
+  unitIndex: number | null;
+  /** room snapshot at generation time: id → kind, net area (m²) and rect signature */
+  rooms: { id: string; kind: string; areaM2: number; sig: string }[];
+  linkedAt: number;
 }
 
 export interface DiagramDoc {
@@ -204,6 +240,8 @@ export interface DiagramDoc {
   edges: DiagramEdge[];
   /** architectural background for plan templates (never written by the AI) */
   underlay?: PlanUnderlay;
+  /** generated architecture project this plan was generated from */
+  link?: ProjectLink;
 }
 
 export interface ResultRow {

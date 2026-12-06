@@ -8,6 +8,7 @@ import { pidTemplate } from './templates/pid';
 import { hydraulicTemplate } from './templates/hydraulic';
 import { singleLineTemplate } from './templates/electrical';
 import { apartmentTemplate } from './templates/apartment';
+import { servicesTemplate } from './templates/services';
 import { hvacTemplate } from './templates/hvac';
 import { powerTrainTemplate } from './templates/powerTrain';
 import { faultTreeTemplate, fmeaTemplate } from './templates/reliability';
@@ -20,6 +21,7 @@ export const DIAGRAM_TEMPLATES: DiagramTemplate[] = [
   hydraulicTemplate,
   singleLineTemplate,
   apartmentTemplate,
+  servicesTemplate,
   hvacTemplate,
   powerTrainTemplate,
   faultTreeTemplate,

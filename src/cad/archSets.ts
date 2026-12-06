@@ -65,3 +65,8 @@ export function findArchSet(entityIds: Iterable<string>): ArchSetEntry | null {
   const i = Math.min(...present);
   return Number.isFinite(i) ? list[i] : null;
 }
+
+/** Every remembered building set, newest first (read-only list for other modules, e.g. Diagram Studio). */
+export function listArchSets(): ArchSetEntry[] {
+  return read().slice().sort((a, b) => b.t - a.t);
+}

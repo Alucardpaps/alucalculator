@@ -30,6 +30,7 @@ export function diagramToCad(
   const SYSTEM_COLORS: Record<string, string> = {
     'A-ROOMS': '#8a96a6', 'A-WALLS': '#c9d1db', 'E-LIGHT': '#f5b942', 'E-POWER': '#e5484d', 'E-DATA': '#3ad0e6', 'E-PANEL': '#e7edf4',
     'SMART-CTRL': '#46c37b', 'SMART-SENSOR': '#a78bfa', 'SMART-SAFETY': '#ff8a4c', 'SMART-SECURITY': '#f472b6', 'SMART-CLIMATE': '#38bdf8', 'SMART-NET': '#22d3ee', 'LEGEND': '#e7edf4',
+    'M-PLUMB': '#3ad0e6', 'M-DRAIN': '#a3794c', 'M-HVAC': '#ff8a4c', 'M-FIRE': '#e5484d', 'M-GAS': '#f5d142',
   };
   const ensureLayer = (name: string) => {
     const id = `ly-${name.toLowerCase()}`;

@@ -21,6 +21,7 @@ import {
 import type { DiagramDoc, DiagramEdge, DiagramNode, DiagramSolution, DiagramTemplate, I18nText, ParamDef, ParamValue, PlanUnderlay, ResultRow, ShapePrim, TemplateCategory } from './engine';
 import { UNIT_LABEL } from '@/engines/diagram/schema';
 import { useDiagramStudio } from './store';
+import { ProjectLinkPanel } from './ProjectLinkPanel';
 
 type Lang = 'en' | 'tr';
 const L = (t: I18nText, lang: Lang) => (lang === 'tr' ? t.tr : t.en);
@@ -625,7 +626,7 @@ export default function DiagramStudio() {
             >
               <RefreshCw size={13} /> {t12(lang, 'Re-place', 'Yeniden yerleştir')}
             </button>
-            <button
+            {tpl.id === 'apartment-electrical' && <button
               className={btn}
               onClick={() => {
                 const sld = apartmentSingleLine(doc);
@@ -634,7 +635,7 @@ export default function DiagramStudio() {
               title={t12(lang, 'Open the single-line diagram generated from this plan', 'Bu plandan üretilen tek hat şemasını aç')}
             >
               <Network size={13} /> {t12(lang, 'Single-line', 'Tek hat')}
-            </button>
+            </button>}
           </>
         )}
         {tables.length > 0 && (
@@ -667,6 +668,11 @@ export default function DiagramStudio() {
       <div className="flex-1 flex min-h-0">
         {/* gallery + palette */}
         <aside className="w-60 shrink-0 border-r border-[var(--line)] bg-[var(--bg-1)] overflow-y-auto">
+          {isPlan && (
+            <Section title={t12(lang, 'Architecture project', 'Mimari proje')}>
+              <ProjectLinkPanel doc={doc} tpl={tpl} lang={lang} setDoc={setDoc} btn={btn} />
+            </Section>
+          )}
           <Section title={t12(lang, 'Templates', 'Şablonlar')}>
             <div className="space-y-3">
               {categories.map((c) => {

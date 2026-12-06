@@ -71,33 +71,65 @@ const rectPoly = (r: { x0: number; y0: number; x1: number; y1: number }, s = 0.1
   [r.x0 * s - ox, r.y1 * s - oy],
 ];
 
-/** One flat of an archPlan floor plan as a read-only underlay (mm → cm, flat moved to the origin). */
-export function underlayFromArchPlan(plan: PlanModel, unitIndex = 0): PlanUnderlay {
-  const unit = plan.units[Math.min(unitIndex, plan.units.length - 1)];
-  if (!unit) throw new Error('archPlan has no flats');
-  const ids = new Set(unit.roomIds);
-  const balconies = plan.balconies.filter((b) => b.unitId === unit.id);
-  const ox = Math.min(unit.rect.x0, ...balconies.map((b) => b.rect.x0)) / 10;
-  const oy = Math.min(unit.rect.y0, ...balconies.map((b) => b.rect.y0)) / 10;
+export interface UnderlayOptions {
+  /** flat index; null / undefined with `wholeLevel` = every room of the level */
+  unitIndex?: number | null;
+  wholeLevel?: boolean;
+  /** opening type code → clear height (mm), from BuildingModel.openingTypes */
+  openingHeights?: Map<string, number>;
+  storeyHeightM?: number;
+}
+
+/**
+ * An archPlan floor plan as a read-only underlay (mm → cm, moved to the origin; `origin` keeps
+ * the model position so installations can be drawn back onto the 2D sheets). One flat by
+ * default, or the whole level (core, shafts, every flat) with `wholeLevel`.
+ */
+export function underlayFromPlanModel(plan: PlanModel, o: UnderlayOptions = {}): PlanUnderlay {
+  const whole = !!o.wholeLevel;
+  const unit = whole ? undefined : plan.units[Math.min(o.unitIndex ?? 0, plan.units.length - 1)];
+  if (!whole && !unit) throw new Error('archPlan has no flats');
+  const ids = new Set(unit ? unit.roomIds : plan.rooms.map((r) => r.id));
+  const balconies = plan.balconies.filter((b) => !unit || b.unitId === unit.id);
+  const frame = unit ? unit.rect : plan.building;
+  const ox = Math.min(frame.x0, ...balconies.map((b) => b.rect.x0)) / 10;
+  const oy = Math.min(frame.y0, ...balconies.map((b) => b.rect.y0)) / 10;
   const rooms: UnderlayRoom[] = plan.rooms
     .filter((r) => ids.has(r.id))
     .map((r) => ({ id: r.id, kind: r.kind, name: ROOM_LABELS[r.kind] ?? r.label, poly: rectPoly(r.rect, 0.1, ox, oy), areaM2: r.netAreaM2 }));
   for (const b of balconies) rooms.push({ id: b.id, kind: 'balcony', name: { en: 'BALCONY', tr: 'BALKON' }, poly: rectPoly(b.rect, 0.1, ox, oy), areaM2: b.areaM2 });
   const all = new Set(rooms.map((r) => r.id));
-  const ext = { x0: unit.rect.x0 - 300, y0: unit.rect.y0 - 300, x1: unit.rect.x1 + 300, y1: unit.rect.y1 + 300 };
+  const ext = { x0: frame.x0 - 300, y0: frame.y0 - 300, x1: frame.x1 + 300, y1: frame.y1 + 300 };
   const walls = plan.walls
     .filter((w) => w.rect.x1 > ext.x0 && w.rect.x0 < ext.x1 && w.rect.y1 > ext.y0 && w.rect.y0 < ext.y1)
     .map((w) => ({ x0: w.rect.x0 / 10 - ox, y0: w.rect.y0 / 10 - oy, x1: w.rect.x1 / 10 - ox, y1: w.rect.y1 / 10 - oy, exterior: w.exterior }));
   const openings: UnderlayOpening[] = plan.openings
-    .filter((o) => all.has(o.rooms[0]) || all.has(o.rooms[1]))
-    .map((o) => {
-      const mid = (o.from + o.to) / 2 / 10;
-      const at = o.at / 10;
-      const kind: UnderlayOpening['kind'] = o.kind === 'entrance' || o.kind === 'window' || o.kind === 'balconyDoor' || o.kind === 'door' ? o.kind : 'opening';
-      const rooms = o.rooms.map((r) => (all.has(r) ? r : 'outside')) as [string, string];
-      return { id: o.id, kind, axis: o.axis, x: o.axis === 'v' ? at - ox : mid - ox, y: o.axis === 'v' ? mid - oy : at - oy, width: (o.to - o.from) / 10, rooms };
+    .filter((op) => all.has(op.rooms[0]) || all.has(op.rooms[1]))
+    .map((op) => {
+      const mid = (op.from + op.to) / 2 / 10;
+      const at = op.at / 10;
+      const kind: UnderlayOpening['kind'] = op.kind === 'entrance' || op.kind === 'window' || op.kind === 'balconyDoor' || op.kind === 'door' ? op.kind : 'opening';
+      const rooms = op.rooms.map((r) => (all.has(r) ? r : 'outside')) as [string, string];
+      const hMm = op.code ? o.openingHeights?.get(op.code) : undefined;
+      return { id: op.id, kind, axis: op.axis, x: op.axis === 'v' ? at - ox : mid - ox, y: op.axis === 'v' ? mid - oy : at - oy, width: (op.to - op.from) / 10, rooms, ...(hMm ? { height: hMm / 10 } : {}) };
     });
-  return { source: `archPlan ${plan.metadata.moduleName} ${plan.metadata.engineVersion} · ${unit.label}`, rooms, walls, openings };
+  const shafts = plan.shafts
+    .filter((sh) => !unit || (sh.roomId ? ids.has(sh.roomId) : sh.rect.x0 >= frame.x0 && sh.rect.x1 <= frame.x1 && sh.rect.y0 >= frame.y0 && sh.rect.y1 <= frame.y1))
+    .map((sh) => ({ id: sh.id, kind: sh.kind, x0: sh.rect.x0 / 10 - ox, y0: sh.rect.y0 / 10 - oy, x1: sh.rect.x1 / 10 - ox, y1: sh.rect.y1 / 10 - oy }));
+  return {
+    source: `archPlan ${plan.metadata.moduleName} ${plan.metadata.engineVersion} · ${unit ? unit.label : plan.level}`,
+    rooms,
+    walls,
+    openings,
+    origin: [ox, oy],
+    shafts,
+    ...(o.storeyHeightM ? { storeyHeightM: o.storeyHeightM } : {}),
+  };
+}
+
+/** One flat of an archPlan floor plan as a read-only underlay. */
+export function underlayFromArchPlan(plan: PlanModel, unitIndex = 0): PlanUnderlay {
+  return underlayFromPlanModel(plan, { unitIndex });
 }
 
 /** Deterministic flat from a short brief ("2+1, 90 m²") through the archPlan generator. */
