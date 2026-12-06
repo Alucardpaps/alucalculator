@@ -11,6 +11,7 @@ import assemblyManifest from '@/modules/mechanical/DragAndBuild/manifest.json';
 import aiManifest from '@/modules/software/AiCoPilot/manifest.json';
 import shaftManifest from '@/modules/mechanical/ShaftDesign/manifest.json';
 import cylinderManifest from '@/modules/mechanical/CylinderDesign/manifest.json';
+import diagramStudioManifest from '@/modules/engineering/DiagramStudio/manifest.json';
 import grossNetFloorAreaManifest from '@/modules/civil/GrossNetFloorArea/manifest.json';
 import farTaksKaksManifest from '@/modules/civil/FarTaksKaks/manifest.json';
 import stairGeometryManifest from '@/modules/civil/StairGeometry/manifest.json';
@@ -32,6 +33,10 @@ import DragAndBuildModule from '@/modules/mechanical/DragAndBuild';
 import AiCoPilotModule from '@/modules/software/AiCoPilot';
 import ShaftDesignModule from '@/modules/mechanical/ShaftDesign';
 import CylinderDesignModule from '@/modules/mechanical/CylinderDesign';
+import dynamic from 'next/dynamic';
+
+// heavy studio (canvas + exporters) stays out of the shell bundle
+const DiagramStudioModule = dynamic(() => import('@/modules/engineering/DiagramStudio'), { ssr: false });
 import LinearMotionModule from '@/modules/mechanical/LinearMotion';
 import linearMotionManifest from '@/modules/mechanical/LinearMotion/manifest.json';
 import WireRopeModule from '@/modules/mechanical/WireRope';
@@ -59,6 +64,7 @@ export function UDA_Bootstrapper() {
         ModuleRegistry.register(aiManifest as any, AiCoPilotModule);
         ModuleRegistry.register(shaftManifest as any, ShaftDesignModule);
         ModuleRegistry.register(cylinderManifest as any, CylinderDesignModule);
+        ModuleRegistry.register(diagramStudioManifest as any, DiagramStudioModule);
         ModuleRegistry.register(linearMotionManifest as any, LinearMotionModule);
         ModuleRegistry.register(wireRopeManifest as any, WireRopeModule);
         ModuleRegistry.register(grossNetFloorAreaManifest as any, GrossNetFloorAreaModule);
