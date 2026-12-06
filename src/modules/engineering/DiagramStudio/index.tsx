@@ -9,16 +9,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  AlertTriangle, Check, CircleHelp, Download, FileText, LayoutGrid, Link2, Lock, Eye, Maximize2, MousePointer2, Sparkles, Trash2, Undo2,
+  AlertTriangle, Check, CircleHelp, Download, FileText, LayoutGrid, Link2, Lock, Eye, Maximize2, MousePointer2, Network, RefreshCw, Sparkles, Table2, Trash2, Undo2,
 } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 import { registerPageContext } from '@/lib/ai/copilotEngine';
 import { useAIReady } from '@/lib/ai/aiSettingsStore';
 import {
-  CATEGORY_LABEL, DIAGRAM_TEMPLATES, PENDING_TEMPLATES, autoLayout, diagramToCad, docBounds, edgeRoute, generateDiagramWithAI, getTemplate, routeMidpoint, solveDiagram,
+  CATEGORY_LABEL, DIAGRAM_TEMPLATES, PENDING_TEMPLATES, apartmentSingleLine, autoLayout, diagramToCad, docBounds, edgeRoute, generateDiagramWithAI, getTemplate, routeMidpoint, solveDiagram,
 } from './engine';
-import type { DiagramDoc, DiagramEdge, DiagramNode, DiagramSolution, DiagramTemplate, I18nText, ParamDef, ParamValue, ResultRow, ShapePrim, TemplateCategory } from './engine';
+import type { DiagramDoc, DiagramEdge, DiagramNode, DiagramSolution, DiagramTemplate, I18nText, ParamDef, ParamValue, PlanUnderlay, ResultRow, ShapePrim, TemplateCategory } from './engine';
 import { UNIT_LABEL } from '@/engines/diagram/schema';
 import { useDiagramStudio } from './store';
 
@@ -65,6 +65,44 @@ interface View {
   x: number;
   y: number;
   k: number;
+}
+
+/** read-only architectural background (archPlan flat / imported plan) */
+function Underlay({ u, lang }: { u: PlanUnderlay; lang: Lang }) {
+  return (
+    <g pointerEvents="none" data-testid="plan-underlay">
+      {u.rooms.map((r) => {
+        const xs = r.poly.map((q) => q[0]);
+        const ys = r.poly.map((q) => q[1]);
+        const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+        const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+        return (
+          <g key={r.id}>
+            <polygon points={r.poly.map((q) => q.join(',')).join(' ')} fill={r.kind === 'balcony' ? 'var(--bg-1)' : 'var(--bg-2)'} stroke="var(--line)" strokeWidth={1} />
+            <text x={cx} y={cy + 52} fontSize={13} textAnchor="middle" fill="var(--muted)" style={{ fontFamily: 'var(--font-ui)', fontWeight: 600, letterSpacing: 1 }}>
+              {L(r.name, lang)}
+            </text>
+            <text x={cx} y={cy + 66} fontSize={10} textAnchor="middle" fill="var(--muted)" style={{ fontFamily: 'var(--font-mono)' }}>
+              {r.areaM2.toFixed(2)} m²
+            </text>
+          </g>
+        );
+      })}
+      {u.walls.map((w, i) => (
+        <rect key={i} x={w.x0} y={w.y0} width={w.x1 - w.x0} height={w.y1 - w.y0} fill={w.exterior ? 'var(--alu-dim)' : 'var(--line)'} />
+      ))}
+      {u.openings.map((o) => {
+        const h = o.width / 2;
+        const [x1, y1, x2, y2] = o.axis === 'v' ? [o.x, o.y - h, o.x, o.y + h] : [o.x - h, o.y, o.x + h, o.y];
+        return (
+          <g key={o.id}>
+            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--bg-2)" strokeWidth={26} />
+            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={o.kind === 'window' ? 'var(--cyan)' : 'var(--muted)'} strokeWidth={o.kind === 'window' ? 2 : 1} strokeDasharray={o.kind === 'window' ? undefined : '4 3'} />
+          </g>
+        );
+      })}
+    </g>
+  );
 }
 
 function DiagramCanvas({
@@ -225,6 +263,7 @@ function DiagramCanvas({
       </defs>
       <rect x={0} y={0} width="100%" height="100%" fill="url(#dg-grid)" />
       <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
+        {doc.underlay && <Underlay u={doc.underlay} lang={lang} />}
         {doc.edges.map((e) => {
           const a = byId.get(e.from);
           const b = byId.get(e.to);
@@ -278,18 +317,19 @@ function DiagramCanvas({
           const sel = selection?.type === 'node' && selection.id === n.id;
           const color = failed.has(n.id) ? 'var(--bad)' : hl.has(n.id) ? 'var(--cyan)' : 'var(--alu)';
           const rows = showResults ? (sol?.nodeResults[n.id] ?? []).slice(0, 2) : [];
+          const plan = tpl.layout === 'plan';
           return (
             <g key={n.id} transform={`translate(${n.x},${n.y})`} onPointerDown={(e) => onNodeDown(e, n)} style={{ cursor: tool === 'connect' ? 'crosshair' : 'move' }} data-node={n.id}>
               <rect x={-s.w / 2 - 4} y={-s.h / 2 - 4} width={s.w + 8} height={s.h + 8} fill="transparent" stroke={sel || connectFrom === n.id ? 'var(--cyan)' : 'none'} strokeDasharray="3 3" />
               {s.shape.map((p, i) => (
                 <Prim key={i} p={p} stroke={color} />
               ))}
-              <text y={-s.h / 2 - 7} fontSize={10} textAnchor="middle" fill="var(--ink)" style={{ fontFamily: 'var(--font-ui)', fontWeight: 600 }}>
+              <text y={-s.h / 2 - (plan ? 3 : 7)} fontSize={plan ? 8 : 10} textAnchor="middle" fill="var(--ink)" style={{ fontFamily: 'var(--font-ui)', fontWeight: 600 }}>
                 {n.label}
               </text>
               {rows.map((r, i) => (
-                <text key={r.key} y={s.h / 2 + 12 + i * 10} fontSize={8} textAnchor="middle" fill="var(--warn)" style={{ fontFamily: 'var(--font-mono)' }}>
-                  {L(r.label, lang)}: {fmt(r.value, r.digits)} {r.unit}
+                <text key={r.key} y={s.h / 2 + (plan ? 8 + i * 7 : 12 + i * 10)} fontSize={plan ? 6 : 8} textAnchor="middle" fill="var(--warn)" style={{ fontFamily: 'var(--font-mono)' }}>
+                  {plan ? `${fmt(r.value, r.digits)}${r.unit ? ' ' + r.unit : ''}` : `${L(r.label, lang)}: ${fmt(r.value, r.digits)} ${r.unit}`}
                 </text>
               ))}
             </g>
@@ -367,6 +407,13 @@ const Section = ({ title, children, right }: { title: string; children: React.Re
 
 // ───────────────────────── main ─────────────────────────
 
+/** bilingual table cells are written "tr | en" */
+function cellText(v: string | number, lang: Lang): string {
+  if (typeof v === 'number') return fmt(v, 2);
+  const parts = v.split(' | ');
+  return parts.length === 2 ? (lang === 'tr' ? parts[0] : parts[1]) : v;
+}
+
 function download(content: BlobPart, name: string, type: string) {
   const url = URL.createObjectURL(new Blob([content], { type }));
   const a = document.createElement('a');
@@ -391,6 +438,11 @@ export default function DiagramStudio() {
   const [aiChars, setAiChars] = useState(0);
   const [aiMsg, setAiMsg] = useState<{ ok: boolean; text: string; warnings?: string[] } | null>(null);
   const [aiTarget, setAiTarget] = useState<string>('auto');
+  const [paper, setPaper] = useState<'A3' | 'A1' | 'ROLL_A1'>('A3');
+  const [tableTab, setTableTab] = useState<string | null>(null);
+  const isPlan = tpl.layout === 'plan';
+  const tables = sol?.tables ?? [];
+  const activeTable = tables.find((t) => t.id === tableTab) ?? null;
   const abortRef = useRef<AbortController | null>(null);
 
   // AeGiS chat sees the live diagram and its results
@@ -444,7 +496,8 @@ export default function DiagramStudio() {
     let i = 1;
     while (doc.nodes.some((n) => n.id === `${prefix.toLowerCase()}${i}`)) i++;
     const id = `${prefix.toLowerCase()}${i}`;
-    update((d) => ({ ...d, nodes: [...d.nodes, { id, symbol: s.id, label: `${prefix}-${100 + i}`, x: Math.round((b.maxX + 80) / 10) * 10, y: Math.round(((b.minY + b.maxY) / 2) / 10) * 10, params: {} }] }));
+    const x = isPlan ? (b.minX + b.maxX) / 2 : b.maxX + 80;
+    update((d) => ({ ...d, nodes: [...d.nodes, { id, symbol: s.id, label: isPlan ? `${prefix}${i}` : `${prefix}-${100 + i}`, x: Math.round(x / 10) * 10, y: Math.round(((b.minY + b.maxY) / 2) / 10) * 10, params: isPlan ? { auto: 0 } : {} }] }));
     select({ type: 'node', id });
     setTab('props');
   };
@@ -506,7 +559,7 @@ export default function DiagramStudio() {
     } else {
       const { generatePDF } = await import('@/cad/export/PdfGenerator');
       const bytes = await generatePDF(entities, layers, null, {
-        paperSize: 'A3',
+        paperSize: paper,
         orientation: 'LANDSCAPE',
         scale: 'FIT',
         showTitleBlock: true,
@@ -563,10 +616,46 @@ export default function DiagramStudio() {
         <button className={btn} onClick={() => window.dispatchEvent(new Event('diagram-studio:fit'))} title={t12(lang, 'Fit', 'Sığdır')}>
           <Maximize2 size={13} />
         </button>
+        {isPlan && (
+          <>
+            <button
+              className={btn}
+              onClick={() => tpl.prepare && setDoc(tpl.prepare({ ...doc, nodes: doc.nodes.filter((n) => Number(n.params.auto ?? 0) !== 1) }))}
+              title={t12(lang, 'Re-place the standard points from the design data', 'Standart noktaları tasarım verilerinden yeniden yerleştir')}
+            >
+              <RefreshCw size={13} /> {t12(lang, 'Re-place', 'Yeniden yerleştir')}
+            </button>
+            <button
+              className={btn}
+              onClick={() => {
+                const sld = apartmentSingleLine(doc);
+                if (sld) setDoc(sld);
+              }}
+              title={t12(lang, 'Open the single-line diagram generated from this plan', 'Bu plandan üretilen tek hat şemasını aç')}
+            >
+              <Network size={13} /> {t12(lang, 'Single-line', 'Tek hat')}
+            </button>
+          </>
+        )}
+        {tables.length > 0 && (
+          <button className={tableTab ? btnOn : btn} onClick={() => setTableTab(tableTab ? null : tables[0].id)}>
+            <Table2 size={13} /> {t12(lang, 'Schedules', 'Çizelgeler')}
+          </button>
+        )}
         <button className={showResults ? btnOn : btn} onClick={() => setShowResults(!showResults)}>
           <Eye size={13} /> {t12(lang, 'Results on canvas', 'Tuvalde sonuçlar')}
         </button>
         <div className="flex gap-1">
+          <select
+            aria-label={t12(lang, 'PDF paper', 'PDF kâğıdı')}
+            className="bg-[var(--bg-2)] border border-[var(--line)] rounded-[var(--radius-m)] px-1.5 text-xs"
+            value={paper}
+            onChange={(e) => setPaper(e.target.value as typeof paper)}
+          >
+            <option value="A3">A3</option>
+            <option value="A1">A1</option>
+            <option value="ROLL_A1">{t12(lang, 'A1 roll', 'A1 rulo')}</option>
+          </select>
           {(['pdf', 'svg', 'dxf', 'json'] as const).map((k) => (
             <button key={k} className={btn} onClick={() => exportAs(k)}>
               <Download size={12} /> {k.toUpperCase()}
@@ -640,6 +729,37 @@ export default function DiagramStudio() {
           {tool === 'connect' && (
             <div className="absolute top-2 left-1/2 -translate-x-1/2 text-xs px-3 py-1 rounded-[var(--radius-m)] bg-[var(--bg-2)] border border-[var(--accent-line)] text-[var(--cyan)]">
               {t12(lang, 'Click the source symbol, then the target symbol', 'Önce kaynak sembole, sonra hedef sembole tıklayın')}
+            </div>
+          )}
+          {activeTable && (
+            <div className="absolute left-0 right-0 bottom-0 max-h-[48%] flex flex-col border-t border-[var(--line)] bg-[var(--bg-1)]" data-testid="schedule-drawer">
+              <div className="flex flex-wrap gap-1 px-2 py-1.5 border-b border-[var(--line)]">
+                {tables.map((t) => (
+                  <button key={t.id} className={t.id === activeTable.id ? btnOn : btn} onClick={() => setTableTab(t.id)}>
+                    {L(t.title, lang)} <span className="text-[var(--muted)]">{t.rows.length}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="overflow-auto">
+                <table className="w-full text-[11px]">
+                  <thead className="sticky top-0 bg-[var(--bg-2)]">
+                    <tr>
+                      {activeTable.columns.map((c, i) => (
+                        <th key={i} className="text-left font-semibold text-[var(--alu-dim)] px-2 py-1 whitespace-nowrap">{L(c, lang)}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeTable.rows.map((r, i) => (
+                      <tr key={i} className="border-b border-[var(--line-faint)]">
+                        {r.map((v, j) => (
+                          <td key={j} className={`px-2 py-0.5 ${typeof v === 'number' ? 'text-right font-mono tabular-nums' : ''}`}>{cellText(v, lang)}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
           {!doc.nodes.length && (
@@ -791,7 +911,19 @@ export default function DiagramStudio() {
                     <p className="text-[11px] text-[var(--muted)] mb-2">{L(tpl.description, lang)}</p>
                     <div className="space-y-2">
                       {tpl.globals.map((p) => (
-                        <ParamInput key={p.key} def={p} value={doc.globals[p.key]} lang={lang} onChange={(v) => update((d) => ({ ...d, globals: { ...d.globals, [p.key]: v } }))} />
+                        <ParamInput
+                          key={p.key}
+                          def={p}
+                          value={doc.globals[p.key]}
+                          lang={lang}
+                          onChange={(v) =>
+                            update((d) => {
+                              const next = { ...d, globals: { ...d.globals, [p.key]: v } };
+                              // plan templates re-place their standard points when a design choice changes
+                              return tpl.prepare ? tpl.prepare(next, d) : next;
+                            })
+                          }
+                        />
                       ))}
                       {!tpl.globals.length && <p className="text-xs text-[var(--muted)]">{t12(lang, 'Select a symbol or connection to edit it.', 'Düzenlemek için bir sembol ya da bağlantı seçin.')}</p>}
                     </div>

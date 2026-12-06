@@ -37,6 +37,8 @@ export type QuantityKind =
   | 'apparent_power_mva'
   | 'area_mm2'
   | 'percent'
+  | 'power_w'
+  | 'height_m'
   | 'ratio'
   | 'efficiency'
   | 'power_factor'
@@ -77,6 +79,8 @@ export const UNIT_LABEL: Record<QuantityKind, string> = {
   apparent_power_mva: 'MVA',
   area_mm2: 'mm²',
   percent: '%',
+  power_w: 'W',
+  height_m: 'm',
   ratio: '—',
   efficiency: '—',
   power_factor: '—',
@@ -130,6 +134,8 @@ export interface SymbolDef {
   params: ParamDef[];
   /** short tag prefix for auto labels (ISA-5.1 style for P&ID: P, V, FT …) */
   tag?: string;
+  /** CAD layer for DXF / PDF export (per installation system); default DIAGRAM-SYMBOLS */
+  layer?: string;
 }
 
 export interface EdgeKindDef {
@@ -158,6 +164,37 @@ export interface DiagramEdge {
   params: Record<string, ParamValue>;
 }
 
+/** Read-only architectural background for plan-type templates (units: cm, y down). */
+export interface UnderlayRoom {
+  id: string;
+  /** archPlan RoomKind or 'balcony' */
+  kind: string;
+  name: I18nText;
+  /** closed polygon, wall centre lines */
+  poly: [number, number][];
+  /** net floor area (m²) */
+  areaM2: number;
+}
+export interface UnderlayOpening {
+  id: string;
+  kind: 'door' | 'entrance' | 'window' | 'balconyDoor' | 'opening';
+  /** centre of the opening */
+  x: number;
+  y: number;
+  /** 'h' = in a wall running along x */
+  axis: 'h' | 'v';
+  width: number;
+  /** room ids on either side ('outside' for the facade) */
+  rooms: [string, string];
+}
+export interface PlanUnderlay {
+  /** where the plan came from (archPlan generator, import, user) */
+  source: string;
+  rooms: UnderlayRoom[];
+  walls: { x0: number; y0: number; x1: number; y1: number; exterior: boolean }[];
+  openings: UnderlayOpening[];
+}
+
 export interface DiagramDoc {
   version: 1;
   templateId: string;
@@ -165,6 +202,8 @@ export interface DiagramDoc {
   globals: Record<string, ParamValue>;
   nodes: DiagramNode[];
   edges: DiagramEdge[];
+  /** architectural background for plan templates (never written by the AI) */
+  underlay?: PlanUnderlay;
 }
 
 export interface ResultRow {
@@ -173,6 +212,14 @@ export interface ResultRow {
   value: number | string;
   unit: string;
   digits?: number;
+}
+
+/** Tabular result (panel schedule, BOM …) */
+export interface ResultTable {
+  id: string;
+  title: I18nText;
+  columns: I18nText[];
+  rows: (string | number)[][];
 }
 
 export interface CheckRow {
@@ -191,6 +238,8 @@ export interface DiagramSolution {
   highlight: string[];
   /** standard tables the user must supply before a check can run */
   needsData: I18nText[];
+  /** optional tables (panel schedule, bill of materials …) */
+  tables?: ResultTable[];
   metadata: EngineMetadata;
 }
 
@@ -221,8 +270,12 @@ export interface DiagramTemplate {
   aiHint: string;
   /** related AluCAD calculators for detailed design */
   related?: { href: string; label: I18nText }[];
+  /** 'plan' = symbols placed on an architectural underlay; edges are optional (no isolated-node check) */
+  layout?: 'graph' | 'plan';
   example(): DiagramDoc;
   solve(doc: DiagramDoc): DiagramSolution;
+  /** deterministic completion after AI / user edits (e.g. build underlay, auto-place devices) */
+  prepare?(doc: DiagramDoc, previous?: DiagramDoc): DiagramDoc;
 }
 
 // ───────────────────────── helpers ─────────────────────────

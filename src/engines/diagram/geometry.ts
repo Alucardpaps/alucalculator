@@ -109,14 +109,23 @@ export function autoLayout(doc: DiagramDoc, tpl: DiagramTemplate | undefined, di
 }
 
 export function docBounds(doc: DiagramDoc, tpl: DiagramTemplate | undefined): { minX: number; minY: number; maxX: number; maxY: number } {
-  if (!doc.nodes.length) return { minX: 0, minY: 0, maxX: 400, maxY: 300 };
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const r of doc.underlay?.rooms ?? [])
+    for (const [x, y] of r.poly) {
+      minX = Math.min(minX, x - 20);
+      maxX = Math.max(maxX, x + 20);
+      minY = Math.min(minY, y - 20);
+      maxY = Math.max(maxY, y + 20);
+    }
+  if (!doc.nodes.length) return Number.isFinite(minX) ? { minX, minY, maxX, maxY } : { minX: 0, minY: 0, maxX: 400, maxY: 300 };
+  const plan = tpl?.layout === 'plan';
   for (const n of doc.nodes) {
     const s = symbolSize(tpl, n);
-    minX = Math.min(minX, n.x - Math.max(s.w / 2, 60)); // result text is wider than small symbols
-    maxX = Math.max(maxX, n.x + Math.max(s.w / 2, 60));
-    minY = Math.min(minY, n.y - s.h / 2 - 14);
-    maxY = Math.max(maxY, n.y + s.h / 2 + 34); // two result rows under the symbol
+    const pad = plan ? s.w / 2 + 4 : Math.max(s.w / 2, 60); // result text is wider than small symbols
+    minX = Math.min(minX, n.x - pad);
+    maxX = Math.max(maxX, n.x + pad);
+    minY = Math.min(minY, n.y - s.h / 2 - (plan ? 10 : 14));
+    maxY = Math.max(maxY, n.y + s.h / 2 + (plan ? 20 : 34)); // two result rows under the symbol
   }
   return { minX, minY, maxX, maxY };
 }

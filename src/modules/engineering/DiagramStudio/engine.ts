@@ -8,3 +8,4 @@ export { generateDiagramWithAI, parseDiagramJson, buildDiagramSystemPrompt } fro
 export { diagramToCad } from '@/engines/diagram/toCadEntities';
 export { autoLayout, edgeRoute, routeMidpoint, docBounds } from '@/engines/diagram/geometry';
 export type * from '@/engines/diagram/schema';
+export { apartmentSingleLine } from '@/engines/diagram/templates/apartment';

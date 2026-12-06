@@ -59,7 +59,7 @@ export function finish(
 ): DiagramSolution {
   // Topology guard for every template: a symbol with no connection is almost
   // always a drafting (or AI) mistake and must not pass silently.
-  if (doc.nodes.length > 1) {
+  if (doc.nodes.length > 1 && tpl.layout !== 'plan') {
     const linked = new Set<string>();
     for (const e of doc.edges) {
       linked.add(e.from);
