@@ -1,3 +1,4 @@
+import type { ArchSetEntry } from '@/cad/archSets';
 /**
  * AluCAD Persistence Types & Project File Format Specification (.alucad)
  * 
@@ -38,6 +39,8 @@ export interface Cad2dState {
         height?: number;
     };
     activeLayerId?: string;
+    /** building programmes of the generated drawing sets (3D / redraw after a reload) */
+    archSets?: ArchSetEntry[];
 }
 
 export interface Design3dState {

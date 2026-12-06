@@ -11,9 +11,11 @@ import type { BuildingProgram } from './brief';
 import { runChecks } from './checks';
 import { generateBarPlan, barLevels, barModules, type BarTypology } from './layoutBar';
 import { generateFloorPlan } from './layout';
+import { composeLevel, planWings } from './layoutWings';
 import { LEVEL_NAMES, type LevelKind, type PlanCheck, type PlanModel, type PlanOpening, type Structure } from './model';
 import { ARCH_SOURCES_EXT, OPENING_HEIGHTS, STRUCT } from './rules';
 import { structuralGrid } from './structure';
+import { placeOnSite, siteChecks, type SiteResult } from './site';
 
 export interface BuildingLevel {
   key: string;
@@ -47,6 +49,8 @@ export interface BuildingModel {
   heightM: number;
   openingTypes: OpeningType[];
   checks: PlanCheck[];
+  /** placement on the site, TAKS / KAKS (site.ts) */
+  site: SiteResult;
   assumptions: { tr: string; en: string }[];
   warnings: { tr: string; en: string }[];
   standards: string[];
@@ -128,10 +132,11 @@ function assignCodes(levels: BuildingLevel[], p: BuildingProgram): OpeningType[]
 /** Generates every level of the building, the shared structure, opening codes and checks. */
 export function generateBuilding(program: BuildingProgram): BuildingModel {
   const p = { ...program };
+  const wings = isBar(p) ? planWings(p, p.typology) : null;
+  if (wings) p.floors = wings.floors;
   const plan = levelPlan(p);
-  const nMod = isBar(p) ? barModules(p, p.typology) : undefined;
   const make = (level: LevelKind, structure?: Structure) =>
-    isBar(p) ? generateBarPlan(p, { level, nMod, structure }) : generateFloorPlan(p, { level, structure });
+    wings ? composeLevel(p, wings, level, structure) : generateFloorPlan(p, { level, structure });
   // structure from the most repeated upper level (continuous columns over the height)
   const pref: LevelKind[] = ['typical', 'ward', 'surgery', 'commercial', 'ground'];
   const refLevel = pref.find((k) => plan.some((l) => l.level === k)) ?? 'ground';
@@ -170,6 +175,7 @@ export function generateBuilding(program: BuildingProgram): BuildingModel {
     heightM,
     openingTypes,
     checks: [],
+    site: placeOnSite(levels, p.site),
     assumptions,
     warnings,
     standards,
@@ -180,7 +186,7 @@ export function generateBuilding(program: BuildingProgram): BuildingModel {
       calculationHash: '',
     },
   };
-  bm.checks = runChecks(bm);
+  bm.checks = [...runChecks(bm), ...siteChecks(bm.site)];
   bm.metadata.calculationHash = computeDeterministicHash({ program: p, levels: levels.map((l) => l.model.metadata.calculationHash), checks: bm.checks.map((c) => [c.id, c.status]) });
   return bm;
 }

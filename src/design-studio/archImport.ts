@@ -101,6 +101,11 @@ export async function sendBuildingTo3D(bm: BuildingModel, opts: { tr: boolean; t
     } as never;
   });
 
+  // open in an isometric view fitted to the building (also after the page navigation below)
+  if (typeof window !== 'undefined') {
+    const { requestIsoFit } = await import('@/design-studio/cadCameraDispatcher');
+    requestIsoFit();
+  }
   if (opts.open !== false && typeof window !== 'undefined') {
     const home = window.location.pathname === '/' || window.location.pathname === '';
     const os = useOSStore.getState();
@@ -123,4 +128,88 @@ export async function sendBuildingTo3D(bm: BuildingModel, opts: { tr: boolean; t
 /** Rebuilds the BuildingModel from its programme (deterministic) and sends it to the studio. */
 export async function sendProgramTo3D(program: BuildingProgram, opts: { tr: boolean; title?: string; open?: boolean }): Promise<ArchImportResult> {
   return sendBuildingTo3D(generateBuilding(program), opts);
+}
+
+const isMerged = (p: { params?: Record<string, unknown> }) => !!p.params?.archMerged;
+
+/** The visible building members in a scope (one level's sub-assembly, or the whole building). */
+export function archMembers(parts: DesignPart[], subAssemblyId?: string | null): DesignPart[] {
+  // a level already merged counts as one member of the whole building
+  return parts.filter((p) => isArch(p) && p.visible !== false && (subAssemblyId ? !isMerged(p) && p.subAssemblyId === subAssemblyId : !isMerged(p) || !!p.subAssemblyId));
+}
+/** The merged solid of a scope, if any. */
+export function archMergedPart(parts: DesignPart[], subAssemblyId?: string | null): DesignPart | undefined {
+  return parts.find((p) => isMerged(p) && (subAssemblyId ? p.subAssemblyId === subAssemblyId : !p.subAssemblyId));
+}
+
+/**
+ * "Tümünü birleştir": joins the members of a level (sub-assembly) or of the whole building into
+ * one solid part. The members do not overlap (solids.ts), so joining their meshes is their
+ * union; the members are hidden, not deleted, and the step is undoable (designStore history).
+ */
+export async function mergeArchParts(opts: { subAssemblyId?: string | null; tr: boolean; name?: string }): Promise<{ id: string; members: number } | null> {
+  const { mergeGeometries } = await import('three/examples/jsm/utils/BufferGeometryUtils.js');
+  const s = useDesignStore.getState();
+  const members = archMembers(s.parts, opts.subAssemblyId);
+  if (members.length < 2) return null;
+  const pieces: THREE.BufferGeometry[] = [];
+  for (const p of members) {
+    const g = customCADGeometries.get(p.id) ?? (s.customGeometries as Record<string, THREE.BufferGeometry> | undefined)?.[p.id] ?? (p.customGeometry as THREE.BufferGeometry | undefined);
+    if (!g) continue;
+    let c = g.index ? g.toNonIndexed() : g.clone();
+    for (const k of Object.keys(c.attributes)) if (k !== 'position' && k !== 'normal') c.deleteAttribute(k);
+    if (!c.getAttribute('normal')) c.computeVertexNormals();
+    c = c.translate(p.position.x / 10, p.position.y / 10, p.position.z / 10);
+    pieces.push(c);
+  }
+  const merged = pieces.length ? mergeGeometries(pieces, false) : null;
+  if (!merged) return null;
+  merged.computeBoundingBox();
+  const bb = merged.boundingBox!;
+  const origin = { x: Math.round(((bb.min.x + bb.max.x) / 2) * 10), y: Math.round(bb.min.y * 10), z: Math.round(((bb.min.z + bb.max.z) / 2) * 10) };
+  merged.translate(-origin.x / 10, -origin.y / 10, -origin.z / 10);
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+  const stamp = String(members[0].params?.archImport ?? Date.now().toString(36));
+  const id = `arch-${stamp}-merged-${opts.subAssemblyId ?? 'all'}-${Date.now().toString(36)}`;
+  customCADGeometries.set(id, merged);
+  await saveCADGeometry(id, merged).catch(() => {});
+  const sa = opts.subAssemblyId ? s.subAssemblies?.find((x) => x.id === opts.subAssemblyId) : undefined;
+  const name = opts.name ?? (sa ? (opts.tr ? `${sa.name} — birleşik katı` : `${sa.name} — merged solid`) : opts.tr ? 'Bina — birleşik katı' : 'Building — merged solid');
+  const memberIds = new Set(members.map((p) => p.id));
+  s.pushHistory();
+  useDesignStore.setState((st) => ({
+    parts: [
+      ...st.parts.map((p) => (memberIds.has(p.id) ? { ...p, visible: false } : p)),
+      {
+        id, kind: 'imported-model', name, color: '#b9bfc6', visible: true, locked: true, grounded: true,
+        parentId: null, subAssemblyId: opts.subAssemblyId ?? null,
+        position: origin, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 },
+        params: { archImport: stamp, archMerged: true, members: [...memberIds].join(',') },
+        designStandard: 'AluCAD archPlan (Heuristic tier)',
+        manufacturingNotes: [`${name}: ${members.length} members joined (members kept hidden; undo or "Ayır" restores them).`],
+        customGeometry: merged,
+      } as DesignPart,
+    ],
+    customGeometries: { ...st.customGeometries, [id]: merged },
+    selectedId: id,
+    renderTrigger: (st.renderTrigger || 0) + 1,
+  }) as never);
+  return { id, members: members.length };
+}
+
+/** Undoes a merge explicitly: removes the merged solid and shows its members again. */
+export function splitArchMerged(id: string) {
+  const s = useDesignStore.getState();
+  const m = s.parts.find((p) => p.id === id && isMerged(p));
+  if (!m) return;
+  const ids = new Set(String(m.params?.members ?? '').split(',').filter(Boolean));
+  s.pushHistory();
+  customCADGeometries.delete(id);
+  deleteCADGeometry(id).catch(() => {});
+  useDesignStore.setState((st) => ({
+    parts: st.parts.filter((p) => p.id !== id).map((p) => (ids.has(p.id) ? { ...p, visible: true } : p)),
+    selectedId: null,
+    renderTrigger: (st.renderTrigger || 0) + 1,
+  }) as never);
 }

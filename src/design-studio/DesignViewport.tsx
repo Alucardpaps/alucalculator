@@ -25,7 +25,7 @@ import { checkHoleInterferences, ISO_METRIC_HOLES, type HoleItem, type SurfaceFa
 import { createCustomGeometry, getPartBoundingMetrics, getSketchPlaneWorldTransform } from './geometryFactory';
 import { DesignContextMenu } from './DesignContextMenu';
 import { InstancedAssemblyRenderer } from './rendering/InstancedAssemblyRenderer';
-import { CAD_CAMERA_ACTION_EVENT, triggerCameraView, type CameraAction } from './cadCameraDispatcher';
+import { CAD_CAMERA_ACTION_EVENT, INITIAL_VIEW_KEY, triggerCameraView, type CameraAction } from './cadCameraDispatcher';
 import { t12 } from '@/locales/t12';
 import { useI18nStore } from '@/store/i18nStore';
 import { extractPartFeatures, classifyFeatureFromRaycast, classifySurfaceFaceFromLocalNormal, inferSmartMateKind, getValidMateKinds } from './assembly/featureExtractor';
@@ -282,6 +282,8 @@ function CameraDispatcher({
   const { camera, controls, scene } = useThree();
 
   const hasInitialFittedRef = useRef(false);
+  /** until this time (ms) every parts update re-fits in the isometric view (fresh import) */
+  const isoUntilRef = useRef(0);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -427,9 +429,21 @@ function CameraDispatcher({
 
     if (!hasInitialFittedRef.current && parts.length > 0) {
       hasInitialFittedRef.current = true;
-      const t1 = setTimeout(() => dispatcherRef.current?.('fit'), 250);
-      const t2 = setTimeout(() => dispatcherRef.current?.('fit'), 700);
-      const t3 = setTimeout(() => dispatcherRef.current?.('fit'), 1400);
+      // a fresh import (e.g. a building from the 2D drafter) asks for an isometric first view
+      let iso = false;
+      try { iso = sessionStorage.getItem(INITIAL_VIEW_KEY) === 'iso'; sessionStorage.removeItem(INITIAL_VIEW_KEY); } catch { /* private mode */ }
+      const fitNow = () => { if (iso) dispatcherRef.current?.('iso'); dispatcherRef.current?.('fit'); };
+      if (iso) {
+        // imported meshes stream in from IndexedDB (parts update): keep re-fitting until the
+        // user takes over the view, at most 20 s
+        isoUntilRef.current = Date.now() + 20000;
+        const stop = () => { isoUntilRef.current = 0; window.removeEventListener('pointerdown', stop); window.removeEventListener('wheel', stop); };
+        window.addEventListener('pointerdown', stop);
+        window.addEventListener('wheel', stop);
+      }
+      const t1 = setTimeout(fitNow, 250);
+      const t2 = setTimeout(fitNow, 700);
+      const t3 = setTimeout(fitNow, 1400);
       return () => {
         clearTimeout(t1);
         clearTimeout(t2);
@@ -442,6 +456,14 @@ function CameraDispatcher({
       dispatcherRef.current = null;
     };
   }, [camera, controls, scene, parts]);
+
+  // fresh import: every parts update (meshes attached from IndexedDB) re-fits the ISO view
+  useEffect(() => {
+    if (Date.now() > isoUntilRef.current) return;
+    const fit = () => { if (Date.now() > isoUntilRef.current) return; dispatcherRef.current?.('iso'); dispatcherRef.current?.('fit'); };
+    const ts = [150, 600, 1500].map((ms) => setTimeout(fit, ms));
+    return () => ts.forEach(clearTimeout);
+  }, [parts, dispatcherRef]);
 
   return null;
 }

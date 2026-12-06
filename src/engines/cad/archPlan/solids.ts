@@ -12,6 +12,12 @@
  *    sections); roof per the brief (flat terrace with parapets and core overruns, or a
  *    gable / hip / mono-pitch roof — sheets.ts ROOF_PITCH, EAVE_MM).
  *
+ * Members never overlap (architect's rule "one runs through, the other stops at its face"):
+ * columns are whole; RC core walls stop at columns; lift shafts at columns and core walls;
+ * exterior walls at columns and RC walls; interior walls at all of those. Walls stand on their
+ * own floor slab and stop under the next one; slabs and roofs follow the real outline (wings,
+ * courtyard left open, lower halls roofed at their own height) — not the bounding box.
+ *
  * Output: one SolidGroup per floor and class with a stable key and Turkish / English names
  * ("2. Kat / Dış duvarlar"), and groupMesh() for flat-shaded triangle arrays in the design
  * studio's axes (X = plan x, Y = up, Z = −plan y, mm). Heuristic tier — preliminary massing
@@ -19,11 +25,12 @@
  */
 
 import type { BuildingModel } from './building';
-import { bbox, coverGrid, gridRects, rect, type Rect } from './geometry';
+import { bbox, coverGrid, gridRects, parapetRing, rect, type Rect } from './geometry';
 import type { PlanModel, PlanOpening } from './model';
 import { OPENING_HEIGHTS, STRUCT } from './rules';
 import { roofGeom, EAVE_MM } from './sheets';
 import { openingRect } from './structure';
+import { levelFootprint } from './site';
 
 export interface Box3 { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
 /** A triangle in plan coordinates (x, y, z = height), mm. */
@@ -80,8 +87,12 @@ export function openingHeights(m: PlanModel, o: PlanOpening, wallTop: number): [
   return [0, cap(OPENING_HEIGHTS.doorM * 1000)];
 }
 
-/** Wall boxes of one class for one storey (z relative to the floor), openings cut. */
-function wallBoxes(m: PlanModel, walls: Rect[], wallTop: number, withOpenings = true): Box3[] {
+/**
+ * Wall boxes of one class for one storey (z relative to the floor), openings cut and the
+ * plan rectangles of higher-priority members (`stopAt`: columns, RC walls …) taken out, so
+ * this class stops at their faces.
+ */
+function wallBoxes(m: PlanModel, walls: Rect[], wallTop: number, withOpenings = true, stopAt: Rect[] = []): Box3[] {
   if (!walls.length) return [];
   const ops = withOpenings ? m.openings.map((o) => ({ r: openingRect(o, 5), h: openingHeights(m, o, wallTop) })) : [];
   const zs = Array.from(new Set([0, wallTop, ...ops.flatMap((o) => o.h)].filter((z) => z >= 0 && z <= wallTop))).sort((a, b) => a - b);
@@ -89,7 +100,7 @@ function wallBoxes(m: PlanModel, walls: Rect[], wallTop: number, withOpenings = 
   for (let i = 0; i < zs.length - 1; i++) {
     const za = zs[i], zb = zs[i + 1];
     const cuts = ops.filter((o) => o.h[0] <= za && o.h[1] >= zb).map((o) => o.r);
-    for (const r of gridRects(coverGrid(walls, cuts))) out.push(box(r, za, zb));
+    for (const r of gridRects(coverGrid(walls, [...cuts, ...stopAt]))) out.push(box(r, za, zb));
   }
   // merge vertically stacked boxes with the same plan rectangle (fewer triangles)
   const key = (b: Box3) => `${b.x0},${b.y0},${b.x1},${b.y1}`;
@@ -142,19 +153,24 @@ function stairBoxes(m: PlanModel, storeyMm: number): Box3[] {
   return out;
 }
 
-/** Footprint to the outer face of the exterior walls. */
-function footprint(m: PlanModel): Rect {
-  const ext = m.walls.filter((w) => w.cls === 'ext').map((w) => w.rect);
-  return ext.length ? bbox(ext) : m.building;
+/** Footprint pieces to the outer face of the exterior walls (wings + halls, or the building box). */
+function footprint(m: PlanModel): Rect[] {
+  return levelFootprint(m);
 }
 
 /** Slab of one floor (z relative to the floor level: −slab … 0), with wells left open. */
-function slabBoxes(m: PlanModel, slabMm: number, openWells: boolean): Box3[] {
-  const fp = footprint(m);
+function slabBoxes(m: PlanModel, slabMm: number, openWells: boolean, pieces: Rect[] = footprint(m)): Box3[] {
   const holes: Rect[] = [...m.voids, ...m.shafts.map((s) => s.rect), ...m.lifts.map((l) => l.clear)];
   if (openWells) holes.push(...m.rooms.filter((r) => r.kind === 'stair' || r.kind === 'fireStair').map((r) => r.rect));
-  return gridRects(coverGrid([fp], holes)).map((r) => box(r, -slabMm, 0));
+  return gridRects(coverGrid(pieces, holes)).map((r) => box(r, -slabMm, 0));
 }
+
+/**
+ * Parapet ring (plan rectangles) of a set of roof pieces: the outline band of width t of their
+ * union (union minus its erosion by t), so no parapet runs between two wings that touch or
+ * overlap. `keepOut`: areas left free (core overruns, the wall of a taller block).
+ */
+export { parapetRing } from './geometry';
 
 /** Balcony slabs (at floor level) and 1.0 m railings on their free edges. */
 function balconyBoxes(m: PlanModel, slabMm: number): Box3[] {
@@ -178,16 +194,21 @@ function nearRect(a: Rect, b: Rect, d: number) {
 }
 
 /** Per-level solids (z relative to the level's floor), computed once per level model. */
-function levelSolids(m: PlanModel, storeyMm: number, slabMm: number) {
+function levelSolids(m: PlanModel, storeyMm: number, slabMm: number, withOpenings = true) {
   const wallTop = storeyMm - slabMm;
   const liftWall = (r: Rect) => m.lifts.some((l) => nearRect(r, l.clear, 300));
   const rc = m.walls.filter((w) => w.cls === 'rc').map((w) => w.rect);
+  const ext = m.walls.filter((w) => w.cls === 'ext').map((w) => w.rect);
+  const int = m.walls.filter((w) => w.cls === 'int').map((w) => w.rect);
+  const cols = m.columns;
+  const liftR = rc.filter(liftWall), coreR = rc.filter((r) => !liftWall(r));
+  // priority: columns > RC core > lift shaft > exterior > interior (each stops at the ones before)
   return {
-    wallExt: wallBoxes(m, m.walls.filter((w) => w.cls === 'ext').map((w) => w.rect), wallTop),
-    wallInt: wallBoxes(m, m.walls.filter((w) => w.cls === 'int').map((w) => w.rect), wallTop),
-    core: wallBoxes(m, rc.filter((r) => !liftWall(r)), wallTop),
-    lift: wallBoxes(m, rc.filter(liftWall), wallTop),
-    columns: m.columns.map((c) => box(c, 0, wallTop)),
+    columns: cols.map((c) => box(c, 0, wallTop)),
+    core: wallBoxes(m, coreR, wallTop, withOpenings, cols),
+    lift: wallBoxes(m, liftR, wallTop, withOpenings, [...cols, ...coreR]),
+    wallExt: wallBoxes(m, ext, wallTop, withOpenings, [...cols, ...rc]),
+    wallInt: wallBoxes(m, int, wallTop, withOpenings, [...cols, ...rc, ...ext]),
     stairs: stairBoxes(m, storeyMm),
   };
 }
@@ -265,15 +286,13 @@ export function buildingSolids(bm: BuildingModel, opts: { withOpenings?: boolean
     const m = l.model;
     let s = cache.get(l.key);
     if (!s) {
-      s = opts.withOpenings === false
-        ? { ...levelSolids(m, H, slab), wallExt: wallBoxes(m, m.walls.filter((w) => w.cls === 'ext').map((w) => w.rect), H - slab, false), wallInt: wallBoxes(m, m.walls.filter((w) => w.cls === 'int').map((w) => w.rect), H - slab, false) }
-        : levelSolids(m, H, slab);
+      s = levelSolids(m, H, slab, opts.withOpenings !== false);
       cache.set(l.key, s);
     }
     const z = f * H;
     // floor slab: the lowest floor sits on a raft (foundation), upper floors leave the wells open
     const slabs = f === lowest
-      ? [box(footprint(m), -STRUCT.foundationM * 1000, 0)]
+      ? gridRects(coverGrid(footprint(m))).map((r) => box(r, -STRUCT.foundationM * 1000, 0))
       : slabBoxes(m, slab, true);
     const bal = f >= 1 ? balconyBoxes(m, slab) : [];
     push(f, 'slab', shift([...slabs, ...bal], z));
@@ -284,34 +303,57 @@ export function buildingSolids(bm: BuildingModel, opts: { withOpenings?: boolean
     push(f, 'columns', shift(s.columns, z));
     push(f, 'stairs', shift(s.stairs, z));
   }
+  // roofs over lower parts (a single-storey hall next to a taller block): the part of a floor
+  // not covered by the floor above gets its own flat roof slab + parapet at that height
+  const p = STRUCT.parapetM * 1000, t = 250;
+  const fpOf = new Map(floors.map(({ f, l }) => [f, footprint(l.model)]));
+  for (let i = 0; i < floors.length - 1; i++) {
+    const { f, l } = floors[i];
+    if (f < 0) continue;
+    const above = fpOf.get(f + 1) ?? [];
+    const own = fpOf.get(f)!;
+    const lower = gridRects(coverGrid(own, above));
+    if (!lower.length) continue;
+    const zR = (f + 1) * H;
+    const bx = slabBoxes(l.model, slab, false, lower).map((b) => ({ ...b, z0: b.z0 + zR, z1: b.z1 + zR }));
+    // parapet only along the free outline of the lower roof (not against the wall above)
+    const pieces = lower;
+    const ring = parapetRing(pieces, t, above.map((a) => rect(a.x0 - t, a.y0 - t, a.x1 + t, a.y1 + t)));
+    for (const r of ring) bx.push(box(r, zR, zR + p));
+    push(f + 1, 'roof', bx);
+    groups[groups.length - 1].key = `${f}-roof-low`;
+    groups[groups.length - 1].floor = f;
+    groups[groups.length - 1].name = { tr: `${levelLabel(f).tr} / Alçak çatı`, en: `${levelLabel(f).en} / Lower roof` };
+    groups[groups.length - 1].levelName = levelLabel(f);
+    groups[groups.length - 1].color = SOLID_COLORS.slab;
+  }
   // roof: top slab + parapets and core overruns (flat) or the pitched roof
   const top = floors[floors.length - 1];
   const zTop = (top.f + 1) * H;
   const m = top.l.model;
-  const fp = footprint(m);
-  const roofBoxes: Box3[] = slabBoxes(m, slab, false).map((b) => ({ ...b, z0: b.z0 + zTop, z1: b.z1 + zTop }));
+  const fps = footprint(m);
+  const fp = bbox(fps);
+  // stair wells stay open up to the overrun (roof access); the overrun box closes them
+  const roofBoxes: Box3[] = slabBoxes(m, slab, true).map((b) => ({ ...b, z0: b.z0 + zTop, z1: b.z1 + zTop }));
   const g = roofGeom(bm);
   let tris: Tri[] = [];
-  if (g.kind === 'flat') {
-    const p = STRUCT.parapetM * 1000, t = 250;
-    roofBoxes.push(
-      box(rect(fp.x0, fp.y0, fp.x1, fp.y0 + t), zTop, zTop + p), box(rect(fp.x0, fp.y1 - t, fp.x1, fp.y1), zTop, zTop + p),
-      box(rect(fp.x0, fp.y0 + t, fp.x0 + t, fp.y1 - t), zTop, zTop + p), box(rect(fp.x1 - t, fp.y0 + t, fp.x1, fp.y1 - t), zTop, zTop + p),
-    );
-    // stair / lift overruns 3.0 m above the roof
+  if (g.kind === 'flat' || fps.length > 1) {
+    // stair / lift overruns 3.0 m above the roof (to the outer face of their walls)
     const cores = m.rooms.filter((r) => r.kind === 'stair' || r.kind === 'fireStair' || r.kind === 'lift').map((r) => r.rect);
     const merged: Rect[] = [];
     for (const c of cores) {
       const i = merged.findIndex((x) => nearRect(x, c, 1));
       if (i >= 0) merged[i] = bbox([merged[i], c]); else merged.push({ ...c });
     }
-    for (const c of merged) roofBoxes.push(box(rect(c.x0 - 125, c.y0 - 125, c.x1 + 125, c.y1 + 125), zTop, zTop + 3000));
+    const over = merged.map((c) => rect(c.x0 - 125, c.y0 - 125, c.x1 + 125, c.y1 + 125));
+    for (const r of parapetRing(fps, t, over)) roofBoxes.push(box(r, zTop, zTop + p));
+    for (const c of over) roofBoxes.push(box(c, zTop, zTop + 3000));
   } else tris = pitchedRoofTris(bm, fp, zTop);
   push(top.f + 1, 'roof', roofBoxes, tris);
   groups[groups.length - 1].name = { tr: SOLID_CLASS_NAMES.roof.tr, en: SOLID_CLASS_NAMES.roof.en };
   groups[groups.length - 1].levelName = { tr: 'Çatı', en: 'Roof' };
   // a flat terrace reads as concrete, a pitched roof as clay tiles
-  if (g.kind === 'flat') groups[groups.length - 1].color = SOLID_COLORS.slab;
+  if (g.kind === 'flat' || fps.length > 1) groups[groups.length - 1].color = SOLID_COLORS.slab;
   return groups;
 }
 

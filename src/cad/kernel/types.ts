@@ -323,6 +323,25 @@ export interface CadEntity {
     dynamicBasePoint?: Point;
     dynamicScale?: number;
     dynamicRotationRad?: number;
+    /** Set only on a drawing-sheet frame (closed POLYLINE): which sheet it bounds and at what scale. */
+    sheet?: SheetFrameMeta;
+}
+
+/**
+ * Metadata of a sheet frame. The frame is a closed POLYLINE in model mm whose size is
+ * paperMm × scale, so printing the frame's contents on `paper` at 1:`scale` fills the page.
+ */
+export interface SheetFrameMeta {
+    /** stable key within the set, e.g. "sec-a", "elev-y0", "lvl-typ-1" */
+    key: string;
+    /** sheet title as drawn in the caption */
+    name: string;
+    kind: string;
+    /** 100 → 1:100 */
+    scale: number;
+    paper: 'A3' | 'A2' | 'A1' | 'A0';
+    /** landscape paper size in mm */
+    paperMm: { w: number; h: number };
 }
 
 export type BlockCategory =

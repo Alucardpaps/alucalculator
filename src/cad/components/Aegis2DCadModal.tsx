@@ -32,9 +32,9 @@ import {
 } from '@/engines/cad/Aegis2DCadEngine';
 import {
   BUILDING_LIMITS, summarizeBrief, titleForBuilding, parsePartFields, mergeBuilding, parseBuildingFields,
-  TYPOLOGIES, TYPOLOGY_LIMITS, TYPOLOGY_NAMES, STOREY_DEFAULT,
+  TYPOLOGIES, TYPOLOGY_LIMITS, TYPOLOGY_NAMES, STOREY_DEFAULT, PLAN_SHAPES, ANNEX_KINDS, defaultMassing,
   classifyRaster, routeImage, photoInputsFromReading, photoToBrief, PHOTO_LIMITS, ROOF_TYPES,
-  type BuildingProgram, type Typology, type DrawingBrief, type FieldSource, type PartType,
+  type BuildingProgram, type Massing, type PlanShape, type AnnexKind, type Typology, type DrawingBrief, type FieldSource, type PartType,
   type PhotoInputs, type PhotoInputKey, type PhotoInputSource, type RasterClass, type RoofType,
 } from '@/engines/cad/archPlan';
 import { pdfVectorSegments, extractEmbeddedJpeg } from '@/engines/cad/trace/pdfVector';
@@ -47,6 +47,7 @@ import { useAISettings, useAIReady } from '@/lib/ai/aiSettingsStore';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12, t12f } from '@/locales/t12';
 import { useCadStore } from '@/cad/store/cadStore';
+import { ArchSitePanel } from './ArchSitePanel';
 import { modalScrimClass, modalPanelClass, modalHeaderClass, modalIconTileClass, modalTitleClass, modalBadgeClass, modalSubtitleClass, iconButtonClass } from '@/components/ui/ModalShell';
 
 interface Aegis2DCadModalProps {
@@ -99,6 +100,7 @@ const TYPOLOGY_FIELDS: Record<Typology, Array<{ key: string; en: string; tr: str
     { key: 'school.classrooms', en: 'Classrooms', tr: 'Derslik' },
     { key: 'school.labs', en: 'Labs', tr: 'Laboratuvar' },
     { key: 'school.corridorWidthM', en: 'Corridor width m', tr: 'Koridor genişliği m', step: 0.1 },
+    { key: 'school.classroomAreaM2', en: 'Classroom area m² (0 = standard)', tr: 'Derslik alanı m² (0 = standart)', step: 5 },
   ],
   hospital: [
     { key: 'hospital.clinics', en: 'Outpatient clinics', tr: 'Poliklinik' },
@@ -109,6 +111,20 @@ const TYPOLOGY_FIELDS: Record<Typology, Array<{ key: string; en: string; tr: str
     { key: 'mall.shops', en: 'Shops', tr: 'Mağaza' },
     { key: 'mall.escalators', en: 'Escalators', tr: 'Yürüyen merdiven' },
   ],
+};
+
+const SHAPE_LABELS: Record<PlanShape, { en: string; tr: string }> = {
+  auto: { en: 'automatic (fits the programme)', tr: 'otomatik (programa göre)' },
+  bar: { en: 'single bar', tr: 'tek blok (düz)' },
+  L: { en: 'L-shaped', tr: 'L planlı' },
+  U: { en: 'U-shaped', tr: 'U planlı' },
+  O: { en: 'closed courtyard (O)', tr: 'kapalı avlulu (O)' },
+  T: { en: 'T-shaped', tr: 'T planlı' },
+};
+const ANNEX_LABELS: Record<AnnexKind, { en: string; tr: string }> = {
+  gym: { en: 'Sports hall', tr: 'Spor salonu' },
+  cafeteria: { en: 'Cafeteria', tr: 'Yemekhane' },
+  auditorium: { en: 'Auditorium', tr: 'Konferans salonu' },
 };
 
 const ROOF_LABELS: Record<RoofType, { en: string; tr: string }> = {
@@ -514,7 +530,14 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
     if (!Number.isFinite(n)) return;
     const v = Math.min(hi, Math.max(lo, key === 'unitAreaM2' || key === 'storeyHeightM' ? n : Math.round(n)));
     const building = { ...brief.building, [key]: v };
+    // floors typed by the user are kept: the wing composer no longer adds storeys
+    if (key === 'floors') building.massing = { ...(building.massing ?? defaultMassing()), floorsFixed: true };
     setBrief({ ...brief, building, title: titleForBuilding(building, lang), sources: { ...brief.sources, [key]: 'text' } });
+  };
+  const setMassing = (patch: Partial<Massing>, src: string) => {
+    if (!brief?.building) return;
+    const building = { ...brief.building, massing: { ...(brief.building.massing ?? defaultMassing()), ...patch } };
+    setBrief({ ...brief, building, title: titleForBuilding(building, lang), sources: { ...brief.sources, [src]: 'text' } });
   };
   const setTypology = (typology: Typology) => {
     if (!brief?.building) return;
@@ -884,6 +907,34 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
                         </label>
                       );
                     })}
+                    {brief.building.typology !== 'residential' && brief.building.typology !== 'mixed' && (() => {
+                      const ms = brief.building!.massing ?? defaultMassing();
+                      return (
+                        <>
+                          <label className="space-y-1">
+                            <span className="flex items-center justify-between gap-1 text-[10px] text-[var(--alu-dim)]">{T('Plan shape', 'Plan şekli')}{sourceChip(brief.sources['massing.shape'])}</span>
+                            <select className={fieldClass} value={ms.shape} data-testid="aegis-shape" onChange={(e) => setMassing({ shape: e.target.value as PlanShape }, 'massing.shape')}>
+                              {PLAN_SHAPES.map((sh) => <option key={sh} value={sh}>{t12(language, SHAPE_LABELS[sh].en, SHAPE_LABELS[sh].tr)}</option>)}
+                            </select>
+                          </label>
+                          <label className="flex items-center gap-2 text-[10.5px] text-[var(--alu)] self-end pb-1.5">
+                            <input type="checkbox" checked={ms.courtyard} onChange={(e) => setMassing({ courtyard: e.target.checked }, 'massing.courtyard')} />{T('Courtyard garden', 'Avlu bahçesi')}
+                          </label>
+                          <div className="col-span-2 space-y-1">
+                            <span className="flex items-center justify-between gap-1 text-[10px] text-[var(--alu-dim)]">{T('Extra blocks', 'Ek bloklar')}{sourceChip(brief.sources['massing.annexes'])}</span>
+                            <div className="flex flex-wrap gap-3 text-[10.5px] text-[var(--alu)]" data-testid="aegis-annexes">
+                              {ANNEX_KINDS.map((k) => (
+                                <label key={k} className="flex items-center gap-1.5">
+                                  <input type="checkbox" checked={ms.annexes.includes(k)}
+                                    onChange={(e) => setMassing({ annexes: e.target.checked ? ANNEX_KINDS.filter((x) => x === k || ms.annexes.includes(x)) : ms.annexes.filter((x) => x !== k) }, 'massing.annexes')} />
+                                  {t12(language, ANNEX_LABELS[k].en, ANNEX_LABELS[k].tr)}
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                        </>
+                      );
+                    })()}
                     {brief.building.typology === 'mall' && (
                       <label className="flex items-center gap-2 text-[10.5px] text-[var(--alu)] self-end pb-1.5">
                         <input type="checkbox" checked={brief.building.mall.atrium} onChange={(e) => setTypologyField('mall.atrium', e.target.checked)} />{T('Atrium', 'Atrium')}
@@ -894,7 +945,9 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
                     </label>
                     {BUILDING_FIELDS.filter((f) => !f.flats || brief.building!.typology === 'residential' || brief.building!.typology === 'mixed').map((f) => (
                       <label key={f.key} className="space-y-1">
-                        <span className="flex items-center justify-between gap-1 text-[10px] text-[var(--alu-dim)]">{t12(language, f.en, f.tr)}{sourceChip(brief.sources[f.key])}</span>
+                        <span className="flex items-center justify-between gap-1 text-[10px] text-[var(--alu-dim)]">{t12(language, f.en, f.tr)}{f.key === 'floors' && brief.building!.massing?.floorsFixed === false
+                          ? <span className={`${chipClass} border-[var(--accent-line)] text-[var(--cyan)]`} title={T('Chosen by the layout so the programme fits; type a value to fix it', 'Programın sığması için yerleşim seçer; sabitlemek için değer yazın')}>{T('automatic', 'otomatik')}</span>
+                          : sourceChip(brief.sources[f.key])}</span>
                         <input type="number" step={f.step ?? 1} min={BUILDING_LIMITS[f.key][0]} max={BUILDING_LIMITS[f.key][1]} className={fieldClass}
                           value={brief.building![f.key] as number} onChange={(e) => setBuildingField(f.key, e.target.value)} />
                       </label>
@@ -921,6 +974,12 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
                       </select>
                     </label>
                   </div>
+                )}
+                {brief.kind === 'building' && brief.building && (
+                  <ArchSitePanel site={brief.building.site} language={language}
+                    onChange={(site) => setBrief((cur) => (cur?.building ? { ...cur, building: { ...cur.building, site }, sources: { ...cur.sources, site: 'text' } } : cur))}
+                    estate={brief.building.estate}
+                    onEstate={(estate) => setBrief((cur) => (cur?.building ? { ...cur, building: { ...cur.building, estate }, sources: { ...cur.sources, estate: 'text' } } : cur))} />
                 )}
 
                 {brief.kind === 'part' && brief.part && (

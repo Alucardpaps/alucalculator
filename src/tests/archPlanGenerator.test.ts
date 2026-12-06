@@ -120,7 +120,8 @@ describe('floor-plan generator', () => {
     expect(ents.filter((e) => e.layerId === 'layer-arch-door' && e.geometry.type === 'ARC').length).toBeGreaterThanOrEqual(doors.length);
     expect(ents.filter((e) => e.layerId === 'layer-arch-glaz').length).toBe(4 * m.openings.filter((o) => o.kind === 'window').length);
     expect(by('DIMENSION').length).toBeGreaterThanOrEqual(8);
-    expect(ents.filter((e) => e.layerId === 'layer-arch-wall-ext' || e.layerId === 'layer-arch-wall-int').length).toBeGreaterThan(100);
+    // wall outlines are chained into polylines (one entity per connected run)
+    expect(ents.filter((e) => (e.layerId === 'layer-arch-wall-ext' || e.layerId === 'layer-arch-wall-int') && e.geometry.type === 'POLYLINE').length).toBeGreaterThan(10);
     const texts = by('TEXT').map((e) => (e.geometry as any).content as string);
     for (const label of ['SALON', 'BANYO', 'WC', 'MUTFAK', 'YANGIN MERDİVENİ', 'MERDİVEN', 'KAT HOLÜ', 'N', 'A', '1']) expect(texts).toContain(label);
     expect(texts.some((t) => /m²$/.test(t))).toBe(true);

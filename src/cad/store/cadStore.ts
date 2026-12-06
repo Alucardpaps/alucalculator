@@ -20,6 +20,7 @@ import {
     MachiningModifier
 } from '../kernel/types';
 import { DEFAULT_LAYER } from '../kernel/constants';
+import { MIN_ZOOM } from '../kernel/CoordinateSystem';
 import { Body, createBody } from '../kernel/Body';
 import {
     distance, distanceSquared, rotatePoint, mirrorPoint,
@@ -719,7 +720,7 @@ export const useCadStore = create<CadStore>((set, get) => ({
 
         const zoomX = (viewW * padding) / bboxWidth;
         const zoomY = (viewH * padding) / bboxHeight;
-        const newZoom = Math.max(0.01, Math.min(50, Math.min(zoomX, zoomY)));
+        const newZoom = Math.max(MIN_ZOOM, Math.min(50, Math.min(zoomX, zoomY)));
 
         set({
             viewport: {
