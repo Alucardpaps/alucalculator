@@ -222,7 +222,26 @@ describe('typologies — sheet set', () => {
       expect(count('schedule')).toBe(2);
       for (let i = 0; i < set.sheets.length; i++) for (let j = i + 1; j < set.sheets.length; j++) expect(overlapArea(set.sheets[i].box, set.sheets[j].box), `${set.sheets[i].key} × ${set.sheets[j].key}`).toBe(0);
       const texts = set.entities.filter((e) => e.geometry.type === 'TEXT').map((e) => (e.geometry as { content: string }).content);
-      for (const t of ['KESİT A-A   1:100', 'KESİT B-B   1:100', 'GÜNEY GÖRÜNÜŞ   1:100', 'KUZEY GÖRÜNÜŞ   1:100', 'ÇATI PLANI   1:100', 'MAHAL LİSTESİ (net alanlar, m²)', 'KAPI / PENCERE LİSTESİ']) expect(texts).toContain(t);
+      for (const re of [/^KESİT A-A \(ENKESİT\)   1:(100|200)$/, /^KESİT B-B \(BOYKESİT\)   1:(100|200)$/, /^GÜNEY GÖRÜNÜŞ.*   1:(100|200)$/, /^KUZEY GÖRÜNÜŞ.*   1:(100|200)$/, /^ÇATI PLANI   1:(100|200)$/]) expect(texts.some((t) => re.test(t)), String(re)).toBe(true);
+      for (const t of ['MAHAL LİSTESİ (net alanlar, m²)', 'KAPI / PENCERE LİSTESİ']) expect(texts).toContain(t);
+      // one frame per sheet, carrying CadEntity.sheet = { key, name, kind, scale, paper, paperMm }, sized paper × scale
+      const frames = set.entities.filter((e) => e.sheet);
+      expect(frames.length).toBe(set.sheets.length + 1); // + the sheet-list (title) sheet
+      for (const s of set.sheets) {
+        const fr = frames.find((e) => e.sheet!.key === s.key)!;
+        expect(fr, s.key).toBeTruthy();
+        expect(fr.geometry.type).toBe('POLYLINE');
+        expect([100, 200]).toContain(fr.sheet!.scale);
+        expect(fr.sheet!.scale).toBe(s.scale);
+        const v = (fr.geometry as { vertices: Array<{ x: number; y: number }> }).vertices;
+        const w = Math.max(...v.map((p) => p.x)) - Math.min(...v.map((p) => p.x));
+        expect(Math.round(w)).toBe(fr.sheet!.paperMm.w * fr.sheet!.scale);
+        // the drawn content stays inside the frame
+        expect(s.content.x0).toBeGreaterThanOrEqual(s.box.x0);
+        expect(s.content.x1).toBeLessThanOrEqual(s.box.x1);
+        expect(s.content.y0).toBeGreaterThanOrEqual(s.box.y0);
+        expect(s.content.y1).toBeLessThanOrEqual(s.box.y1);
+      }
       // every opening type appears in the door / window schedule
       for (const ot of bm.openingTypes) expect(texts).toContain(ot.code);
       // section marks on the plans, level marks in the sections

@@ -259,3 +259,13 @@ export function wallOutline(walls: Rect[], openings: Rect[]): { segments: Seg[];
   const g = coverGrid(walls, openings);
   return { segments: gridBoundary(g), solids: gridRects(g), regions: gridRegions(g) };
 }
+
+/** Ring of width t just inside the outline of the union of pieces (parapets), minus keepOut. */
+export function parapetRing(pieces: Rect[], t: number, keepOut: Rect[] = []): Rect[] {
+  if (!pieces.length) return [];
+  const B = bbox(pieces);
+  const big = rect(B.x0 - 2 * t, B.y0 - 2 * t, B.x1 + 2 * t, B.y1 + 2 * t);
+  const outside = gridRects(coverGrid([big], pieces)).map((r) => rect(r.x0 - t, r.y0 - t, r.x1 + t, r.y1 + t));
+  const eroded = gridRects(coverGrid([big], outside));
+  return gridRects(coverGrid(pieces, [...eroded, ...keepOut]));
+}

@@ -12,10 +12,11 @@
  * the set stays light enough for the 2D editor. Heuristic tier — see rules.ts.
  */
 
-import type { CadEntity, Point } from '@/cad/kernel/types';
+import type { CadEntity, Point, SheetFrameMeta } from '@/cad/kernel/types';
 import { floorName, type BuildingModel } from './building';
 import { Builder, ARCH_LAYERS, drawLevelSheet, drawTitleBlock, levelText, type ArchLayerDef } from './draw';
-import { bbox, rect, wallOutline, type Rect } from './geometry';
+import { bbox, parapetRing, rect, wallOutline, type Rect } from './geometry';
+import { levelFootprint } from './site';
 import type { PlanModel, PlanOpening, PlanStair } from './model';
 import { OPENING_HEIGHTS, STRUCT } from './rules';
 import type { RoofType } from './brief';
@@ -34,7 +35,9 @@ export interface RoofGeom { kind: RoofType; ridgeAlongX: boolean; rise: number; 
 
 export function roofGeom(bm: BuildingModel): RoofGeom {
   const B = bm.levels[bm.levels.length - 1].model.building;
-  const kind = bm.program.envelope?.roof ?? 'flat';
+  // a multi-wing footprint (L / U / courtyard, halls) gets a flat terrace: pitched roofs over wings are not modelled
+  const multi = levelFootprint(bm.levels[bm.levels.length - 1].model).length > 1;
+  const kind = multi ? 'flat' : bm.program.envelope?.roof ?? 'flat';
   const W = B.x1 - B.x0 + 250, D = B.y1 - B.y0 + 250;
   const ridgeAlongX = W >= D;
   const perpSpan = ridgeAlongX ? D : W;
@@ -71,8 +74,37 @@ export interface SheetInfo {
   key: string;
   kind: 'plan' | 'site' | 'roof' | 'section' | 'elevation' | 'schedule';
   title: string;
-  /** sheet extents after placement (mm) */
+  /** sheet frame after placement (model mm) = paper × scale */
   box: Rect;
+  /** 100 → 1:100 */
+  scale: number;
+  paper: SheetFrameMeta['paper'];
+  /** drawn content extents after placement (model mm) */
+  content: Rect;
+}
+
+/** Landscape paper sizes (ISO 216), mm. */
+export const PAPERS: Array<{ paper: SheetFrameMeta['paper']; w: number; h: number }> = [
+  { paper: 'A3', w: 420, h: 297 },
+  { paper: 'A2', w: 594, h: 420 },
+  { paper: 'A1', w: 841, h: 594 },
+  { paper: 'A0', w: 1189, h: 841 },
+];
+/** Usable drawing area inside the frame: 20 mm filing margin left, 10 mm elsewhere (ISO 5457). */
+const MARGIN = { w: 30, h: 20 };
+
+/**
+ * Scale and paper for a sheet whose content spans w × h model mm: 1:100 when it fits on A0,
+ * else 1:200, else 1:500 (TS / common practice for preliminary architectural sets: 1:100,
+ * site and large buildings 1:200 / 1:500); then the smallest paper that holds it at that scale.
+ */
+export function sheetScale(w: number, h: number): { scale: number; paper: SheetFrameMeta['paper']; paperMm: { w: number; h: number } } {
+  for (const scale of [100, 200, 500, 1000]) {
+    const p = PAPERS.find((q) => (q.w - MARGIN.w) * scale >= w && (q.h - MARGIN.h) * scale >= h);
+    if (p) return { scale, paper: p.paper, paperMm: { w: p.w, h: p.h } };
+  }
+  const a0 = PAPERS[PAPERS.length - 1];
+  return { scale: Math.ceil(Math.max(w / (a0.w - MARGIN.w), h / (a0.h - MARGIN.h)) / 100) * 100, paper: 'A0', paperMm: { w: a0.w, h: a0.h } };
 }
 
 export interface SheetSetOptions {
@@ -96,6 +128,8 @@ export const SHEET_LAYERS = {
   siteC: L('site-setb', 'C-PROP-SETB', '#f87171', 'DASHDOT'),
   siteBldg: L('site-bldg', 'C-BLDG-OTLN', '#e7edf4', 'CONTINUOUS', 2),
   siteGarden: L('site-garden', 'C-SITE-GRDN', '#4ade80'),
+  frame: L('sheet-frame', 'A-ANNO-FRAM', '#94a3b8', 'CONTINUOUS', 2),
+  brk: L('sect-break', 'A-ANNO-BRKL', '#e7edf4'),
 } as const;
 
 export function sheetLayers() {
@@ -133,17 +167,35 @@ function extents(ents: CadEntity[]): Rect {
 
 interface Cut { label: string; axis: 'h' | 'v'; at: number }
 
-/** A-A runs along x (line y = const) through a stair flight; B-B along y through another stair / the core. */
+/**
+ * A-A = short-axis section (enkesit): across the main wing, through a stair (flight along the
+ * cut when one runs that way) or the core. B-B = long section (boykesit): along the main wing,
+ * through a stair flight running that way, else through the room band beside the corridor so
+ * the cross walls and windows are cut. Main wing = the largest footprint piece of the top level.
+ */
 export function sectionCuts(bm: BuildingModel): [Cut, Cut] {
   const ref = bm.levels[bm.levels.length - 1].model;
-  const B = ref.building;
+  const pieces = levelFootprint(ref);
+  const main = pieces.reduce((a, c) => ((c.x1 - c.x0) * (c.y1 - c.y0) > (a.x1 - a.x0) * (a.y1 - a.y0) ? c : a), pieces[0]);
+  const longX = main.x1 - main.x0 >= main.y1 - main.y0;
+  const inMain = (s: PlanStair) => s.clear.x0 >= main.x0 && s.clear.x1 <= main.x1 && s.clear.y0 >= main.y0 && s.clear.y1 <= main.y1;
+  const mid = (r: Rect) => ({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 });
+  const mc = mid(main);
+  const byDist = [...ref.stairs].sort((a, b) => Number(inMain(b)) - Number(inMain(a)) || Math.hypot(mid(a.clear).x - mc.x, mid(a.clear).y - mc.y) - Math.hypot(mid(b.clear).x - mc.x, mid(b.clear).y - mc.y));
   const flight = (s: PlanStair) => (s.run === 'x' ? s.clear.y0 + s.flightWidthMm / 2 : s.clear.x0 + s.flightWidthMm / 2);
-  const sx = ref.stairs.find((s) => s.run === 'x');
-  const sy = ref.stairs.find((s) => s.run === 'y' && s !== sx);
-  const midCore = (ref.core.x0 + ref.core.x1) / 2;
-  const a: Cut = { label: 'A', axis: 'h', at: Math.round(sx ? flight(sx) : ref.stairs[0] ? (ref.stairs[0].clear.y0 + ref.stairs[0].clear.y1) / 2 : (B.y0 + B.y1) / 2) };
-  const b: Cut = { label: 'B', axis: 'v', at: Math.round(sy ? flight(sy) : ref.stairs.find((s) => s !== sx) ? (ref.stairs.find((s) => s !== sx)!.clear.x0 + ref.stairs.find((s) => s !== sx)!.clear.x1) / 2 : midCore) };
-  return [a, b];
+  // short axis: the cut line runs across the wing (x = const when the wing is long in x)
+  const shortAxis: Cut['axis'] = longX ? 'v' : 'h';
+  const across = byDist.find((s) => s.run === (longX ? 'y' : 'x'));
+  const anyS = byDist[0];
+  const core = ref.core.x1 > ref.core.x0 ? mid(ref.core) : mc;
+  const aAt = across ? flight(across) : anyS ? (longX ? mid(anyS.clear).x : mid(anyS.clear).y) : longX ? core.x : core.y;
+  // long axis: through a stair flight along the wing if there is one, else a quarter of the depth in
+  const along = byDist.find((s) => inMain(s) && s.run === (longX ? 'x' : 'y') && s !== across);
+  const bAt = along ? flight(along) : longX ? main.y0 + (main.y1 - main.y0) * 0.25 : main.x0 + (main.x1 - main.x0) * 0.25;
+  return [
+    { label: 'A', axis: shortAxis, at: Math.round(aAt) },
+    { label: 'B', axis: shortAxis === 'v' ? 'h' : 'v', at: Math.round(bAt) },
+  ];
 }
 
 // ─── sections ───────────────────────────────────────────────────────────────
@@ -163,35 +215,55 @@ function drawSection(b: Builder, bm: BuildingModel, cut: Cut, tr: boolean): void
   const floors = allFloors(bm);
   const top = Math.max(...floors) + 1;
   const ref = bm.levels[bm.levels.length - 1].model;
-  const B = ref.building;
-  const [lo, hi] = cut.axis === 'h' ? [B.x0, B.x1] : [B.y0, B.y1];
   const across = (r: Rect) => (cut.axis === 'h' ? r.y0 < cut.at && r.y1 > cut.at : r.x0 < cut.at && r.x1 > cut.at);
   const span = (r: Rect): [number, number] => (cut.axis === 'h' ? [r.x0, r.x1] : [r.y0, r.y1]);
+  // footprint pieces (wings, halls) the line crosses, per floor: slabs, raft and parapets follow
+  // them, so a cut through a courtyard shows the gap and not one slab over the yard
+  const spansOf = (f: number): Array<[number, number]> => {
+    const m = levelFor(bm, f);
+    return m ? mergeSpans(levelFootprint(m).filter(across).map(span)) : [];
+  };
+  const fSpans = new Map(floors.map((f) => [f, spansOf(f)]));
+  const allSp = [...fSpans.values()].flat();
+  const B = ref.building;
+  const [lo, hi] = allSp.length ? [Math.min(...allSp.map((s) => s[0])) + 125, Math.max(...allSp.map((s) => s[1])) - 125] : cut.axis === 'h' ? [B.x0, B.x1] : [B.y0, B.y1];
   const solids: Rect[] = [];
   const holes: Rect[] = [];
   const glass: Array<[number, number, number]> = []; // [u, z0, z1]
+  const keep: Array<[number, number]> = []; // stairs, cores, wing ends: never inside a break
   const zLow = floors[0] * H;
-  // raft + roof slab + parapets
-  solids.push(rect(lo - 300, zLow - STRUCT.foundationM * 1000, hi + 300, zLow));
   const zRoof = top * H;
-  solids.push(rect(lo - 125, zRoof - slab, hi + 125, zRoof));
   const rg = roofGeom(bm);
-  if (rg.kind === 'flat') solids.push(rect(lo - 125, zRoof, lo + 125, zRoof + STRUCT.parapetM * 1000), rect(hi - 125, zRoof, hi + 125, zRoof + STRUCT.parapetM * 1000));
+  const par = STRUCT.parapetM * 1000;
+  // raft under the lowest floor's pieces
+  for (const [u0, u1] of fSpans.get(floors[0]) ?? []) solids.push(rect(u0 - 175, zLow - STRUCT.foundationM * 1000, u1 + 175, zLow));
+  for (const s of allSp) keep.push([s[0], s[0]], [s[1], s[1]]);
   const roomsLbl: Array<{ u: number; z: number; text: string }> = [];
   for (const f of floors) {
     const m = levelFor(bm, f);
     if (!m) continue;
     const z = f * H;
     const zTop = (f + 1) * H - slab;
-    const stairSpans = m.rooms.filter((r) => (r.kind === 'stair' || r.kind === 'fireStair') && across(r.rect)).map((r) => span(r.rect));
-    const voidSpans = m.voids.filter(across).map(span);
-    // floor slab (not on the lowest floor: the raft carries it), interrupted at stairs / voids
-    if (f !== floors[0]) {
-      const gaps = [...(f > floors[0] ? stairSpans : []), ...voidSpans].sort((a, c) => a[0] - c[0]);
-      let u = lo - 125;
-      for (const [g0, g1] of gaps) { if (g0 > u) solids.push(rect(u, z - slab, g0, z)); u = Math.max(u, g1); }
-      if (u < hi + 125) solids.push(rect(u, z - slab, hi + 125, z));
+    const own = fSpans.get(f) ?? [];
+    const up = f + 1 <= top - 1 ? fSpans.get(f + 1) ?? [] : [];
+    const mUp = f + 1 <= top - 1 ? levelFor(bm, f + 1) : undefined;
+    // slab on top of this floor over its own pieces; open at the stairs / voids of the floor above
+    const gaps = mUp
+      ? [...mUp.rooms.filter((r) => (r.kind === 'stair' || r.kind === 'fireStair') && across(r.rect)).map((r) => span(r.rect)), ...mUp.voids.filter(across).map(span)].sort((a, c) => a[0] - c[0])
+      : [];
+    for (const [s0, s1] of own) {
+      let u = s0;
+      for (const [g0, g1] of gaps) { if (g1 <= u || g0 >= s1) continue; if (g0 > u) solids.push(rect(u, (f + 1) * H - slab, g0, (f + 1) * H)); u = Math.max(u, g1); }
+      if (u < s1) solids.push(rect(u, (f + 1) * H - slab, s1, (f + 1) * H));
+      // roof parts (nothing above): parapet at each free end of a flat terrace
+      if (rg.kind === 'flat' || f + 1 < top) {
+        const covered = (uu: number) => up.some(([a, c]) => uu > a - 1 && uu < c + 1);
+        if (!covered(s0 + 1)) solids.push(rect(s0, (f + 1) * H, s0 + 250, (f + 1) * H + par));
+        if (!covered(s1 - 1)) solids.push(rect(s1 - 250, (f + 1) * H, s1, (f + 1) * H + par));
+      }
     }
+    const stairSpans = m.rooms.filter((r) => (r.kind === 'stair' || r.kind === 'fireStair' || r.kind === 'lift') && across(r.rect)).map((r) => span(r.rect));
+    keep.push(...stairSpans);
     // walls cut by the line
     for (const w of m.walls) {
       if (!across(w.rect)) continue;
@@ -268,10 +340,131 @@ function drawSection(b: Builder, bm: BuildingModel, cut: Cut, tr: boolean): void
     const n = tr ? ROOF_NOTE[rg.kind].tr : ROOF_NOTE[rg.kind].en;
     b.text(ARCH_LAYERS.area, { x: (lo + hi) / 2, y: zRoof + rg.rise + 700 }, n, 200, 'center', true);
   }
-  // ground line
-  b.line(SHEET_LAYERS.ground, { x: lo - 4000, y: -150 }, { x: lo - 125, y: -150 });
-  b.line(SHEET_LAYERS.ground, { x: hi + 125, y: -150 }, { x: hi + 4000, y: -150 });
+  // ground line outside the building and across courtyards / gaps between wings
+  const g0 = fSpans.get(Math.max(0, floors[0])) ?? fSpans.get(floors[0]) ?? [];
+  let gu = lo - 4000;
+  for (const [s0, s1] of g0) { if (s0 > gu) b.line(SHEET_LAYERS.ground, { x: gu, y: -150 }, { x: s0, y: -150 }); gu = Math.max(gu, s1); }
+  b.line(SHEET_LAYERS.ground, { x: gu, y: -150 }, { x: hi + 4000, y: -150 });
   drawLevelScale(b, bm, lo - 2600, hi + 1800, floors, top, tr, true);
+  for (const [u0, u1] of cores) keep.push([u0, u1]);
+  const band = pickBreak(lo, hi, keep);
+  if (band) applyBreak(b, band, zLow - STRUCT.foundationM * 1000 - 1200, zRoof + Math.max(rg.rise, 3000) + 1200);
+}
+
+// ─── break lines (repetitive middle of long sections / elevations) ──────────
+
+/** Gap left between the two halves of a broken view, mm. */
+const BREAK_GAP = 1500;
+
+/**
+ * The longest stretch with nothing but repeated bays (no stair, core, entrance or wing end
+ * within 1.5 m), shortened by one 7.2 m module (elevations: half a module) on each side, if the view is longer than 45 m
+ * and at least 12 m can go. Heuristic tier; drawn as the ISO 128-2 narrow continuous line with zig-zag that limits an
+ * interrupted view.
+ */
+function pickBreak(lo: number, hi: number, keep: Array<[number, number]>, KEEP = 7200): [number, number] | null {
+  if (hi - lo < 45000) return null;
+  const PAD = 1500;
+  const blocks = mergeSpans(keep.map(([a, c]) => [Math.max(lo, Math.min(a, c) - PAD), Math.min(hi, Math.max(a, c) + PAD)] as [number, number]));
+  let best: [number, number] | null = null;
+  let u = lo;
+  for (const [a, c] of [...blocks, [hi, hi] as [number, number]]) {
+    if (a - u > (best ? best[1] - best[0] : 0)) best = [u, a];
+    u = Math.max(u, c);
+  }
+  if (!best) return null;
+  const a = best[0] + KEEP, c = best[1] - KEEP;
+  return c - a >= 12000 ? [Math.round(a), Math.round(c)] : null;
+}
+
+const clipPoly = (pts: Point[], keepLeft: boolean, x: number): Point[] => {
+  const ins = (p: Point) => (keepLeft ? p.x <= x : p.x >= x);
+  const out: Point[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], q = pts[(i + 1) % pts.length];
+    if (ins(p)) out.push(p);
+    if (ins(p) !== ins(q)) { const t = (x - p.x) / (q.x - p.x); out.push({ x, y: p.y + t * (q.y - p.y) }); }
+  }
+  return out;
+};
+
+const clipRuns = (pts: Point[], keepLeft: boolean, x: number): Point[][] => {
+  const ins = (p: Point) => (keepLeft ? p.x <= x + 1e-6 : p.x >= x - 1e-6);
+  const runs: Point[][] = [];
+  let cur: Point[] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p = pts[i], q = pts[i + 1];
+    const a = ins(p), c = ins(q);
+    const cross = () => ({ x, y: p.y + ((x - p.x) / (q.x - p.x)) * (q.y - p.y) });
+    if (a && c) { if (!cur.length) cur.push(p); cur.push(q); }
+    else if (a && !c) { if (!cur.length) cur.push(p); cur.push(cross()); runs.push(cur); cur = []; }
+    else if (!a && c) { cur = [cross(), q]; }
+  }
+  if (cur.length > 1) runs.push(cur);
+  return runs;
+};
+
+/**
+ * Removes the band (a, c) from everything drawn so far and closes the gap to BREAK_GAP: geometry
+ * left of a stays, right of c moves left, pieces crossing are clipped (hatches / outlines too),
+ * dimensions across the band keep their true value. Draws the two zig-zag break lines.
+ */
+function applyBreak(b: Builder, [a, c]: [number, number], z0: number, z1: number) {
+  const shift = c - a - BREAK_GAP;
+  const mv = (p: Point): Point => ({ x: p.x - shift, y: p.y });
+  const out: CadEntity[] = [];
+  let k = 0;
+  const clone = (e: CadEntity, geometry: CadEntity['geometry']): CadEntity => ({ ...e, id: `${e.id}-k${++k}`, geometry });
+  for (const e of b.out) {
+    const g = e.geometry as unknown as Record<string, unknown> & { type: string };
+    const xs: number[] = [];
+    for (const key of POINT_KEYS) if (g[key] && key !== 'textPoint') xs.push((g[key] as Point).x);
+    for (const key of LIST_KEYS) if (Array.isArray(g[key])) for (const p of g[key] as Point[]) xs.push(p.x);
+    if (!xs.length) { out.push(e); continue; }
+    const mn = Math.min(...xs), mx = Math.max(...xs);
+    if (mx <= a) { out.push(e); continue; }
+    if (mn >= c) { translate([e], -shift, 0); out.push(e); continue; }
+    if (mn >= a && mx <= c) continue;
+    if (g.type === 'LINE') {
+      const s = g.start as Point, t = g.end as Point;
+      for (const left of [true, false]) {
+        const r = clipRuns([s, t], left, left ? a : c);
+        for (const run of r) out.push(clone(e, { ...(g as object), start: left ? run[0] : mv(run[0]), end: left ? run[run.length - 1] : mv(run[run.length - 1]) } as CadEntity['geometry']));
+      }
+    } else if (g.type === 'POLYLINE') {
+      const pts = g.vertices as Point[];
+      for (const left of [true, false]) {
+        const x = left ? a : c;
+        const pieces = g.closed ? [clipPoly(pts, left, x)].filter((p) => p.length >= 3) : clipRuns(pts, left, x);
+        for (const p of pieces) out.push(clone(e, { ...(g as object), vertices: left ? p : p.map(mv) } as CadEntity['geometry']));
+      }
+    } else if (g.type === 'HATCH') {
+      for (const left of [true, false]) {
+        const x = left ? a : c;
+        const outer = clipPoly(g.boundaryVertices as Point[], left, x);
+        if (outer.length < 3) continue;
+        const holes = ((g.holes as Point[][] | undefined) ?? []).map((h) => clipPoly(h, left, x)).filter((h) => h.length >= 3);
+        const geo = { ...(g as object), boundaryVertices: left ? outer : outer.map(mv), ...(holes.length ? { holes: left ? holes : holes.map((h) => h.map(mv)) } : { holes: undefined }) };
+        out.push(clone(e, geo as CadEntity['geometry']));
+      }
+    } else if (g.type === 'DIMENSION') {
+      const s = g.start as Point, t = g.end as Point;
+      const ns = s.x >= c ? mv(s) : s, nt = t.x >= c ? mv(t) : t;
+      const tp = g.textPoint as Point;
+      out.push(clone(e, { ...(g as object), start: ns, end: nt, textPoint: { x: (ns.x + nt.x) / 2 + (tp.x - (s.x + t.x) / 2), y: tp.y } } as CadEntity['geometry']));
+    } else {
+      // text / symbols: by their anchor
+      const ax = xs[0];
+      if (ax <= a) out.push(e);
+      else if (ax >= c) { translate([e], -shift, 0); out.push(e); }
+    }
+  }
+  b.out.length = 0;
+  b.out.push(...out);
+  const zm = (z0 + z1) / 2;
+  for (const x of [a, a + BREAK_GAP]) {
+    b.poly(SHEET_LAYERS.brk, [{ x, y: z0 }, { x, y: zm - 450 }, { x: x - 300, y: zm - 150 }, { x: x + 300, y: zm + 150 }, { x, y: zm + 450 }, { x, y: z1 }], false);
+  }
 }
 
 /** Level marks on the left, storey dimension chain on the right. */
@@ -326,28 +519,72 @@ function drawElevation(b: Builder, bm: BuildingModel, side: Facade, tr: boolean)
   const sp = (a: number, c: number): [number, number] => { const p = U(a), q = U(c); return [Math.min(p, q), Math.max(p, q)]; };
   const zRoof = top * H;
   const rg = roofGeom(bm);
-  const sil: Rect[] = [rect(lo - 125, -150, hi + 125, zRoof + (rg.kind === 'flat' ? STRUCT.parapetM * 1000 : 0))];
+  const par = rg.kind === 'flat' ? STRUCT.parapetM * 1000 : 0;
+  // silhouette from the footprint pieces of every floor (wings, halls), each up to its own roof
+  const pieceSpan = (r: Rect) => (horiz ? sp(r.x0, r.x1) : sp(r.y0, r.y1));
+  const fp = new Map(floors.map((f) => [f, levelFor(bm, f) ? levelFootprint(levelFor(bm, f)!) : []]));
+  const sil: Rect[] = [];
+  const edges = new Set<number>();
+  const keep: Array<[number, number]> = [];
+  for (const f of floors) {
+    const up = fp.get(f + 1) ?? [];
+    for (const r of fp.get(f) ?? []) {
+      const [u0, u1] = pieceSpan(r);
+      const roofed = !up.some((q) => { const [a, c] = pieceSpan(q); return a < u1 - 1 && c > u0 + 1; });
+      sil.push(rect(u0, f === floors[0] ? -150 : f * H, u1, (f + 1) * H + (roofed ? par : 0)));
+      // a piece wholly behind a wider one on the same floor (a hall behind the main block) shows no edges
+      const hidden = (fp.get(f) ?? []).some((q) => {
+        if (q === r) return false;
+        const [a, c] = pieceSpan(q);
+        const front = side === 'y0' ? q.y1 <= r.y0 + 1 : side === 'y1' ? q.y0 >= r.y1 - 1 : side === 'x0' ? q.x1 <= r.x0 + 1 : q.x0 >= r.x1 - 1;
+        return front && a <= u0 + 1 && c >= u1 - 1;
+      });
+      if (hidden) continue;
+      edges.add(Math.round(u0)); edges.add(Math.round(u1));
+      keep.push([u0, u0], [u1, u1]);
+    }
+  }
+  if (!sil.length) sil.push(rect(lo - 125, -150, hi + 125, zRoof + par));
   const topModel = levelFor(bm, top - 1) ?? ref;
   const cores = topModel.rooms.filter((r) => r.kind === 'stair' || r.kind === 'fireStair' || r.kind === 'lift').map((r) => (horiz ? sp(r.rect.x0, r.rect.x1) : sp(r.rect.y0, r.rect.y1)));
+  keep.push(...cores);
   if (rg.kind === 'flat') for (const [u0, u1] of mergeSpans(cores)) sil.push(rect(u0 - 125, zRoof, u1 + 125, zRoof + 3000));
-  for (const s of wallOutline(sil, []).segments) b.line(SHEET_LAYERS.elev, s.a, s.b);
+  const outl = wallOutline(sil, []);
+  for (const s of outl.segments) b.line(SHEET_LAYERS.elev, s.a, s.b);
+  // a step in depth (a wing in front of another) shows as a vertical edge
+  const outer = [Math.min(...sil.map((r) => r.x0)), Math.max(...sil.map((r) => r.x1))];
+  for (const u of edges) {
+    if (Math.abs(u - outer[0]) < 2 || Math.abs(u - outer[1]) < 2) continue;
+    const zt = Math.max(...sil.filter((r) => r.x0 - 1 <= u && r.x1 + 1 >= u).map((r) => r.y1));
+    b.line(SHEET_LAYERS.elevFine, { x: u, y: -150 }, { x: u, y: zt });
+  }
   if (rg.kind !== 'flat') {
     // the mono-pitch rises toward +y / +x in plan; on the sheet that is the right side when U keeps the order
     b.poly(SHEET_LAYERS.elev, roofProfile(rg, lo - 125, hi + 125, zRoof, horiz === rg.ridgeAlongX, U(hi) > U(lo)), true);
   }
-  // slab bands + parapet coping line
-  for (const f of floors) if (f > 0) b.line(SHEET_LAYERS.elevFine, { x: lo - 125, y: f * H - 100 }, { x: hi + 125, y: f * H - 100 });
-  if (rg.kind === 'flat') b.line(SHEET_LAYERS.elevFine, { x: lo - 125, y: zRoof }, { x: hi + 125, y: zRoof });
-  // openings on this facade
-  const at = side === 'y0' ? B.y0 : side === 'y1' ? B.y1 : side === 'x0' ? B.x0 : B.x1;
+  // slab bands + parapet coping line, over the pieces present at that floor
+  for (const f of floors) {
+    if (f <= 0) continue;
+    for (const [u0, u1] of mergeSpans((fp.get(f) ?? []).map(pieceSpan))) b.line(SHEET_LAYERS.elevFine, { x: u0, y: f * H - 100 }, { x: u1, y: f * H - 100 });
+  }
+  if (rg.kind === 'flat') for (const [u0, u1] of mergeSpans((fp.get(top - 1) ?? []).map(pieceSpan))) b.line(SHEET_LAYERS.elevFine, { x: u0, y: zRoof }, { x: u1, y: zRoof });
+  // openings on wall faces that look toward the viewer and are not hidden by a wing in front
   const axis = horiz ? 'h' : 'v';
+  const nrm = side === 'y0' ? { x: 0, y: -1 } : side === 'y1' ? { x: 0, y: 1 } : side === 'x0' ? { x: -1, y: 0 } : { x: 1, y: 0 };
+  const inside = (ps: Rect[], x: number, y: number) => ps.some((r) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1);
+  const inFront = (r: Rect, at: number) => (side === 'y0' ? r.y1 <= at - 200 : side === 'y1' ? r.y0 >= at + 200 : side === 'x0' ? r.x1 <= at - 200 : r.x0 >= at + 200);
   for (const f of floors) {
     const m = levelFor(bm, f);
     if (!m) continue;
+    const ps = fp.get(f) ?? [];
     const z = f * H;
     const zTop = (f + 1) * H - STRUCT.slabM * 1000 - 100;
     for (const o of m.openings) {
-      if (o.axis !== axis || Math.abs(o.at - at) > 1 || !o.rooms.includes('outside')) continue;
+      if (o.axis !== axis || !o.rooms.includes('outside')) continue;
+      const mid = (o.from + o.to) / 2;
+      const p = horiz ? { x: mid, y: o.at } : { x: o.at, y: mid };
+      if (inside(ps, p.x + nrm.x * 400, p.y + nrm.y * 400) || !inside(ps, p.x - nrm.x * 400, p.y - nrm.y * 400)) continue;
+      if (ps.some((r) => inFront(r, o.at) && (horiz ? r.x0 < o.to && r.x1 > o.from : r.y0 < o.to && r.y1 > o.from))) continue;
       const [u0, u1] = sp(o.from, o.to);
       if (o.kind === 'window') {
         const shop = o.rooms.some((id) => m.rooms.find((r) => r.id === id)?.kind === 'shop');
@@ -359,6 +596,7 @@ function drawElevation(b: Builder, bm: BuildingModel, side: Facade, tr: boolean)
         const head = Math.min(zTop - z, o.kind === 'entrance' ? 2400 : OPENING_HEIGHTS.doorM * 1000);
         b.rect(SHEET_LAYERS.elevFine, rect(u0, z, u1, z + head));
         b.line(SHEET_LAYERS.elevFine, { x: (u0 + u1) / 2, y: z }, { x: (u0 + u1) / 2, y: z + head });
+        keep.push([u0, u1]);
       }
     }
     // balconies on this facade: railing band
@@ -368,9 +606,12 @@ function drawElevation(b: Builder, bm: BuildingModel, side: Facade, tr: boolean)
       b.rect(SHEET_LAYERS.elev, rect(u0, z - 200, u1, z + 1000));
     }
   }
-  b.line(SHEET_LAYERS.ground, { x: lo - 4000, y: -150 }, { x: hi + 4000, y: -150 });
-  drawLevelScale(b, bm, lo - 2600, hi + 1800, floors, top, tr, false);
+  b.line(SHEET_LAYERS.ground, { x: outer[0] - 4000, y: -150 }, { x: outer[1] + 4000, y: -150 });
+  drawLevelScale(b, bm, outer[0] - 2500, outer[1] + 1700, floors, top, tr, false);
+  const band = pickBreak(outer[0], outer[1], keep, 3600);
+  if (band) applyBreak(b, band, -1500, zRoof + Math.max(rg.rise, 3000) + 1200);
 }
+
 
 // ─── roof plan ──────────────────────────────────────────────────────────────
 
@@ -380,8 +621,16 @@ function drawRoof(b: Builder, bm: BuildingModel, tr: boolean) {
   const R = SHEET_LAYERS.roof, F = SHEET_LAYERS.roofFine;
   const rg = roofGeom(bm);
   if (rg.kind !== 'flat') return drawPitchedRoof(b, bm, rg, tr);
-  b.rect(R, rect(B.x0 - 125, B.y0 - 125, B.x1 + 125, B.y1 + 125));
-  b.rect(R, rect(B.x0 + 125, B.y0 + 125, B.x1 - 125, B.y1 - 125));
+  // terrace outline + parapet inner line from the footprint pieces (one ring for L / U / courtyard
+  // wings); single-storey halls get their own lower terrace
+  const pieces = levelFootprint(ref);
+  const groundM = bm.levels.find((l) => l.floors.includes(0))?.model;
+  const overlaps = (r: Rect, q: Rect) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0;
+  const lowRoofs = groundM && groundM !== ref ? levelFootprint(groundM).filter((r) => !pieces.some((q) => overlaps(r, q))) : [];
+  for (const group of [pieces, ...lowRoofs.map((r) => [r])]) {
+    for (const sg of wallOutline(parapetRing(group, 250), []).segments) b.line(R, sg.a, sg.b);
+  }
+  for (const r of lowRoofs) b.text(ARCH_LAYERS.area, { x: (r.x0 + r.x1) / 2, y: r.y1 - 1400 }, `${tr ? 'ALT TERAS ÇATI' : 'LOWER FLAT ROOF'} ${levelText(bm.storeyMm)}`, 220, 'center', true);
   // core overruns (stair towers, lift machine rooms) with their own small roofs
   const cores = ref.rooms.filter((r) => r.kind === 'stair' || r.kind === 'fireStair' || r.kind === 'lift');
   const boxes: Rect[] = [];
@@ -402,18 +651,23 @@ function drawRoof(b: Builder, bm: BuildingModel, tr: boolean) {
     b.text(ARCH_LAYERS.area, { x: (v.x0 + v.x1) / 2, y: v.y0 - 450 }, tr ? 'ÇATI AYDINLATMASI (ATRİUM)' : 'ROOFLIGHT (ATRIUM)', 200, 'center', true);
   }
   for (const s of ref.shafts) b.rect(R, s.rect);
-  // drains every ≤ 15 m along both long parapets, falls of 2 % from the ridge on the centre line
-  const W = B.x1 - B.x0, D = B.y1 - B.y0;
+  // drains every ≤ 15 m along both long parapets of each piece, falls of 2 % from the ridge on its centre line
+  const allPieces = [...pieces, ...lowRoofs];
+  for (const P of allPieces) {
+  const Bp = rect(P.x0 + 125, P.y0 + 125, P.x1 - 125, P.y1 - 125);
+  const others = allPieces.filter((q) => q !== P);
+  const W = Bp.x1 - Bp.x0, D = Bp.y1 - Bp.y0;
   const along = W >= D;
   const len = along ? W : D;
   const n = Math.max(2, Math.ceil(len / 15000) + 1);
   for (let i = 0; i < n; i++) {
-    const t = (along ? B.x0 : B.y0) + 1000 + ((len - 2000) * i) / (n - 1);
+    const t = (along ? Bp.x0 : Bp.y0) + 1000 + ((len - 2000) * i) / (n - 1);
     for (const edge of [0, 1]) {
-      const p = along ? { x: t, y: edge ? B.y1 - 500 : B.y0 + 500 } : { x: edge ? B.x1 - 500 : B.x0 + 500, y: t };
+      const p = along ? { x: t, y: edge ? Bp.y1 - 500 : Bp.y0 + 500 } : { x: edge ? Bp.x1 - 500 : Bp.x0 + 500, y: t };
+      if (others.some((q) => p.x > q.x0 && p.x < q.x1 && p.y > q.y0 && p.y < q.y1)) continue;
       b.circle(F, p, 120);
       b.text(F, { x: p.x + 220, y: p.y - 60 }, tr ? 'YS' : 'RWP', 120, 'left', true);
-      const mid = along ? { x: t, y: (B.y0 + B.y1) / 2 } : { x: (B.x0 + B.x1) / 2, y: t };
+      const mid = along ? { x: t, y: (Bp.y0 + Bp.y1) / 2 } : { x: (Bp.x0 + Bp.x1) / 2, y: t };
       const q = { x: (mid.x + p.x) / 2, y: (mid.y + p.y) / 2 };
       const a0 = { x: mid.x + (q.x - mid.x) * 0.3, y: mid.y + (q.y - mid.y) * 0.3 };
       b.line(F, a0, q);
@@ -422,16 +676,17 @@ function drawRoof(b: Builder, bm: BuildingModel, tr: boolean) {
       if (i % 2 === 0) b.text(F, { x: q.x + 200, y: q.y + 100 }, '%2', 140, 'left');
     }
   }
-  if (along) b.line(F, { x: B.x0 + 125, y: (B.y0 + B.y1) / 2 }, { x: B.x1 - 125, y: (B.y0 + B.y1) / 2 });
-  else b.line(F, { x: (B.x0 + B.x1) / 2, y: B.y0 + 125 }, { x: (B.x0 + B.x1) / 2, y: B.y1 - 125 });
+  if (along) b.line(F, { x: Bp.x0 + 125, y: (Bp.y0 + Bp.y1) / 2 }, { x: Bp.x1 - 125, y: (Bp.y0 + Bp.y1) / 2 });
+  else b.line(F, { x: (Bp.x0 + Bp.x1) / 2, y: Bp.y0 + 125 }, { x: (Bp.x0 + Bp.x1) / 2, y: Bp.y1 - 125 });
+  }
   b.text(ARCH_LAYERS.area, { x: (B.x0 + B.x1) / 2, y: B.y0 + 1200 }, tr ? 'TERAS ÇATI — su yalıtımı + ısı yalıtımı, eğim %2' : 'FLAT ROOF — waterproofing + insulation, 2 % falls', 220, 'center', true);
   // grid + overall dims
   for (const ax of ref.grid.x) b.line(ARCH_LAYERS.grid, { x: ax.value, y: B.y0 - 2500 }, { x: ax.value, y: B.y1 + 1500 });
   for (const ax of ref.grid.y) b.line(ARCH_LAYERS.grid, { x: B.x0 - 2500, y: ax.value }, { x: B.x1 + 1500, y: ax.value });
   for (const ax of ref.grid.x) { b.circle(ARCH_LAYERS.gridTag, { x: ax.value, y: B.y0 - 2950 }, 450); b.text(ARCH_LAYERS.gridTag, { x: ax.value, y: B.y0 - 3100 }, ax.label, 400, 'center', true); }
   for (const ax of ref.grid.y) { b.circle(ARCH_LAYERS.gridTag, { x: B.x0 - 2950, y: ax.value }, 450); b.text(ARCH_LAYERS.gridTag, { x: B.x0 - 2950, y: ax.value - 150 }, ax.label, 400, 'center', true); }
-  b.dim({ x: B.x0, y: B.y1 }, { x: B.x1, y: B.y1 }, 1200, W);
-  b.dim({ x: B.x1, y: B.y0 }, { x: B.x1, y: B.y1 }, -1200, D);
+  b.dim({ x: B.x0, y: B.y1 }, { x: B.x1, y: B.y1 }, 1200, B.x1 - B.x0);
+  b.dim({ x: B.x1, y: B.y0 }, { x: B.x1, y: B.y1 }, -1200, B.y1 - B.y0);
 }
 
 function roofGrid(b: Builder, ref: PlanModel, off: number) {
@@ -643,9 +898,9 @@ export function drawBuildingSet(bm: BuildingModel, opts: SheetSetOptions = {}): 
   const cuts = sectionCuts(bm);
   const sheets: SheetInfo[] = [];
   const entities: CadEntity[] = [];
-  const GAP = 9000;
+  const GAP = 6000;
   let rowY = 0; // top of the current row
-  let row: Array<{ ents: CadEntity[]; box: Rect; info: Omit<SheetInfo, 'box'> }> = [];
+  let row: Array<{ ents: CadEntity[]; box: Rect; content: Rect; info: Omit<SheetInfo, 'box' | 'content'> }> = [];
   const flush = () => {
     if (!row.length) return;
     const h = Math.max(...row.map((s) => s.box.y1 - s.box.y0));
@@ -654,7 +909,7 @@ export function drawBuildingSet(bm: BuildingModel, opts: SheetSetOptions = {}): 
       const dx = x - s.box.x0, dy = rowY - s.box.y1;
       translate(s.ents, dx, dy);
       entities.push(...s.ents);
-      sheets.push({ ...s.info, box: rect(s.box.x0 + dx, s.box.y0 + dy, s.box.x1 + dx, s.box.y1 + dy) });
+      sheets.push({ ...s.info, box: rect(s.box.x0 + dx, s.box.y0 + dy, s.box.x1 + dx, s.box.y1 + dy), content: rect(s.content.x0 + dx, s.content.y0 + dy, s.content.x1 + dx, s.content.y1 + dy) });
       x += s.box.x1 - s.box.x0 + GAP;
     }
     rowY -= h + GAP * 1.5;
@@ -669,8 +924,28 @@ export function drawBuildingSet(bm: BuildingModel, opts: SheetSetOptions = {}): 
       b.line(ARCH_LAYERS.ttlb, { x: (e.x0 + e.x1) / 2 - 4000, y: e.y0 - 1400 }, { x: (e.x0 + e.x1) / 2 + 4000, y: e.y0 - 1400 });
     }
     const e = extents(b.out);
-    const box = box0 ? bbox([box0, e]) : e;
-    row.push({ ents: b.out, box, info: { key, kind, title } });
+    const content = box0 ? bbox([box0, e]) : e;
+    // scale + paper for this sheet, then the frame (paper × scale) centred on the content
+    const sc = sheetScale(content.x1 - content.x0, content.y1 - content.y0);
+    if (sc.scale !== 100) {
+      for (const ent of b.out) {
+        const g = ent.geometry as { type: string; content?: string };
+        if (g.type === 'TEXT' && ent.layerId === ARCH_LAYERS.ttlb.id && g.content) g.content = g.content.replace(/1:100/g, `1:${sc.scale}`);
+      }
+    }
+    const fw = sc.paperMm.w * sc.scale, fh = sc.paperMm.h * sc.scale;
+    // the usable area is offset 5 mm to the right by the 20 mm filing margin
+    const cx = (content.x0 + content.x1) / 2 - 5 * sc.scale, cy = (content.y0 + content.y1) / 2;
+    const box = rect(cx - fw / 2, cy - fh / 2, cx + fw / 2, cy + fh / 2);
+    const meta: SheetFrameMeta = { key, name: title === 'title' ? (tr ? 'PAFTA LİSTESİ' : 'SHEET LIST') : title, kind, scale: sc.scale, paper: sc.paper, paperMm: sc.paperMm };
+    b.rect(SHEET_LAYERS.frame, box);
+    const frame = b.out[b.out.length - 1];
+    frame.id = `${prefix}-${key}-frame`;
+    frame.sheet = meta;
+    // inner border (ISO 5457 margins) + scale / paper note in the lower right corner
+    b.rect(SHEET_LAYERS.frame, rect(box.x0 + 20 * sc.scale, box.y0 + 10 * sc.scale, box.x1 - 10 * sc.scale, box.y1 - 10 * sc.scale));
+    b.text(SHEET_LAYERS.frame, { x: box.x1 - 14 * sc.scale, y: box.y0 + 14 * sc.scale }, `${meta.name} · 1:${sc.scale} · ${sc.paper}`, 3.5 * sc.scale, 'right', true);
+    row.push({ ents: b.out, box, content, info: { key, kind, title, scale: sc.scale, paper: sc.paper } });
   };
 
   // row 1: plans (+ roof)
@@ -683,7 +958,7 @@ export function drawBuildingSet(bm: BuildingModel, opts: SheetSetOptions = {}): 
         : tr ? l.title.tr : l.title.en;
       add(`${l.key}-${fl[0]}`, 'plan', title, (b) => drawLevelSheet(b, l.model, {
         lang, title, floors: fl, floorNames: fl.map((f) => floorName(f, tr)), flatFloorNo: Math.max(1, fl[0]), storeyMm: bm.storeyMm,
-        sections: [{ label: cuts[0].label, axis: 'h', at: cuts[0].at }, { label: cuts[1].label, axis: 'v', at: cuts[1].at }],
+        sections: [{ label: cuts[0].label, axis: cuts[0].axis, at: cuts[0].at }, { label: cuts[1].label, axis: cuts[1].axis, at: cuts[1].at }],
         checks: bm.checks.filter((c) => c.status === 'fail' && c.at && c.level === l.title.tr),
       }), false);
     }
@@ -692,8 +967,8 @@ export function drawBuildingSet(bm: BuildingModel, opts: SheetSetOptions = {}): 
   add('site', 'site', tr ? 'VAZİYET PLANI' : 'SITE PLAN', (b) => drawSite(b, bm, tr));
   flush();
   // row 2: sections
-  add('sec-a', 'section', tr ? 'KESİT A-A' : 'SECTION A-A', (b) => drawSection(b, bm, cuts[0], tr));
-  add('sec-b', 'section', tr ? 'KESİT B-B' : 'SECTION B-B', (b) => drawSection(b, bm, cuts[1], tr));
+  add('sec-a', 'section', tr ? 'KESİT A-A (ENKESİT)' : 'SECTION A-A (CROSS)', (b) => drawSection(b, bm, cuts[0], tr));
+  add('sec-b', 'section', tr ? 'KESİT B-B (BOYKESİT)' : 'SECTION B-B (LONG)', (b) => drawSection(b, bm, cuts[1], tr));
   flush();
   // row 3: elevations
   const front = p.envelope?.front;
@@ -716,7 +991,7 @@ export function drawBuildingSet(bm: BuildingModel, opts: SheetSetOptions = {}): 
   const list = new Builder(`${prefix}-list`);
   const tb = sheets.find((s) => s.key === 'set-title');
   if (tb) {
-    sheets.filter((s) => s.key !== 'set-title').forEach((s, i) => list.text(SHEET_LAYERS.sched, { x: tb.box.x0, y: tb.box.y0 - 700 - i * 420 }, `${String(i + 1).padStart(2, '0')}  ${s.title}`, 200, 'left'));
+    sheets.filter((s) => s.key !== 'set-title').forEach((s, i) => list.text(SHEET_LAYERS.sched, { x: tb.content.x0, y: tb.content.y0 - 700 - i * 420 }, `${String(i + 1).padStart(2, '0')}  ${s.title}`, 200, 'left'));
     entities.push(...list.out);
   }
   return { entities, sheets: sheets.filter((s) => s.key !== 'set-title'), cuts };

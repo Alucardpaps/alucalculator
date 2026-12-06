@@ -25,7 +25,7 @@
  */
 
 import type { BuildingModel } from './building';
-import { bbox, coverGrid, gridRects, rect, type Rect } from './geometry';
+import { bbox, coverGrid, gridRects, parapetRing, rect, type Rect } from './geometry';
 import type { PlanModel, PlanOpening } from './model';
 import { OPENING_HEIGHTS, STRUCT } from './rules';
 import { roofGeom, EAVE_MM } from './sheets';
@@ -170,14 +170,7 @@ function slabBoxes(m: PlanModel, slabMm: number, openWells: boolean, pieces: Rec
  * union (union minus its erosion by t), so no parapet runs between two wings that touch or
  * overlap. `keepOut`: areas left free (core overruns, the wall of a taller block).
  */
-export function parapetRing(pieces: Rect[], t: number, keepOut: Rect[] = []): Rect[] {
-  if (!pieces.length) return [];
-  const B = bbox(pieces);
-  const big = rect(B.x0 - 2 * t, B.y0 - 2 * t, B.x1 + 2 * t, B.y1 + 2 * t);
-  const outside = gridRects(coverGrid([big], pieces)).map((r) => rect(r.x0 - t, r.y0 - t, r.x1 + t, r.y1 + t));
-  const eroded = gridRects(coverGrid([big], outside));
-  return gridRects(coverGrid(pieces, [...eroded, ...keepOut]));
-}
+export { parapetRing } from './geometry';
 
 /** Balcony slabs (at floor level) and 1.0 m railings on their free edges. */
 function balconyBoxes(m: PlanModel, slabMm: number): Box3[] {

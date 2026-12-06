@@ -34,6 +34,27 @@ describe('wing composer — the user’s U-shaped school', () => {
     for (const r of ground.rooms) expect(overlapArea(r.rect, lay.courtyard!), r.id).toBe(0);
   });
 
+  it('sheets: cross section through a stair of the main wing, long section with break lines, framed sheets at 1:100 / 1:200', () => {
+    const set = drawBuildingSet(bm, { idPrefix: 'u5' });
+    const [a, b] = set.cuts;
+    // main wing (base of the U) is long in x: A-A cuts across it (x = const), B-B along it
+    expect(a.axis).toBe('v');
+    expect(b.axis).toBe('h');
+    const top = bm.levels[bm.levels.length - 1].model;
+    expect(top.stairs.some((s) => a.at > s.clear.x0 && a.at < s.clear.x1)).toBe(true);
+    // the long section and the long south elevation are broken (A-A may only break across the open yard)
+    const brk = (key: string) => set.entities.filter((e) => e.id.startsWith(`u5-${key}-`) && e.layerId === 'layer-arch-sect-break').length;
+    expect(brk('sec-b')).toBe(2);
+    expect(brk('elev-y0')).toBe(2);
+    // every sheet framed, scale written in its caption
+    for (const sh of set.sheets) {
+      const fr = set.entities.find((e) => e.id === `u5-${sh.key}-frame`)!;
+      expect(fr.sheet).toMatchObject({ key: sh.key, scale: sh.scale, paper: sh.paper });
+      expect([100, 200]).toContain(sh.scale);
+    }
+    expect(set.entities.length).toBeLessThan(9000);
+  });
+
   it('chooses the floors itself and says so', () => {
     expect(bm.program.floors).toBeGreaterThan(1);
     expect(bm.assumptions.some((a) => /U planlı/.test(a.tr) && /kat/.test(a.tr))).toBe(true);
