@@ -405,6 +405,10 @@ export function AluCAD({
   const [showImportMenu, setShowImportMenu] = useState(false);
   const [showPolarMenu, setShowPolarMenu] = useState(false);
   const [showAiCadModal, setShowAiCadModal] = useState(false);
+  // deep link from the solvers directory: /cad-editor?ai=arch opens the AI drafter (building / site planner)
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('ai')) setShowAiCadModal(true);
+  }, []);
   const [aegisHandover, setAegisHandover] = useState<{ prompt: string; key: number } | null>(null);
   useAegisCadHost('2d', (prompt) => {
     setAegisHandover({ prompt, key: Date.now() });

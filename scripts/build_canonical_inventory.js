@@ -176,6 +176,30 @@ const RAW_CANONICAL_TOOLS = [
     keywords: ['2d', 'dxf', 'autocad', 'dwg', 'drafting', 'cizim']
   },
   {
+    id: 'arch-planner',
+    route: '/cad-editor?ai=arch',
+    titleEn: 'AI Architectural & Site Planner',
+    titleTr: 'AI Mimari Proje & Vaziyet Planı',
+    pillar: 'cad_design',
+    badge: 'AI',
+    iconName: 'Building2',
+    engineType: 'cad_2d',
+    standards: ['Planlı Alanlar İmar Yönetmeliği (TAKS/KAKS)', 'Binaların Yangından Korunması Yönetmeliği', 'ISO 128 / ISO 5457 sheets'],
+    keywords: ['mimari', 'kat plani', 'floor plan', 'site plan', 'vaziyet', 'apartman', 'okul', 'arsa', 'imar', 'taks', 'kaks', 'a1 rulo', '3d bina']
+  },
+  {
+    id: 'diagram-studio',
+    route: '/diagram-studio',
+    titleEn: 'Engineering Diagram Studio (AI)',
+    titleTr: 'Mühendislik Diyagram Stüdyosu (AI)',
+    pillar: 'cad_design',
+    badge: 'AI',
+    iconName: 'Workflow',
+    engineType: 'cad_2d',
+    standards: ['ISO 10628 P&ID', 'ISO 1219', 'IEC 60617 / IEC 60364-5-52', 'IEC 61025 / IEC 60812', 'ISO 5807'],
+    keywords: ['diagram', 'p&id', 'hidrolik', 'tek hat', 'single line', 'hvac', 'fmea', 'fault tree', 'cpm', 'flowchart', 'akis', 'elektrik', 'akilli ev']
+  },
+  {
     id: 'sketch-pad',
     route: '/sketch-pad',
     titleEn: 'Technical Sketch Pad & Whiteboard',
