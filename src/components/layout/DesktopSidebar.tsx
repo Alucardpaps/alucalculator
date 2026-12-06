@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   Box,
+  Building2,
+  Network,
   Pencil,
   Cog,
   CircleDot,
@@ -80,6 +82,8 @@ export const ALL_NAV_GROUPS: {
     items: [
       { id: 'design-studio', href: '/design-studio', labelEn: '3D Design Studio & Assembly (V2)', labelTr: '3D Tasarım & Montaj Stüdyosu (V2)', icon: Boxes, color: '#00e5ff', badge: '3D', keywords: ['3d', 'stl', 'parametric', 'configurator', 'preview', 'solid', 'assembly', 'cad'] },
       { id: 'cad-editor', href: '/cad-editor', labelEn: '2D AluCAD Drafting', labelTr: '2D AluCAD Çizim', icon: Pencil, color: '#a855f7', badge: '2D', keywords: ['2d', 'dxf', 'autocad', 'dwg', 'cizim', 'paper'] },
+      { id: 'arch-planner', href: '/cad-editor?ai=arch', labelEn: 'AI Architectural & Site Planner', labelTr: 'AI Mimari Proje & Vaziyet Planı', icon: Building2, color: '#a855f7', badge: 'AI', keywords: ['mimari', 'kat plani', 'floor plan', 'site plan', 'vaziyet', 'apartman', 'okul', 'arsa', 'imar', 'taks', 'kaks', 'bina', 'building'] },
+      { id: 'diagram-studio', href: '/diagram-studio', labelEn: 'Engineering Diagram Studio (AI)', labelTr: 'Mühendislik Diyagram Stüdyosu (AI)', icon: Network, color: '#06b6d4', badge: 'AI', keywords: ['diagram', 'p&id', 'pid', 'hidrolik', 'tek hat', 'single line', 'hvac', 'fmea', 'fault tree', 'cpm', 'flowchart', 'akis', 'elektrik', 'tesisat', 'akilli ev', 'smart home'] },
       { id: 'sketch-pad', href: '/sketch-pad', labelEn: 'Technical Sketch Pad', labelTr: 'Mühendislik Şema Tahtası', icon: PenTool, color: '#ec4899', badge: 'PAD', keywords: ['sketch', 'pad', 'sema', 'cizim', 'whiteboard', 'excalidraw', 'drawing', 'diagram'] },
       { id: 'fea-studio', href: '/fea', labelEn: 'Solid FEA — structural, thermal, flow', labelTr: 'Katı FEA — yapısal, ısıl, akış', icon: Activity, color: '#ef4444', badge: 'FEA', keywords: ['fea', 'stress', 'linear', 'static', 'simulation', 'gerilme', 'von mises', 'thermal', 'heat', 'ısı', 'flow', 'akış', 'assembly', 'montaj', 'beam', 'bracket', 'plate'] },
       { id: 'flow', href: '/flow', labelEn: 'Engineering Flow Engine', labelTr: 'Görsel Mühendislik Akış Motoru', icon: Workflow, color: '#06b6d4', badge: 'FLOW', keywords: ['flow', 'node-red', 'nx', 'graph', 'pipeline', 'workflow', 'akis'] },

@@ -36,7 +36,15 @@ export interface TitleBlockData {
 }
 
 /** Cut sheets (DIN EN ISO 5457) and roll media for large-format plotters. */
-export type PdfPaperSize = 'A4' | 'A3' | 'A2' | 'A1' | 'A0' | 'Letter' | 'ROLL_A1' | 'ROLL_A0' | 'ROLL_914';
+export type PdfPaperSize = 'A4' | 'A3' | 'A2' | 'A1' | 'A0' | 'Letter' | 'ROLL_A1' | 'ROLL_A0' | 'ROLL_914' | 'SHEETS';
+
+/** A drawing-sheet frame found in the model (see SheetFrameMeta): printed as one page at its own scale. */
+export interface PlotSheetFrame {
+    win: { minX: number; minY: number; maxX: number; maxY: number };
+    paperMm: { w: number; h: number };
+    scale: number;
+    name: string;
+}
 
 export interface PdfPlotOptions {
     worldBounds?: { minX: number; minY: number; maxX: number; maxY: number };
@@ -51,6 +59,8 @@ export interface PdfPlotOptions {
     displayUnits?: string;
     /** upper bound on generated pages when a fixed scale has to be tiled (default 64) */
     maxPages?: number;
+    /** sheet frames for paperSize 'SHEETS' (generatePDF fills this from entities carrying `sheet`) */
+    frames?: PlotSheetFrame[];
 }
 
 const PAPER_SIZES_PT: Record<string, [number, number]> = {
@@ -102,6 +112,10 @@ export interface PlotPlan {
     /** true when more than one page is needed or roll media is used */
     tiled: boolean;
     roll: boolean;
+    /** one page per sheet frame — the frame is the border, no extra frame/title block is drawn */
+    sheets?: boolean;
+    /** per-tile scale label (sheet mode: each frame has its own scale) */
+    tileScale?: string[];
 }
 
 function parseScale(s: string | undefined): number | null {
@@ -138,6 +152,24 @@ export function planPlot(world: WorldBox, options: PdfPlotOptions = {}): PlotPla
     const worldW = Math.max(10, world.maxX - world.minX);
     const worldH = Math.max(10, world.maxY - world.minY);
     const requested = parseScale(options.scale);
+
+    if (paperKey === 'SHEETS') {
+        const frames = options.frames ?? [];
+        if (frames.length === 0) throw new Error('The drawing has no sheet frames — choose a paper size instead.');
+        if (frames.length > maxPages * 4) throw new Error(`Drawing has ${frames.length} sheet frames — too many for one PDF.`);
+        const tiles: PlotTile[] = frames.map((f, i) => {
+            const pageW = f.paperMm.w * MM_TO_PT, pageH = f.paperMm.h * MM_TO_PT;
+            const page = { x: 0, y: 0, width: pageW, height: pageH };
+            // keep the frame's aspect: fit its window onto the page at exactly 1:scale when it matches
+            const kk = Math.min(pageW / Math.max(1e-9, f.win.maxX - f.win.minX), pageH / Math.max(1e-9, f.win.maxY - f.win.minY));
+            const w = (f.win.maxX - f.win.minX) * kk, h = (f.win.maxY - f.win.minY) * kk;
+            const draw = { x: (pageW - w) / 2, y: (pageH - h) / 2, width: w, height: h };
+            return { pageW, pageH, plot: page, draw, win: f.win, row: 0, col: i, rows: 1, cols: frames.length, tb: { x: 0, y: 0, width: 0, height: 0 } };
+        });
+        // k differs per sheet; planPlot reports the first, generatePDF recomputes per tile
+        const k0 = tiles[0].draw.width / (frames[0].win.maxX - frames[0].win.minX);
+        return { tiles, k: k0, scaleLabel: `1:${frames[0].scale}`, tiled: true, roll: false, sheets: true, tileScale: frames.map((f) => `1:${f.scale}`) };
+    }
 
     const rollMm = ROLL_WIDTH_MM[paperKey];
     if (rollMm) {
@@ -262,8 +294,16 @@ export async function generatePDF(
         minX = 0; maxX = 100; minY = 0; maxY = 100;
     }
 
-    const plan = planPlot({ minX, minY, maxX, maxY }, options);
-    const k = plan.k;
+    let frames = options.frames;
+    if (options.paperSize === 'SHEETS' && !frames) {
+        frames = [];
+        for (const { e, bb } of plotted) {
+            const s = e.sheet;
+            if (!s || !bb || !s.paperMm || !(s.scale > 0)) continue;
+            frames.push({ win: bb, paperMm: s.paperMm, scale: s.scale, name: s.name });
+        }
+    }
+    const plan = planPlot({ minX, minY, maxX, maxY }, { ...options, frames });
     const total = plan.tiles.length;
     const contourColor = colorMode === 'COLOR' ? rgb(0.2, 0.4, 0.8) : rgb(0, 0, 0);
     const thinColor = colorMode === 'COLOR' ? rgb(0.4, 0.4, 0.4) : rgb(0.1, 0.1, 0.1);
@@ -274,10 +314,11 @@ export async function generatePDF(
     plan.tiles.forEach((t, idx) => {
         const page = pdfDoc.addPage([t.pageW, t.pageH]);
         const { plot } = t;
+        const k = plan.sheets ? t.draw.width / (t.win.maxX - t.win.minX) : plan.k;
         const toPdf = (p: Point): Point => ({ x: t.draw.x + (p.x - t.win.minX) * k, y: t.draw.y + (p.y - t.win.minY) * k });
 
         // ── sheet border & grid zones (DIN EN ISO 5457) ──
-        if (showBorder) {
+        if (showBorder && !plan.sheets) {
             page.drawRectangle({ x: 5 * MM_TO_PT, y: 5 * MM_TO_PT, width: t.pageW - 10 * MM_TO_PT, height: t.pageH - 10 * MM_TO_PT, borderColor: rgb(0.7, 0.7, 0.7), borderWidth: 0.3 });
             page.drawRectangle({ x: plot.x, y: plot.y, width: plot.width, height: plot.height, borderColor: rgb(0, 0, 0), borderWidth: 1.5 });
             // zones of roughly 50 mm (A-sizes use 6×4 on the original layout; long rolls get more columns)
@@ -312,7 +353,7 @@ export async function generatePDF(
         if (plan.tiled) page.pushOperators(popGraphicsState());
 
         // ── match marks between tiles / roll segments ──
-        if (total > 1) {
+        if (total > 1 && !plan.sheets) {
             const dash = [6, 3];
             const ovPt = TILE_OVERLAP_MM * MM_TO_PT;
             const sheetNo = (r: number, c: number) => r * t.cols + c + 1;
@@ -341,7 +382,7 @@ export async function generatePDF(
         if (plan.tiled && showTB) drawScaleBar(page, k, t.tb.x, t.tb.y + t.tb.height + 8 * MM_TO_PT, font, boldFont);
 
         // ── ISO 7200 title block ──
-        if (showTB) {
+        if (showTB && !plan.sheets) {
             const d = options.titleBlockData || {};
             const sheet = total > 1 ? `${idx + 1} / ${total}` : d.sheet || '1 / 1';
             drawTitleBlock(page, t.tb, d, d.scale || plan.scaleLabel, sheet, font, boldFont);

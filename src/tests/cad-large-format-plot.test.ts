@@ -98,6 +98,37 @@ describe('planPlot — cut sheets', () => {
     });
 });
 
+describe('sheet frames (architecture planner sets)', () => {
+    it('prints one page per frame on the frame paper at the frame scale', async () => {
+        const frame = (x0: number, scale: number, name: string): CadEntity => {
+            const w = 841 * scale, h = 594 * scale;
+            const e = createLineEntity({ x: x0, y: 0 }, { x: x0 + 1, y: 0 });
+            return {
+                ...e,
+                geometry: { type: 'POLYLINE', points: [{ x: x0, y: 0 }, { x: x0 + w, y: 0 }, { x: x0 + w, y: h }, { x: x0, y: h }], closed: true } as any,
+                sheet: { key: name, name, kind: 'plan', scale, paper: 'A1', paperMm: { w: 841, h: 594 } },
+            } as CadEntity;
+        };
+        const ents = [frame(0, 100, 'ZEMIN KAT'), frame(200000, 50, 'KESIT A-A'), ...longBuilding()];
+        const plan = planPlot(WORLD, { paperSize: 'SHEETS', frames: [
+            { win: { minX: 0, minY: 0, maxX: 84100, maxY: 59400 }, paperMm: { w: 841, h: 594 }, scale: 100, name: 'a' },
+        ] });
+        expect(plan.sheets).toBe(true);
+        // 1:100 → 1 world mm = 0.01 paper mm
+        expect(plan.k).toBeCloseTo(MM / 100, 6);
+        const doc = await PDFDocument.load(await generatePDF(ents, LAYERS, null, { paperSize: 'SHEETS' }));
+        expect(doc.getPageCount()).toBe(2);
+        for (const pg of doc.getPages()) {
+            expect(pg.getWidth() / MM).toBeCloseTo(841, 0);
+            expect(pg.getHeight() / MM).toBeCloseTo(594, 0);
+        }
+    });
+
+    it('asks for a paper size when the drawing has no frames', () => {
+        expect(() => planPlot(WORLD, { paperSize: 'SHEETS', frames: [] })).toThrow(/no sheet frames/);
+    });
+});
+
 describe('generatePDF / generateSVG on a 295 m plan', () => {
     it('writes a multi-segment roll PDF whose pages respect the PDF size limit', async () => {
         const bytes = await generatePDF(longBuilding(), LAYERS, null, { paperSize: 'ROLL_A1', scale: '1:50' });

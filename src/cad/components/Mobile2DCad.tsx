@@ -40,6 +40,7 @@ import { commandProcessor } from '../commands/CommandProcessor';
 import { generateDXF } from '../dxf/DxfGenerator';
 import { parseDXF } from '../dxf/DxfParser';
 import { generatePDF } from '../export/PdfGenerator';
+import { findArchSet } from '../archSets';
 import { generateSVG } from '../export/SvgGenerator';
 import { CadExportModal } from './CadExportModal';
 import { Aegis2DCadModal } from './Aegis2DCadModal';
@@ -249,9 +250,21 @@ export function Mobile2DCad({
   };
 
   // Transfer to 3D solid model
-  const handleTransferTo3D = () => {
+  const handleTransferTo3D = async () => {
     if (entities.length === 0) {
       showToast(t12(language, 'Empty sketch! Draw shape or insert template', 'Çizim boş! Önce şekil çizin veya şablon ekleyin'));
+      return;
+    }
+    // an AI building project goes over as per-level solids (walls, slabs, stairs, roof), like the desktop "SEND TO 3D"
+    const archSet = findArchSet(entities.map((e) => e.id));
+    if (archSet) {
+      try {
+        showToast(t12f(language, 'Opening {name} in 3D…', '{name} 3B olarak açılıyor…', { name: archSet.title }));
+        const { sendProgramTo3D } = await import('@/design-studio/archImport');
+        await sendProgramTo3D(archSet.program, { tr: language === 'tr', title: archSet.title });
+      } catch (err: any) {
+        showToast(String(err?.message || err));
+      }
       return;
     }
     const res = CrossModuleBridge.exportCadToDesignStudio(entities, 100);

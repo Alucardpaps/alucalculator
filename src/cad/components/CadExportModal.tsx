@@ -125,6 +125,9 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
         };
     }, [entities, layers, cadUnits]);
 
+    // sheet frames written by the architecture planner (one PDF page per sheet at its own scale)
+    const sheetFrameCount = useMemo(() => entities.filter((e) => e.sheet).length, [entities]);
+
     if (!isOpen) return null;
 
     // ─────────────────────────────────────────────────────────────
@@ -540,6 +543,9 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
                                             onChange={(e) => setPaperSize(e.target.value as any)}
                                             className="w-full px-2.5 py-1.5 rounded bg-[var(--bg-0)] border border-[var(--line)] text-[var(--ink)] focus:border-[var(--cyan)] focus:outline-none"
                                         >
+                                            {sheetFrameCount > 0 && (
+                                                <option value="SHEETS">{t12f(language, 'Drawing sheets ({n} frames, each at its own scale)', 'Çizimdeki paftalar ({n} çerçeve, her biri kendi ölçeğinde)', { n: sheetFrameCount })}</option>
+                                            )}
                                             <option value="A4">A4 (210 × 297 mm)</option>
                                             <option value="A3">A3 (297 × 420 mm)</option>
                                             <option value="A2">A2 (420 × 594 mm)</option>
@@ -586,7 +592,9 @@ export function CadExportModal({ isOpen, onClose, initialFormat = 'PDF' }: CadEx
                                 </div>
 
                                 <p className="text-[10px] leading-snug text-[var(--muted)]">
-                                    {paperSize.startsWith('ROLL')
+                                    {paperSize === 'SHEETS'
+                                        ? t12(language, 'One page per sheet frame, on the frame paper size (A3-A0) at the frame scale; the frame and its caption are the border.', 'Her pafta çerçevesi kendi kağıt boyunda (A3-A0) ve kendi ölçeğinde ayrı bir sayfa olur; çerçeve ve antet çizimdeki gibidir.')
+                                        : paperSize.startsWith('ROLL')
                                         ? t12(language, 'Roll plot: the sheet is as long as the drawing at the chosen scale (Fit picks the largest standard scale across the roll). Drawings longer than about 5 m are split into consecutive segments with match lines.', "Rulo çıktı: pafta boyu seçilen ölçekte çizim kadar uzar (Sığdır, rulo enine sığan en büyük standart ölçeği seçer). Yaklaşık 5 m'den uzun çizimler eşleşme çizgili ardışık parçalara bölünür.")
                                         : t12(language, 'A fixed scale that does not fit the sheet is tiled over several pages with 10 mm overlap and match lines.', 'Paftaya sığmayan sabit ölçek, 10 mm bindirmeli ve eşleşme çizgili birden çok sayfaya bölünür.')}
                                 </p>

@@ -1,6 +1,8 @@
 ID,Route,TitleEn,TitleTr,Pillar,EngineType,Badge,Standards
 "design-studio","/design-studio","Parametric Part Configurator (3D CAD)","Parametrik Parça Konfigüratörü (3D CAD)","cad_design","cad_3d","3D","WASM OpenCASCADE; STEP/STL ISO 10303"
 "cad-editor","/cad-editor","2D AluCAD Drafting & Constraints","2D AluCAD Çizim & Kısıt Çözücü","cad_design","cad_2d","2D","DXF R12/2000; PlaneGCS Solve"
+"arch-planner","/cad-editor?ai=arch","AI Architectural & Site Planner","AI Mimari Proje & Vaziyet Planı","cad_design","cad_2d","AI","Planlı Alanlar İmar Yönetmeliği (TAKS/KAKS); Binaların Yangından Korunması Yönetmeliği; ISO 128 / ISO 5457 sheets"
+"diagram-studio","/diagram-studio","Engineering Diagram Studio (AI)","Mühendislik Diyagram Stüdyosu (AI)","cad_design","cad_2d","AI","ISO 10628 P&ID; ISO 1219; IEC 60617 / IEC 60364-5-52; IEC 61025 / IEC 60812; ISO 5807"
 "sketch-pad","/sketch-pad","Technical Sketch Pad & Whiteboard","Mühendislik Şema Tahtası","cad_design","cad_2d","PAD","SVG Vector Export"
 "fea","/fea","FEA Linear Static Simulation","FEA Doğrusal Statik Simülasyon","cad_design","fea_sim","FEA","Von Mises Stress; Linear Elastic FEA"
 "flow","/flow","Engineering Flow Engine","Görsel Mühendislik Akış Motoru","cad_design","flow_graph","FLOW","Deterministic Computation Graph"

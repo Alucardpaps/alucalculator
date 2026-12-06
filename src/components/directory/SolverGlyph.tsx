@@ -60,6 +60,8 @@ const GLYPHS: Record<string, G> = {
   cube: () => <g>{p('M40 24 L60 14 L80 24 L80 48 L60 58 L40 48 Z')}{p('M40 24 L60 34 L80 24 M60 34 L60 58', S)}{p('M60 34 L74 41 M60 34 L46 41', A, 1)}{ci(60, 34, 2, A, 1, A)}</g>,
   cubeParam: () => <g>{p('M36 26 L56 16 L76 26 L76 48 L56 58 L36 48 Z')}{p('M36 26 L56 36 L76 26 M56 36 L56 58')}{ci(66, 42, 4, A)}{ln(84, 16, 84, 58, M, 1, '2 2')}{tx(96, 40, 'p₁', A, 8)}</g>,
   cad2d: () => <g>{rc(22, 18, 76, 40, S, 1.2)}{ci(46, 38, 9)}{p('M70 26 L88 26 L88 50 L70 50', S)}{ln(22, 64, 98, 64, M, 0.8)}{tx(60, 70, 'L', M, 6)}{ln(46, 38, 55, 38, A, 1)}{tx(50, 35, 'R', A, 6)}</g>,
+  floorplan: () => <g>{rc(18, 12, 84, 50, S, 2, F)}{ln(58, 12, 58, 40, S, 2)}{ln(18, 40, 46, 40, S, 2)}{ln(70, 40, 102, 40, S, 2)}{p('M46 40 A12 12 0 0 0 58 52', A, 1)}{ln(58, 52, 58, 62, S, 2)}{rc(64, 18, 30, 16, A, 1, 'none', 1)}{tx(38, 30, 'm²', M, 7)}</g>,
+  pid: () => <g>{ln(10, 38, 44, 38, S, 1.4)}{p('M44 30 L60 46 L60 30 L44 46 Z', A, 1.3, F)}{ln(60, 38, 76, 38, S, 1.4)}{ci(88, 38, 12, S, 1.4, F)}{p('M82 31 L96 38 L82 45', A, 1.2)}{ln(88, 26, 88, 14, M, 1)}{ci(88, 11, 4, M, 1)}{tx(30, 30, 'Δp', M, 7)}</g>,
   sketch: () => <g>{p('M18 50 C30 20, 50 60, 62 30 S90 20, 102 44', A, 1.6)}{ci(18, 50, 2, S, 1, S)}{ci(62, 30, 2, S, 1, S)}{ci(102, 44, 2, S, 1, S)}{p('M80 58 L96 42 L100 46 L84 62 Z', S, 1.2)}</g>,
   fea: () => {
     const cells: React.ReactNode[] = [];
@@ -165,7 +167,7 @@ const GLYPHS: Record<string, G> = {
 
 /** tool id → glyph key; anything unknown falls back to its pillar glyph */
 const BY_ID: Record<string, string> = {
-  'design-studio': 'cube', 'parametric-cad': 'cubeParam', 'cad-editor': 'cad2d', 'sketch-pad': 'sketch', fea: 'fea', flow: 'flow',
+  'design-studio': 'cube', 'parametric-cad': 'cubeParam', 'cad-editor': 'cad2d', 'arch-planner': 'floorplan', 'diagram-studio': 'pid', 'sketch-pad': 'sketch', fea: 'fea', flow: 'flow',
   'nesting-2d': 'nesting', 'cutting-optimizer': 'cutbar',
   'bolt-torque': 'bolt', 'thread-stripping-area': 'thread', 'keyway-connection': 'keyway', 'press-fit': 'pressfit', 'o-ring': 'oring',
   bearings: 'bearing', gears: 'gear', 'planetary-gearbox': 'planetary', 'gearbox-design': 'gearbox', shafts: 'shaft',
