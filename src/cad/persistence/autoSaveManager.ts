@@ -6,6 +6,7 @@
  */
 
 import { useCadStore } from '../store/cadStore';
+import { archSetsFor, restoreArchSets } from '../archSets';
 import { useDesignStore } from '@/design-studio/designStore';
 import { AluCadProjectFile, AutoSaveState, AutoSaveStatus } from './types';
 import { saveAutoSaveToIndexedDb, loadAutoSaveFromIndexedDb, clearAutoSaveFromIndexedDb } from './cadIndexedDb';
@@ -123,6 +124,7 @@ class AutoSaveManager {
                     height: cad.viewport?.height,
                 },
                 activeLayerId: cad.activeLayerId,
+                archSets: archSetsFor((cad.entities || []).map((e) => e.id)),
             },
             design3d: (designParts.length > 0 || designSubAssemblies.length > 0) ? {
                 parts: designParts,
@@ -281,7 +283,7 @@ class AutoSaveManager {
     /**
      * Checks if a previous unrecovered auto-save session exists in IndexedDB
      */
-    public async checkForRecoverySession(): Promise<{
+    public async checkForRecoverySession(opts: { include2d?: boolean } = {}): Promise<{
         hasSession: boolean;
         timestamp?: number;
         entityCount?: number;
@@ -297,8 +299,11 @@ class AutoSaveManager {
                 designPartCount = useDesignStore.getState().parts?.length || 0;
             } catch {}
 
-            const currentCount = (cad.entities?.length || 0) + designPartCount;
-            const savedCadCount = record.project.cad2d?.entities?.length || 0;
+            // pages without the 2D editor compare the 3D parts only (the 2D drawing is restored
+            // automatically when the 2D editor opens)
+            const with2d = opts.include2d !== false;
+            const currentCount = (with2d ? cad.entities?.length || 0 : 0) + designPartCount;
+            const savedCadCount = with2d ? record.project.cad2d?.entities?.length || 0 : 0;
             const saved3dCount = record.project.design3d?.parts?.length || 0;
             const totalSaved = savedCadCount + saved3dCount;
 
@@ -320,7 +325,7 @@ class AutoSaveManager {
     /**
      * Restores an AluCadProjectFile into cadStore and designStore
      */
-    public loadProjectIntoCad(project: AluCadProjectFile) {
+    public loadProjectIntoCad(project: AluCadProjectFile, opts: { only2d?: boolean } = {}) {
         if (!project) return;
 
         // Restore 2D CAD entities if present
@@ -337,6 +342,7 @@ class AutoSaveManager {
             if (project.cad2d.entities && project.cad2d.entities.length > 0) {
                 cad.addEntities(project.cad2d.entities);
             }
+            restoreArchSets(project.cad2d.archSets);
             if (project.cad2d.constraints && project.cad2d.constraints.length > 0) {
                 useCadStore.setState({ constraints: project.cad2d.constraints });
             }
@@ -353,7 +359,7 @@ class AutoSaveManager {
         }
 
         // Restore 3D Design Studio parts & sub-assemblies if present
-        if (project.design3d && (Array.isArray(project.design3d.parts) || Array.isArray(project.design3d.subAssemblies))) {
+        if (!opts.only2d && project.design3d && (Array.isArray(project.design3d.parts) || Array.isArray(project.design3d.subAssemblies))) {
             try {
                 useDesignStore.setState({
                     parts: project.design3d.parts || [],
@@ -368,6 +374,36 @@ class AutoSaveManager {
                 // Ignore if 3D store is not mounted
             }
         }
+    }
+
+    /**
+     * On page load: an empty 2D editor gets the last auto-saved 2D drawing (and its building
+     * programmes) back without asking. The 3D studio persists itself. Returns what was restored.
+     */
+    public async autoRestore2D(): Promise<{ count: number; timestamp: number } | null> {
+        try {
+            if ((useCadStore.getState().entities?.length || 0) > 0) return null;
+            const record = await loadAutoSaveFromIndexedDb();
+            const n = record?.project?.cad2d?.entities?.length || 0;
+            if (!record || !n) return null;
+            // the user may have started drawing while IndexedDB was read
+            if ((useCadStore.getState().entities?.length || 0) > 0) return null;
+            this.loadProjectIntoCad(record.project, { only2d: true });
+            // restoring is not an edit: nothing new to save
+            this.state.hasUnsavedChanges = false;
+            this.state.status = 'saved_local_storage';
+            this.state.lastSavedTimestamp = record.timestamp;
+            this.notify();
+            return { count: n, timestamp: record.timestamp };
+        } catch {
+            return null;
+        }
+    }
+
+    /** Clears the 2D drawing and the auto-save ("start fresh" after an automatic restore). */
+    public async startFresh2D() {
+        useCadStore.getState().clearEntities();
+        await this.discardAutoSaveSession();
     }
 
     /**

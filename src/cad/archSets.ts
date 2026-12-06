@@ -8,7 +8,7 @@ import type { BuildingProgram } from '@/engines/cad/archPlan';
 const KEY = 'alucalc-arch-sets-v1';
 const MAX = 6;
 
-interface ArchSetEntry { prefix: string; program: BuildingProgram; title: string; t: number }
+export interface ArchSetEntry { prefix: string; program: BuildingProgram; title: string; t: number }
 
 function read(): ArchSetEntry[] {
   if (typeof window === 'undefined') return [];
@@ -29,6 +29,27 @@ export function rememberArchSet(prefix: string, program: BuildingProgram, title:
     /* quota / private mode */
   }
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('alucalc-arch-sets'));
+}
+
+/** Remembered sets whose entities are in the drawing (stored with the 2D project). */
+export function archSetsFor(entityIds: Iterable<string>): ArchSetEntry[] {
+  const list = read();
+  if (!list.length) return [];
+  const ids = Array.from(entityIds);
+  return list.filter((e) => ids.some((id) => id.startsWith(`${e.prefix}-`)));
+}
+
+/** Puts the sets of a restored project back (newest first, duplicates replaced). */
+export function restoreArchSets(sets: ArchSetEntry[] | undefined) {
+  if (typeof window === 'undefined' || !sets?.length) return;
+  try {
+    const keep = read().filter((e) => !sets.some((s) => s.prefix === e.prefix));
+    const list = [...sets, ...keep].sort((a, b) => b.t - a.t).slice(0, MAX);
+    localStorage.setItem(KEY, JSON.stringify(list));
+  } catch {
+    /* quota / private mode */
+  }
+  window.dispatchEvent(new Event('alucalc-arch-sets'));
 }
 
 /** Newest remembered building set that still has entities in the drawing. */

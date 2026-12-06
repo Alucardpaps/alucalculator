@@ -15,8 +15,11 @@ import { isFileSystemAccessSupported } from '../persistence/localFileSystem';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12, t12f } from '@/locales/t12';
 
-/** compact: show only the status dot and the save button below the 2xl breakpoint */
-export function SaveStatusIndicator({ compact = false }: { compact?: boolean } = {}) {
+/**
+ * compact: show only the status dot and the save button below the 2xl breakpoint.
+ * restore2d: the page hosts the 2D editor — an empty editor gets the last auto-save back on load.
+ */
+export function SaveStatusIndicator({ compact = false, restore2d = false }: { compact?: boolean; restore2d?: boolean } = {}) {
     const language = useI18nStore((s) => s.language);
     const [saveState, setSaveState] = useState<AutoSaveState>(autoSaveManager.getState());
     const [showMenu, setShowMenu] = useState(false);
@@ -31,9 +34,19 @@ export function SaveStatusIndicator({ compact = false }: { compact?: boolean } =
         return () => unsubscribe();
     }, []);
 
-    // Check for prior auto-saved session on initial load
+    const [autoRestored, setAutoRestored] = useState<{ count: number; timestamp: number } | null>(null);
+    // Check for prior auto-saved session on initial load: an empty 2D editor is restored
+    // automatically (no click); anything else that differs is offered as before
     useEffect(() => {
-        autoSaveManager.checkForRecoverySession().then((res) => {
+        let hide: ReturnType<typeof setTimeout> | undefined;
+        (restore2d ? autoSaveManager.autoRestore2D() : Promise.resolve(null)).then((restored) => {
+            if (restored) {
+                setAutoRestored(restored);
+                hide = setTimeout(() => setAutoRestored(null), 8000);
+                return { hasSession: false } as Awaited<ReturnType<typeof autoSaveManager.checkForRecoverySession>>;
+            }
+            return autoSaveManager.checkForRecoverySession({ include2d: restore2d });
+        }).then((res) => {
             if (res.hasSession && res.project && res.timestamp && res.entityCount) {
                 setRecoveryNotice({
                     timestamp: res.timestamp,
@@ -42,6 +55,7 @@ export function SaveStatusIndicator({ compact = false }: { compact?: boolean } =
                 });
             }
         });
+        return () => { if (hide) clearTimeout(hide); };
     }, []);
 
     // Keyboard shortcuts (Ctrl+S, Ctrl+Shift+S, Ctrl+O)
@@ -234,6 +248,15 @@ export function SaveStatusIndicator({ compact = false }: { compact?: boolean } =
                         </div>
                     </div>
                 </>
+            )}
+
+            {/* Automatic restore notice */}
+            {autoRestored && (
+                <div role="status" data-testid="autosave-restored" className="fixed top-14 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-3 py-1.5 rounded-[var(--radius-m)] bg-[var(--bg-2)] border border-[var(--accent-line)] text-[var(--ink)] text-[11px]">
+                    <span>{t12f(language, 'Last work restored automatically: {n} objects ({time})', 'Son çalışma otomatik geri yüklendi: {n} nesne ({time})', { n: autoRestored.count, time: formatTime(autoRestored.timestamp) })}</span>
+                    <button type="button" onClick={() => setAutoRestored(null)} className="px-2 py-0.5 rounded-[var(--radius-s)] border border-[var(--line)] text-[var(--alu)] hover:text-[var(--ink)] text-[10px]">{t12(language, 'OK', 'Tamam')}</button>
+                    <button type="button" onClick={() => { void autoSaveManager.startFresh2D(); setAutoRestored(null); }} className="px-2 py-0.5 rounded-[var(--radius-s)] border border-[var(--line)] text-[var(--muted)] hover:text-[var(--bad)] text-[10px]">{t12(language, 'Start fresh', 'Yeni Başlat')}</button>
+                </div>
             )}
 
             {/* Crash / Previous Session Recovery Banner */}

@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
+  Combine,
   ChevronDown,
   ChevronRight,
   ChevronLeft,
@@ -68,6 +69,17 @@ export function AssemblyFeatureTree({
 
   // Store state
   const parts = useDesignStore((s) => s.parts);
+  // building imports (archImport.ts): "Tümünü birleştir" per level and for the whole building
+  const isArchPart = (p: DesignPart) => !!p.params?.archImport;
+  const archMergedOf = (saId: string | null) => parts.find((p) => p.params?.archMerged && (saId ? p.subAssemblyId === saId : !p.subAssemblyId));
+  const archCount = (saId: string | null) => parts.filter((p) => isArchPart(p) && !p.params?.archMerged && p.visible !== false && (!saId || p.subAssemblyId === saId)).length;
+  const toggleArchMerge = async (saId: string | null) => {
+    const mod = await import('./archImport');
+    const merged = archMergedOf(saId);
+    if (merged) mod.splitArchMerged(merged.id);
+    else await mod.mergeArchParts({ subAssemblyId: saId, tr: language === 'tr' });
+  };
+  const hasArch = parts.some(isArchPart);
   const selectedId = useDesignStore((s) => s.selectedId);
   const isolatedPartId = useDesignStore((s) => s.isolatedPartId);
   const subAssemblies = useDesignStore((s) => s.subAssemblies);
@@ -290,6 +302,21 @@ export function AssemblyFeatureTree({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          {hasArch && (
+            <button
+              type="button"
+              data-testid="arch-merge-all"
+              onClick={() => void toggleArchMerge(null)}
+              disabled={!archMergedOf(null) && archCount(null) < 2}
+              className="px-1.5 py-1 rounded-[var(--radius-s)] border border-[var(--line)] text-[var(--alu)] hover:text-[var(--cyan)] hover:border-[var(--cyan)] disabled:opacity-40 transition flex items-center gap-1 text-[8px] font-bold"
+              title={archMergedOf(null)
+                ? t12(language, 'Split the merged building back into its members (walls, columns, slabs …)', 'Birleşik binayı yeniden elemanlarına ayır (duvar, kolon, döşeme …)')
+                : t12(language, 'Merge all building members into one solid (undoable; members are kept hidden)', 'Tüm bina elemanlarını tek katıda birleştir (geri alınabilir; elemanlar gizli olarak kalır)')}
+            >
+              <Combine size={10} />
+              {archMergedOf(null) ? t12(language, 'Split', 'Ayır') : t12(language, 'Merge all', 'Tümünü birleştir')}
+            </button>
+          )}
           {/* Add Sub-Assembly Button */}
           <button
             type="button"
@@ -561,6 +588,19 @@ export function AssemblyFeatureTree({
                       >
                         <ExternalLink size={10} />
                       </button>
+                      {(archCount(sa.id) > 1 || archMergedOf(sa.id)) && (
+                        <button
+                          type="button"
+                          data-testid={`arch-merge-${sa.id}`}
+                          onClick={() => void toggleArchMerge(sa.id)}
+                          className={`p-1 rounded transition hover:bg-[var(--bg-3)] ${archMergedOf(sa.id) ? 'text-[var(--cyan)]' : 'text-[var(--alu)] hover:text-[var(--cyan)]'}`}
+                          title={archMergedOf(sa.id)
+                            ? t12(language, 'Split this level back into its members', 'Bu katı yeniden elemanlarına ayır')
+                            : t12(language, 'Merge this level into one solid (undoable)', 'Bu katı tek katıda birleştir (geri alınabilir)')}
+                        >
+                          <Combine size={10} />
+                        </button>
+                      )}
                       {/* Focus / In-Place Sub-Assembly Edit (Autodesk Inventor) */}
                       <button
                         type="button"

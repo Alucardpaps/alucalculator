@@ -245,12 +245,14 @@ export function drawLevelSheet(b: Builder, m: PlanModel, o: LevelSheetOptions): 
   }
 
   // ── furniture + sanitary ───────────────────────────────────────────────────
+  // large plans (multi-wing schools, hospitals) are drawn lighter so the editor stays fluid
+  const light = m.rooms.length > LIGHT_ROOMS;
   const unitOf = new Map<string, PlanModel['units'][number]>();
   for (const u of m.units) for (const id of u.roomIds) unitOf.set(id, u);
   for (const r of m.rooms) {
     const u = unitOf.get(r.id);
     if (u) drawFlatFixtures(b, r, u.side);
-    else drawFurniture(b, r, m);
+    else drawFurniture(b, r, m, light);
   }
 
   // ── labels ──────────────────────────────────────────────────────────────────
@@ -295,7 +297,7 @@ export function drawLevelSheet(b: Builder, m: PlanModel, o: LevelSheetOptions): 
     }
   }
 
-  drawExteriorDims(b, m, ext);
+  drawExteriorDims(b, m, ext, m.rooms.length > LIGHT_ROOMS);
 
   // ── section cut marks ──────────────────────────────────────────────────────
   for (const s of o.sections ?? []) {
@@ -353,14 +355,49 @@ function drawWalls(b: Builder, m: PlanModel) {
   if (rc.length) {
     const o = wallOutline(rc, cuts);
     for (const r of o.regions) b.hatchRegion(ARCH_LAYERS.rcFill, r.outer, r.holes, 'ANSI31', 18);
-    for (const s of o.segments) b.line(ARCH_LAYERS.rcWall, s.a, s.b);
+    for (const c of chainSegments(o.segments)) b.poly(ARCH_LAYERS.rcWall, c.pts, c.closed);
   }
   // masonry poché: envelope + partitions hatched together (fewer, larger regions)
   const masonry = [...ext, ...int];
   if (masonry.length) for (const r of wallOutline(masonry, [...cuts, ...rc]).regions) b.hatchRegion(ARCH_LAYERS.wallFill, r.outer, r.holes, 'SOLID');
   // outlines per class (the partition outline stops at the envelope / core)
-  if (ext.length) for (const s of wallOutline(ext, [...cuts, ...rc]).segments) b.line(ARCH_LAYERS.wallExt, s.a, s.b);
-  if (int.length) for (const s of wallOutline(int, [...cuts, ...rc, ...ext]).segments) b.line(ARCH_LAYERS.wallInt, s.a, s.b);
+  if (ext.length) for (const c of chainSegments(wallOutline(ext, [...cuts, ...rc]).segments)) b.poly(ARCH_LAYERS.wallExt, c.pts, c.closed);
+  if (int.length) for (const c of chainSegments(wallOutline(int, [...cuts, ...rc, ...ext]).segments)) b.poly(ARCH_LAYERS.wallInt, c.pts, c.closed);
+}
+
+/**
+ * Joins outline segments that meet end to end (only where exactly two meet) into polylines,
+ * merging collinear runs: the same outline with far fewer entities.
+ */
+export function chainSegments(segs: Array<{ a: Point; b: Point }>): Array<{ pts: Point[]; closed: boolean }> {
+  const key = (p: Point) => `${Math.round(p.x)},${Math.round(p.y)}`;
+  const at = new Map<string, number[]>();
+  segs.forEach((sg, i) => { for (const p of [sg.a, sg.b]) { const k = key(p); if (!at.has(k)) at.set(k, []); at.get(k)!.push(i); } });
+  const used = new Array(segs.length).fill(false);
+  const out: Array<{ pts: Point[]; closed: boolean }> = [];
+  const other = (i: number, p: Point) => (key(segs[i].a) === key(p) ? segs[i].b : segs[i].a);
+  const next = (p: Point, from: number) => { const l = at.get(key(p))!; return l.length === 2 ? l.find((j) => j !== from && !used[j]) : undefined; };
+  const walk = (start: number, p: Point) => { const pts: Point[] = []; let i = start; let q = p; for (;;) { const n = next(q, i); if (n === undefined) break; used[n] = true; q = other(n, q); pts.push(q); i = n; } return pts; };
+  for (let i = 0; i < segs.length; i++) {
+    if (used[i]) continue;
+    used[i] = true;
+    const fwd = walk(i, segs[i].b);
+    const closed = fwd.length > 0 && key(fwd[fwd.length - 1]) === key(segs[i].a);
+    const back = closed ? [] : walk(i, segs[i].a);
+    let pts = [...back.reverse(), segs[i].a, segs[i].b, ...fwd];
+    if (closed) pts = pts.slice(0, -1);
+    // drop collinear middle points
+    const simp: Point[] = [];
+    for (const p of pts) {
+      while (simp.length >= 2) {
+        const a = simp[simp.length - 2], c = simp[simp.length - 1];
+        if (Math.abs((c.x - a.x) * (p.y - a.y) - (c.y - a.y) * (p.x - a.x)) < 1) simp.pop(); else break;
+      }
+      simp.push(p);
+    }
+    out.push({ pts: simp, closed });
+  }
+  return out;
 }
 
 function inset(r: Rect, d: number): Rect {
@@ -574,7 +611,10 @@ function facingOf(r: PlanRoom, m: PlanModel): Side {
   return Math.abs(d.at - r.rect.x0) < 1 ? 'x0' : 'x1';
 }
 
-function drawFurniture(b: Builder, r: PlanRoom, m: PlanModel) {
+/** Above this many rooms per plan: desk rows as strips, no opening tier in the exterior chains. */
+export const LIGHT_ROOMS = 80;
+
+function drawFurniture(b: Builder, r: PlanRoom, m: PlanModel, light = false) {
   const F = ARCH_LAYERS.furn, S = ARCH_LAYERS.san;
   const ir = inset(clearRect(m.walls, r.rect), 60);
   if (ir.x1 - ir.x0 < 900 || ir.y1 - ir.y0 < 900) return;
@@ -589,7 +629,8 @@ function drawFurniture(b: Builder, r: PlanRoom, m: PlanModel) {
       const rows = Math.min(6, Math.floor((U - 2300) / 900));
       const cols = Math.min(4, Math.floor((V - 1300) / 1550));
       const v0 = (V - cols * 1550) / 2 + 175;
-      for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) box(F, 2000 + i * 900, v0 + j * 1550, 2500 + i * 900, v0 + j * 1550 + 1200);
+      if (light) for (let i = 0; i < rows; i++) box(F, 2000 + i * 900, v0, 2500 + i * 900, v0 + (cols - 1) * 1550 + 1200);
+      else for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) box(F, 2000 + i * 900, v0 + j * 1550, 2500 + i * 900, v0 + j * 1550 + 1200);
       return;
     }
     case 'lab': {
@@ -756,7 +797,7 @@ function drawFlatFixtures(b: Builder, r: PlanRoom, side: 'L' | 'R') {
 // ─── dimensions + level markers ─────────────────────────────────────────────
 
 /** Three-tier exterior chains on every facade: openings · grid axes · overall. */
-function drawExteriorDims(b: Builder, m: PlanModel, ext: Rect) {
+function drawExteriorDims(b: Builder, m: PlanModel, ext: Rect, light = false) {
   const B = m.building;
   const facadeOpenings = (axis: 'h' | 'v', at: number) => m.openings.filter((o) => o.axis === axis && Math.abs(o.at - at) < 1 && o.rooms.includes('outside'));
   const chain = (lo: number, hi: number, ops: PlanOpening[]) => {
@@ -769,14 +810,14 @@ function drawExteriorDims(b: Builder, m: PlanModel, ext: Rect) {
   const tiers = [1200, 2400, 3600];
   // horizontal facades (bottom y0 / top y1): points along x
   for (const [at, base, sign] of [[B.y0, ext.y0, -1], [B.y1, ext.y1, 1]] as const) {
-    const lists = [chain(B.x0, B.x1, facadeOpenings('h', at)), xs, [xs[0], xs[xs.length - 1]]];
+    const lists = [light ? [] : chain(B.x0, B.x1, facadeOpenings('h', at)), xs, [xs[0], xs[xs.length - 1]]];
     lists.forEach((pts, ti) => {
       for (let i = 0; i < pts.length - 1; i++) if (pts[i + 1] - pts[i] >= 50) b.dim({ x: pts[i], y: base }, { x: pts[i + 1], y: base }, sign * tiers[ti], pts[i + 1] - pts[i]);
     });
   }
   // vertical facades (left x0 / right x1): drawn bottom→top, normal towards −x
   for (const [at, base, sign] of [[B.x0, ext.x0, 1], [B.x1, ext.x1, -1]] as const) {
-    const lists = [chain(B.y0, B.y1, facadeOpenings('v', at)), ys, [ys[0], ys[ys.length - 1]]];
+    const lists = [light ? [] : chain(B.y0, B.y1, facadeOpenings('v', at)), ys, [ys[0], ys[ys.length - 1]]];
     lists.forEach((pts, ti) => {
       for (let i = 0; i < pts.length - 1; i++) if (pts[i + 1] - pts[i] >= 50) b.dim({ x: base, y: pts[i] }, { x: base, y: pts[i + 1] }, sign * tiers[ti], pts[i + 1] - pts[i]);
     });

@@ -912,7 +912,7 @@ export function AluCAD({
             </span>
           </span>
 
-          <SaveStatusIndicator compact />
+          <SaveStatusIndicator compact restore2d />
         </div>
 
         {/* Right: global actions, in the same order as the 3D studio (AeGiS · undo/redo · export · window) */}

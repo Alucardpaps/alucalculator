@@ -191,6 +191,8 @@ export interface PlanModel {
   assumptions: { tr: string; en: string }[];
   warnings: { tr: string; en: string }[];
   standards: string[];
+  /** multi-wing layouts: courtyard, extra halls and the wing outline (mm) */
+  site?: { courtyard?: Rect; annexes: Array<{ kind: string; rect: Rect; hall: Rect }>; footprint: Rect[] };
   metadata: {
     moduleName: string;
     engineVersion: string;

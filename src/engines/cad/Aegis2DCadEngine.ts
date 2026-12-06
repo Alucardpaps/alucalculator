@@ -22,6 +22,11 @@ import {
   briefFromAi,
   archLayers,
   drawBuildingSet,
+  drawEstateSet,
+  estateBlockType,
+  estateChecks,
+  planEstate,
+  zoneLayers,
   generateBuilding,
   parseBriefFromText,
   programLines,
@@ -317,6 +322,13 @@ export function addGenerated2DCadToStore(drawing: Generated2DCadDrawing) {
     setTimeout(() => {
       useCadStore.getState().zoomExtents();
     }, 100);
+    // write the drawing (and its building programme) to IndexedDB now, not after the debounce:
+    // a reload right after drawing restores it
+    void import('@/cad/persistence/autoSaveManager').then(({ autoSaveManager }) => {
+      autoSaveManager.markCadTouched();
+      autoSaveManager.triggerChange();
+      return autoSaveManager.performAutoSave();
+    }).catch(() => {});
   }
 }
 
@@ -411,32 +423,41 @@ export function generateDrawingFromBrief(brief: DrawingBrief, opts: { lang?: 'tr
   const lang = opts.lang ?? 'tr';
   const idPrefix = opts.idPrefix ?? `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   if (brief.kind === 'building' && brief.building) {
-    const bm = generateBuilding(brief.building);
-    const set = drawBuildingSet(bm, { lang, idPrefix });
+    const estIn = brief.building.estate;
+    // estate: one block type, placed as often as the zones and TAKS / KAKS allow (estate.ts)
+    const bm = estIn ? estateBlockType(brief.building) : generateBuilding(brief.building);
+    const est = estIn ? planEstate(brief.building, estIn, bm) : undefined;
+    const set = est && estIn ? drawEstateSet(bm, est, estIn.zones, { lang, idPrefix }) : drawBuildingSet(bm, { lang, idPrefix });
+    // in an estate the type block has no single-building site: drop its "no site defined" note,
+    // placement and TAKS / KAKS are checked per estate by estateChecks
+    const allChecks = est ? [...bm.checks.filter((c) => c.id !== 'site'), ...estateChecks(est)] : bm.checks;
+    const estTr = est ? ` Site: ${est.blocks.length} blok, arsa ${est.parcelM2.toFixed(0)} m², TAKS ${est.taks.toFixed(2)} / ${est.taksMax.toFixed(2)}, KAKS ${est.kaks.toFixed(2)} / ${est.kaksMax.toFixed(2)}, bloklar arası ≥ ${(est.spacingMm / 1000).toFixed(2)} m; ${estIn!.zones.length} bölge.` : '';
+    const estEn = est ? ` Estate: ${est.blocks.length} blocks, parcel ${est.parcelM2.toFixed(0)} m², TAKS ${est.taks.toFixed(2)} / ${est.taksMax.toFixed(2)}, KAKS ${est.kaks.toFixed(2)} / ${est.kaksMax.toFixed(2)}, blocks ≥ ${(est.spacingMm / 1000).toFixed(2)} m apart; ${estIn!.zones.length} zones.` : '';
     const p = bm.program;
     const typ = TYPOLOGY_NAMES[p.typology ?? 'residential'];
     const sheetList = set.sheets.map((s) => s.title).join(', ');
-    const failed = bm.checks.filter((c) => c.status === 'fail');
+    const failed = allChecks.filter((c) => c.status === 'fail');
     const progTr = programLines(p, true).join('; ');
     const progEn = programLines(p, false).join('; ');
     return {
       name: brief.title,
       entities: set.entities,
-      layers: [...archLayers(), ...sheetLayers()],
+      layers: [...archLayers(), ...sheetLayers(), ...(est ? zoneLayers() : [])],
       standards: bm.standards.map((s) => s.split(' — ')[0]),
       explanation: {
-        tr: `${p.floors} katlı ${typ.tr.toLocaleLowerCase('tr')} yapısı (${p.basements} bodrum). ${progTr}. Paftalar: ${sheetList}. Duvarlar (dış / iç / betonarme), kolonlar, akslar, kapı-pencere kodları, ölçüler ve tablolar düzenlenebilir CAD nesneleridir.`,
-        en: `${p.floors}-storey ${typ.en.toLowerCase()} building (${p.basements} basement(s)). ${progEn}. Sheets: ${sheetList}. Walls (ext / int / RC), columns, grid, door / window codes, dimensions and schedules are editable CAD objects.`,
+        tr: `${p.floors} katlı ${typ.tr.toLocaleLowerCase('tr')} yapısı (${p.basements} bodrum). ${progTr}. Paftalar: ${sheetList}. Duvarlar (dış / iç / betonarme), kolonlar, akslar, kapı-pencere kodları, ölçüler ve tablolar düzenlenebilir CAD nesneleridir.${estTr}`,
+        en: `${p.floors}-storey ${typ.en.toLowerCase()} building (${p.basements} basement(s)). ${progEn}. Sheets: ${sheetList}. Walls (ext / int / RC), columns, grid, door / window codes, dimensions and schedules are editable CAD objects.${estEn}`,
       },
       features: [
         typ.tr, `${p.floors} kat`, ...(p.basements ? [`${p.basements} bodrum`] : []),
         ...(p.typology === 'residential' || p.typology === 'mixed' ? [`${p.unitsPerFloor} daire/kat`, `${p.unitAreaM2} m²`, `${p.bedrooms}+1`] : []),
         ...(p.lifts ? [`${p.lifts} asansör`] : []), ...(p.fireStairs ? [`${Math.min(2, p.fireStairs)} yangın merd.`] : []),
+        ...(est ? [`${est.blocks.length} blok`, `TAKS ${est.taks.toFixed(2)}`, `KAKS ${est.kaks.toFixed(2)}`] : []),
         `${set.sheets.length} pafta`,
       ],
       assumptions: [...photoAssumptions(p), ...bm.assumptions],
       warnings: [...photoWarnings(p), ...failed.map((c) => ({ tr: `${c.title.tr}: ${c.detail.tr}`, en: `${c.title.en}: ${c.detail.en}` })), ...bm.warnings],
-      checks: bm.checks,
+      checks: allChecks,
       sheets: set.sheets,
       metadata: { methodologyType: 'heuristic', standardReference: bm.metadata.standardReference, calculationHash: bm.metadata.calculationHash },
       building: brief.building,
