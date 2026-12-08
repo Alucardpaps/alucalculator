@@ -63,22 +63,13 @@ export default function HomePage() {
                 "@type": "Organization",
                 "@id": "https://www.alucalculator.com/#organization",
                 "name": "AluCalc OS",
-                "legalName": "AluCalc Engineering Technologies Inc.",
                 "url": "https://www.alucalculator.com",
                 "logo": "https://www.alucalculator.com/icon.svg",
-                "description": "Industrial Engineering Operating System hosting 90+ deterministic ISO, DIN, VDI, and ASME engineering solvers.",
+                "description": "Industrial Engineering Operating System hosting deterministic ISO, DIN, VDI, and ASME engineering solvers.",
                 "email": "contact@alucalculator.com",
-                "telephone": "+90-532-491-0000",
-                "address": {
-                  "@type": "PostalAddress",
-                  "streetAddress": "Maslak Mah. Buyukdere Cad.",
-                  "addressLocality": "Istanbul",
-                  "addressCountry": "TR"
-                },
                 "contactPoint": [
                   {
                     "@type": "ContactPoint",
-                    "telephone": "+90-532-491-0000",
                     "contactType": "customer support",
                     "email": "contact@alucalculator.com",
                     "availableLanguage": ["English", "Turkish", "German"]

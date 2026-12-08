@@ -81,13 +81,6 @@ export function HomeFooterSection() {
             >
               ✉ contact@alucalculator.com
             </a>
-            <a
-              href="tel:+905324910000"
-              className="text-[var(--alu-dim)] hover:text-[var(--cyan)] transition-colors"
-              title="Machine-readable contact telephone"
-            >
-              ☎ +90 (532) 491-0000
-            </a>
             <span className="text-[var(--alu-dim)]">{f.copyright}</span>
           </div>
         </div>

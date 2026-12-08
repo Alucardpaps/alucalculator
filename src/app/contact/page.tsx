@@ -1,9 +1,9 @@
 import { Metadata } from 'next';
 import Link from 'next/link';
-import { Mail, Phone, MapPin, Globe, ShieldCheck } from 'lucide-react';
+import { Mail, ShieldCheck } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'Contact Engineering Support — AluCalc OS',
+  title: 'Contact Engineering Support',
   description: 'Get in touch with AluCalc OS engineering support, partnerships, and technical inquiries.',
   alternates: {
     canonical: 'https://www.alucalculator.com/contact',
@@ -25,7 +25,7 @@ export default function ContactPage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
+      <div className="grid grid-cols-1 gap-8 mb-12">
         <div className="rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] p-6 space-y-4">
           <h2 className="text-lg font-mono font-bold text-[var(--ink)] flex items-center gap-2">
             <Mail className="text-[var(--cyan)]" size={18} />
@@ -43,41 +43,6 @@ export default function ContactPage() {
             </a>
           </div>
           <p className="text-xs text-[var(--muted)]">Average response time: within 24 business hours.</p>
-        </div>
-
-        <div className="rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] p-6 space-y-4">
-          <h2 className="text-lg font-mono font-bold text-[var(--ink)] flex items-center gap-2">
-            <Phone className="text-[var(--cyan)]" size={18} />
-            Telephone Assistance
-          </h2>
-          <p className="text-sm text-[var(--alu)]">
-            Direct telephone line for commercial licensing and industrial plant support:
-          </p>
-          <div>
-            <a
-              href="tel:+905324910000"
-              className="text-base font-mono font-bold text-[var(--cyan)] hover:underline inline-block"
-            >
-              +90 (532) 491-0000
-            </a>
-          </div>
-          <p className="text-xs text-[var(--muted)]">Available Monday - Friday, 09:00 - 18:00 (UTC+3).</p>
-        </div>
-      </div>
-
-      <div className="rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] p-6 space-y-4 mb-10">
-        <h2 className="text-lg font-mono font-bold text-[var(--ink)] flex items-center gap-2">
-          <MapPin className="text-[var(--cyan)]" size={18} />
-          Organization & Headquarters
-        </h2>
-        <div className="text-sm text-[var(--alu)] leading-relaxed space-y-1">
-          <p className="font-bold text-[var(--ink)]">AluCalc Engineering Technologies Inc.</p>
-          <p>Industrial Technology Zone, Maslak</p>
-          <p>Istanbul, Turkey</p>
-          <p className="flex items-center gap-2 pt-2 text-xs font-mono text-[var(--alu)]">
-            <Globe size={14} className="text-[var(--cyan)]" />
-            <a href="https://www.alucalculator.com" className="hover:underline">www.alucalculator.com</a>
-          </p>
         </div>
       </div>
 

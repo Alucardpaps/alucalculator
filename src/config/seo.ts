@@ -108,7 +108,7 @@ export const SEO_REGISTRY: SeoRegistryMap = {
       category: 'mechanical'
     },
     'gears': {
-      title: 'Gear Design & Transmission Calculator (ISO 6336)',
+      title: 'Gear Calculator — Ratio, Module & ISO 6336 Strength',
       description: 'Design spur and helical gear trains. Calculate gear ratio, speed, torque, contact stress (pitting σH), and tooth root bending safety factor (σF).',
       canonicalSlug: '/gears/',
       category: 'mechanical'
@@ -132,8 +132,8 @@ export const SEO_REGISTRY: SeoRegistryMap = {
       category: 'mechanical'
     },
     'welding': {
-      title: 'Weld Strength Calculator (Eurocode 3 / AWS D1.1)',
-      description: 'Calculate fillet and groove weld throat shear stress, effective weld length, and design resistance per Eurocode 3 (EN 1993-1-8) and AWS D1.1.',
+      title: 'Weld Strength Calculator — Fillet Weld Size (EN 1993-1-8, AWS D1.1)',
+      description: 'Free fillet and groove weld calculator: throat thickness, effective length, weld shear stress and design resistance per Eurocode 3 (EN 1993-1-8), AWS D1.1 and D1.2 aluminium.',
       canonicalSlug: '/welding/',
       category: 'structural'
     },
@@ -144,14 +144,14 @@ export const SEO_REGISTRY: SeoRegistryMap = {
       category: 'manufacturing'
     },
     'fits': {
-      title: 'Fits & Tolerances Calculator (ISO 286)',
+      title: 'ISO 286 Fits & Tolerances Calculator — H7/g6, H7/p6 Limits',
       description: 'Calculate ISO 286 shaft and hole tolerance limits, fundamental deviations, clearance fits, interference fits, and transition fits for precision tooling.',
       canonicalSlug: '/fits/',
       category: 'manufacturing'
     },
     'beam-deflection': {
-      title: 'Beam Deflection & Bending Moment Calculator',
-      description: 'Calculate beam deflection, bending moment, and shear force diagrams using Euler-Bernoulli theory for simply supported, cantilever, and fixed beams.',
+      title: 'Beam Deflection Calculator — Bending Moment & Shear Diagrams',
+      description: 'Free beam deflection calculator for simply supported, cantilever and fixed beams: max deflection, bending moment and shear force diagrams, and bending stress (Euler-Bernoulli).',
       canonicalSlug: '/beam-deflection/',
       category: 'structural'
     },
@@ -174,7 +174,7 @@ export const SEO_REGISTRY: SeoRegistryMap = {
       category: 'fluid'
     },
     'bolt-torque': {
-      title: 'Bolt Torque & Preload Calculator (VDI 2230)',
+      title: 'Bolt Torque Calculator — Preload & Tightening Torque (VDI 2230)',
       description: 'Tightening torque and preload analysis with VDI 2230 nut factor K1+K2+K3. Computes thread vs bearing face torque split and yield utilization margin.',
       canonicalSlug: '/bolt-torque/',
       category: 'mechanical'
@@ -198,8 +198,8 @@ export const SEO_REGISTRY: SeoRegistryMap = {
       category: 'electrical'
     },
     'planetary-gearbox': {
-      title: 'Planetary Gearbox Calculator',
-      description: 'Calculate planetary gear train ratios using the Willis equation. Multi-stage epicyclic analysis with speed, torque, load sharing, and efficiency.',
+      title: 'Planetary Gear Ratio Calculator — Sun, Ring & Planet Teeth',
+      description: 'Free planetary gearbox calculator using the Willis equation: gear ratio for any fixed member, planet tooth count, assembly check, multi-stage speed, torque, load sharing and efficiency.',
       canonicalSlug: '/planetary-gearbox/',
       category: 'mechanical'
     },

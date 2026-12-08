@@ -44,7 +44,5 @@
 ---
 
 ## Organization & Contact
-- **Entity:** AluCalc Engineering Technologies Inc.
 - **Email:** [contact@alucalculator.com](mailto:contact@alucalculator.com)
-- **Phone:** [+90 (532) 491-0000](tel:+905324910000)
 - **Website:** [https://www.alucalculator.com](https://www.alucalculator.com)
