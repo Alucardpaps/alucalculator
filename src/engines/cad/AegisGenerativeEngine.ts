@@ -22,8 +22,27 @@ import { type DesignKind, type DesignPart, type Point2D } from '@/design-studio/
 import { type HoleItem, type SurfaceCutItem, ISO_METRIC_HOLES } from '@/design-studio/holeStandards';
 import { generateAssemblyStep } from '@/engines/cad/StepBRepExporter';
 import { exportPartsToSTL } from '@/design-studio/exporter';
-import { streamChat, PROVIDERS, type AIFileAttachment } from '@/lib/ai/providers';
+import { streamChat, PROVIDERS, type AIFileAttachment, type ChatMessage } from '@/lib/ai/providers';
 import { getActiveConnection } from '@/lib/ai/aiSettingsStore';
+import type { WeldBead } from '@/design-studio/weldments/weldmentTypes';
+import {
+  buildChassis,
+  buildFrameFromAi,
+  getChassisTemplate,
+  parseChassisPrompt,
+  chassisConfigFromAi,
+  type ChassisConfig,
+  type ChassisDesign,
+} from '@/design-studio/weldments/chassis/chassisTemplates';
+import { getFastenerGeometry } from '@/data/boltNutStandards';
+import { sectionLabel } from '@/design-studio/weldments/chassis/frameKernel';
+import { reviewAssembly, partVolumeMm3 } from './AegisAssemblyReview';
+import { readLocalPart } from './local/localParts';
+import { foldText, readMaterial, readPartNoun } from './local/promptReader';
+import { r1, type LocalPart } from './local/localPartBase';
+import { buildMachine, getMachine, machineInputsFromAi, parseMachinePrompt } from './machine/machineProject';
+import type { MachineDesign } from './machine/machineTypes';
+import { reviseLocally, sourceOfPrompt, type DesignSource } from './designRevision';
 
 export type SolidOp = 'extrude' | 'revolve' | 'loft' | 'cut' | 'helix';
 
@@ -61,6 +80,16 @@ export interface GeneratedCadSolid {
   features: string[];
   /** Multiple parts when synthesizing complex assemblies (e.g. Robot, Gearbox, Linear Axis) */
   assemblyParts?: DesignPart[];
+  /** Weld beads that belong to assemblyParts (welded frames) */
+  weldBeads?: WeldBead[];
+  /** Geometric defects still present after the automatic review */
+  reviewIssues?: string[];
+  /** The local generator knows no such part; the geometry is only a placeholder and must not be inserted */
+  unrecognized?: boolean;
+  /** Where the design came from; needed to revise it or to draw it in 2D */
+  source?: DesignSource;
+  /** Calculation sheet and part list of a machine project */
+  machine?: MachineDesign;
   /** True when synthesized by the user's connected AI provider */
   aiSynthesized?: boolean;
   providerLabel?: string;
@@ -104,168 +133,22 @@ const MATERIAL_DENSITIES: Record<string, { name: string; density: number }> = {
 };
 
 /**
- * Extracts numeric dimensions from natural language text.
- * Examples: "150x80x20", "150*80*20", "Ø45x180", "R25", "t=6", "L=250"
- */
-function extractDimensions(text: string) {
-  const lower = text.toLowerCase();
-
-  // Filter out standard alloy numbers (6061, 7075, 4140, 2024, 304, 316, 1045, 5083) so they don't corrupt dimensional parsing
-  const sanitized = lower.replace(/\b(6061|7075|4140|2024|304|316|1045|5083)\b/g, '');
-
-  // 1. Triple dimensions: WxLxH or WxHxD (e.g. 150x80x20 or 150*80*20)
-  const tripleMatch = sanitized.match(/(\d+(?:\.\d+)?)\s*[xX*×]\s*(\d+(?:\.\d+)?)\s*[xX*×]\s*(\d+(?:\.\d+)?)/);
-  if (tripleMatch) {
-    return {
-      dim1: parseFloat(tripleMatch[1]),
-      dim2: parseFloat(tripleMatch[2]),
-      dim3: parseFloat(tripleMatch[3]),
-    };
-  }
-
-  // 2. Double dimensions: WxL or WxH or ØxL (e.g. 80x40 or 50x120)
-  const doubleMatch = sanitized.match(/(\d+(?:\.\d+)?)\s*[xX*×]\s*(\d+(?:\.\d+)?)/);
-  if (doubleMatch) {
-    return {
-      dim1: parseFloat(doubleMatch[1]),
-      dim2: parseFloat(doubleMatch[2]),
-    };
-  }
-
-  // 3. Isolated diameter, length, thickness (handling both "8mm kalınlık" and "kalınlık 8mm")
-  const diaMatch = sanitized.match(/(?:ø|çap|cap|dia|diameter)\s*[:=]?\s*(\d+(?:\.\d+)?)/);
-  const lenMatch = sanitized.match(/(?:boy|uzunluk|length|len|l)\s*[:=]?\s*(\d+(?:\.\d+)?)/);
-  const thickPre = sanitized.match(/(\d+(?:\.\d+)?)\s*mm\s*(?:et\s*)?(?:kalınlık|kalinlik|derinlik|thickness|depth|t\b)/);
-  const thickPost = sanitized.match(/(?:et\s*)?(?:kalınlık|kalinlik|derinlik|depth|thickness|t)\s*[:=]?\s*(\d+(?:\.\d+)?)/);
-  const thickStr = thickPre ? thickPre[1] : (thickPost ? thickPost[1] : undefined);
-
-  return {
-    dim1: diaMatch ? parseFloat(diaMatch[1]) : undefined,
-    dim2: lenMatch ? parseFloat(lenMatch[1]) : undefined,
-    dim3: thickStr ? parseFloat(thickStr) : undefined,
-  };
-}
-
-/**
  * Determines appropriate engineering material from natural language text.
  */
 function extractMaterial(text: string): { id: string; name: string; density: number; color: string } {
-  const lower = text.toLowerCase();
-
-  if (lower.includes('7075') || lower.includes('uçak') || lower.includes('havacılık')) {
-    return { id: 'al-7075-t6', ...MATERIAL_DENSITIES['al-7075-t6'], color: '#7dd3fc' };
-  }
-  if (lower.includes('paslanmaz') || lower.includes('304') || lower.includes('inox') || lower.includes('stainless')) {
-    return { id: 'steel-304', ...MATERIAL_DENSITIES['steel-304'], color: '#e2e8f0' };
-  }
-  if (lower.includes('4140') || lower.includes('ıslah') || lower.includes('islah') || lower.includes('42crmo4')) {
-    return { id: 'steel-4140', ...MATERIAL_DENSITIES['steel-4140'], color: '#475569' };
-  }
-  if (lower.includes('çelik') || lower.includes('steel') || lower.includes('st37') || lower.includes('s235') || lower.includes('s355')) {
-    return { id: 'steel-s235', ...MATERIAL_DENSITIES['steel-s235'], color: '#64748b' };
-  }
-  if (lower.includes('pirinç') || lower.includes('pirinc') || lower.includes('brass') || lower.includes('bronz')) {
-    return { id: 'brass-c360', ...MATERIAL_DENSITIES['brass-c360'], color: '#fbbf24' };
-  }
-  if (lower.includes('titanyum') || lower.includes('titan') || lower.includes('ti-6al')) {
-    return { id: 'ti-6al-4v', ...MATERIAL_DENSITIES['ti-6al-4v'], color: '#a1a1aa' };
-  }
-
-  // Default: Machining Grade Al 6061-T6
-  return { id: 'al-6061-t6', ...MATERIAL_DENSITIES['al-6061-t6'], color: '#38bdf8' };
+  return materialInfo(readMaterial(text) ?? 'al-6061-t6');
 }
 
-/**
- * Extracts Hole/Fastener information from prompt (e.g. "4xM8", "6 delikli M12", "M6 imbus", "PCD 120")
- */
-function extractHoles(text: string, partW = 100, partH = 100): HoleItem[] {
-  const lower = text.toLowerCase();
-  const holes: HoleItem[] = [];
-
-  // Metric size extraction (M2 to M36): supports "4xM16", "M8", "m12", "m6 imbus"
-  const metricMatch = lower.match(/(?:[xX*×\s,]|^)m(\d+)\b/);
-  const metricSize = metricMatch ? `M${metricMatch[1]}` : 'M8';
-
-  // Hole count extraction (e.g. "4 delikli", "4x", "6 adet", "8 hole")
-  // Prioritize explicit terms like "3 delikli", "4 holes", "4 adet" over dimension 'x'
-  const countMatch =
-    lower.match(/\b(\d+)\s*(?:delik(?:li)?|hole(?:s)?|adet)\b/) ||
-    lower.match(/(?:^|\s)(\d+)\s*[xX](?!\s*\d+\s*[xX*×])/);
-  const holeCount = countMatch ? parseInt(countMatch[1], 10) : 4;
-
-  // Fit type
-  const isCounterbore = lower.includes('imbus') || lower.includes('counterbore') || lower.includes('din 912');
-  const isTap = lower.includes('diş') || lower.includes('kılavuz') || lower.includes('tap') || lower.includes('thread');
-  const isCountersink = lower.includes('havşa') || lower.includes('havsa') || lower.includes('countersink') || lower.includes('din 7991');
-
-  const holeType: 'tap' | 'clearance' | 'counterbore' | 'countersink' = isCounterbore
-    ? 'counterbore'
-    : isTap
-    ? 'tap'
-    : isCountersink
-    ? 'countersink'
-    : 'clearance';
-
-  // PCD (Bolt Circle) extraction
-  const pcdMatch = lower.match(/pcd\s*(\d+(?:\.\d+)?)/);
-  const isFlangeOrCircle =
-    lower.includes('flan') ||
-    lower.includes('flange') ||
-    lower.includes('kasnak') ||
-    lower.includes('pcd') ||
-    lower.includes('daire');
-
-  if (isFlangeOrCircle) {
-    const pcdDia = pcdMatch ? parseFloat(pcdMatch[1]) : Math.min(partW, partH) * 0.72;
-    const r = pcdDia / 2;
-    const step = (Math.PI * 2) / Math.max(1, holeCount);
-
-    for (let i = 0; i < holeCount; i++) {
-      const angle = i * step;
-      holes.push({
-        id: `gen-hole-${Date.now()}-${i + 1}`,
-        size: metricSize,
-        x: Number((r * Math.cos(angle)).toFixed(1)),
-        y: Number((r * Math.sin(angle)).toFixed(1)),
-        type: holeType,
-      });
-    }
-  } else {
-    // Rectangular 4-corner grid with ISO 1.5d clearance
-    const standard = ISO_METRIC_HOLES.find((h) => h.size === metricSize) || ISO_METRIC_HOLES[12]; // M8 fallback
-    const edgeMargin = Math.max(8, standard.nominalDiameter * 1.6);
-    const offsetW = Math.max(5, partW / 2 - edgeMargin);
-    const offsetH = Math.max(5, partH / 2 - edgeMargin);
-
-    if (holeCount === 2) {
-      holes.push(
-        { id: 'gen-hole-1', size: metricSize, x: -offsetW, y: 0, type: holeType },
-        { id: 'gen-hole-2', size: metricSize, x: offsetW, y: 0, type: holeType }
-      );
-    } else if (holeCount === 3) {
-      holes.push(
-        { id: 'gen-hole-1', size: metricSize, x: -offsetW, y: -offsetH, type: holeType },
-        { id: 'gen-hole-2', size: metricSize, x: offsetW, y: -offsetH, type: holeType },
-        { id: 'gen-hole-3', size: metricSize, x: 0, y: offsetH, type: holeType }
-      );
-    } else {
-      holes.push(
-        { id: 'gen-hole-1', size: metricSize, x: -offsetW, y: -offsetH, type: holeType },
-        { id: 'gen-hole-2', size: metricSize, x: offsetW, y: -offsetH, type: holeType },
-        { id: 'gen-hole-3', size: metricSize, x: offsetW, y: offsetH, type: holeType },
-        { id: 'gen-hole-4', size: metricSize, x: -offsetW, y: offsetH, type: holeType }
-      );
-      if (holeCount >= 6) {
-        holes.push(
-          { id: 'gen-hole-5', size: metricSize, x: 0, y: -offsetH, type: holeType },
-          { id: 'gen-hole-6', size: metricSize, x: 0, y: offsetH, type: holeType }
-        );
-      }
-    }
-  }
-
-  return holes;
-}
+const MATERIAL_COLORS: Record<string, string> = {
+  'al-6061-t6': '#38bdf8',
+  'al-7075-t6': '#7dd3fc',
+  'steel-304': '#e2e8f0',
+  'steel-s235': '#64748b',
+  'steel-4140': '#475569',
+  'brass-c360': '#fbbf24',
+  'ti-6al-4v': '#a1a1aa',
+};
+const materialInfo = (id: string) => ({ id, ...MATERIAL_DENSITIES[id], color: MATERIAL_COLORS[id] });
 
 /**
  * Performs automated Design For Manufacturing (DFM) verification on the generated solid.
@@ -282,12 +165,17 @@ function analyzeDfm(
 
   // 1. Minimum Wall Thickness Check
   let minWall = 10;
-  if (solidKind === 'tube' || solidKind === 'box') {
-    minWall = params.wall || 3;
-  } else if (solidKind === 'L-bracket' || solidKind === 'U-channel') {
-    minWall = params.flangeT || params.thickness || 6;
+  const dia = params.diameter || 0;
+  if (solidKind === 'tube' || solidKind === 'washer') {
+    minWall = Math.min(params.length || params.depth || 10, (dia - (params.innerDiameter || 0)) / 2 || 10);
+  } else if (['L-bracket', 'U-channel', 'I-beam', 'T-beam'].includes(solidKind)) {
+    minWall = Math.min(params.flangeT || params.thickness || 6, params.webT || params.thickness || 6);
+  } else if (solidKind === 'bearing-race') {
+    minWall = Math.max(1.5, (dia - (params.innerDiameter || 0)) / 8);
+  } else if (solidKind === 'box' || solidKind === 'plate' || solidKind === 'profile') {
+    minWall = params.wall || Math.min(params.width || 10, params.height || 10, params.depth || 10);
   } else {
-    minWall = params.depth || params.height || params.thickness || 10;
+    minWall = Math.min(dia || 10, params.length || params.depth || params.height || 10);
   }
 
   if (minWall < 1.5) {
@@ -301,15 +189,19 @@ function analyzeDfm(
 
   // 2. Hole-to-Edge Margin Rule (ISO 1.5d - 2d)
   let minEdgeRatio = 2.0;
-  const partW = params.width || params.diameter || 100;
-  const partH = params.height || params.diameter || 100;
+  const round = ['tube', 'cylinder', 'washer', 'pulley'].includes(solidKind);
+  const len = params.length || params.depth || 100;
 
   for (const h of holes) {
     const std = ISO_METRIC_HOLES.find((m) => m.size === h.size) || { nominalDiameter: 8 };
     const d = std.nominalDiameter;
-    const distToXEdge = partW / 2 - Math.abs(h.x);
-    const distToYEdge = partH / 2 - Math.abs(h.y);
-    const minDist = Math.min(distToXEdge, distToYEdge);
+    const side = h.face === 'left' || h.face === 'right';
+    const flat = h.face === 'top' || h.face === 'bottom';
+    const partW = side ? len : params.width || 100;
+    const partH = flat ? len : params.height || 100;
+    const minDist = round
+      ? (params.diameter || 100) / 2 - Math.hypot(h.x, h.y)
+      : Math.min(partW / 2 - Math.abs(h.x), partH / 2 - Math.abs(h.y));
     const ratio = minDist / Math.max(1, d);
 
     if (ratio < minEdgeRatio) {
@@ -319,7 +211,7 @@ function analyzeDfm(
 
   if (minEdgeRatio < 1.2 && holes.length > 0) {
     score -= 20;
-    warnings.push(`Cıvata deliği kenar mesafesi (${minEdgeRatio.toFixed(1)}d) ISO 1.5d kuralının altında. Patlama/çatlama riski.`);
+    warnings.push(`Cıvata deliği kenar mesafesi (${minEdgeRatio.toFixed(1)}d) 1,5d pratik kuralının altında. Patlama/çatlama riski.`);
     recommendations.push('Cıvata merkezlerini parça kenarından en az 1.5 × delik çapı kadar içeri kaydırın.');
   }
 
@@ -336,7 +228,7 @@ function analyzeDfm(
   }
 
   if (score >= 90) {
-    recommendations.push('Geometri CNC işleme ve 3B baskı için %100 standartlara uygundur.');
+    recommendations.push('Temel kontrollerde (et kalınlığı, delik kenar mesafesi, cep derinliği) sorun bulunmadı.');
   }
 
   return {
@@ -349,43 +241,36 @@ function analyzeDfm(
   };
 }
 
-/**
- * Calculates theoretical mass in kg based on 3D geometry volume and material density.
- */
-function calculateMassKg(kind: DesignKind, params: Record<string, number>, densityGCm3: number): number {
-  let volumeMm3 = 0;
-
-  const w = params.width || 50;
-  const h = params.height || 50;
-  const d = params.depth || params.length || 20;
-  const dia = params.diameter || 50;
-
-  if (kind === 'box' || kind === 'plate') {
-    volumeMm3 = w * h * d;
-  } else if (kind === 'cylinder' || kind === 'keyway-shaft' || kind === 'd-shaft') {
-    const r = dia / 2;
-    volumeMm3 = Math.PI * r * r * d;
-  } else if (kind === 'tube') {
-    const rOuter = dia / 2;
-    const wall = params.wall || 3;
-    const rInner = Math.max(0, rOuter - wall);
-    volumeMm3 = Math.PI * (rOuter * rOuter - rInner * rInner) * d;
-  } else if (kind === 'pulley' || kind === 'gear-blank') {
-    const r = dia / 2;
-    const bore = params.bore || dia * 0.25;
-    const rBore = bore / 2;
-    volumeMm3 = Math.PI * (r * r - rBore * rBore) * d;
-  } else if (kind === 'L-bracket') {
-    const t = params.thickness || params.flangeT || 6;
-    volumeMm3 = (w * t + (h - t) * t) * d;
-  } else {
-    volumeMm3 = w * h * d * 0.75;
-  }
-
-  // 1 mm³ = 0.001 cm³; 1 cm³ = density in grams; 1000 grams = 1 kg
-  const massGrams = (volumeMm3 / 1000) * densityGCm3;
-  return Number((massGrams / 1000).toFixed(3));
+/** Mass in kg from the real mesh (holes and cuts removed) and the material density. */
+function solidMassKg(
+  solid: Pick<GeneratedCadSolid, 'name' | 'kind' | 'params' | 'outer' | 'inner' | 'solidOp' | 'holes' | 'cuts'>,
+  densityGCm3: number
+): number | undefined {
+  const v = partVolumeMm3(asPart(solid));
+  return v ? Number(((v * densityGCm3) / 1e6).toFixed(3)) : undefined;
 }
+
+/** A single solid as a design part at the origin. */
+const asPart = (
+  solid: Pick<GeneratedCadSolid, 'name' | 'kind' | 'params' | 'outer' | 'inner' | 'solidOp' | 'holes' | 'cuts'> & { color?: string }
+): DesignPart => ({
+  id: 'gen-temp-part',
+  name: solid.name,
+  kind: solid.kind,
+  params: solid.params,
+  outer: solid.outer,
+  inner: solid.inner,
+  solidOp: solid.solidOp,
+  position: { x: 0, y: 0, z: 0 },
+  rotation: { x: 0, y: 0, z: 0 },
+  scale: { x: 1, y: 1, z: 1 },
+  color: solid.color || '#38bdf8',
+  visible: true,
+  locked: false,
+  parentId: null,
+  holes: solid.holes || [],
+  cuts: solid.cuts || [],
+});
 
 /**
  * ⚡ Master Mechanical NLP Prompt Synthesizer
@@ -1050,7 +935,6 @@ export function buildOfficeWorkstationAssemblySolid(
     color: '#e2cbaf',
     materialId: 'wood-oak',
     materialName: 'Doğal Huş & Meşe Ahşap + Çelik Şase',
-    estimatedMassKg: 145,
     holes: [],
     assemblyParts: parts,
     standards: [
@@ -1074,615 +958,217 @@ export function buildOfficeWorkstationAssemblySolid(
   };
 }
 
+/** Wraps a parametric chassis as a generated solid (parts + weld beads). */
+export function chassisToSolid(d: ChassisDesign): GeneratedCadSolid {
+  const mat = MATERIAL_DENSITIES[d.materialId];
+  const c = d.check;
+  const checkTr = c
+    ? ` Ana kiriş ön kontrolü (${Math.round(c.spanMm)} mm açıklık): gerilme ${c.stressMPa}/${c.limitMPa} MPa, sehim ${c.deflectionMm}/${c.deflectionLimitMm} mm${c.ok ? '.' : ' — YETERSİZ, profili büyütün.'}`
+    : '';
+  const checkEn = c
+    ? ` Main beam pre-check (${Math.round(c.spanMm)} mm span): stress ${c.stressMPa}/${c.limitMPa} MPa, deflection ${c.deflectionMm}/${c.deflectionLimitMm} mm${c.ok ? '.' : ' — NOT SUFFICIENT, use a larger section.'}`
+    : '';
+  const saw = d.cutList.reduce((n, l) => n + l.qty, 0);
+  const sheet = d.sheets.filter((b) => b.kind !== 'plate' && b.kind !== 'gusset').reduce((n, b) => n + b.qty, 0);
+  const madeTr = [saw && `${saw} profil`, sheet && `${sheet} sac parça`].filter(Boolean).join(', ');
+  const madeEn = [saw && `${saw} members`, sheet && `${sheet} sheet parts`].filter(Boolean).join(', ');
+  return {
+    name: `${d.template.tr} (${d.size.map(Math.round).join('x')}mm)`,
+    kind: 'profile',
+    params: { ...d.params, wall: d.section.t },
+    holes: [],
+    color: d.parts[0]?.color || '#64748b',
+    materialId: d.materialId,
+    materialName: mat?.name,
+    estimatedMassKg: d.massKg,
+    standards: [...(saw ? ['EN 10219'] : []), ...(d.sheets.some((b) => b.bends) ? ['DIN 6935'] : []), 'ISO 2553', 'EN 1993-1-8'],
+    explanation: {
+      tr: `${d.template.descTr} ${madeTr}, ${d.beads.length} kaynak dikişi (${(d.weldLengthMm / 1000).toFixed(1)} m).${checkTr}`,
+      en: `${d.template.descEn} ${madeEn}, ${d.beads.length} weld beads (${(d.weldLengthMm / 1000).toFixed(1)} m).${checkEn}`,
+    },
+    features: [sectionLabel(d.section), madeTr, `${d.beads.length} dikiş`, 'Kesim listesi'],
+    assemblyParts: d.parts,
+    weldBeads: d.beads,
+    reviewIssues: d.issues.length ? d.issues : undefined,
+    methodology: { tier: 'heuristic', source: 'Parametric frame kernel; single-beam pre-check only (no buckling, fatigue or joint verification).' },
+  };
+}
+
+const CHECK_TEXT = { tr: 'Hesaplanmadı', en: 'Not calculated' };
+
+/** Wraps a calculated machine project as a generated solid. */
+export function machineToSolid(d: MachineDesign): GeneratedCadSolid {
+  const says = (k: 'tr' | 'en') => {
+    const checks = d.calc.filter((r) => r.ok != null);
+    const good = checks.filter((r) => r.ok).length;
+    return [
+      d.summary[k],
+      k === 'tr' ? `${d.calc.length} hesap satırı, ${checks.length} kontrolün ${good} tanesi uygun.` : `${d.calc.length} calculation rows, ${good} of ${checks.length} checks passed.`,
+      d.assumed.length ? `${k === 'tr' ? 'Varsaydıklarım' : 'Assumed'}: ${d.assumed.map((a) => a[k]).join('; ')}.` : '',
+      `${CHECK_TEXT[k]}: ${d.notChecked[k]}.`,
+    ].filter(Boolean).join(' ');
+  };
+  const mat = materialInfo('steel-s235');
+  return {
+    name: d.title.tr,
+    kind: 'box',
+    params: {},
+    holes: [],
+    color: mat.color,
+    materialId: mat.id,
+    materialName: d.bom.some((l) => l.material === '1.4301') ? '1.4301 + S235' : d.bom.some((l) => l.material === 'S355') ? 'S355 + C45' : 'S235 + C45',
+    estimatedMassKg: d.massKg,
+    standards: d.standards,
+    explanation: { tr: says('tr'), en: says('en') },
+    features: [`${d.parts.length} parça`, `${d.bom.length} kalem`, 'Hesap özeti', 'Parça listesi'],
+    assemblyParts: d.parts,
+    reviewIssues: d.issues.length ? d.issues.map((i) => `${i.tr} / ${i.en}`) : undefined,
+    machine: d,
+    source: { type: 'machine', machine: d.def.id, given: d.given, log: d.log },
+    methodology: { tier: 'scientific', source: `Machine project calculation (${d.standards.join(', ')}); preliminary sizing, layout heuristic. Not calculated: ${d.notChecked.en}.` },
+  };
+}
+
+/** Builds the solid again from its source, e.g. after a revision or in the other workspace. */
+export function solidFromSource(src: DesignSource): GeneratedCadSolid | null {
+  if (src.type === 'machine') {
+    const def = getMachine(src.machine);
+    return def ? { ...machineToSolid(buildMachine(def, src.given, src.log)), source: src } : null;
+  }
+  if (src.type === 'chassis') return { ...chassisToSolid(buildChassis({ ...src.config, idPrefix: freshPrefix('chassis') })), source: src };
+  if (src.type === 'part') {
+    const d = readLocalPart(src.prompt);
+    return d ? { ...localPartToSolid(d), source: src } : null;
+  }
+  if (src.space !== '3d') return null;
+  try {
+    return { ...interpretAiSolid(robustParseAiJson(src.raw), '', [], 'AI', src.prompt.slice(0, 40)), source: src };
+  } catch {
+    return null;
+  }
+}
+
+/** Scene parts of a generated solid, also for a single part. */
+export function solidToParts(g: GeneratedCadSolid): DesignPart[] {
+  if (g.assemblyParts?.length) return g.assemblyParts;
+  return [{
+    id: `solid-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    name: g.name, kind: g.kind, params: g.params, outer: g.outer, inner: g.inner, solidOp: g.solidOp,
+    position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 },
+    color: g.color, visible: true, locked: false, parentId: null, holes: g.holes || [], cuts: g.cuts || [],
+  }];
+}
+
+export interface RevisedSolid { solid: GeneratedCadSolid | null; changes: { tr: string; en: string }[]; note?: { tr: string; en: string } }
+
+/** Revision of the current design without an AI. */
+export function reviseSolid(src: DesignSource, text: string): RevisedSolid {
+  const r = reviseLocally(src, text);
+  return { solid: r.source ? solidFromSource(r.source) : null, changes: r.changes, note: r.note };
+}
+
+const freshPrefix = (p: string) => `${p}-${Date.now().toString(36)}`;
+
 export function generateSolidFromPrompt(prompt: string): GeneratedCadSolid {
   const text = prompt.trim();
-  const lower = text.toLowerCase();
-  const dims = extractDimensions(text);
-  const mat = extractMaterial(text);
+  const machine = parseMachinePrompt(text);
+  if (machine) return machineToSolid(machine);
+  const solid = solidWithoutMachine(text);
+  return solid.unrecognized || solid.source ? solid : { ...solid, source: solidSource(text, solid) };
+}
 
-  // ─────────────────────────────────────────────────────────
-  // 0. OFİS / ÇALIŞMA İSTASYONU / MASA-SANDALYE-DOLAP-PC
-  // ─────────────────────────────────────────────────────────
-  if (
-    lower.includes('ofis') ||
-    lower.includes('office') ||
-    lower.includes('workstation') ||
-    lower.includes('çalışma istasyonu') ||
-    (lower.includes('masa') && (lower.includes('sandalye') || lower.includes('dolap') || lower.includes('pc') || lower.includes('bilgisayar')))
-  ) {
+/** Ready-made layouts (robot cell, office) have no inputs to revise. */
+function solidSource(text: string, solid: GeneratedCadSolid): DesignSource | undefined {
+  const src = sourceOfPrompt(text);
+  if (!src) return undefined;
+  return src.type === 'part' && readLocalPart(text)?.name.tr !== solid.name ? undefined : src;
+}
+
+function solidWithoutMachine(text: string): GeneratedCadSolid {
+  const chassis = parseChassisPrompt(text);
+  if (chassis) return chassisToSolid(buildChassis({ ...chassis, idPrefix: freshPrefix('chassis') }));
+  const t = foldText(text);
+  const mat = extractMaterial(text);
+  const noun = readPartNoun(t)?.noun;
+
+  // A table or shelf with its own sizes is one piece of furniture, not a whole office
+  const furniture = (noun === 'table' || noun === 'shelf') && /\d+\s*x\s*\d+/.test(t) && !/sandalye|dolap|chair|cabinet|\bpc/.test(t);
+  if ((/\bofis|office|workstation|calisma istasyonu/.test(t) && !furniture) || (/masa/.test(t) && /sandalye|dolap|\bpc|bilgisayar/.test(t))) {
     return buildOfficeWorkstationAssemblySolid(text, mat);
   }
-
-  // ─────────────────────────────────────────────────────────
-  // 0b. ROBOT / ROBOTİK KOL / ENDÜSTRİYEL ROBOT (6-DOF ARTICULATED ROBOT)
-  // ─────────────────────────────────────────────────────────
-  if (
-    lower.includes('robot') ||
-    lower.includes('robotik') ||
-    lower.includes('manipülatör') ||
-    lower.includes('manipulator') ||
-    lower.includes('endüstriyel kol') ||
-    (lower.includes('kol') && (lower.includes('eksen') || lower.includes('mafsal')))
-  ) {
+  // "robot kolu için flanş" asks for the flange
+  const partForRobot = noun && /robot[^.,;]*\b(?:icin|for|montaj|baglanti|mount)/.test(t);
+  if (!partForRobot && (/robot|manipulat|endustriyel kol/.test(t) || (/\bkol/.test(t) && /eksen|mafsal/.test(t)))) {
     return buildRobotAssemblySolid(text, mat);
   }
 
-  // ─────────────────────────────────────────────────────────
-  // 1. NEMA MOTOR MOUNT BRACKET (NEMA 17, NEMA 23, NEMA 34)
-  // ─────────────────────────────────────────────────────────
-  if (lower.includes('nema') || lower.includes('step motor') || lower.includes('stepper mount')) {
-    let size = 57; // NEMA 23 default
-    let pilotDia = 38.1;
-    let boltPitch = 47.14;
-    let boltSize = 'M5';
-    const thickPre = lower.match(/(\d+(?:\.\d+)?)\s*mm\s*(?:kalınlık|kalinlik|derinlik|depth|thickness|t\b)/);
-    const thickPost = lower.match(/(?:kalınlık|kalinlik|derinlik|depth|thickness|t)\s*[:=]?\s*(\d+(?:\.\d+)?)/);
-    let thick = thickPre ? parseFloat(thickPre[1]) : (thickPost && parseFloat(thickPost[1]) < 100 ? parseFloat(thickPost[1]) : (dims.dim3 && dims.dim3 < 100 ? dims.dim3 : 8));
-    let nemaName = 'NEMA 23';
+  const local = readLocalPart(text);
+  return local ? localPartToSolid(local) : unrecognizedSolid(text);
+}
 
-    if (lower.includes('nema 17') || lower.includes('nema17')) {
-      size = 42.3;
-      pilotDia = 22.0;
-      boltPitch = 31.0;
-      boltSize = 'M3';
-      nemaName = 'NEMA 17';
-    } else if (lower.includes('nema 34') || lower.includes('nema34')) {
-      size = 86.0;
-      pilotDia = 73.0;
-      boltPitch = 69.6;
-      boltSize = 'M6';
-      thick = dims.dim3 || 10;
-      nemaName = 'NEMA 34';
-    }
-
-    const halfPitch = boltPitch / 2;
-    const holes: HoleItem[] = [
-      { id: 'h1', size: boltSize, x: -halfPitch, y: -halfPitch, type: 'counterbore' },
-      { id: 'h2', size: boltSize, x: halfPitch, y: -halfPitch, type: 'counterbore' },
-      { id: 'h3', size: boltSize, x: halfPitch, y: halfPitch, type: 'counterbore' },
-      { id: 'h4', size: boltSize, x: -halfPitch, y: halfPitch, type: 'counterbore' },
-    ];
-
-    const cuts: SurfaceCutItem[] = [
-      {
-        id: 'center-pilot',
-        type: 'circle',
-        face: 'top',
-        x: 0,
-        y: 0,
-        diameter: pilotDia,
-        depth: thick,
-        isThroughAll: true,
-      },
-    ];
-
-    const params = {
-      width: size,
-      height: size,
-      depth: thick,
-      thickness: thick,
-      length: thick,
-    };
-
-    const dfm = analyzeDfm('plate', params, holes, cuts);
-    const massKg = calculateMassKg('plate', params, mat.density);
-
-    return {
-      name: `${nemaName} Motor Montaj Plakası (${size}x${size}x${thick}mm)`,
-      kind: 'plate',
-      params,
-      holes,
-      cuts,
-      color: mat.color,
-      materialId: mat.id,
-      materialName: mat.name,
-      estimatedMassKg: massKg,
-      standards: ['NEMA ICS 16-2001', 'DIN 42955', 'ISO 2768-mK'],
-      dfm,
-      explanation: {
-        tr: `Endüstri standardı ${nemaName} step motorlar için Ø${pilotDia}mm merkez göbek boşaltmalı, ${boltPitch}mm delik eksen aralıklı ve 4x ${boltSize} cıvata yuvalı rijit montaj flanşı üretildi.`,
-        en: `Precision ${nemaName} stepper motor mount plate generated with Ø${pilotDia}mm pilot center bore, ${boltPitch}mm hole spacing, and 4x ${boltSize} counterbore bolt holes.`,
-      },
-      features: ['NEMA Standart Delik Ekseni', 'DIN 912 İmbus Cıvata Yuvaları', 'Merkez Pilot Yatak Boşaltması', `${mat.name} Gövde`],
-    };
-  }
-
-  // ─────────────────────────────────────────────────────────
-  // 2. PIPE FLANGE / FLANŞ / PCD DAİRESEL PARÇA (ISO 7005 / EN 1092)
-  // ─────────────────────────────────────────────────────────
-  if (
-    lower.includes('flan') ||
-    lower.includes('flange') ||
-    lower.includes('pcd') ||
-    lower.includes('boru flanşı') ||
-    lower.includes('dn50') ||
-    lower.includes('dn100')
-  ) {
-    let dia = dims.dim1 || (lower.match(/(?:ø|çap|dia)\s*(\d+)/)?.[1] ? parseFloat(lower.match(/(?:ø|çap|dia)\s*(\d+)/)![1]) : 140);
-    let thick = dims.dim3 || dims.dim2 || 18;
-    let bore = dia * 0.35;
-
-    // DN50 PN16 Standard auto-preset
-    if (lower.includes('dn50')) {
-      dia = 165;
-      thick = 18;
-      bore = 60.3; // DN50 pipe OD
-    } else if (lower.includes('dn100')) {
-      dia = 220;
-      thick = 20;
-      bore = 114.3; // DN100 pipe OD
-    }
-
-    const holes = extractHoles(text, dia, dia);
-    const finalHoles = holes.length > 0 ? holes : extractHoles('4xM16 PCD 125 flanş', dia, dia);
-
-    const params = {
-      diameter: dia,
-      height: thick,
-      depth: thick,
-      innerDiameter: bore,
-      bore,
-      grooveDepth: 0,
-    };
-
-    const dfm = analyzeDfm('pulley', params, finalHoles);
-    const massKg = calculateMassKg('pulley', params, mat.density);
-
-    return {
-      name: `Boru Flanşı (Ø${dia}x${thick}mm / PCD)`,
-      kind: 'pulley',
-      params,
-      holes: finalHoles,
-      color: mat.color,
-      materialId: mat.id,
-      materialName: mat.name,
-      estimatedMassKg: massKg,
-      standards: ['ISO 7005-1:2011', 'EN 1092-1', 'DIN 2576', 'ASME B16.5'],
-      dfm,
-      explanation: {
-        tr: `Ø${dia}mm dış çap, Ø${bore.toFixed(1)}mm merkez akış boşaltması ve ${finalHoles.length} adet metrik cıvata deliğine sahip ISO 7005 standardı endüstriyel flanş katı modeli üretildi.`,
-        en: `Industrial pipe flange generated with Ø${dia}mm OD, Ø${bore.toFixed(1)}mm flow bore, and ${finalHoles.length}x fastener holes conforming to ISO 7005-1.`,
-      },
-      features: ['ISO 7005 / EN 1092 Flanş Standardı', 'PCD Dairesel Delik Deseni', 'Merkez Akış/Boru Geçişi', `${mat.name} Alaşım`],
-    };
-  }
-
-  // ─────────────────────────────────────────────────────────
-  // 3. L-BRACKET / KÖŞEBENT / ŞASE AYAĞI (DIN 1028)
-  // ─────────────────────────────────────────────────────────
-  if (
-    lower.includes('braket') ||
-    lower.includes('bracket') ||
-    lower.includes('köşebent') ||
-    lower.includes('kosebent') ||
-    lower.includes('l-profil') ||
-    lower.includes('montaj ayağı')
-  ) {
-    const w = dims.dim1 || 80;
-    const h = dims.dim2 || 80;
-    const d = dims.dim3 || 50;
-    const tPre = lower.match(/(\d+(?:\.\d+)?)\s*mm\s*(?:et\s*)?(?:kalınlık|kalinlik|thickness|t\b)/);
-    const tPost = lower.match(/(?:et\s*)?(?:kalınlık|kalinlik|thickness|t)\s*[:=]?\s*(\d+(?:\.\d+)?)/);
-    const parsedT = tPre ? parseFloat(tPre[1]) : (tPost ? parseFloat(tPost[1]) : undefined);
-    const t = (parsedT && parsedT < 40) ? parsedT : 8;
-
-    const holes = extractHoles(text, w, d);
-    const countMatch = lower.match(/(\d+)\s*(?:x|delik|hole|adet|holes)/);
-    const requestedHoleCount = countMatch ? parseInt(countMatch[1], 10) : undefined;
-
-    const finalHoles: HoleItem[] = holes.length > 0
-      ? (requestedHoleCount ? holes.slice(0, requestedHoleCount) : holes)
-      : [
-        { id: 'h1', size: 'M8', x: -w * 0.22, y: 0, type: 'counterbore', face: 'top' },
-        { id: 'h2', size: 'M8', x: w * 0.22, y: 0, type: 'counterbore', face: 'top' },
-        { id: 'h3', size: 'M8', x: 0, y: -h * 0.22, type: 'counterbore', face: 'front' },
-      ];
-
-    const params = {
-      flangeW: w,
-      webH: h,
-      flangeT: t,
-      webT: t,
-      length: d,
-      depth: d,
-      thickness: t,
-      width: w,
-      height: h,
-    };
-
-    const dfm = analyzeDfm('L-bracket', params, finalHoles);
-    const massKg = calculateMassKg('L-bracket', params, mat.density);
-
-    return {
-      name: `L-Braket Montaj Ayağı (${w}x${h}x${d}mm)`,
-      kind: 'L-bracket',
-      params,
-      holes: finalHoles,
-      color: mat.color,
-      materialId: mat.id,
-      materialName: mat.name,
-      estimatedMassKg: massKg,
-      standards: ['DIN 1028:1994', 'ISO 657-1', 'ISO 2768-mK'],
-      dfm,
-      explanation: {
-        tr: `${w}x${h} mm gövde, ${d} mm derinlik ve ${t} mm et kalınlığına sahip, DIN 1028 normuna uygun rijit şase bağlantı braketi üretildi.`,
-        en: `Rigid structural L-bracket produced with ${w}x${h}mm body, ${d}mm length, and ${t}mm wall thickness per DIN 1028.`,
-      },
-      features: ['90° Rijit Gövde Geometrisi', 'Çift Yüzey Bağlantı Delikleri', 'Yüksek Mukavemetli Şase Elemanı', `${mat.name}`],
-    };
-  }
-
-  // ─────────────────────────────────────────────────────────
-  // 4. TRANSMISSION SHAFT / MİL / KADEMELİ MİL (DIN 6885 / ISO 286)
-  // ─────────────────────────────────────────────────────────
-  if (
-    lower.includes('mil') ||
-    lower.includes('shaft') ||
-    lower.includes('şaft') ||
-    lower.includes('aks') ||
-    lower.includes('spindle') ||
-    lower.includes('kademeli')
-  ) {
-    const dia = dims.dim1 || (lower.match(/(?:ø|çap|dia)\s*(\d+)/)?.[1] ? parseFloat(lower.match(/(?:ø|çap|dia)\s*(\d+)/)![1]) : 30);
-    const len = dims.dim2 || dims.dim3 || 160;
-    const hasKeyway = !lower.includes('düz mil') && !lower.includes('duz mil');
-
-    // Standard DIN 6885 Keyway sizing based on shaft diameter
-    let keyW = 8;
-    let keyD = 7;
-    if (dia <= 12) { keyW = 4; keyD = 4; }
-    else if (dia <= 17) { keyW = 5; keyD = 5; }
-    else if (dia <= 22) { keyW = 6; keyD = 6; }
-    else if (dia <= 30) { keyW = 8; keyD = 7; }
-    else if (dia <= 38) { keyW = 10; keyD = 8; }
-    else if (dia <= 44) { keyW = 12; keyD = 8; }
-    else { keyW = 14; keyD = 9; }
-
-    const keyL = Number((len * 0.45).toFixed(1));
-
-    const params = {
-      diameter: dia,
-      length: len,
-      depth: len,
-      height: len,
-      keyWidth: keyW,
-      keyDepth: keyD,
-      keyLength: keyL,
-    };
-
-    const dfm = analyzeDfm('keyway-shaft', params, []);
-    const massKg = calculateMassKg('keyway-shaft', params, mat.density);
-
-    return {
-      name: `${hasKeyway ? 'DIN 6885 Kamalı' : 'Hassas Taşlanmış'} Mil (Ø${dia}x${len}mm)`,
-      kind: hasKeyway ? 'keyway-shaft' : 'cylinder',
-      params,
-      holes: [],
-      color: mat.color,
-      materialId: mat.id.includes('steel') ? mat.id : 'steel-4140',
-      materialName: mat.id.includes('steel') ? mat.name : 'Islah Çeliği 4140 (42CrMo4)',
-      estimatedMassKg: massKg,
-      standards: ['DIN 6885-1:1968 (Paralel Kama)', 'ISO 286-2:2010 (h6 Tolerans)', 'DIN 743 (Mil Yorulma Hesabı)'],
-      dfm,
-      explanation: {
-        tr: `Ø${dia}mm çapında ve ${len}mm boyunda, DIN 6885 Form A standardına uygun ${keyW}x${keyD}mm kama kanallı hassas transmisyon mili modellendi.`,
-        en: `Precision transmission shaft designed with Ø${dia}mm diameter, ${len}mm length, and DIN 6885 ${keyW}x${keyD}mm keyway.`,
-      },
-      features: ['ISO 286 h6 Hassas Yataklama Toleransı', `DIN 6885 Form A Kama Kanalı (${keyW}x${keyD}mm)`, 'Dinamik Balans ve Burulma Dayanımı'],
-    };
-  }
-
-  // ─────────────────────────────────────────────────────────
-  // 5. INVOLUTE SPUR GEAR / DİŞLİ ÇARK (ISO 53 / DIN 867)
-  // ─────────────────────────────────────────────────────────
-  if (
-    lower.includes('dişli') ||
-    lower.includes('disli') ||
-    lower.includes('gear') ||
-    lower.includes('çark') ||
-    lower.includes('pinyon')
-  ) {
-    const teeth = lower.match(/(\d+)\s*(?:diş|dis|teeth|z)/)?.[1] ? parseInt(lower.match(/(\d+)\s*(?:diş|dis|teeth|z)/)![1], 10) : 28;
-    const mod = lower.match(/(?:modül|modul|mod|m)\s*(\d+(?:\.\d+)?)/)?.[1] ? parseFloat(lower.match(/(?:modül|modul|mod|m)\s*(\d+(?:\.\d+)?)/)![1]) : 2.5;
-    const depth = dims.dim2 || 25;
-    const bore = Number((teeth * mod * 0.28).toFixed(1));
-    const pitchDia = Number((teeth * mod).toFixed(2));
-    const tipDia = Number(((teeth + 2) * mod).toFixed(2));
-
-    const params = {
-      teeth,
-      module: mod,
-      depth,
-      length: depth,
-      bore,
-      diameter: tipDia,
-    };
-
-    const dfm = analyzeDfm('gear-blank', params, []);
-    const massKg = calculateMassKg('gear-blank', params, mat.density);
-
-    return {
-      name: `Evolvent Düz Dişli (Z${teeth} M${mod} Ø${tipDia}mm)`,
-      kind: 'gear-blank',
-      params,
-      holes: [],
-      color: '#a855f7',
-      materialId: 'steel-4140',
-      materialName: 'Islah Çeliği 4140 (42CrMo4)',
-      estimatedMassKg: massKg,
-      standards: ['ISO 53:1998 (Temel Profil)', 'DIN 867', 'ISO 6336:2019 (Diş Kökü ve Yüzey Mukavemeti)'],
-      dfm,
-      explanation: {
-        tr: `${teeth} dişli, ${mod} modüllü, Ø${pitchDia}mm yuvarlanma dairesi ve Ø${bore}mm mil göbekli standart evolvent profilli düz dişli çark üretildi.`,
-        en: `Standard involute spur gear generated with ${teeth} teeth, module ${mod}, pitch diameter Ø${pitchDia}mm, and Ø${bore}mm bore.`,
-      },
-      features: ['20° Standart Kavrama Açısı', 'Evolvent Diş Profili', 'Mil Göbek Delikli', '4140 Islah Çeliği'],
-    };
-  }
-
-  // ─────────────────────────────────────────────────────────
-  // 6. V-PULLEY / KASNAK (DIN 2211)
-  // ─────────────────────────────────────────────────────────
-  if (
-    lower.includes('kasnak') ||
-    lower.includes('pulley') ||
-    lower.includes('kayış') ||
-    lower.includes('kayis') ||
-    lower.includes('triger')
-  ) {
-    const dia = dims.dim1 || 100;
-    const width = dims.dim2 || 30;
-    const bore = Number((dia * 0.22).toFixed(1));
-
-    const params = {
-      diameter: dia,
-      height: width,
-      depth: width,
-      innerDiameter: bore,
-      bore,
-      grooveDepth: 8,
-    };
-
-    const dfm = analyzeDfm('pulley', params, []);
-    const massKg = calculateMassKg('pulley', params, mat.density);
-
-    return {
-      name: `V-Kayış Kasnağı (Ø${dia}x${width}mm)`,
-      kind: 'pulley',
-      params,
-      holes: [],
-      color: '#eab308',
-      materialId: mat.id,
-      materialName: mat.name,
-      estimatedMassKg: massKg,
-      standards: ['DIN 2211 (Dar V-Kayış Kasnakları)', 'ISO 4183', 'ISO 5294'],
-      dfm,
-      explanation: {
-        tr: `Ø${dia}mm dış çapında, ${width}mm genişliğinde ve DIN 2211 standardında V-kanal profiline sahip balanslı tahrik kasnağı modellendi.`,
-        en: `Industrial drive pulley modeled with Ø${dia}mm OD, ${width}mm width, and DIN 2211 standard V-belt groove.`,
-      },
-      features: ['DIN 2211 V-Kanal Geometrisi', 'Mil Göbek Delikli', 'Dinamik Balans Uyumlu', `${mat.name}`],
-    };
-  }
-
-  // ─────────────────────────────────────────────────────────
-  // 7. STRUCTURAL PROFILE / BORU / KUTU PROFİL / SIGMA (DIN EN 12020)
-  // ─────────────────────────────────────────────────────────
-  if (
-    lower.includes('profil') ||
-    lower.includes('boru') ||
-    lower.includes('kutu profil') ||
-    lower.includes('sigma') ||
-    lower.includes('t-slot') ||
-    lower.includes('tube')
-  ) {
-    const isRound = lower.includes('boru') || lower.includes('yuvarlak') || lower.includes('pipe');
-    const isTSlot = lower.includes('sigma') || lower.includes('t-slot') || lower.includes('kanal');
-    const w = dims.dim1 || (isTSlot ? 40 : 50);
-    const h = dims.dim2 || (isTSlot ? 40 : 50);
-    const len = dims.dim3 || 250;
-    const wallPre = lower.match(/(\d+(?:\.\d+)?)\s*mm\s*(?:et\s*)?(?:kalınlık|kalinlik|kalınlığı|kalinligi|wall)/);
-    const wallPost = lower.match(/(?:et\s*)?(?:kalınlık|kalinlik|kalınlığı|kalinligi|wall)\s*[:=]?\s*(\d+(?:\.\d+)?)/);
-    const parsedWall = wallPre ? parseFloat(wallPre[1]) : (wallPost ? parseFloat(wallPost[1]) : undefined);
-    const wall = (parsedWall && parsedWall < 25) ? parsedWall : 3;
-
-    const holes = extractHoles(text, w, h);
-
-    const params = {
-      width: w,
-      height: h,
-      depth: len,
-      length: len,
-      diameter: w,
-      wall,
-    };
-
-    const dfm = analyzeDfm(isRound ? 'tube' : 'box', params, holes);
-    const massKg = calculateMassKg(isRound ? 'tube' : 'box', params, mat.density);
-
-    return {
-      name: `${isTSlot ? 'Sigma T-Slot Profil' : isRound ? 'Boru Profil' : 'Kutu Profil'} (${w}x${h}x${len}mm)`,
-      kind: isTSlot ? 't-slot' : isRound ? 'tube' : 'box',
-      params,
-      holes,
-      color: '#22c55e',
-      materialId: isTSlot ? 'al-6061-t6' : mat.id,
-      materialName: isTSlot ? 'Alüminyum 6061-T6' : mat.name,
-      estimatedMassKg: massKg,
-      standards: ['DIN EN 12020-2 (Hassas Alüminyum Profiller)', 'EN 10219 (Yapısal Çelik Borular)'],
-      dfm,
-      explanation: {
-        tr: `${w}x${h}mm kesitinde ve ${len}mm boyunda, ${wall}mm et kalınlığına sahip yüksek atalet momentli yapısal profil üretildi.`,
-        en: `High moment-of-inertia structural profile generated with ${w}x${h}mm cross-section, ${len}mm length, and ${wall}mm wall thickness.`,
-      },
-      features: ['Yüksek Bükülme Mukavemeti', 'Hafif İçi Boşaltılmış Kesit', 'Modüler Montaj Uyumu'],
-    };
-  }
-
-  // ─────────────────────────────────────────────────────────
-  // 8. FASTENER HARDWARE (DIN 933, DIN 912, DIN 934)
-  // ─────────────────────────────────────────────────────────
-  if (
-    lower.includes('cıvata') ||
-    lower.includes('civata') ||
-    lower.includes('bolt') ||
-    lower.includes('somun') ||
-    lower.includes('nut') ||
-    lower.includes('vida')
-  ) {
-    const isNut = lower.includes('somun') || lower.includes('nut');
-    const metricMatch = lower.match(/m(\d+)/);
-    const metricSize = metricMatch ? parseInt(metricMatch[1], 10) : 10;
-    const length = dims.dim2 || dims.dim1 || 45;
-
-    const params = {
-      diameter: metricSize * 1.8,
-      height: isNut ? metricSize * 0.8 : length,
-      length: isNut ? metricSize * 0.8 : length,
-      depth: isNut ? metricSize * 0.8 : length,
-      bore: metricSize,
-      innerDiameter: metricSize,
-    };
-
-    const dfm = analyzeDfm(isNut ? 'hex-nut' : 'hex-bolt', params, []);
-    const massKg = calculateMassKg('cylinder', params, 7.85);
-
-    return {
-      name: isNut ? `DIN 934 Altıköşe Somun (M${metricSize})` : `DIN 933 Altıköşe Cıvata (M${metricSize}x${length}mm)`,
-      kind: isNut ? 'hex-nut' : 'hex-bolt',
-      params,
-      holes: [],
-      color: '#f59e0b',
-      materialId: 'steel-s235',
-      materialName: '8.8 Kalite Çelik',
-      estimatedMassKg: massKg,
-      standards: [isNut ? 'DIN 934 / ISO 4032 (Metrik Somunlar)' : 'DIN 933 / ISO 4017 (Metrik Cıvatalar)', 'ISO 898-1 (Mekanik Özellikler)'],
-      dfm,
-      explanation: {
-        tr: `DIN standardına uygun Metrik M${metricSize} hassas bağlantı elemanı katı modeli üretildi.`,
-        en: `Precision Metric M${metricSize} fastener solid model generated according to DIN / ISO standards.`,
-      },
-      features: ['ISO Metrik Vida Standardı', '8.8 Mukavemet Sınıfı', 'Altıköşe Anahtar Ağzı'],
-    };
-  }
-
-  // ─────────────────────────────────────────────────────────
-  // 9. ELECTRONICS ENCLOSURE / HOUSING / KUTU GÖVDE
-  // ─────────────────────────────────────────────────────────
-  if (
-    lower.includes('kasa') ||
-    lower.includes('muhafaza') ||
-    lower.includes('enclosure') ||
-    lower.includes('housing') ||
-    lower.includes('kutu') && (lower.includes('elektronik') || lower.includes('içi boş'))
-  ) {
-    const w = dims.dim1 || 120;
-    const h = dims.dim2 || 80;
-    const d = dims.dim3 || 45;
-    const wall = 3;
-
-    const cuts: SurfaceCutItem[] = [
-      {
-        id: 'cavity-pocket',
-        type: 'rect',
-        face: 'top',
-        x: 0,
-        y: 0,
-        width: w - wall * 2,
-        length: h - wall * 2,
-        depth: d - wall,
-        isThroughAll: false,
-      },
-    ];
-
-    const holes: HoleItem[] = [
-      { id: 'ch1', size: 'M3', x: -w / 2 + 8, y: -h / 2 + 8, type: 'tap' },
-      { id: 'ch2', size: 'M3', x: w / 2 - 8, y: -h / 2 + 8, type: 'tap' },
-      { id: 'ch3', size: 'M3', x: w / 2 - 8, y: h / 2 - 8, type: 'tap' },
-      { id: 'ch4', size: 'M3', x: -w / 2 + 8, y: h / 2 - 8, type: 'tap' },
-    ];
-
-    const params = {
-      width: w,
-      height: h,
-      depth: d,
-      length: d,
-      wall,
-    };
-
-    const dfm = analyzeDfm('box', params, holes, cuts);
-    const massKg = calculateMassKg('box', params, mat.density);
-
-    return {
-      name: `Elektronik Muhafaza Kutusu (${w}x${h}x${d}mm)`,
-      kind: 'box',
-      params,
-      holes,
-      cuts,
-      color: mat.color,
-      materialId: mat.id,
-      materialName: mat.name,
-      estimatedMassKg: massKg,
-      standards: ['DIN EN 60529 (IP Koruma Standardı)', 'ISO 2768-mK'],
-      dfm,
-      explanation: {
-        tr: `${w}x${h}x${d}mm dış ölçülerinde, ${wall}mm et kalınlığına ve 4 köşede M3 kapak montaj yuvalarına sahip koruyucu elektronik şase gövdesi üretildi.`,
-        en: `Protective electronics enclosure generated with ${w}x${h}x${d}mm external dimensions, ${wall}mm wall thickness, and 4x M3 lid screw bosses.`,
-      },
-      features: ['İç Boşluklu CNC Havuz Kesimi', '4 Köşe Kapak Vidalama Yuvası', 'IP54 Sızdırmazlık Tasarımı', `${mat.name}`],
-    };
-  }
-
-  // ─────────────────────────────────────────────────────────
-  // 10. DEFAULT / PARAMETRIC FIXTURE BASEPLATE WITH CUTS & HOLES
-  // ─────────────────────────────────────────────────────────
-  const w = dims.dim1 || 120;
-  const h = dims.dim2 || 80;
-  const d = dims.dim3 || 15;
-  const holes = extractHoles(text, w, h);
-
-  const cuts: SurfaceCutItem[] = [];
-  if (lower.includes('hafiflet') || lower.includes('isogrid') || lower.includes('petek') || lower.includes('pocket')) {
-    cuts.push(
-      { id: 'iso-1', type: 'rect', face: 'top', x: -w * 0.22, y: 0, width: w * 0.3, length: h * 0.5, depth: d * 0.5 },
-      { id: 'iso-2', type: 'rect', face: 'top', x: w * 0.22, y: 0, width: w * 0.3, length: h * 0.5, depth: d * 0.5 }
-    );
-  }
-
-  const finalHoles: HoleItem[] = holes.length > 0 ? holes : [
-    { id: 'h1', size: 'M8', x: -w * 0.36, y: -h * 0.36, type: 'counterbore' },
-    { id: 'h2', size: 'M8', x: w * 0.36, y: -h * 0.36, type: 'counterbore' },
-    { id: 'h3', size: 'M8', x: w * 0.36, y: h * 0.36, type: 'counterbore' },
-    { id: 'h4', size: 'M8', x: -w * 0.36, y: h * 0.36, type: 'counterbore' },
-  ];
-
-  const params = {
-    width: w,
-    height: h,
-    depth: d,
-    length: d,
-  };
-
-  const dfm = analyzeDfm('plate', params, finalHoles, cuts);
-  const massKg = calculateMassKg('plate', params, mat.density);
-
-  return {
-    name: `CNC Fikstür Plakası (${w}x${h}x${d}mm)`,
-    kind: 'plate',
-    params,
-    holes: finalHoles,
-    cuts: cuts.length > 0 ? cuts : undefined,
+/** Wraps a local library part: mass from the mesh, DFM check, assumptions in the explanation. */
+function localPartToSolid(d: LocalPart): GeneratedCadSolid {
+  const mat = materialInfo(d.materialId);
+  const says = (k: 'tr' | 'en') =>
+    [
+      d.note[k],
+      d.assumed.length ? `${k === 'tr' ? 'Yazmadığınız için varsaydıklarım' : 'Assumed, because you did not say'}: ${d.assumed.map((a) => a[k]).join(', ')}.` : '',
+    ].filter(Boolean).join(' ');
+  const base = {
+    name: d.name.tr,
     color: mat.color,
     materialId: mat.id,
     materialName: mat.name,
-    estimatedMassKg: massKg,
-    standards: ['ISO 2768-mK (Genel Talaşlı İmalat)', 'DIN 912 (Cıvata Yuvaları)'],
-    dfm,
-    explanation: {
-      tr: `${w}x${h} mm tabla ve ${d} mm kalınlıkta, ${finalHoles.length} adet metrik montaj delikli ${cuts.length > 0 ? 'hafifletme cepli ' : ''}rijit CNC işleme plakası üretildi.`,
-      en: `Precision CNC fixture plate generated with ${w}x${h}x${d}mm dimensions and ${finalHoles.length}x metric mounting holes.`,
+    standards: d.standards,
+    explanation: { tr: says('tr'), en: says('en') },
+    features: [...d.features, mat.name],
+    methodology: {
+      tier: 'heuristic' as const,
+      source: 'Local part library: text interpretation with standard dimension tables; mass from mesh volume. No strength verification.',
     },
-    features: ['Hassas CNC Frezeleme Geometrisi', 'DIN 912 İmbus Cıvata Yuvaları', `${mat.name} Gövde`],
+  };
+  if (d.parts) {
+    const review = reviewAssembly(d.parts);
+    const issues = [...d.issues, ...review.issues];
+    return {
+      ...base,
+      kind: 'box',
+      params: {},
+      holes: [],
+      estimatedMassKg: d.mixedMaterials ? undefined : Number(((review.volumeMm3 * mat.density) / 1e6).toFixed(2)),
+      assemblyParts: d.parts,
+      reviewIssues: issues.length ? issues : undefined,
+    };
+  }
+  const { kind, params, outer, inner, solidOp, holes, cuts } = d.solid;
+  const shape = { name: base.name, kind, params, outer, inner, solidOp, holes, cuts: cuts.length ? cuts : undefined };
+  return {
+    ...base,
+    ...shape,
+    estimatedMassKg: solidMassKg(shape, mat.density),
+    // Hole positions of a standard hole pattern are given; the edge rule of thumb does not apply
+    dfm: analyzeDfm(kind, params as Record<string, number>, /EN 1092|NEMA/.test(d.standards[0]) ? [] : holes, cuts),
+    reviewIssues: d.issues.length ? d.issues : undefined,
+  };
+}
+
+/** Says openly that the text names no known part, instead of drawing a random plate. */
+function unrecognizedSolid(text: string): GeneratedCadSolid {
+  const mat = materialInfo('al-6061-t6');
+  const tr = 'Yerel üretici bu parçayı tanımıyor. Parça adı ve ölçü yazın (örnek: "150x80x12 plaka, 4 adet M8 delik") veya serbest tasarım için AI bağlayın.';
+  const en = 'The local generator does not know this part. Name a part with sizes (e.g. "150x80x12 plate, 4x M8 holes"), or connect an AI for free-form design.';
+  return {
+    name: `Tanınmadı: ${text.slice(0, 40)}`,
+    kind: 'box',
+    params: { width: 50, height: 50, depth: 50, length: 50 },
+    holes: [],
+    color: mat.color,
+    materialId: mat.id,
+    materialName: mat.name,
+    explanation: { tr, en },
+    features: [],
+    reviewIssues: [`${tr} / ${en}`],
+    unrecognized: true,
   };
 }
 
@@ -1694,26 +1180,7 @@ export function exportGeneratedSolidToStep(solid: GeneratedCadSolid, projectName
     return generateAssemblyStep(solid.assemblyParts, projectName);
   }
 
-  const dummyPart: DesignPart = {
-    id: 'gen-temp-part',
-    name: solid.name,
-    kind: solid.kind,
-    params: solid.params,
-    outer: solid.outer,
-    inner: solid.inner,
-    solidOp: solid.solidOp,
-    position: { x: 0, y: 0, z: 0 },
-    rotation: { x: 0, y: 0, z: 0 },
-    scale: { x: 1, y: 1, z: 1 },
-    color: solid.color,
-    visible: true,
-    locked: false,
-    parentId: null,
-    holes: solid.holes || [],
-    cuts: solid.cuts || [],
-  };
-
-  return generateAssemblyStep([dummyPart], projectName);
+  return generateAssemblyStep([asPart(solid)], projectName);
 }
 
 /**
@@ -1724,26 +1191,7 @@ export function exportGeneratedSolidToStl(solid: GeneratedCadSolid, name = 'AluC
     return exportPartsToSTL(solid.assemblyParts, name);
   }
 
-  const dummyPart: DesignPart = {
-    id: 'gen-temp-part',
-    name: solid.name,
-    kind: solid.kind,
-    params: solid.params,
-    outer: solid.outer,
-    inner: solid.inner,
-    solidOp: solid.solidOp,
-    position: { x: 0, y: 0, z: 0 },
-    rotation: { x: 0, y: 0, z: 0 },
-    scale: { x: 1, y: 1, z: 1 },
-    color: solid.color,
-    visible: true,
-    locked: false,
-    parentId: null,
-    holes: solid.holes || [],
-    cuts: solid.cuts || [],
-  };
-
-  return exportPartsToSTL([dummyPart], name);
+  return exportPartsToSTL([asPart(solid)], name);
 }
 
 export const VALID_KINDS: Set<DesignKind> = new Set([
@@ -1943,6 +1391,12 @@ export function mapToValidDesignKind(rawKind?: string, rawName?: string): Design
   return 'box';
 }
 
+/** "M16" or "M16x60" -> [16, 60]. */
+function threadSize(v: unknown): [number?, number?] {
+  const m = String(v ?? '').match(/M\s*(\d+(?:\.\d+)?)(?:\s*[x×*]\s*(\d+(?:\.\d+)?))?/i);
+  return m ? [+m[1], m[2] ? +m[2] : undefined] : [];
+}
+
 /**
  * Normalizes parameters across any CAD primitive, cleaning unit strings ("200mm"),
  * mapping alias keys (height -> length for cylinders, thickness -> depth for plates),
@@ -2038,7 +1492,9 @@ export function normalizePartParams(
         p.keyDepth = cleanNumber(p.keyDepth ?? p.kd, Math.max(2, Math.round(effDia * 0.15)));
         p.keyLength = cleanNumber(p.keyLength ?? p.kl, Math.round(effLength * 0.6));
       } else {
-        p.flatDepth = cleanNumber(p.flatDepth, Math.max(1, Math.round(effDia * 0.1)));
+        // The shape is cut at flatOffset from the axis; models usually give the depth of the flat
+        p.flatDepth = cleanNumber(p.flatDepth, p.flatOffset != null ? effDia / 2 - cleanNumber(p.flatOffset) : Math.max(1, Math.round(effDia * 0.1)));
+        p.flatOffset = r1(effDia / 2 - p.flatDepth);
         p.flatLength = cleanNumber(p.flatLength, Math.round(effLength * 0.5));
       }
       break;
@@ -2085,22 +1541,26 @@ export function normalizePartParams(
     }
 
     case 'hex-bolt': {
-      const nomDia = cleanNumber(p.nominalDiameter ?? p.threadDiameter ?? p.diameter ?? p.m, 8);
-      const len = cleanNumber(p.length ?? p.l, 30);
+      const [sizeDia, sizeLen] = threadSize(rawParams.size ?? rawParams.thread ?? rawParams.metric);
+      const nomDia = cleanNumber(p.nominalDiameter ?? p.threadDiameter ?? p.diameter ?? p.m, sizeDia ?? 8);
+      const std = getFastenerGeometry(`M${nomDia}`);
+      p.diameter = nomDia;
       p.nominalDiameter = nomDia;
       p.threadDiameter = nomDia;
-      p.length = len;
-      p.headDiameter = cleanNumber(p.headDiameter, nomDia * 1.6);
-      p.headHeight = cleanNumber(p.headHeight, nomDia * 0.65);
+      p.length = cleanNumber(p.length ?? p.l, sizeLen ?? 30);
+      p.headSize = cleanNumber(p.headSize ?? p.widthAcrossFlats, p.boltType && p.boltType !== 'hex' ? nomDia * 1.5 : std.s);
+      p.headDiameter = cleanNumber(p.headDiameter, p.headSize);
+      p.headHeight = cleanNumber(p.headHeight, std.k);
       break;
     }
 
     case 'hex-nut': {
-      const nomDia = cleanNumber(p.nominalDiameter ?? p.threadDiameter ?? p.innerDiameter ?? p.m, 8);
+      const [sizeDia] = threadSize(rawParams.size ?? rawParams.thread ?? rawParams.metric);
+      const nomDia = cleanNumber(p.nominalDiameter ?? p.threadDiameter ?? p.innerDiameter ?? p.diameter ?? p.m, sizeDia ?? 8);
       p.nominalDiameter = nomDia;
       p.innerDiameter = nomDia;
       p.depth = cleanNumber(p.depth ?? p.height, nomDia * 0.8);
-      p.headSize = cleanNumber(p.headSize ?? p.widthAcrossFlats, nomDia * 1.6);
+      p.headSize = cleanNumber(p.headSize ?? p.widthAcrossFlats, getFastenerGeometry(`M${nomDia}`).s);
       break;
     }
 
@@ -2209,6 +1669,8 @@ export function robustParseAiJson(rawText: string): any {
 
 import { MASTER_AI_CAD_TRAINING_PROMPT } from './training/AegisCadTrainingKnowledge';
 import { groundAndAlignAssembly } from './AegisSpatialGrounding';
+import { placeLibraryPart } from './AegisLibraryParts';
+import { checkRequestedSolid } from './AegisRequirementCheck';
 
 const AI_CAD_SYSTEM_PROMPT = MASTER_AI_CAD_TRAINING_PROMPT;
 
@@ -2216,11 +1678,13 @@ const AI_CAD_SYSTEM_PROMPT = MASTER_AI_CAD_TRAINING_PROMPT;
  * ✨ Synthesizes a custom 3D CAD solid using the active AI provider configured on /ai-connect
  * Supports text prompts, part photos/sketches (PNG/JPG/WEBP), and 2D technical drawing PDFs (.pdf).
  */
+/** `current` turns the request into a revision of that answer or machine. */
 export async function generateSolidWithAI(
   prompt: string,
   attachments: AIFileAttachment[] = [],
   signal?: AbortSignal,
-  onDelta?: (chunk: string) => void
+  onDelta?: (chunk: string) => void,
+  current?: DesignSource
 ): Promise<GeneratedCadSolid> {
   const conn = getActiveConnection();
   const providerMeta = PROVIDERS[conn.provider];
@@ -2241,64 +1705,216 @@ export async function generateSolidWithAI(
       'Yüklenen görsel / 2D PDF teknik resimdeki parçanın tüm ölçülerini, deliklerini, konturunu ve malzemesini analiz ederek 3B CAD katı modelini çiz.') +
     attachmentSummary;
 
-  const rawText = await streamChat({
-    provider: conn.provider,
-    model: conn.model,
-    apiKey: conn.apiKey,
-    baseUrl: conn.baseUrl,
-    temperature: 0.15,
-    maxTokens: 3800,
-    signal,
-    onDelta,
-    messages: [
-      { role: 'system', content: AI_CAD_SYSTEM_PROMPT },
-      {
-        role: 'user',
-        content: userMessageContent,
-        attachments: attachments.length > 0 ? attachments : undefined,
-      },
-    ],
-  });
+  const base: ChatMessage[] = [
+    { role: 'system', content: AI_CAD_SYSTEM_PROMPT },
+    {
+      role: 'user',
+      content: current ? revisionRequest(current, userMessageContent) : userMessageContent,
+      attachments: attachments.length > 0 ? attachments : undefined,
+    },
+  ];
+  const ask = (messages: ChatMessage[]) =>
+    streamChat({
+      provider: conn.provider,
+      model: conn.model,
+      apiKey: conn.apiKey,
+      baseUrl: conn.baseUrl,
+      temperature: 0.15,
+      maxTokens: 8000,
+      signal,
+      onDelta,
+      messages,
+    });
+  const read = (raw: string): GeneratedCadSolid | null => {
+    try {
+      // Sizes of the original request are not checked on a revision: the change may replace them
+      const solid = interpretAiSolid(robustParseAiJson(raw), current ? '' : prompt, attachments, providerMeta.name, conn.model);
+      const log = current ? [...current.log, prompt.trim()] : [];
+      return { ...solid, source: { ...(solid.source ?? { type: 'ai', space: '3d', prompt, raw }), log, id: current?.id } };
+    } catch {
+      return null;
+    }
+  };
 
-  let parsed: any;
-  try {
-    parsed = robustParseAiJson(rawText);
-  } catch {
-    // Fallback: combine prompt + extracted PDF text + AI text numbers into deterministic synthesizer
-    const combinedPrompt = [
-      prompt,
-      ...attachments.map((a) => a.extractedText || a.name),
-      rawText,
-    ]
-      .filter(Boolean)
-      .join(' ');
-    const fallback = generateSolidFromPrompt(combinedPrompt);
-    return {
-      ...fallback,
-      aiSynthesized: true,
-      providerLabel: `${providerMeta.name} (${conn.model})`,
-      methodology: {
-        tier: 'heuristic',
-        source: `AI response was not valid JSON; fell back to local keyword parser on prompt + extracted PDF text. Verify before production.`,
-      },
-    };
+  const rawText = await ask(base);
+  let best = read(rawText);
+  const issues = best ? best.reviewIssues || [] : ['The answer was not one complete, valid JSON object.'];
+
+  // One repair round: send the measured defects back, keep the better result.
+  if (issues.length > 0) {
+    try {
+      const fixed = read(
+        await ask([
+          ...base,
+          { role: 'assistant', content: rawText },
+          {
+            role: 'user',
+            content: `The geometry kernel checked your model and found:\n- ${issues.join('\n- ')}\nReturn the complete corrected JSON only. Keep everything that was correct.`,
+          },
+        ])
+      );
+      if (fixed && (!best || (fixed.reviewIssues || []).length < issues.length)) best = fixed;
+    } catch (err) {
+      if (signal?.aborted || !best) throw err;
+    }
+  }
+  if (best) return best;
+  if (current) throw new Error('AI cevabı okunamadı; mevcut tasarım değişmedi. / The AI answer could not be read; the design is unchanged.');
+
+  // Local generator on prompt + extracted PDF text. Not an AI result, so it is not labelled as one.
+  const fallback = generateSolidFromPrompt([prompt, ...attachments.map((a) => a.extractedText || a.name)].filter(Boolean).join(' '));
+  return {
+    ...fallback,
+    aiSynthesized: false,
+    reviewIssues: [
+      'AI cevabı okunamadı; model yazıdaki ölçülerden yerel üreticiyle çizildi. / The AI answer could not be read; built by the local generator instead.',
+      ...(fallback.reviewIssues || []),
+    ],
+    methodology: {
+      tier: 'heuristic',
+      source: 'AI response was not valid JSON; built by the local keyword generator from the prompt and extracted PDF text. Verify before production.',
+    },
+  };
+}
+
+/** The current design and the change, in one message. */
+export function revisionRequest(current: DesignSource, change: string): string {
+  const now = current.type === 'ai' ? current.raw
+    : current.type === 'machine' ? JSON.stringify({ machine: current.machine, params: current.given })
+    : current.type === 'chassis' ? JSON.stringify({ ...current.config, template: current.config.templateId })
+    : JSON.stringify({ library: current.prompt });
+  return `CURRENT DESIGN:\n${now}\n\nREVISION: ${change}\n\nApply only this revision and return the complete JSON of the revised design in the same format. Keep every other part, size and position unchanged, and move neighbouring parts only where the change requires it.`;
+}
+
+/** A flange or disc given by diameter is round, whatever the kind map says. */
+function resolveKind(p: any): DesignKind {
+  const raw = String(p?.kind || '').toLowerCase();
+  const q = p?.params || {};
+  if (/flange|flan[sş]|dis[ck]\b/.test(raw) && (q.diameter ?? q.outerDiameter) != null && q.width == null) {
+    return q.innerDiameter ?? q.bore ?? q.boreDiameter ? 'tube' : 'cylinder';
+  }
+  return mapToValidDesignKind(p?.kind, p?.name);
+}
+
+const FACES = ['top', 'bottom', 'front', 'back', 'left', 'right'];
+
+/**
+ * Cleans hole and cut lists of a model answer. A missing face becomes the one
+ * across the thin side: +Z for plates and extrusions in XY, +Y for round parts.
+ */
+function readHolesAndCuts(p: any, kind: DesignKind, params: Record<string, any>): { holes: HoleItem[]; cuts: SurfaceCutItem[] } {
+  const thinZ = kind === 'plate' || (kind === 'box' && params.depth <= params.height) || (kind === 'profile' && params.profileAxis === 'normal');
+  const face = (f: any, dia = 0) => {
+    const given = String(f).toLowerCase();
+    // A hole wider than the plate is thick cannot run through its edge
+    const edgeOnly = thinZ && !['front', 'back'].includes(given) && dia >= params.depth;
+    return (FACES.includes(given) && !edgeOnly ? given : thinZ ? 'front' : 'top') as HoleItem['face'] & SurfaceCutItem['face'];
+  };
+  const holes: HoleItem[] = [];
+  const cuts: SurfaceCutItem[] = [];
+  const through = cleanNumber(thinZ ? params.depth : params.height ?? params.length ?? params.depth, 10);
+  (Array.isArray(p.holes) ? p.holes : []).forEach((h: any, i: number) => {
+    const [m] = threadSize(h?.size);
+    const dia = cleanNumber(h?.diameter, 0);
+    const at = { x: cleanNumber(h?.x), y: cleanNumber(h?.y), face: face(h?.face, dia || m) };
+    const size = `M${m ?? 8}`;
+    if ((m && ISO_METRIC_HOLES.some((q) => q.size === size)) || (!m && !dia)) {
+      const type = ['tap', 'counterbore', 'countersink'].includes(h?.type) ? h.type : 'clearance';
+      const blind = h?.isThroughAll === false && h?.depth ? { depth: cleanNumber(h.depth), isThroughAll: false } : {};
+      holes.push({ id: String(h?.id || `ai-hole-${i + 1}`), size, type, ...at, ...blind });
+    } else {
+      // A plain diameter is not a thread size: drill it exactly
+      cuts.push({ id: String(h?.id || `ai-hole-${i + 1}`), type: 'circle', ...at, diameter: dia || m! * 1.1, depth: cleanNumber(h?.depth, through), isThroughAll: h?.isThroughAll !== false });
+    }
+  });
+  (Array.isArray(p.cuts) ? p.cuts : []).forEach((c: any, i: number) => {
+    const n = (v: any) => (v ? cleanNumber(v) : undefined);
+    cuts.push({
+      id: String(c?.id || `ai-cut-${i + 1}`),
+      type: c?.type === 'circle' || c?.type === 'slot' ? c.type : 'rect',
+      face: face(c?.face, cleanNumber(c?.diameter, 0)),
+      x: cleanNumber(c?.x),
+      y: cleanNumber(c?.y),
+      diameter: n(c?.diameter),
+      width: n(c?.width),
+      length: n(c?.length),
+      depth: cleanNumber(c?.depth, through),
+      isThroughAll: c?.isThroughAll == null ? c?.depth == null : Boolean(c.isThroughAll),
+    });
+  });
+  return { holes, cuts };
+}
+
+/** Holes that remove nothing are outside the part or on the wrong face. */
+function reviewHoles(shape: Parameters<typeof asPart>[0]): string[] {
+  const count = (shape.holes?.length || 0) + (shape.cuts?.length || 0);
+  if (!count) return [];
+  const full = partVolumeMm3(asPart({ ...shape, holes: [], cuts: [] }));
+  const issues: string[] = [];
+  const check = (what: string, one: Partial<typeof shape>) => {
+    const v = partVolumeMm3(asPart({ ...shape, holes: [], cuts: [], ...one }));
+    if (full - v < full * 1e-6) issues.push(`${what} removes no material: its position or face is outside the part.`);
+  };
+  // Boolean cuts are slow on curved meshes; a sample is enough to show a wrong face
+  shape.holes.slice(0, 6).forEach((h) => check(`Hole ${h.size} at (${h.x}, ${h.y}) on face ${h.face}`, { holes: [h] }));
+  (shape.cuts || []).slice(0, 6).forEach((c) => check(`Cut ${c.type} at (${c.x}, ${c.y}) on face ${c.face}`, { cuts: [c] }));
+  return issues;
+}
+
+/** Turns the parsed model answer (FORMAT A–E) into a solid and reviews its geometry. */
+export function interpretAiSolid(
+  parsed: any,
+  prompt: string,
+  attachments: AIFileAttachment[],
+  providerName: string,
+  modelName: string
+): GeneratedCadSolid {
+  const providerMeta = { name: providerName };
+  const conn = { model: modelName };
+  const label = { aiSynthesized: true, providerLabel: `${providerName} · ${modelName}` };
+
+  // FORMAT M: calculated machine project
+  const machineDef = typeof parsed?.machine === 'string' ? getMachine(parsed.machine) : undefined;
+  if (machineDef) {
+    return { ...machineToSolid(buildMachine(machineDef, machineInputsFromAi(machineDef, parsed.params))), ...label };
   }
 
-  const kind: DesignKind = mapToValidDesignKind(parsed.kind, parsed.name);
+  // FORMAT C: parametric chassis template
+  if (typeof parsed?.template === 'string' && getChassisTemplate(parsed.template)) {
+    const cfg: ChassisConfig = { ...chassisConfigFromAi(parsed), idPrefix: freshPrefix('chassis') };
+    const solid = chassisToSolid(buildChassis(cfg));
+    const note = (k: 'tr' | 'en') => [parsed.explanation?.[k], solid.explanation[k]].filter(Boolean).join(' ');
+    return { ...solid, ...label, explanation: { tr: note('tr'), en: note('en') }, source: { type: 'chassis', config: cfg, log: [] } };
+  }
+
+  // FORMAT E: one library part or ready assembly
+  const libraryIssues: string[] = [];
+  if (typeof parsed?.library === 'string' && !Array.isArray(parsed.parts)) {
+    const local = readLocalPart(parsed.library);
+    if (local) {
+      const solid = localPartToSolid(local);
+      const issues = [
+        ...(solid.reviewIssues || []),
+        ...checkRequestedSolid(prompt, solid.assemblyParts ?? [asPart(solid)], Boolean(solid.assemblyParts)),
+      ];
+      const note = (k: 'tr' | 'en') => [parsed.explanation?.[k], solid.explanation[k]].filter(Boolean).join(' ');
+      return {
+        ...solid,
+        ...label,
+        name: String(parsed.name || solid.name),
+        source: { type: 'part', prompt: parsed.library, log: [] },
+        explanation: { tr: note('tr'), en: note('en') },
+        reviewIssues: issues.length ? issues : undefined,
+      };
+    }
+    libraryIssues.push(`The part library does not know "${parsed.library}". Use one of the listed requests, or FORMAT A or B.`);
+  }
+
+  const kind: DesignKind = resolveKind(parsed);
   const matInfo =
     MATERIAL_DENSITIES[parsed.materialId] ?
       { id: parsed.materialId, ...MATERIAL_DENSITIES[parsed.materialId] } :
       extractMaterial(prompt + ' ' + (parsed.materialId || ''));
-
-  const matColorMap: Record<string, string> = {
-    'al-6061-t6': '#38bdf8',
-    'al-7075-t6': '#7dd3fc',
-    'steel-304': '#e2e8f0',
-    'steel-s235': '#64748b',
-    'steel-4140': '#475569',
-    'brass-c360': '#fbbf24',
-    'ti-6al-4v': '#a1a1aa',
-  };
 
   const outer: Point2D[] | undefined = Array.isArray(parsed.outer)
     ? parsed.outer
@@ -2338,47 +1954,10 @@ export async function generateSolidWithAI(
     ...normalizedParams,
   };
 
-  const holes: HoleItem[] = Array.isArray(parsed.holes)
-    ? parsed.holes.map((h: any, idx: number) => ({
-        id: String(h?.id || `ai-hole-${idx + 1}`),
-        size: typeof h?.size === 'string' && /^M\d+/i.test(h.size) ? h.size.toUpperCase() : 'M8',
-        x: Number(h?.x) || 0,
-        y: Number(h?.y) || 0,
-        type:
-          h?.type === 'tap' || h?.type === 'counterbore' || h?.type === 'countersink'
-            ? h.type
-            : 'clearance',
-      }))
-    : [];
-
-  const cuts: SurfaceCutItem[] = Array.isArray(parsed.cuts)
-    ? parsed.cuts.map((c: any, idx: number) => ({
-        id: String(c?.id || `ai-cut-${idx + 1}`),
-        type: c?.type === 'circle' || c?.type === 'slot' ? c.type : 'rect',
-        face: c?.face || 'top',
-        x: Number(c?.x) || 0,
-        y: Number(c?.y) || 0,
-        diameter: c?.diameter ? Number(c.diameter) : undefined,
-        width: c?.width ? Number(c.width) : undefined,
-        length: c?.length ? Number(c.length) : undefined,
-        depth: Number(c?.depth || depthVal),
-        isThroughAll: Boolean(c?.isThroughAll),
-      }))
-    : [];
+  const { holes, cuts } = readHolesAndCuts(parsed, kind, params);
 
   const dfm = analyzeDfm(kind, params, holes, cuts);
-  const isExtrudedProfile =
-    kind === 'profile' && outer && outer.length >= 3 && (parsed.solidOp ?? 'extrude') === 'extrude';
-  let massKg = isExtrudedProfile
-    ? (() => {
-        const netAreaMm2 = Math.max(
-          0,
-          polygonAreaMm2(outer!) - (inner || []).reduce((s, loop) => s + polygonAreaMm2(loop), 0)
-        );
-        // mm³ → cm³ (/1000) × g/cm³ → g (/1000) → kg
-        return Number((((netAreaMm2 * depthVal) / 1000) * matInfo.density / 1000).toFixed(3));
-      })()
-    : calculateMassKg(kind, params, matInfo.density);
+  let massKg: number | undefined;
 
   // ─────────────────────────────────────────────────────────
   // Multi-part Assembly Parsing (100% Dynamic AI Synthesis)
@@ -2407,9 +1986,22 @@ export async function generateSolidWithAI(
                       ? parsed
                       : null;
 
+  // FORMAT D: centre-line wireframe, optionally with extra parts
+  const frame =
+    parsed.frame && typeof parsed.frame === 'object'
+      ? buildFrameFromAi({ materialId: matInfo.id, ...parsed.frame }, freshPrefix('ai-frame'))
+      : null;
+
   if (rawParts && rawParts.length > 0) {
-    assemblyParts = rawParts.map((p: any, idx: number) => {
-      const pKind: DesignKind = mapToValidDesignKind(p.kind, p.name);
+    assemblyParts = rawParts.flatMap((p: any, idx: number): DesignPart[] => {
+      const at = (v: any) => ({ x: cleanNumber(v?.x, 0), y: cleanNumber(v?.y, 0), z: cleanNumber(v?.z, 0) });
+      const id = `ai-part-${Date.now().toString(36)}-${idx}`;
+      if (typeof p?.library === 'string') {
+        const placed = placeLibraryPart(p.library, at(p.position), at(p.rotation), { id, name: p.name, color: p.color });
+        if (placed.issue) libraryIssues.push(placed.issue);
+        if (placed.parts.length || !p.kind) return placed.parts;
+      }
+      const pKind: DesignKind = resolveKind(p);
       const rawPParams = p.params && typeof p.params === 'object' ? p.params : {};
       const pParams = normalizePartParams(pKind, rawPParams);
 
@@ -2424,8 +2016,8 @@ export async function generateSolidWithAI(
           )
         : undefined;
 
-      return {
-        id: `ai-part-${Date.now().toString(36)}-${idx}`,
+      return [{
+        id,
         name: String(p.name || `Parça ${idx + 1}`),
         kind: pKind,
         params: pParams,
@@ -2435,29 +2027,36 @@ export async function generateSolidWithAI(
           p.solidOp === 'revolve' || p.solidOp === 'loft' || p.solidOp === 'helix'
             ? p.solidOp
             : undefined,
-        position: {
-          x: cleanNumber(p.position?.x, 0),
-          y: cleanNumber(p.position?.y, 0),
-          z: cleanNumber(p.position?.z, 0),
-        },
-        rotation: {
-          x: cleanNumber(p.rotation?.x, 0),
-          y: cleanNumber(p.rotation?.y, 0),
-          z: cleanNumber(p.rotation?.z, 0),
-        },
+        position: at(p.position),
+        rotation: at(p.rotation),
         scale: { x: 1, y: 1, z: 1 },
         color: p.color || DEFAULT_PART_COLORS[idx % DEFAULT_PART_COLORS.length],
         visible: true,
         locked: false,
         parentId: null,
-        holes: Array.isArray(p.holes) ? p.holes : [],
-        cuts: Array.isArray(p.cuts) ? p.cuts : [],
-      };
+        ...readHolesAndCuts(p, pKind, pParams),
+      }];
     });
     // Heal and ground the assembly to eliminate floating slabs and misaligned surface accessories
-    assemblyParts = groundAndAlignAssembly(assemblyParts);
-    massKg = Number((assemblyParts.length * 1.75).toFixed(1));
+    // (extra parts of a wireframe are already positioned against the frame)
+    if (!frame) assemblyParts = groundAndAlignAssembly(assemblyParts);
   }
+  if (frame) assemblyParts = [...frame.parts, ...(assemblyParts || [])];
+
+  let reviewIssues: string[] = [];
+  if (assemblyParts) {
+    const review = reviewAssembly(assemblyParts);
+    reviewIssues = [...(frame?.issues || []), ...review.issues, ...checkRequestedSolid(prompt, assemblyParts, true)];
+    massKg = Number(((review.volumeMm3 * matInfo.density) / 1e6).toFixed(2));
+  } else if (parsed.frame || (!parsed.kind && !outer)) {
+    reviewIssues = ['The answer contains no usable geometry.'];
+  } else {
+    const shape = { name: 'part', kind, params, outer, inner, solidOp: outer ? parsed.solidOp ?? 'extrude' : undefined, holes, cuts };
+    massKg = solidMassKg(shape, matInfo.density);
+    if (!massKg) reviewIssues = ['The part has no valid solid; check its kind, params and outline.'];
+    else reviewIssues = [...reviewHoles(shape), ...checkRequestedSolid(prompt, [asPart(shape)], false)];
+  }
+  reviewIssues.unshift(...libraryIssues);
 
   const generatedName = String(parsed.name || (assemblyParts ? `AI Çok Parçalı CAD Montajı (${assemblyParts.length} Parça)` : `AI Özel CAD Parçası (${params.width}x${params.height}x${params.depth}mm)`));
 
@@ -2480,21 +2079,23 @@ export async function generateSolidWithAI(
           : undefined,
     holes,
     cuts: cuts.length > 0 ? cuts : undefined,
-    color: parsed.color || matColorMap[matInfo.id] || '#38bdf8',
+    color: parsed.color || MATERIAL_COLORS[matInfo.id] || '#38bdf8',
     materialId: matInfo.id,
     materialName: matInfo.name,
     estimatedMassKg: massKg,
     assemblyParts,
+    weldBeads: frame?.beads,
+    reviewIssues: reviewIssues.length ? reviewIssues : undefined,
     standards: Array.isArray(parsed.standards) && parsed.standards.length > 0
       ? parsed.standards.map(String)
       : assemblyParts
-        ? ['ISO 9409-1 (Takım Flanşları)', 'ISO 9283 (Robot Performansı)', 'ISO 10218-1']
+        ? ['ISO 10303-21 (STEP)']
         : ['ISO 2768-mK (Genel Talaşlı İmalat)', 'ISO 10303-21 (STEP B-Rep)'],
     dfm,
     explanation: {
       tr: String(
         parsed.explanation?.tr ||
-          `${providerMeta.name} (${conn.model}) ile ${attachments.length > 0 ? 'yüklenen teknik resim/görsel ve ' : ''}metin verisi analiz edilerek ${assemblyParts ? `${assemblyParts.length} parçalı robotik montaj` : 'özel 3B katı model'} üretildi.`
+          `${providerMeta.name} (${conn.model}) ile ${attachments.length > 0 ? 'yüklenen teknik resim/görsel ve ' : ''}metin verisi analiz edilerek ${assemblyParts ? `${assemblyParts.length} parçalı montaj` : 'özel 3B katı model'} üretildi.`
       ),
       en: String(
         parsed.explanation?.en ||
@@ -2506,7 +2107,7 @@ export async function generateSolidWithAI(
     providerLabel: `${providerMeta.name} · ${conn.model}`,
     methodology: {
       tier: 'heuristic',
-      source: `LLM interpretation via ${providerMeta.name} (${conn.model}); mass by kinematics/shoelace area × density; DFM by local rule set. Verify dimensions and standards before production.`,
+      source: `LLM interpretation via ${providerMeta.name} (${conn.model}); mass from mesh volume × density of the main material; DFM by local rule set. Verify dimensions and standards before production.`,
     },
   };
 }

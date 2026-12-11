@@ -428,7 +428,7 @@ class GeometryLayer extends RenderLayer {
                 case 'TEXT': {
                     const gText = g as any;
                     const pos = worldToScreen(gText.position);
-                    const fontSize = Math.max(10, (gText.fontSize || 14) * zoom);
+                    const fontSize = Math.max(3, (gText.fontSize || 14) * zoom); // true to scale, so that tables stay legible when zoomed
                     const fontWeight = gText.bold ? 'bold' : 'normal';
                     const fontStyle = gText.italic ? 'italic' : 'normal';
                     ctx.save();
@@ -835,7 +835,7 @@ class OverlayLayer extends RenderLayer {
                     const gText = g as any;
                     if (!gText.position) break;
                     const pos = worldToScreen(gText.position);
-                    const fontSize = Math.max(10, (gText.fontSize || 12) * viewport.zoom);
+                    const fontSize = Math.max(3, (gText.fontSize || 12) * viewport.zoom);
                     const content = gText.content || 'Text';
                     ctx.save();
                     ctx.translate(pos.x, pos.y);

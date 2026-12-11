@@ -187,8 +187,10 @@ describe('AI providers', () => {
     expect(solid.holes.length).toBe(1);
     expect(solid.holes[0].size).toBe('M10');
     // Shoelace area of the hexagon: 120×60 rect (7200) + trapezoid (120+50)/2×25 (2125) = 9325 mm²
-    // mass = 9325 × 25 mm³ = 233.125 cm³ × 2.81 g/cm³ = 655.08 g → 0.655 kg
-    expect(solid.estimatedMassKg).toBeCloseTo(0.655, 3);
+    // blank = 9325 × 25 mm³ = 233.125 cm³ × 2.81 g/cm³ = 0.655 kg; the counterbored
+    // M10 hole (Ø11 through, Ø18 recess) takes out about 3.5 cm³ = 0.010 kg
+    expect(solid.estimatedMassKg).toBeGreaterThan(0.64);
+    expect(solid.estimatedMassKg).toBeLessThan(0.65);
     expect(solid.methodology?.tier).toBe('heuristic');
     vi.unstubAllGlobals();
   });

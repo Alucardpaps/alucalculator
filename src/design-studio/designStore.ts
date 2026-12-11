@@ -434,6 +434,8 @@ export interface DesignPart {
   manufacturingFormulas?: ManufacturingFormula[];
   designStandard?: string;
   partDoc?: any;
+  /** Parametric chassis this part belongs to; see weldments/chassis/chassisScene.ts. */
+  chassis?: import('./weldments/chassis/chassisScene').ChassisTag;
 }
 
 export interface GearPairConfig {

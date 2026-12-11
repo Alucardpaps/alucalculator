@@ -6,15 +6,24 @@
  * Polylines, Dimensions, Centerlines, Hatches, and Annotations) conforming to ISO 128 / DIN 2768.
  */
 
-import { CadEntity, Point } from '@/cad/kernel/types';
+import { CadEntity } from '@/cad/kernel/types';
 import { useCadStore } from '@/cad/store/cadStore';
 import {
   PROVIDERS,
   streamChat,
   type AIFileAttachment,
+  type ChatMessage,
 } from '@/lib/ai/providers';
 import { getActiveConnection } from '@/lib/ai/aiSettingsStore';
-import { robustParseAiJson } from './AegisGenerativeEngine';
+import { generateSolidWithAI, robustParseAiJson, revisionRequest } from './AegisGenerativeEngine';
+import { reviseLocally, type DesignSource } from './designRevision';
+import { buildMachine, getMachine, machineInputsFromAi } from './machine/machineProject';
+import type { MachineDesign } from './machine/machineTypes';
+import { MACHINE_TRAINING } from './training/machineTraining';
+import { drawChassisFromConfig, drawingFromSource, drawMachine, generateLocal2D, sanitize2DEntities } from './Aegis2DLocalGenerators';
+import { LIBRARY_REQUESTS } from './training/partLibraryTraining';
+import { checkRequestedDrawing } from './AegisRequirementCheck';
+import { CHASSIS_TEMPLATES, chassisConfigFromAi, getChassisTemplate } from '@/design-studio/weldments/chassis/chassisTemplates';
 
 export interface Generated2DCadDrawing {
   name: string;
@@ -25,6 +34,14 @@ export interface Generated2DCadDrawing {
     en: string;
   };
   features: string[];
+  /** Defects or misfits found in the requested sizes */
+  reviewIssues?: string[];
+  /** The local generator knows no such part; there is nothing to insert */
+  unrecognized?: boolean;
+  /** Where the drawing came from; needed to revise it or to build it in 3D */
+  source?: DesignSource;
+  /** Calculation sheet and part list of a machine project */
+  machine?: MachineDesign;
   aiSynthesized?: boolean;
   providerLabel?: string;
 }
@@ -33,7 +50,7 @@ export const MASTER_2D_CAD_TRAINING_PROMPT = `You are AeGiS 2D CAD Drafter insid
 You specialize in converting natural language prompts, sketches, and engineering drawings into mathematically exact 2D CAD drawings (ISO 128 / ISO 2768 / DIN standards).
 
 2D CAD COORDINATE SYSTEM:
-- Units: MILLIMETERS (mm). Angles: DEGREES or RADIANS.
+- Units: MILLIMETERS (mm), drawn 1:1. Angles: always DEGREES, counter-clockwise from +X.
 - X is horizontal (left to right), Y is vertical (bottom to top).
 - Origin (0, 0) is usually the central axis or datum reference corner.
 - Drawings must include:
@@ -56,6 +73,27 @@ ENTITY FORMATS:
    { "type": "DIMENSION", "start": { "x": number, "y": number }, "end": { "x": number, "y": number }, "textPoint": { "x": number, "y": number }, "value": number, "text"?: string }
 7. TEXT:
    { "type": "TEXT", "position": { "x": number, "y": number }, "content": string, "fontSize"?: number }
+
+DRAFTING RULES:
+- Choose the fewest views that fully define the part. First-angle layout: plan view below the front view, left side view to the right. Keep views aligned and at least 60 mm apart.
+- Contours are closed: use one closed POLYLINE or RECTANGLE for an outline instead of loose lines.
+- Give every hole a centre cross and every symmetric view a centreline.
+- Dimension start and end points lie ON the geometry, and "value" equals the distance between them. Use "textPoint" to place the dimension line 15-25 mm outside the outline; stack further ones 10 mm apart.
+- Dimension each feature once: overall sizes, hole positions from one datum edge, hole diameters, thickness. Add a TEXT note for repeated holes, e.g. "4x Ø9".
+- Copy exact dimensions from the user's text.
+- Flange bolt holes straddle the centrelines: no hole lies on the vertical or horizontal axis.
+- Keyed shaft section: the groove depth is measured from the shaft surface (Ø40: key 12 wide, groove 5 deep, remaining height 35).
+- A section view shows cut material as closed outlines; do not draw hidden lines in it.
+- Standard sizes: clearance holes ISO 273 (M6 6.6, M8 9, M10 11, M12 13.5, M16 17.5); keyways DIN 6885-1; flanges EN 1092-1.
+
+WELDED CHASSIS / MACHINE STAND / TRAILER / RACK DRAWINGS:
+Do not draw tubes one by one. Return { "template": "<id>", "section": "HxBxT", "form": "tube|channel|box", "deck": { "type": "flat|tray", "t": 3 }, "params": { ... } } (form channel = bent-sheet U, box = closed bent sheet; leave deck out when no sheet is wanted) and the drafting kernel makes the three views, dimensions and cut list. Templates:
+${CHASSIS_TEMPLATES.map((t) => `- "${t.id}" (${t.en}): ${t.params.map((p) => p.key).join(', ')}`).join('\n')}
+
+STANDARD PART LIBRARY:
+For a catalogue part or a plain plate, shaft, section, bracket, gear, pulley, bolt, nut, bearing, flange or enclosure, return { "library": "<part with sizes>", "explanation": { "tr": "...", "en": "..." } }. The kernel then draws the dimensioned views from exact tables; add the word "cross section" for the section view only.
+${LIBRARY_REQUESTS}
+Draw entities yourself only for shapes this list does not cover.
 
 OUTPUT JSON SCHEMA:
 Return ONLY valid JSON matching this schema:
@@ -82,7 +120,7 @@ FEW-SHOT EXAMPLES:
    - Outer circle: center (0,0), radius 82.5 (OD 165mm).
    - Bore circle: center (0,0), radius 30.15 (ID 60.3mm).
    - Pitch circle (dashed/centerline): center (0,0), radius 62.5 (PCD 125mm).
-   - 4x Bolt holes: center (0, 62.5), (0, -62.5), (62.5, 0), (-62.5, 0), radius 9 (Ø18mm for M16).
+   - 4x Bolt holes straddle the axes: center (44.19, 44.19), (-44.19, 44.19), (-44.19, -44.19), (44.19, -44.19), radius 9 (Ø18mm for M16).
    - Centerline cross: (-95, 0) to (95, 0) and (0, -95) to (0, 95).
    - Linear and radial dimensions.
 
@@ -91,267 +129,15 @@ FEW-SHOT EXAMPLES:
    - Mounting holes and centerlines.
    - Overall height (80mm) and base width (80mm) dimensions.
 
+${MACHINE_TRAINING}
+
 Return ONLY valid JSON.`;
 
 /**
- * Deterministic local fallback generator for 2D CAD drawing prompts when no AI API is connected.
+ * Deterministic local generator for 2D CAD drawing prompts when no AI API is connected.
  */
 export function generate2DCadFromPrompt(prompt: string): Generated2DCadDrawing {
-  const lower = prompt.toLowerCase();
-  const entities: CadEntity[] = [];
-  const uid = (prefix: string) => `cad-2d-${prefix}-${Math.random().toString(36).slice(2, 7)}`;
-
-  if (lower.includes('flanş') || lower.includes('flange') || lower.includes('boru')) {
-    // DN50 PN16 Pipe Flange (Ø165mm OD, Ø60.3mm ID, 4x Ø18mm holes on PCD 125)
-    // 1. Outer circle
-    entities.push({
-      id: uid('outer'),
-      layerId: '0',
-      color: '#00e5ff',
-      geometry: { type: 'CIRCLE', center: { x: 0, y: 0 }, radius: 82.5 },
-      isVisible: true,
-      isSelected: false,
-    });
-    // 2. Bore circle
-    entities.push({
-      id: uid('bore'),
-      layerId: '0',
-      color: '#00e5ff',
-      geometry: { type: 'CIRCLE', center: { x: 0, y: 0 }, radius: 30.15 },
-      isVisible: true,
-      isSelected: false,
-    });
-    // 3. PCD Center Circle
-    entities.push({
-      id: uid('pcd'),
-      layerId: 'CENTER',
-      color: '#ef4444',
-      geometry: { type: 'CIRCLE', center: { x: 0, y: 0 }, radius: 62.5 },
-      isVisible: true,
-      isSelected: false,
-    });
-    // 4. Centerline cross
-    entities.push(
-      {
-        id: uid('cl-x'),
-        layerId: 'CENTER',
-        color: '#ef4444',
-        geometry: { type: 'LINE', start: { x: -95, y: 0 }, end: { x: 95, y: 0 } },
-        isVisible: true,
-        isSelected: false,
-      },
-      {
-        id: uid('cl-y'),
-        layerId: 'CENTER',
-        color: '#ef4444',
-        geometry: { type: 'LINE', start: { x: 0, y: -95 }, end: { x: 0, y: 95 } },
-        isVisible: true,
-        isSelected: false,
-      }
-    );
-    // 5. 4x M16 Bolt holes (Ø18mm)
-    const holeOffsets = [
-      { x: 0, y: 62.5 },
-      { x: 0, y: -62.5 },
-      { x: 62.5, y: 0 },
-      { x: -62.5, y: 0 },
-    ];
-    holeOffsets.forEach((pos, i) => {
-      entities.push({
-        id: uid(`hole-${i}`),
-        layerId: '0',
-        color: '#00e5ff',
-        geometry: { type: 'CIRCLE', center: pos, radius: 9 },
-        isVisible: true,
-        isSelected: false,
-      });
-    });
-
-    // 6. Dimension
-    entities.push({
-      id: uid('dim-od'),
-      layerId: 'DIMENSIONS',
-      color: '#f59e0b',
-      geometry: {
-        type: 'DIMENSION',
-        start: { x: -82.5, y: 0 },
-        end: { x: 82.5, y: 0 },
-        textPoint: { x: 0, y: 105 },
-        value: 165,
-        text: 'Ø165 (EN 1092-1 / ISO 7005)',
-      },
-      isVisible: true,
-      isSelected: false,
-    });
-
-    return {
-      name: 'DN50 PN16 Flanş 2B İmalat Resmi (ISO 7005)',
-      entities,
-      standards: ['EN 1092-1', 'ISO 7005-1', 'ISO 128'],
-      explanation: {
-        tr: 'DN50 PN16 standart boru flanşı: Ø165mm dış çap, Ø60.3mm iç boru deliği, PCD 125mm üzerinde 4 adet Ø18mm cıvata deliği ve merkezleme eksen çizgileri çizildi.',
-        en: 'DN50 PN16 standard pipe flange: Ø165mm outer diameter, Ø60.3mm bore, 4x Ø18mm holes on 125mm PCD, and centerlines.',
-      },
-      features: ['ISO 7005 Standart Flanş', 'PCD 125mm 4x M16 Delik', 'Merkez Eksen Çizgileri', '2B Teknik Resim'],
-    };
-  }
-
-  if (lower.includes('braket') || lower.includes('bracket') || lower.includes('köşebent')) {
-    // 80x80x8mm L-Bracket section with holes
-    const w = 80;
-    const h = 80;
-    const t = 10;
-    const polyVertices: Point[] = [
-      { x: 0, y: 0 },
-      { x: w, y: 0 },
-      { x: w, y: t },
-      { x: t, y: t },
-      { x: t, y: h },
-      { x: 0, y: h },
-    ];
-
-    entities.push({
-      id: uid('l-profile'),
-      layerId: '0',
-      color: '#00e5ff',
-      geometry: { type: 'POLYLINE', vertices: polyVertices, closed: true },
-      isVisible: true,
-      isSelected: false,
-    });
-
-    // Holes
-    entities.push(
-      {
-        id: uid('h1'),
-        layerId: '0',
-        color: '#00e5ff',
-        geometry: { type: 'CIRCLE', center: { x: w * 0.6, y: t / 2 }, radius: 4.5 }, // M8
-        isVisible: true,
-        isSelected: false,
-      },
-      {
-        id: uid('h2'),
-        layerId: '0',
-        color: '#00e5ff',
-        geometry: { type: 'CIRCLE', center: { x: t / 2, y: h * 0.6 }, radius: 4.5 },
-        isVisible: true,
-        isSelected: false,
-      }
-    );
-
-    // Dimensions
-    entities.push(
-      {
-        id: uid('dim-w'),
-        layerId: 'DIMENSIONS',
-        color: '#f59e0b',
-        geometry: { type: 'DIMENSION', start: { x: 0, y: -5 }, end: { x: w, y: -5 }, textPoint: { x: w / 2, y: -20 }, value: w, text: `${w} mm` },
-        isVisible: true,
-        isSelected: false,
-      },
-      {
-        id: uid('dim-h'),
-        layerId: 'DIMENSIONS',
-        color: '#f59e0b',
-        geometry: { type: 'DIMENSION', start: { x: -5, y: 0 }, end: { x: -5, y: h }, textPoint: { x: -25, y: h / 2 }, value: h, text: `${h} mm` },
-        isVisible: true,
-        isSelected: false,
-      }
-    );
-
-    return {
-      name: `L-Braket Montaj Ayağı 2B Kesit Resmi (${w}x${h}x${t}mm)`,
-      entities,
-      standards: ['DIN 1028', 'ISO 128'],
-      explanation: {
-        tr: `${w}x${h}mm dış ölçülerinde ve ${t}mm et kalınlığında, M8 bağlantı delikli L-braket 2B profili ve ölçülendirmesi oluşturuldu.`,
-        en: `L-bracket 2D profile section with ${w}x${h}mm dimensions, ${t}mm wall thickness, and M8 mounting holes.`,
-      },
-      features: ['DIN 1028 L-Profil Kesiti', 'M8 Bağlantı Delikleri', 'Hassas 2B Ölçülendirme'],
-    };
-  }
-
-  // Default: Precision Rectangular Fixture Baseplate 120x80mm with 4x M8 holes
-  const bw = 120;
-  const bh = 80;
-  entities.push({
-    id: uid('base-rect'),
-    layerId: '0',
-    color: '#00e5ff',
-    geometry: { type: 'RECTANGLE', center: { x: 0, y: 0 }, width: bw, height: bh },
-    isVisible: true,
-    isSelected: false,
-  });
-
-  // 4 corner holes
-  const hx = bw / 2 - 15;
-  const hy = bh / 2 - 15;
-  [
-    { x: -hx, y: -hy },
-    { x: hx, y: -hy },
-    { x: hx, y: hy },
-    { x: -hx, y: hy },
-  ].forEach((pos, idx) => {
-    entities.push({
-      id: uid(`h-${idx}`),
-      layerId: '0',
-      color: '#00e5ff',
-      geometry: { type: 'CIRCLE', center: pos, radius: 4.5 }, // M8 clearance hole
-      isVisible: true,
-      isSelected: false,
-    });
-  });
-
-  // Centerlines
-  entities.push(
-    {
-      id: uid('cl-x'),
-      layerId: 'CENTER',
-      color: '#ef4444',
-      geometry: { type: 'LINE', start: { x: -bw / 2 - 10, y: 0 }, end: { x: bw / 2 + 10, y: 0 } },
-      isVisible: true,
-      isSelected: false,
-    },
-    {
-      id: uid('cl-y'),
-      layerId: 'CENTER',
-      color: '#ef4444',
-      geometry: { type: 'LINE', start: { x: 0, y: -bh / 2 - 10 }, end: { x: 0, y: bh / 2 + 10 } },
-      isVisible: true,
-      isSelected: false,
-    }
-  );
-
-  // Dimensions
-  entities.push(
-    {
-      id: uid('dim-w'),
-      layerId: 'DIMENSIONS',
-      color: '#f59e0b',
-      geometry: { type: 'DIMENSION', start: { x: -bw / 2, y: bh / 2 + 5 }, end: { x: bw / 2, y: bh / 2 + 5 }, textPoint: { x: 0, y: bh / 2 + 20 }, value: bw, text: `${bw} mm` },
-      isVisible: true,
-      isSelected: false,
-    },
-    {
-      id: uid('dim-h'),
-      layerId: 'DIMENSIONS',
-      color: '#f59e0b',
-      geometry: { type: 'DIMENSION', start: { x: bw / 2 + 5, y: -bh / 2 }, end: { x: bw / 2 + 5, y: bh / 2 }, textPoint: { x: bw / 2 + 25, y: 0 }, value: bh, text: `${bh} mm` },
-      isVisible: true,
-      isSelected: false,
-    }
-  );
-
-  return {
-    name: `CNC İmalat Plakası 2B Resmi (${bw}x${bh}mm)`,
-    entities,
-    standards: ['ISO 128', 'ISO 2768-mK'],
-    explanation: {
-      tr: `${bw}x${bh}mm dış ebatlarında, 4 köşesinde M8 cıvata delikleri ve merkezleme eksenleri bulunan 2B talaşlı imalat teknik resmi çizildi.`,
-      en: `Precision 2D technical drawing of ${bw}x${bh}mm machining plate with 4x M8 mounting holes, centerlines, and linear dimensions.`,
-    },
-    features: ['CNC Freze 2B Çizimi', '4x M8 Delik Deseni', 'Merkez Eksen Çizgileri', 'Tam Ölçülendirme'],
-  };
+  return generateLocal2D(prompt);
 }
 
 /**
@@ -361,7 +147,9 @@ export async function generate2DCadWithAI(
   prompt: string,
   attachments: AIFileAttachment[] = [],
   signal?: AbortSignal,
-  onDelta?: (chunk: string) => void
+  onDelta?: (chunk: string) => void,
+  /** Turns the request into a revision of this design. */
+  current?: DesignSource
 ): Promise<Generated2DCadDrawing> {
   const conn = getActiveConnection();
   const providerMeta = PROVIDERS[conn.provider];
@@ -382,46 +170,96 @@ export async function generate2DCadWithAI(
       'Yüklenen görsel / 2D PDF teknik resimdeki parçanın tüm konturlarını, deliklerini, eksenlerini ve ölçülerini analiz ederek tam 2B CAD teknik çizimini üret.') +
     attachmentSummary;
 
-  const rawText = await streamChat({
-    provider: conn.provider,
-    model: conn.model,
-    apiKey: conn.apiKey,
-    baseUrl: conn.baseUrl,
-    temperature: 0.15,
-    maxTokens: 3800,
-    signal,
-    onDelta,
-    messages: [
-      { role: 'system', content: MASTER_2D_CAD_TRAINING_PROMPT },
-      { role: 'user', content: userMessageContent, attachments: attachments.length > 0 ? attachments : undefined },
-    ],
-  });
+  const base: ChatMessage[] = [
+    { role: 'system', content: MASTER_2D_CAD_TRAINING_PROMPT },
+    { role: 'user', content: current ? revisionRequest(current, userMessageContent) : userMessageContent, attachments: attachments.length > 0 ? attachments : undefined },
+  ];
+  const ask = (messages: ChatMessage[]) =>
+    streamChat({
+      provider: conn.provider,
+      model: conn.model,
+      apiKey: conn.apiKey,
+      baseUrl: conn.baseUrl,
+      temperature: 0.15,
+      maxTokens: 8000,
+      signal,
+      onDelta,
+      messages,
+    });
+  const label = { aiSynthesized: true, providerLabel: `${providerMeta.name} · ${conn.model}` };
+  // Sizes of the original request are not checked on a revision: the change may replace them
+  const asked = current ? '' : prompt;
+  const log = current ? [...current.log, prompt.trim()] : [];
+  const read = (raw: string) => {
+    try {
+      const parsed = robustParseAiJson(raw);
+      const def = typeof parsed?.machine === 'string' ? getMachine(parsed.machine) : undefined;
+      if (def) {
+        const drawing = drawMachine(buildMachine(def, machineInputsFromAi(def, parsed.params), log));
+        return { raw, parsed, entities: drawing.entities, issues: drawing.reviewIssues || [], drawing };
+      }
+      if (typeof parsed?.template === 'string' && getChassisTemplate(parsed.template)) {
+        const config = chassisConfigFromAi(parsed);
+        const drawing: Generated2DCadDrawing = { ...drawChassisFromConfig(config), source: { type: 'chassis', config, log } };
+        return { raw, parsed, entities: drawing.entities, issues: [] as string[], drawing };
+      }
+      if (typeof parsed?.library === 'string' && !Array.isArray(parsed.entities)) {
+        const drawing = generateLocal2D(parsed.library);
+        const issues = drawing.unrecognized
+          ? [`The part library does not know "${parsed.library}". Use one of the listed requests, or draw the entities yourself.`]
+          : [...(drawing.reviewIssues || []), ...checkRequestedDrawing(asked, drawing.entities)];
+        return { raw, parsed, entities: drawing.entities, issues, drawing: { ...drawing, source: drawing.source && { ...drawing.source, log } } };
+      }
+      const clean = sanitize2DEntities(Array.isArray(parsed?.entities) ? parsed.entities : []);
+      return { raw, parsed, entities: clean.entities, issues: [...clean.issues, ...checkRequestedDrawing(asked, clean.entities)], drawing: null };
+    } catch {
+      return null;
+    }
+  };
 
-  let parsed: any;
-  try {
-    parsed = robustParseAiJson(rawText);
-  } catch {
+  const rawText = await ask(base);
+  let best = read(rawText);
+  const issues = !best
+    ? ['The answer was not one complete, valid JSON object.']
+    : best.entities.length === 0
+      ? ['The answer contains no drawable entities.', ...best.issues]
+      : best.issues;
+
+  // One repair round with the measured defects; keep the better result.
+  // A failed machine check is a result of the calculation, not a defect of the answer.
+  if (issues.length > 0 && !best?.drawing?.machine) {
+    try {
+      const fixed = read(
+        await ask([
+          ...base,
+          { role: 'assistant', content: rawText },
+          {
+            role: 'user',
+            content: `The drafting kernel checked your drawing and found:\n- ${issues.join('\n- ')}\nReturn the complete corrected JSON only.`,
+          },
+        ])
+      );
+      if (fixed && fixed.entities.length > 0 && (!best || best.entities.length === 0 || fixed.issues.length < best.issues.length)) best = fixed;
+    } catch (err) {
+      if (signal?.aborted || !best || best.entities.length === 0) throw err;
+    }
+  }
+  // Local generator instead of an empty canvas; not labelled as an AI result.
+  if (!best || best.entities.length === 0) {
+    if (current) throw new Error('AI cevabı okunamadı; mevcut çizim değişmedi. / The AI answer could not be read; the drawing is unchanged.');
+    const local = generate2DCadFromPrompt(prompt);
     return {
-      ...generate2DCadFromPrompt(prompt),
-      aiSynthesized: true,
-      providerLabel: `${providerMeta.name} (${conn.model})`,
+      ...local,
+      aiSynthesized: false,
+      explanation: {
+        tr: `AI cevabı okunamadı, yerel üretici kullanıldı. ${local.explanation.tr}`,
+        en: `The AI answer could not be read; the local generator was used. ${local.explanation.en}`,
+      },
     };
   }
-
-  const rawEntities = Array.isArray(parsed.entities) ? parsed.entities : [];
-  const entities: CadEntity[] = rawEntities.map((e: any, idx: number) => {
-    const geom = e.geometry || e;
-    const geomType = String(geom.type || 'LINE').toUpperCase();
-
-    return {
-      id: String(e.id || `ai-ent-${Date.now().toString(36)}-${idx}`),
-      layerId: String(e.layerId || '0'),
-      color: String(e.color || (geomType === 'DIMENSION' ? '#f59e0b' : geomType === 'CENTER' ? '#ef4444' : '#00e5ff')),
-      geometry: geom,
-      isVisible: true,
-      isSelected: false,
-    };
-  });
+  const reviewIssues = best.issues.length ? best.issues : undefined;
+  if (best.drawing) return { ...best.drawing, ...label, reviewIssues, source: best.drawing.source && { ...best.drawing.source, id: current?.id } };
+  const { parsed, entities, raw } = best;
 
   return {
     name: String(parsed.name || `AI 2B CAD Çizimi (${entities.length} Varlık)`),
@@ -431,10 +269,43 @@ export async function generate2DCadWithAI(
       tr: String(parsed.explanation?.tr || `${providerMeta.name} (${conn.model}) ile ${entities.length} adet 2B CAD çizim varlığı üretildi.`),
       en: String(parsed.explanation?.en || `2D CAD technical drawing synthesized with ${entities.length} entities via ${providerMeta.name}.`),
     },
-    features: Array.isArray(parsed.features) && parsed.features.length > 0 ? parsed.features.map(String) : ['AI 2B CAD Sentezi', 'ISO 128 Teknik Çizim', 'Tam Ölçülü'],
+    features: Array.isArray(parsed.features) && parsed.features.length > 0 ? parsed.features.map(String) : ['AI 2B CAD Sentezi', 'ISO 128 Teknik Çizim'],
+    reviewIssues,
     aiSynthesized: true,
     providerLabel: `${providerMeta.name} · ${conn.model}`,
+    source: { type: 'ai', space: '2d', prompt, raw, log, id: current?.id },
   };
+}
+
+export interface RevisedDrawing { drawing: Generated2DCadDrawing | null; changes: { tr: string; en: string }[]; note?: { tr: string; en: string } }
+
+/** Revision of the current drawing without an AI. */
+export function reviseDrawing(src: DesignSource, text: string): RevisedDrawing {
+  const r = reviseLocally(src, text);
+  return { drawing: r.source ? drawingFromSource(r.source) : null, changes: r.changes, note: r.note };
+}
+
+/** Revision by the connected AI; a design made in 3D is changed there and drawn again. */
+export async function reviseDrawingWithAI(src: DesignSource, text: string, signal?: AbortSignal, onDelta?: (chunk: string) => void): Promise<Generated2DCadDrawing> {
+  if (src.type !== 'ai' || src.space === '2d') return generate2DCadWithAI(text, [], signal, onDelta, src);
+  const solid = await generateSolidWithAI(text, [], signal, onDelta, src);
+  const drawing = solid.source && drawingFromSource(solid.source);
+  if (!drawing) throw new Error('Revize edilen model çizilemedi. / The revised model could not be drawn.');
+  return { ...drawing, aiSynthesized: true, providerLabel: solid.providerLabel };
+}
+
+const MAX_CANVAS_ENTITIES = 400;
+
+/** The drawing on the canvas (e.g. an imported DXF) as something an AI can revise. */
+export function sourceOfCanvas(entities: CadEntity[]): DesignSource | null {
+  const deg = (a: number) => Number(((a * 180) / Math.PI).toFixed(3));
+  const list = entities.filter((e) => e.isVisible !== false).map((e) => {
+    const g = e.geometry as any;
+    return { layerId: e.layerId, ...(g.type === 'ARC' ? { ...g, startAngle: deg(g.startAngle), endAngle: deg(g.endAngle) } : g) };
+  });
+  if (!list.length || list.length > MAX_CANVAS_ENTITIES) return null;
+  const raw = JSON.stringify({ name: 'Canvas drawing', entities: list }, (_, v) => (typeof v === 'number' ? Number(v.toFixed(3)) : v));
+  return { type: 'ai', space: '2d', prompt: '', raw, log: [] };
 }
 
 /**

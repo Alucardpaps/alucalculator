@@ -43,6 +43,8 @@ import { t12 } from '@/locales/t12';
 import type { WeldJointType, WeldFillerWire, WeldBead } from './weldmentTypes';
 import { calculateWeldProperties } from './weldmentEngine';
 import { WeldmentModal } from './WeldmentModal';
+import { ChassisTemplatesModal } from './chassis/ChassisTemplatesModal';
+import { ChassisEditorPanel } from './chassis/ChassisEditorPanel';
 
 const DesignViewport = dynamic(
   () => import('@/design-studio/DesignViewport').then((m) => m.DesignViewport),
@@ -82,6 +84,10 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
   const [sectionAxis, setSectionAxis] = useState<'NONE' | 'X' | 'Y' | 'Z'>('NONE');
   const [sectionOffset, setSectionOffset] = useState<number>(0);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isChassisOpen, setIsChassisOpen] = useState(false);
+  const hasChassis = parts.some((p) => p.chassis);
+  const [rightTab, setRightTab] = useState<'chassis' | 'report'>('chassis');
+  const showEditor = hasChassis && rightTab === 'chassis';
   const [activeTab, setActiveTab] = useState<'welds' | 'machining' | 'report'>('welds');
   const [toast, setToast] = useState<string | null>(null);
 
@@ -260,6 +266,16 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
 
         {/* Row 2: Contextual Weldment Ribbon */}
         <div className="flex items-center gap-1 px-3 py-1 overflow-x-auto no-scrollbar font-mono text-[10px]">
+          {/* Parametric chassis templates */}
+          <button
+            type="button"
+            onClick={() => setIsChassisOpen(true)}
+            className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:brightness-110 text-[var(--accent-ink)] font-bold flex items-center gap-1 cursor-pointer shrink-0"
+          >
+            <Layers size={11} />
+            <span>{isTr ? 'Şasi Şablonları' : 'Chassis Templates'}</span>
+          </button>
+
           {/* Fillet Weld */}
           <button
             type="button"
@@ -556,7 +572,23 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
         </main>
 
         {/* Right: Live Engineering Inspector & Calculations (Eurocode 3) */}
-        <aside className="w-72 border-l border-[var(--line)] bg-[var(--bg-1)] flex flex-col shrink-0 overflow-y-auto p-2.5 space-y-3 font-mono text-[9.5px]">
+        <aside className="w-80 border-l border-[var(--line)] bg-[var(--bg-1)] flex flex-col shrink-0 overflow-y-auto p-2.5 space-y-3 font-mono text-[9.5px]">
+          {hasChassis && (
+            <div role="group" aria-label={isTr ? 'Panel' : 'Panel'} className="grid grid-cols-2 gap-1 font-sans">
+              {([['chassis', isTr ? 'Şasiyi Düzenle' : 'Edit Chassis'], ['report', isTr ? 'Kaynak Raporu' : 'Weld Report']] as const).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={rightTab === k}
+                  onClick={() => setRightTab(k)}
+                  className={`h-8 rounded-[var(--radius-s)] border text-xs font-semibold cursor-pointer ${rightTab === k ? 'border-[var(--cyan)] bg-[var(--bg-2)] text-[var(--ink)]' : 'border-[var(--line)] text-[var(--alu)] hover:bg-[var(--bg-2)]'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {showEditor ? <ChassisEditorPanel onNotification={ping} onAddNew={() => setIsChassisOpen(true)} /> : (<>
           {/* Header tabs */}
           <div className="flex items-center justify-between border-b border-[var(--line)] pb-1.5">
             <span className="font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1">
@@ -688,6 +720,7 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
               <span className="font-bold text-amber-400">{totalMetrics.mass} kg</span>
             </div>
           </div>
+          </>)}
         </aside>
       </div>
 
@@ -695,6 +728,7 @@ export function WeldStudio({ onClose, onSendToAssembly }: WeldStudioProps) {
       {isModalOpen && (
         <WeldmentModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
       )}
+      <ChassisTemplatesModal isOpen={isChassisOpen} onClose={() => setIsChassisOpen(false)} onNotification={ping} />
     </div>
   );
 }

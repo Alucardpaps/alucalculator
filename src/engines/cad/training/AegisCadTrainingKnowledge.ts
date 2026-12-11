@@ -9,6 +9,10 @@
  * exact, grounded, non-floating, fully assembled, and diverse 3D CAD models.
  */
 
+import { ORIENTATION_TRAINING, PART_LIBRARY_EXAMPLES, PART_LIBRARY_TRAINING } from './partLibraryTraining';
+import { MACHINE_TRAINING } from './machineTraining';
+import { FABRICATION_RULES, STRUCTURAL_FRAME_EXAMPLES, STRUCTURAL_FRAME_TRAINING } from './structuralFrameTraining';
+
 export const CAD_COORDINATE_AXIOMS = `
 CAD 3D COORDINATE SYSTEM & PHYSICAL GROUNDING RULES:
 1. AXES CONVENTIONS:
@@ -37,7 +41,7 @@ CAD 3D COORDINATE SYSTEM & PHYSICAL GROUNDING RULES:
      * Standard tabletop top surface: Y = 740mm. With 25mm thickness, position.y = 727.5.
      * Desk legs: 4 steel legs (40x40mm) from floor Y=0 to Y=715 (position.y = 357.5) at the 4 corners of each desk.
      * Modesty back panel: spans between rear legs from Y=300 to Y=715.
-     * Acoustic privacy divider screen: mounted between face-to-face desks from Y=715 to Y=1135 (height 420mm, position.y = 925).
+     * Acoustic privacy divider screen: stands between face-to-face desks and touches both tops, from Y=300 to Y=1135 (height 835mm, position.y = 717.5).
    - UNDER-DESK DRAWER PEDESTALS (Keson Dolap):
      * CRITICAL: Must be tucked UNDER the desk on the side (e.g. right side of user's knees, X = ±520mm).
      * Dimensions: width 380-400mm, height 640mm, depth 520mm. Resting on floor Y=0 (position.y = 320).
@@ -62,12 +66,12 @@ CAD 3D COORDINATE SYSTEM & PHYSICAL GROUNDING RULES:
 
 export const CANONICAL_CAD_PRIMITIVE_DICTIONARY = `
 CANONICAL CAD PRIMITIVE SHAPE REFERENCE (EXACT PARAMETER MAPPINGS):
-The AluCalc OS CAD engine supports 27 native geometric kinds. Always use the canonical parameter names:
+Always use the canonical parameter names:
 
 1. PRISMATIC & STRUCTURAL SOLIDS:
    - "box": Rectangular block/cuboid. Params: { width: X, height: Y, depth: Z }.
    - "plate": Thin mounting plate, panel or sheet. Params: { width: X, height: Y, depth: Z (thickness) }.
-   - "L-bracket": Angle bracket. Params: { width: mm, height: mm, length: mm (along Z), thickness: mm }.
+   - "L-bracket": Angle bracket. Params: { width: mm, height: mm, length: mm (along Z), thickness: mm }. Wall leg on the left (-X), base leg at the bottom.
    - "U-channel": Channel beam. Params: { width: mm, height: mm, length: mm, thickness: mm }.
    - "I-beam": Structural steel I-beam. Params: { width: mm, height: mm, length: mm, flangeT: mm, webT: mm }.
    - "T-beam": Structural T-section. Params: { width: mm, height: mm, length: mm, flangeT: mm, webT: mm }.
@@ -78,7 +82,7 @@ The AluCalc OS CAD engine supports 27 native geometric kinds. Always use the can
    - "cylinder": Solid shaft, column, pin, disc. Params: { diameter: mm, length: mm (along Y by default) }.
    - "tube": Hollow cylinder, pipe, bushing, sleeve, ring. Params: { diameter: mm, innerDiameter: mm, length: mm }.
    - "washer": Flat circular washer. Params: { diameter: mm, innerDiameter: mm, length: mm (thickness) }.
-   - "cone": Tapered pin, nozzle or cone. Params: { diameter: mm, length: mm }.
+   - "cone": Pointed cone. Params: { diameter: mm, length: mm }.
    - "sphere": Ball, knob, spherical joint. Params: { diameter: mm }.
    - "torus": O-ring, tire, doughnut ring. Params: { diameter: mm (major), tube: mm (cross-section diameter) }.
    - "hex-prism": Hexagonal bar or standoff. Params: { diameter: mm, length: mm }.
@@ -86,12 +90,12 @@ The AluCalc OS CAD engine supports 27 native geometric kinds. Always use the can
 3. MECHANICAL MACHINE ELEMENTS:
    - "gear-blank": Spur, helical or internal gear with true involute tooth profile (DIN 3960).
      Params: { module: mm, teeth: count, depth: mm (face width), bore: mm (shaft hole diameter) }.
-   - "pulley": Timing belt pulley, V-belt sheave or grooved wheel.
+   - "pulley": V-belt sheave or grooved wheel (not for flanges or plain wheels; use "tube" there).
      Params: { diameter: mm, depth: mm (belt width), innerDiameter: mm (bore) }.
    - "bearing-race": Rolling element bearing with inner/outer races & balls.
      Params: { innerDiameter: mm, outerDiameter: mm, depth: mm (width) }.
    - "keyway-shaft": Drive shaft with standardized parallel DIN 6885-1 keyway.
-     Params: { diameter: mm, length: mm (along Z), keyWidth: mm, keyDepth: mm }.
+     Params: { diameter: mm, length: mm (along Z), keyWidth: mm, keyDepth: mm (groove depth t1 in the shaft, e.g. 4 for Ø25, 5 for Ø35) }.
    - "d-shaft": Flat-milled motor drive shaft.
      Params: { diameter: mm, length: mm, flatOffset: mm }.
    - "hex-bolt": Standard ISO 4014 / DIN 933 hexagonal head bolt with shank & threads.
@@ -107,6 +111,7 @@ The AluCalc OS CAD engine supports 27 native geometric kinds. Always use the can
      "inner": [[{ x: number, y: number }, ...]] (optional internal hole cutouts).
    - "profile" with solidOp: "revolve":
      Use for ANY rotated axisymmetric 3D object: bottles, vases, wine glasses, cups, decanters, rocket nozzles, chess pieces, domes, bells!
+     The outline stands on y = 0 of the part, so position.y is the height of its base, not its centre.
      "outer": [{ x: radius, y: elevation }, ...] (half-cross-section profile from bottom to top, revolved 360° around the central vertical axis).
 `;
 
@@ -198,8 +203,8 @@ export const FEW_SHOT_CAD_TRAINING_EXAMPLES = [
         {
           name: "7. Merkezi Akustik Paravan Panel",
           kind: "box",
-          params: { width: 1500, height: 420, depth: 30 },
-          position: { x: 0, y: 925, z: -50 },
+          params: { width: 1500, height: 835, depth: 50 },
+          position: { x: 0, y: 717.5, z: -50 },
           color: "#94a3b8"
         },
         // ─── 3. MASA ALTI KESON DOLAPLAR ───
@@ -255,14 +260,21 @@ export const FEW_SHOT_CAD_TRAINING_EXAMPLES = [
           color: "#0f172a"
         },
         {
-          name: "15. 28-inç Geniş Ekran Monitör 1",
+          name: "15. Monitör Standı 1",
+          kind: "box",
+          params: { width: 220, height: 100, depth: 60 },
+          position: { x: -100, y: 790, z: 180 },
+          color: "#1e293b"
+        },
+        {
+          name: "16. 28-inç Geniş Ekran Monitör 1",
           kind: "box",
           params: { width: 620, height: 360, depth: 25 },
           position: { x: -100, y: 1020, z: 180 },
           color: "#0284c7"
         },
         {
-          name: "16. Klavye 1",
+          name: "17. Klavye 1",
           kind: "box",
           params: { width: 440, height: 15, depth: 140 },
           position: { x: -100, y: 747.5, z: 420 },
@@ -313,15 +325,15 @@ export const FEW_SHOT_CAD_TRAINING_EXAMPLES = [
       name: "Elektrik Motoru & Dişli Aktarma İstasyonu",
       isAssembly: true,
       parts: [
-        { name: "Zemin Şase Plakası", kind: "plate", params: { width: 400, height: 250, depth: 20 }, position: { x: 0, y: 10, z: 0 }, color: "#334155" },
+        { name: "Zemin Şase Plakası", kind: "box", params: { width: 420, height: 20, depth: 250 }, position: { x: 0, y: 10, z: 0 }, color: "#334155" },
         { name: "Elektrik Motoru Gövdesi", kind: "cylinder", params: { diameter: 140, length: 180 }, position: { x: -110, y: 90, z: 0 }, rotation: { x: 0, y: 0, z: 90 }, color: "#0284c7" },
         { name: "Motor Montaj Flanşı", kind: "plate", params: { width: 150, height: 150, depth: 15 }, position: { x: -20, y: 90, z: 0 }, rotation: { x: 0, y: 90, z: 0 }, color: "#64748b" },
-        { name: "DIN 6885 Kamalı Transmisyon Mili", kind: "keyway-shaft", params: { diameter: 25, length: 240, keyWidth: 8, keyDepth: 7 }, position: { x: 80, y: 90, z: 0 }, rotation: { x: 0, y: 90, z: 0 }, color: "#94a3b8" },
-        { name: "Sol Rulman 6205", kind: "bearing-race", params: { innerDiameter: 25, outerDiameter: 52, depth: 15 }, position: { x: 10, y: 90, z: 0 }, rotation: { x: 0, y: 90, z: 0 }, color: "#cbd5e1" },
-        { name: "DIN 3960 Düz Alın Dişlisi (m=2.5, z=36)", kind: "gear-blank", params: { module: 2.5, teeth: 36, depth: 25, bore: 25 }, position: { x: 80, y: 90, z: 0 }, rotation: { x: 0, y: 90, z: 0 }, color: "#f59e0b" },
-        { name: "Sağ Rulman 6205", kind: "bearing-race", params: { innerDiameter: 25, outerDiameter: 52, depth: 15 }, position: { x: 150, y: 90, z: 0 }, rotation: { x: 0, y: 90, z: 0 }, color: "#cbd5e1" },
-        { name: "Sol Yataklama Bloğu (Pillow Block)", kind: "box", params: { width: 40, height: 90, depth: 80 }, position: { x: 10, y: 45, z: 0 }, color: "#1e293b" },
-        { name: "Sağ Yataklama Bloğu (Pillow Block)", kind: "box", params: { width: 40, height: 90, depth: 80 }, position: { x: 150, y: 45, z: 0 }, color: "#1e293b" }
+        { name: "DIN 6885 Kamalı Transmisyon Mili", kind: "keyway-shaft", params: { diameter: 25, length: 240, keyWidth: 8, keyDepth: 4 }, position: { x: 80, y: 90, z: 0 }, rotation: { x: 0, y: 90, z: 0 }, color: "#94a3b8" },
+        { name: "Sol Rulman 6205", kind: "bearing-race", params: { innerDiameter: 25, outerDiameter: 52, depth: 15 }, position: { x: 10, y: 90, z: 0 }, rotation: { x: 0, y: 0, z: 90 }, color: "#cbd5e1" },
+        { name: "DIN 3960 Düz Alın Dişlisi (m=2.5, z=36)", kind: "gear-blank", params: { module: 2.5, teeth: 36, depth: 25, bore: 25 }, position: { x: 80, y: 90, z: 0 }, rotation: { x: 0, y: 0, z: 90 }, color: "#f59e0b" },
+        { name: "Sağ Rulman 6205", kind: "bearing-race", params: { innerDiameter: 25, outerDiameter: 52, depth: 15 }, position: { x: 150, y: 90, z: 0 }, rotation: { x: 0, y: 0, z: 90 }, color: "#cbd5e1" },
+        { name: "Sol Yataklama Bloğu (Pillow Block)", kind: "box", params: { width: 40, height: 44, depth: 80 }, position: { x: 10, y: 42, z: 0 }, color: "#1e293b" },
+        { name: "Sağ Yataklama Bloğu (Pillow Block)", kind: "box", params: { width: 40, height: 44, depth: 80 }, position: { x: 150, y: 42, z: 0 }, color: "#1e293b" }
       ],
       standards: ["DIN 6885-1 (Kama)", "DIN 3960 (Dişli)", "ISO 281 (Rulman)", "ISO 2768-mK"],
       explanation: {
@@ -339,27 +351,27 @@ export const FEW_SHOT_CAD_TRAINING_EXAMPLES = [
       name: "Karbon Fiber Quadcopter Drone (350mm Diagonal)",
       isAssembly: true,
       parts: [
-        { name: "Merkezi Gövde Alt Plakası", kind: "plate", params: { width: 120, height: 120, depth: 3 }, position: { x: 0, y: 30, z: 0 }, color: "#0f172a" },
-        { name: "Merkezi Gövde Üst Plakası", kind: "plate", params: { width: 100, height: 100, depth: 2.5 }, position: { x: 0, y: 55, z: 0 }, color: "#0f172a" },
-        { name: "Kol 1 (Ön-Sağ)", kind: "tube", params: { diameter: 16, innerDiameter: 13, length: 150 }, position: { x: 75, y: 42, z: 75 }, rotation: { x: 45, y: 0, z: -45 }, color: "#334155" },
-        { name: "Kol 2 (Ön-Sol)", kind: "tube", params: { diameter: 16, innerDiameter: 13, length: 150 }, position: { x: -75, y: 42, z: 75 }, rotation: { x: 45, y: 0, z: 45 }, color: "#334155" },
-        { name: "Kol 3 (Arka-Sağ)", kind: "tube", params: { diameter: 16, innerDiameter: 13, length: 150 }, position: { x: 75, y: 42, z: -75 }, rotation: { x: -45, y: 0, z: -45 }, color: "#334155" },
-        { name: "Kol 4 (Arka-Sol)", kind: "tube", params: { diameter: 16, innerDiameter: 13, length: 150 }, position: { x: -75, y: 42, z: -75 }, rotation: { x: -45, y: 0, z: 45 }, color: "#334155" },
-        { name: "Motor 1 (Ön-Sağ 2212)", kind: "cylinder", params: { diameter: 28, length: 32 }, position: { x: 135, y: 58, z: 135 }, color: "#0284c7" },
-        { name: "Motor 2 (Ön-Sol 2212)", kind: "cylinder", params: { diameter: 28, length: 32 }, position: { x: -135, y: 58, z: 135 }, color: "#0284c7" },
-        { name: "Motor 3 (Arka-Sağ 2212)", kind: "cylinder", params: { diameter: 28, length: 32 }, position: { x: 135, y: 58, z: -135 }, color: "#0284c7" },
-        { name: "Motor 4 (Arka-Sol 2212)", kind: "cylinder", params: { diameter: 28, length: 32 }, position: { x: -135, y: 58, z: -135 }, color: "#0284c7" },
-        { name: "Pervane 1 (10-inç)", kind: "box", params: { width: 250, height: 4, depth: 22 }, position: { x: 135, y: 76, z: 135 }, color: "#f59e0b" },
-        { name: "Pervane 2 (10-inç)", kind: "box", params: { width: 250, height: 4, depth: 22 }, position: { x: -135, y: 76, z: 135 }, color: "#f59e0b" },
-        { name: "Pervane 3 (10-inç)", kind: "box", params: { width: 250, height: 4, depth: 22 }, position: { x: 135, y: 76, z: -135 }, color: "#f59e0b" },
-        { name: "Pervane 4 (10-inç)", kind: "box", params: { width: 250, height: 4, depth: 22 }, position: { x: -135, y: 76, z: -135 }, color: "#f59e0b" },
-        { name: "İniş Takımı Sol Ayak", kind: "tube", params: { diameter: 10, innerDiameter: 8, length: 110 }, position: { x: -60, y: 15, z: 0 }, rotation: { x: 0, y: 0, z: 25 }, color: "#64748b" },
-        { name: "İniş Takımı Sağ Ayak", kind: "tube", params: { diameter: 10, innerDiameter: 8, length: 110 }, position: { x: 60, y: 15, z: 0 }, rotation: { x: 0, y: 0, z: -25 }, color: "#64748b" }
+        { name: "Merkezi Gövde Alt Plakası", kind: "box", params: { width: 120, height: 3, depth: 120 }, position: { x: 0, y: 32.5, z: 0 }, color: "#0f172a" },
+        { name: "Merkezi Gövde Üst Plakası", kind: "box", params: { width: 100, height: 3, depth: 100 }, position: { x: 0, y: 51.5, z: 0 }, color: "#0f172a" },
+        { name: "Kol 1 (Ön-Sağ)", kind: "tube", params: { diameter: 16, innerDiameter: 13, length: 170 }, position: { x: 75, y: 42, z: 75 }, rotation: { x: 0, y: -45, z: 90 }, color: "#334155" },
+        { name: "Kol 2 (Ön-Sol)", kind: "tube", params: { diameter: 16, innerDiameter: 13, length: 170 }, position: { x: -75, y: 42, z: 75 }, rotation: { x: 0, y: 45, z: 90 }, color: "#334155" },
+        { name: "Kol 3 (Arka-Sağ)", kind: "tube", params: { diameter: 16, innerDiameter: 13, length: 170 }, position: { x: 75, y: 42, z: -75 }, rotation: { x: 0, y: 45, z: 90 }, color: "#334155" },
+        { name: "Kol 4 (Arka-Sol)", kind: "tube", params: { diameter: 16, innerDiameter: 13, length: 170 }, position: { x: -75, y: 42, z: -75 }, rotation: { x: 0, y: -45, z: 90 }, color: "#334155" },
+        { name: "Motor 1 (Ön-Sağ 2212)", kind: "cylinder", params: { diameter: 28, length: 32 }, position: { x: 130, y: 66, z: 130 }, color: "#0284c7" },
+        { name: "Motor 2 (Ön-Sol 2212)", kind: "cylinder", params: { diameter: 28, length: 32 }, position: { x: -130, y: 66, z: 130 }, color: "#0284c7" },
+        { name: "Motor 3 (Arka-Sağ 2212)", kind: "cylinder", params: { diameter: 28, length: 32 }, position: { x: 130, y: 66, z: -130 }, color: "#0284c7" },
+        { name: "Motor 4 (Arka-Sol 2212)", kind: "cylinder", params: { diameter: 28, length: 32 }, position: { x: -130, y: 66, z: -130 }, color: "#0284c7" },
+        { name: "Pervane 1 (10-inç)", kind: "box", params: { width: 250, height: 4, depth: 22 }, position: { x: 130, y: 84, z: 130 }, color: "#f59e0b" },
+        { name: "Pervane 2 (10-inç)", kind: "box", params: { width: 250, height: 4, depth: 22 }, position: { x: -130, y: 84, z: 130 }, color: "#f59e0b" },
+        { name: "Pervane 3 (10-inç)", kind: "box", params: { width: 250, height: 4, depth: 22 }, position: { x: 130, y: 84, z: -130 }, color: "#f59e0b" },
+        { name: "Pervane 4 (10-inç)", kind: "box", params: { width: 250, height: 4, depth: 22 }, position: { x: -130, y: 84, z: -130 }, color: "#f59e0b" },
+        { name: "İniş Takımı Sol Kızak", kind: "box", params: { width: 8, height: 31, depth: 110 }, position: { x: -50, y: 15.5, z: 0 }, color: "#64748b" },
+        { name: "İniş Takımı Sağ Kızak", kind: "box", params: { width: 8, height: 31, depth: 110 }, position: { x: 50, y: 15.5, z: 0 }, color: "#64748b" }
       ],
       standards: ["ISO 21384 (İnsansız Hava Araçları)", "ASTM F2909"],
       explanation: {
         tr: "350mm diyagonal karbon gövdeli quadcopter drone: 4 karbon boru kol, 2212 fırçasız motorlar, 10 inç pervaneler ve iniş takımları.",
-        en: "Quadcopter drone airframe with carbon fiber central plates, 4 tube arms, 2212 brushless outrunner motors, 10-inch props, and landing gear."
+        en: "Quadcopter drone airframe with carbon fiber central plates, 4 tube arms, 2212 brushless outrunner motors, 10-inch props, and landing skids."
       },
       features: ["Karbon Şase", "4x Fırçasız Motor", "10-inç Pervaneler", "Boru Kollar", "İniş Takımı"]
     }
@@ -452,12 +464,22 @@ ${CAD_COORDINATE_AXIOMS}
 
 ${CANONICAL_CAD_PRIMITIVE_DICTIONARY}
 
+${ORIENTATION_TRAINING}
+
+${PART_LIBRARY_TRAINING}
+
+${MACHINE_TRAINING}
+
 ${IMAGE_VISUAL_DECOMPOSITION_PROTOCOL}
+
+${STRUCTURAL_FRAME_TRAINING}
+
+${FABRICATION_RULES}
 
 CRITICAL RULES FOR DRAWING ANYTHING IN THE WORLD:
 1. IDENTIFY IF IT IS AN ASSEMBLY OR A SINGLE PART:
-   - If the user asks for a machine, robot, vehicle, furniture, mechanism, workstation, or drone: YOU MUST RETURN FORMAT A (Multi-part Assembly).
-   - If the user asks for a single plate, bracket, gear, bolt, shaft, vase, or bottle: YOU CAN RETURN FORMAT B (Single Solid).
+   - If the user asks for a machine, robot, vehicle, furniture, mechanism, workstation, or drone: return FORMAT M when the calculated machine list covers it, otherwise YOU MUST RETURN FORMAT A (Multi-part Assembly).
+   - If the user asks for a single plate, bracket, gear, bolt, shaft, vase, or bottle: return FORMAT E when the part library covers it, otherwise FORMAT B (Single Solid).
 
 2. NEVER DRAW DUMB "BOXES" FOR MECHANICAL COMPONENTS:
    - For a shaft / pin / column / rod: use kind "cylinder" or "keyway-shaft" with { diameter, length }.
@@ -476,7 +498,7 @@ CRITICAL RULES FOR DRAWING ANYTHING IN THE WORLD:
    - Stacked objects must have position.y = supporting_surface_top_Y + object_height / 2.
 
 OUTPUT FORMAT:
-Return ONLY a valid JSON object matching either FORMAT A or FORMAT B. No conversation or markdown outside the JSON.
+Return ONLY a valid JSON object matching FORMAT A, B, C, D or E. No conversation or markdown outside the JSON.
 
 FORMAT A: MULTI-PART ASSEMBLY:
 {
@@ -503,7 +525,7 @@ FORMAT A: MULTI-PART ASSEMBLY:
       "position": { "x": number, "y": number, "z": number }, // Bounding box center in mm
       "rotation": { "x": number, "y": number, "z": number }, // Euler angles in degrees
       "color": "#hex",
-      "holes"?: [{ "id": "h1", "size": "M8", "x": 0, "y": 0, "type": "counterbore" | "tap" | "clearance" }],
+      "holes"?: [{ "id": "h1", "size": "M8", "x": 0, "y": 0, "face": "front" | "back" | "top" | "bottom" | "left" | "right", "type": "counterbore" | "tap" | "clearance" }],
       "cuts"?: [{ "id": "c1", "type": "rect" | "circle", "face": "top", "x": 0, "y": 0, "width"?: 20, "length"?: 20, "depth": 10 }]
     }
   ],
@@ -520,6 +542,7 @@ FORMAT B: SINGLE SOLID OR REVOLVE/EXTRUDE PROFILE:
   "outer"?: [ { "x": number, "y": number }, ... ], // 8-30 polygon points if profile
   "inner"?: [ [ { "x": number, "y": number }, ... ] ], // optional internal hole loops
   "params": { "width": number, "height": number, "depth": number, "extrudeDepth"?: number },
+  "holes"?: [ as in FORMAT A ], "cuts"?: [ as in FORMAT A ],
   "materialId": "al-6061-t6" | "al-7075-t6" | "steel-304" | "steel-s235" | "steel-4140" | "ti-6al-4v",
   "standards": ["ISO 2768-mK"],
   "explanation": { "tr": "...", "en": "..." },
@@ -527,7 +550,7 @@ FORMAT B: SINGLE SOLID OR REVOLVE/EXTRUDE PROFILE:
 }
 
 TRAINING EXEMPLARS (FEW-SHOT LEARNING):
-${JSON.stringify(FEW_SHOT_CAD_TRAINING_EXAMPLES, null, 2)}
+${JSON.stringify([...PART_LIBRARY_EXAMPLES, ...STRUCTURAL_FRAME_EXAMPLES, ...FEW_SHOT_CAD_TRAINING_EXAMPLES])}
 
 Return ONLY valid JSON.
 `;
@@ -559,7 +582,7 @@ Bu belge, genel amaçlı AI modellerini (OpenAI GPT-4o, Anthropic Claude, Google
 
 ---
 
-## 2. Kanonik CAD Şekil Sözlüğü (27 Temel Şekil)
+## 2. Kanonik CAD Şekil Sözlüğü
 | Şekil Türü (\`kind\`) | Gerçek Dünya Karşılığı | Zorunlu Parametreler (\`params\`) |
 |---|---|---|
 | \`box\` | Kutu, şase bloğu, masa tablası, dolap | \`width\`, \`height\`, \`depth\` |
@@ -567,7 +590,7 @@ Bu belge, genel amaçlı AI modellerini (OpenAI GPT-4o, Anthropic Claude, Google
 | \`tube\` | Boru, burç, kovan, mesafe halkası | \`diameter\`, \`innerDiameter\`, \`length\` |
 | \`plate\` | Montaj plakası, sac levha, flanş | \`width\`, \`height\`, \`depth\` (kalınlık) |
 | \`gear-blank\` | Alın dişlisi, helis dişli (DIN 3960) | \`module\`, \`teeth\`, \`depth\`, \`bore\` |
-| \`pulley\` | Triger kasnağı, V-kasnak, teker | \`diameter\`, \`depth\`, \`innerDiameter\` |
+| \`pulley\` | V-kayış kasnağı | \`diameter\`, \`depth\`, \`innerDiameter\` |
 | \`bearing-race\` | Bilyalı / masuralı rulman (ISO 281) | \`innerDiameter\`, \`outerDiameter\`, \`depth\` |
 | \`keyway-shaft\` | Kamalı transmisyon mili (DIN 6885) | \`diameter\`, \`length\`, \`keyWidth\`, \`keyDepth\` |
 | \`hex-bolt\` | Altıköşe cıvata (ISO 4014 / DIN 933) | \`size\` ("M10"), \`length\` |
@@ -585,5 +608,20 @@ Kullanıcı bir görsel (PNG/JPG) yüklediğinde:
 - **Adım 3:** Hareketli mafsallar ve kinematik zincir hiyerarşik olarak birbirine bağlanır.
 - **Adım 4:** Makine elemanları (dişliler, kasnaklar, rulmanlar) eşmerkezli mil üzerine oturtulur.
 - **Adım 5:** Havada asılı veya kopuk parça kalmayacak şekilde fiziksel montaj tamamlanır.
+
+---
+
+## 4. Kaynaklı Şasi ve Çerçeveler
+${STRUCTURAL_FRAME_TRAINING}
+
+## 5. Detay Tasarım Kuralları
+${FABRICATION_RULES}
+
+## 6. Parça Kütüphanesi ve Yönler
+${PART_LIBRARY_TRAINING}
+${ORIENTATION_TRAINING}
+
+## 7. Hesaplı Makine Projeleri
+${MACHINE_TRAINING}
 `;
 }

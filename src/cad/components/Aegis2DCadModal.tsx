@@ -34,9 +34,15 @@ import { AegisCadTrainingModal } from '@/design-studio/v2/AegisCadTrainingModal'
 import {
   generate2DCadWithAI,
   generate2DCadFromPrompt,
-  addGenerated2DCadToStore,
+  reviseDrawing,
+  reviseDrawingWithAI,
+  sourceOfCanvas,
   type Generated2DCadDrawing,
 } from '@/engines/cad/Aegis2DCadEngine';
+import { drawingFromSource } from '@/engines/cad/Aegis2DLocalGenerators';
+import { insertDrawing, sendSourceTo3D, useDesignProject } from '@/engines/cad/designProject';
+import type { DesignSource } from '@/engines/cad/designRevision';
+import { DesignProjectPanel, type PanelRevision } from '@/design-studio/v2/DesignProjectPanel';
 import {
   PROVIDERS,
   readAttachmentFile,
@@ -66,6 +72,69 @@ interface Cad2DPreset {
 }
 
 const CAD_2D_PRESETS: Cad2DPreset[] = [
+  {
+    labelTr: 'Çelik Hangar (Hesaplı)',
+    labelEn: 'Steel Hall (Calculated)',
+    icon: '🏢',
+    prompt: '12x30 m çelik hangar, saçak yüksekliği 5 m, kar yükü 1 kN/m²',
+    tag: 'EN 1993-1-1',
+  },
+  {
+    labelTr: 'Çelik Çatı, Duvar Üstü (Hesaplı)',
+    labelEn: 'Steel Roof on Walls (Calculated)',
+    icon: '🏠',
+    prompt: 'çelik çatı 10x20 m betonarme kolon üstü, eğim %20',
+    tag: 'EN 1991-1-3',
+  },
+  {
+    labelTr: 'C Kollu Makine Gövdesi (Hesaplı)',
+    labelEn: 'C-Arm Machine Body (Calculated)',
+    icon: '🦾',
+    prompt: 'kolonlu makine gövdesi, C kol radyal 5 kızak, 2 ton, yarıçap 500 mm',
+    tag: 'ISO 3408-2',
+  },
+  {
+    labelTr: 'Bantlı Konveyör (Hesaplı)',
+    labelEn: 'Belt Conveyor (Calculated)',
+    icon: '🏭',
+    prompt: '12 m bantlı konveyör, 120 t/h kum, 10 derece eğim',
+    tag: 'DIN 22101',
+  },
+  {
+    labelTr: 'Hidrolik Pres (Hesaplı)',
+    labelEn: 'Hydraulic Press (Calculated)',
+    icon: '🗜️',
+    prompt: '100 ton hidrolik pres, tabla 1000x600 mm, strok 400 mm, 250 bar',
+    tag: 'ISO 3320',
+  },
+  {
+    labelTr: 'Portal Vinç (Hesaplı)',
+    labelEn: 'Gantry Crane (Calculated)',
+    icon: '🏗️',
+    prompt: '5 ton portal vinç, açıklık 8 m, kanca yüksekliği 5 m',
+    tag: 'EN 13001-2',
+  },
+  {
+    labelTr: 'Karıştırıcılı Tank (Hesaplı)',
+    labelEn: 'Mixing Tank (Calculated)',
+    icon: '🧪',
+    prompt: '2000 litre karıştırıcılı tank, viskozite 500 cP, yoğunluk 1,1 t/m³',
+    tag: 'DIN 28011',
+  },
+  {
+    labelTr: 'Bükümlü Sac Şasi (Açınım Ölçülü)',
+    labelEn: 'Bent Sheet Chassis (Blank Sizes)',
+    icon: '🔩',
+    prompt: '2500x1000 mm araç şasisi, 4 mm bükümlü sacdan U 100x50x4 profil, 5 travers, üstü 3 mm saç levha kaplı',
+    tag: 'DIN 6935',
+  },
+  {
+    labelTr: 'Kaynaklı Şasi (3 Görünüş + Kesim Listesi)',
+    labelEn: 'Welded Chassis (3 Views + Cut List)',
+    icon: '🧑‍🏭',
+    prompt: '3000x900 mm merdiven tipi araç şasisi, 100x50x4 kutu profil, 5 travers, üç görünüş ve kesim listesi',
+    tag: 'EN 10219',
+  },
   {
     labelTr: 'DN50 PN16 Boru Flanşı (ISO 7005)',
     labelEn: 'DN50 PN16 Pipe Flange (ISO 7005)',
@@ -135,6 +204,8 @@ export function Aegis2DCadModal({
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const currentEntCount = useCadStore((s) => s.entities.length);
+  const project = useDesignProject();
+  const [canvasSource, setCanvasSource] = useState<DesignSource | null>(null);
 
   // AeGiS chat hand-over: fill the prompt and run the generator once per request.
   const autoRunRef = useRef<((p: string) => void) | null>(null);
@@ -180,6 +251,7 @@ export function Aegis2DCadModal({
       return;
     }
 
+    setCanvasSource(null);
     setIsSynthesizing(true);
     setErrorMessage(null);
     setStreamingText('');
@@ -204,6 +276,10 @@ export function Aegis2DCadModal({
         drawing = generate2DCadFromPrompt(prompt);
       }
 
+      if (drawing.unrecognized || drawing.entities.length === 0) {
+        setErrorMessage(drawing.explanation[isTr ? 'tr' : 'en']);
+        return;
+      }
       setLastGenerated(drawing);
       if (onNotification) {
         onNotification(
@@ -234,16 +310,65 @@ export function Aegis2DCadModal({
 
   const handleInsertToCanvas = () => {
     if (!lastGenerated) return;
-    addGenerated2DCadToStore(lastGenerated);
-    if (onNotification) {
-      onNotification(
-        isTr
-          ? `✓ ${lastGenerated.entities.length} varlık çizim alanına aktarıldı ve ekrana sığdırıldı.`
-          : `✓ ${lastGenerated.entities.length} entities inserted into canvas and zoomed to fit.`
-      );
-    }
+    const { replaced } = insertDrawing(lastGenerated);
+    // Keep the project id, so that the next revision replaces this version
+    setLastGenerated({ ...lastGenerated, source: lastGenerated.source && (useDesignProject.getState().source ?? undefined) });
+    onNotification?.(
+      replaced
+        ? t12(language, `✓ The revised drawing replaced the previous one (${lastGenerated.entities.length} entities).`, `✓ Revize çizim eskisinin yerine kondu (${lastGenerated.entities.length} varlık).`)
+        : t12(language, `✓ ${lastGenerated.entities.length} entities inserted into canvas and zoomed to fit.`, `✓ ${lastGenerated.entities.length} varlık çizim alanına aktarıldı ve ekrana sığdırıldı.`)
+    );
     onClose();
   };
+
+  const handleRevise = (text: string): PanelRevision => {
+    if (!lastGenerated?.source) return { applied: false, changes: [] };
+    const r = reviseDrawing(lastGenerated.source, text);
+    if (r.drawing) setLastGenerated(r.drawing);
+    return { applied: Boolean(r.drawing), changes: r.changes, note: r.note };
+  };
+
+  const handleReviseWithAI = async (text: string) => {
+    const src = lastGenerated?.source ?? canvasSource;
+    if (src) setLastGenerated(await reviseDrawingWithAI(src, text));
+  };
+
+  const projectOnCanvas = Boolean(project.source && project.entityIds.length);
+
+  const handleOpenProject = () => {
+    const drawing = project.source && drawingFromSource(project.source);
+    if (drawing) {
+      setLastGenerated(drawing);
+      return;
+    }
+    handleOpenCanvas();
+  };
+
+  /** A drawing that did not come from this window, e.g. an imported DXF. */
+  const handleOpenCanvas = () => {
+    const entities = useCadStore.getState().entities;
+    const src = sourceOfCanvas(entities);
+    if (!src) {
+      setErrorMessage(t12(language, 'The drawing is too large for an AI revision (more than 400 entities).', 'Çizim AI revizesi için çok büyük (400 varlıktan fazla).'));
+      return;
+    }
+    // The revised drawing takes the place of what is on the canvas
+    const id = `canvas-${Date.now().toString(36)}`;
+    const source = { ...src, id };
+    useDesignProject.setState({ name: t12(language, 'Canvas drawing', 'Ekrandaki çizim'), source, entityIds: entities.map((e) => e.id), partIds: [], beadIds: [], anchor: null });
+    setLastGenerated(null);
+    setCanvasSource(source);
+  };
+
+  const handleSendTo3D = () => {
+    const src = lastGenerated?.source;
+    if (!src || !sendSourceTo3D(src)) {
+      setErrorMessage(t12(language, 'This drawing has no 3D model behind it.', 'Bu çizimin arkasında 3B model yok.'));
+      return;
+    }
+    window.location.href = '/design-studio/';
+  };
+  const has3D = Boolean(lastGenerated?.source && !(lastGenerated.source.type === 'ai' && lastGenerated.source.space === '2d'));
 
   return (
     <>
@@ -444,6 +569,32 @@ export function Aegis2DCadModal({
               )}
             </div>
 
+            {!isSynthesizing && (currentEntCount > 0 || project.source) && !lastGenerated && !canvasSource && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] px-3 py-2 text-[11px] text-[var(--ink)]">
+                <span>
+                  {project.source
+                    ? <>{t12(language, 'Current project:', 'Üzerinde çalışılan proje:')} <b>{project.name}</b></>
+                    : t12(language, `${currentEntCount} entities on the canvas`, `Çizim alanında ${currentEntCount} varlık var`)}
+                </span>
+                <span className="flex flex-wrap gap-2">
+                  {project.source && (
+                    <button type="button" onClick={handleOpenProject} className="rounded-[var(--radius-s)] border border-[var(--cyan)]/50 px-2.5 py-1 font-bold hover:bg-[var(--cyan)]/15">
+                      {t12(language, 'Open to Revise', 'Revize İçin Aç')}
+                    </button>
+                  )}
+                  {currentEntCount > 0 && !projectOnCanvas && (
+                    <button type="button" onClick={handleOpenCanvas} className="rounded-[var(--radius-s)] border border-[var(--line)] px-2.5 py-1 font-bold hover:border-[var(--cyan)]/50">
+                      {t12(language, 'Revise the Canvas Drawing', 'Ekrandaki Çizimi Revize Et')}
+                    </button>
+                  )}
+                </span>
+              </div>
+            )}
+
+            {canvasSource && !lastGenerated && (
+              <DesignProjectPanel source={canvasSource} aiReady={aiReady} onRevise={handleRevise} onReviseWithAI={handleReviseWithAI} />
+            )}
+
             {/* Error Banner */}
             {errorMessage && (
               <div className="p-2.5 rounded-[var(--radius-s)] bg-rose-500/15 border border-rose-500/40 text-rose-300 flex items-start gap-2">
@@ -496,6 +647,18 @@ export function Aegis2DCadModal({
                   </span>
                 </div>
 
+                {lastGenerated.reviewIssues && lastGenerated.reviewIssues.length > 0 && (
+                  <div className="p-2.5 rounded-[var(--radius-s)] bg-[var(--warn)]/10 border border-[var(--warn)]/35 text-[var(--warn)] text-[10.5px] space-y-1">
+                    <div className="flex items-center gap-1 font-bold">
+                      <AlertTriangle size={13} />
+                      <span>{isTr ? 'Çizim denetiminde kalan noktalar:' : 'Drawing check found open points:'}</span>
+                    </div>
+                    {lastGenerated.reviewIssues.map((w, i) => (
+                      <div key={i} className="pl-4">• {w}</div>
+                    ))}
+                  </div>
+                )}
+
                 {/* Features & Standards */}
                 <div className="flex flex-wrap gap-1.5 text-[10px]">
                   {lastGenerated.standards.map((std, i) => (
@@ -510,21 +673,43 @@ export function Aegis2DCadModal({
                   ))}
                 </div>
 
+                {lastGenerated.source && (
+                  <DesignProjectPanel
+                    source={lastGenerated.source}
+                    machine={lastGenerated.machine}
+                    aiReady={aiReady}
+                    onRevise={handleRevise}
+                    onReviseWithAI={handleReviseWithAI}
+                  />
+                )}
+
                 {/* Action button: Insert into AluCAD Store */}
-                <div className="pt-2 border-t border-[var(--line)] flex items-center justify-between">
+                <div className="pt-2 border-t border-[var(--line)] flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[10px] text-[var(--muted)]">
                     {isTr
                       ? `Mevcut Çizim Alanı: ${currentEntCount} varlık`
                       : `Current Canvas: ${currentEntCount} entities`}
                   </span>
+                  <span className="flex flex-wrap gap-2">
+                  {has3D && (
+                    <button
+                      type="button"
+                      onClick={handleSendTo3D}
+                      className="flex items-center gap-1.5 px-3 py-2 rounded-[var(--radius-s)] border border-[var(--cyan)]/50 text-[var(--ink)] hover:bg-[var(--cyan)]/15 font-bold text-xs transition-colors"
+                    >
+                      <Layers size={13} />
+                      <span>{t12(language, 'Open in 3D', '3B’ye Aktar')}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handleInsertToCanvas}
-                    className="flex items-center gap-1.5 px-4 py-2 rounded-[var(--radius-s)] bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-black font-extrabold text-xs uppercase tracking-wider transition-all shadow-lg active:scale-95"
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:brightness-110 text-[var(--accent-ink)] font-bold text-xs transition-all"
                   >
                     <span>{isTr ? 'Çizimi AluCAD’e Aktar & Odakla' : 'Insert to Canvas & Zoom Extents'}</span>
                     <ArrowRight size={13} />
                   </button>
+                  </span>
                 </div>
               </div>
             )}
@@ -540,24 +725,37 @@ export function Aegis2DCadModal({
               {isTr ? 'Kapat' : 'Close'}
             </button>
 
-            <button
-              type="button"
-              onClick={handleSynthesize}
-              disabled={isSynthesizing}
-              className="flex items-center gap-2 px-5 py-2 rounded-[var(--radius-s)] bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs uppercase tracking-wider transition-all disabled:opacity-50"
-            >
-              {isSynthesizing ? (
-                <>
-                  <Loader2 size={13} className="animate-spin" />
-                  <span>{isTr ? 'Üretiliyor...' : 'Synthesizing...'}</span>
-                </>
-              ) : (
-                <>
-                  <Wand2 size={13} />
-                  <span>{isTr ? '2B CAD Çizimini Üret' : 'Synthesize 2D CAD'}</span>
-                </>
+            <div className="flex items-center gap-2">
+              {aiReady && (
+                <button
+                  type="button"
+                  onClick={() => void handleSynthesize(undefined, true)}
+                  disabled={isSynthesizing || !prompt.trim()}
+                  title={isTr ? 'Standart parçaları AI hesabı olmadan, yazdığınız ölçülerle çizer' : 'Draws standard parts from your sizes, without an AI account'}
+                  className="px-3 py-2 rounded-[var(--radius-s)] border border-[var(--line)] text-[var(--ink)] hover:border-[var(--cyan)] font-bold transition-colors disabled:opacity-40"
+                >
+                  {isTr ? 'AI’sız Çiz' : 'Draw without AI'}
+                </button>
               )}
-            </button>
+              <button
+                type="button"
+                onClick={handleSynthesize}
+                disabled={isSynthesizing}
+                className="flex items-center gap-2 px-5 py-2 rounded-[var(--radius-s)] bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs uppercase tracking-wider transition-all disabled:opacity-50"
+              >
+                {isSynthesizing ? (
+                  <>
+                    <Loader2 size={13} className="animate-spin" />
+                    <span>{isTr ? 'Üretiliyor...' : 'Synthesizing...'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Wand2 size={13} />
+                    <span>{isTr ? '2B CAD Çizimini Üret' : 'Synthesize 2D CAD'}</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       </div>

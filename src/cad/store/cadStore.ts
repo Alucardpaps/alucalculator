@@ -626,8 +626,11 @@ export const useCadStore = create<CadStore>((set, get) => ({
             } else if (g.type === 'RECTANGLE' && g.x !== undefined && g.y !== undefined) {
                 expand(g.x, g.y);
                 expand(g.x + (g.width || 0), g.y + (g.height || 0));
-            } else if (g.type === 'POLYLINE' && Array.isArray(g.points)) {
-                for (const p of g.points) expand(p.x, p.y);
+            } else if (g.type === 'RECTANGLE' && g.center) {
+                expand(g.center.x - (g.width || 0) / 2, g.center.y - (g.height || 0) / 2);
+                expand(g.center.x + (g.width || 0) / 2, g.center.y + (g.height || 0) / 2);
+            } else if (g.type === 'POLYLINE' && Array.isArray(g.vertices || g.points)) {
+                for (const p of g.vertices || g.points) expand(p.x, p.y);
             } else if (g.type === 'SPLINE' && Array.isArray(g.controlPoints)) {
                 for (const p of g.controlPoints) expand(p.x, p.y);
             } else if (g.type === 'DIMENSION' && g.start && g.end) {
@@ -635,6 +638,8 @@ export const useCadStore = create<CadStore>((set, get) => ({
                 expand(g.end.x, g.end.y);
             } else if (g.type === 'TEXT' && g.position) {
                 expand(g.position.x, g.position.y);
+                // Monospace width; turned text is close enough at its anchor
+                if (!g.rotation) expand(g.position.x + String(g.content || '').length * (g.fontSize || 14) * 0.6, g.position.y - (g.fontSize || 14));
             }
         }
 

@@ -206,6 +206,9 @@ export const ENGINEERING_MATERIALS: EngineeringMaterial[] = RAW_ENGINEERING_MATE
   };
 });
 
+/** Densities (g/cm³) of grades the part editor offers but the table above does not hold. */
+const EXTRA_DENSITIES: Record<string, number> = { 'steel-s355': 7.85, 'steel-c45': 7.85, 'ss-316l': 8.0, 'sandwich-panel': 0.2 };
+
 export interface MassProperties {
   volumeMm3: number;
   volumeCm3: number;
@@ -226,6 +229,18 @@ export interface MassProperties {
   };
 }
 
+/** Shoelace area of a closed outline and the x of its centroid. */
+function outlineArea(pts: { x: number; y: number }[]): { A: number; x: number } {
+  let [A, Sx] = [0, 0];
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length];
+    const k = p.x * q.y - q.x * p.y;
+    A += k / 2;
+    Sx += ((p.x + q.x) * k) / 6;
+  });
+  return { A: Math.abs(A), x: A ? Sx / A : 0 };
+}
+
 /**
  * Calculates physical mass properties (Volume, Mass, Area, CoG, Inertia) of a set of 3D parts.
  */
@@ -235,6 +250,9 @@ export function calculateAssemblyMassProperties(
     position: { x: number; y: number; z: number };
     materialId?: string;
     scale?: { x: number; y: number; z: number };
+    outer?: { x: number; y: number }[];
+    inner?: { x: number; y: number }[][];
+    solidOp?: string;
   }>,
   defaultMaterialId = 'al-6061-t6'
 ): MassProperties {
@@ -259,7 +277,7 @@ export function calculateAssemblyMassProperties(
     // Approximate part dimensions in mm
     const w = (p.width || p.length || 40) * sx;
     const h = (p.height || 40) * sy;
-    const d = (p.depth || p.radius ? (p.radius || 20) * 2 : 20) * sz;
+    const d = (p.depth || (p.radius ? p.radius * 2 : 20)) * sz;
 
     // Bounding limits
     const px = part.position.x;
@@ -287,6 +305,15 @@ export function calculateAssemblyMassProperties(
       const matForLin = ENGINEERING_MATERIALS.find((m) => m.id === (part.materialId || defaultMaterialId))
         || ENGINEERING_MATERIALS[0];
       vol = (p.massPerM * lenM * 1000) / Math.max(0.1, matForLin.density) * 1000;
+    } else if (part.outer && part.outer.length > 2 && (part.solidOp === 'extrude' || part.solidOp === 'revolve')) {
+      // Profile: section minus holes, times length (extrude) or centroid path (revolve, Pappus)
+      const o = outlineArea(part.outer);
+      const holes = (part.inner ?? []).reduce((sum, q) => sum + outlineArea(q).A, 0);
+      const path = part.solidOp === 'extrude' ? p.extrudeDepth || p.length || p.depth || 0 : 2 * Math.PI * Math.abs(o.x);
+      if (path > 0) vol = (o.A - (part.solidOp === 'extrude' ? holes : 0)) * path * sx * sy * sz;
+    } else if (p.diameter && p.length && !p.width) {
+      vol = (Math.PI / 4) * (p.diameter ** 2 - (p.innerDiameter ?? 0) ** 2) * p.length * sx * sy * sz;
+      area = Math.PI * p.diameter * p.length;
     } else if (p.radius && !p.width) {
       // Cylinder / Tube approx
       const r = (p.radius || 20) * sx;
@@ -295,11 +322,12 @@ export function calculateAssemblyMassProperties(
       area = 2 * Math.PI * r * len + 2 * Math.PI * r * r;
     }
 
-    const mat = ENGINEERING_MATERIALS.find((m) => m.id === (part.materialId || defaultMaterialId)) 
-      || ENGINEERING_MATERIALS[0];
+    const matId = part.materialId || defaultMaterialId;
+    const density =
+      ENGINEERING_MATERIALS.find((m) => m.id === matId)?.density ?? EXTRA_DENSITIES[matId] ?? ENGINEERING_MATERIALS[0].density;
 
     const volCm3 = vol / 1000; // 1 cm^3 = 1000 mm^3
-    const massG = volCm3 * mat.density;
+    const massG = volCm3 * density;
 
     totalVolMm3 += vol;
     totalMassG += massG;

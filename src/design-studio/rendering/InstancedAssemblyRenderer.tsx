@@ -113,19 +113,15 @@ export function InstancedAssemblyRenderer({
     const isolatedPartId = useDesignStore((s) => s.isolatedPartId);
     const select = useDesignStore((s) => s.select);
 
-    // If small assembly (<= 40 parts) or sculpt mode is active, render individual SolidMesh
-    if (parts.length <= 40 || isSculptMode) {
-        return (
-            <>
-                {parts.map((p, index) => renderIndividualMesh(p, index))}
-            </>
-        );
-    }
+    // Small assemblies (<= 40 parts) and sculpt mode render individual SolidMesh.
+    // Decided before the memo, returned after it: the hook order must not depend on the part count.
+    const individual = parts.length <= 40 || Boolean(isSculptMode);
 
     // Partition parts into instanced groups vs unique parts
     const { instancedGroups, uniqueParts } = useMemo(() => {
         const groups = new Map<string, DesignPart[]>();
         const unique: DesignPart[] = [];
+        if (individual) return { instancedGroups: [], uniqueParts: unique };
 
         for (const p of parts) {
             // Interactive/active parts MUST remain individual SolidMesh
@@ -136,14 +132,15 @@ export function InstancedAssemblyRenderer({
                 (p.holes && p.holes.length > 0) ||
                 (p.cuts && p.cuts.length > 0) ||
                 p.customGeometry ||
-                p.solidOp
+                p.solidOp ||
+                p.visible === false
             ) {
                 unique.push(p);
                 continue;
             }
 
             // Generate signature for identical geometry & material
-            const sig = `${p.kind}|${p.materialId || ''}|${p.color || ''}|${p.outer ? JSON.stringify(p.outer) : ''}|${JSON.stringify(p.params || {})}`;
+            const sig = `${p.kind}|${p.materialId || ''}|${p.color || ''}|${p.outer ? JSON.stringify(p.outer) : ''}|${p.inner ? JSON.stringify(p.inner) : ''}|${JSON.stringify(p.params || {})}`;
             const existing = groups.get(sig);
             if (existing) {
                 existing.push(p);
@@ -167,7 +164,15 @@ export function InstancedAssemblyRenderer({
             instancedGroups: validInstancedGroups,
             uniqueParts: unique,
         };
-    }, [parts, selectedId, editingPartId, isolatedPartId]);
+    }, [parts, individual, selectedId, editingPartId, isolatedPartId]);
+
+    if (individual) {
+        return (
+            <>
+                {parts.map((p, index) => renderIndividualMesh(p, index))}
+            </>
+        );
+    }
 
     return (
         <group name="alucalc-accelerated-assembly">

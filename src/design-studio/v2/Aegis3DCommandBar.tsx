@@ -36,8 +36,11 @@ import {
 import {
   generateSolidFromPrompt,
   generateSolidWithAI,
+  reviseSolid,
   type GeneratedCadSolid,
 } from '@/engines/cad/AegisGenerativeEngine';
+import { insertSolid, useDesignProject } from '@/engines/cad/designProject';
+import { looksLikeRevision, stripRevisionWord } from '@/engines/cad/designRevision';
 import {
   PROVIDERS,
   readAttachmentFile,
@@ -88,6 +91,8 @@ export function Aegis3DCommandBar({
   const preview = parseAegis3DCommand(input, selectedPart);
 
   const quickChips = [
+    { label: '🏭 Bantlı Konveyör (hesaplı)', cmd: '12 m bantlı konveyör, 120 t/h kum, 10 derece eğim' },
+    { label: '🗜️ 100 Ton Hidrolik Pres (hesaplı)', cmd: '100 ton hidrolik pres, tabla 1000x600 mm, strok 400 mm' },
     { label: '🎯 S-Bar Kısayol Menüsü [S]', cmd: 's-bar' },
     { label: '⚡ Modal Taşı [G]', cmd: 'grab' },
     { label: '🔄 Modal Döndür [R]', cmd: 'rotate' },
@@ -109,70 +114,37 @@ export function Aegis3DCommandBar({
     { label: '💎 6061-T6 Alüminyum', cmd: 'alüminyum 6061' },
   ];
 
-  const addGeneratedSolidToStore = (generated: GeneratedCadSolid) => {
-    const store = useDesignStore.getState();
-    store.pushHistory();
-
-    if (generated.assemblyParts && generated.assemblyParts.length > 0) {
-      const assemblyParts = generated.assemblyParts;
-      useDesignStore.setState((s) => ({
-        parts: [...s.parts, ...assemblyParts],
-        selectedId: assemblyParts[0]?.id || null,
-      }));
-      if (generated.materialId) {
-        store.setSelectedMaterialId(generated.materialId);
-      }
-      setTimeout(() => triggerCameraView('fit'), 100);
-      onNotification?.(
-        language === 'tr'
-          ? `⚡ "${generated.name}" (${assemblyParts.length} parçalı montaj) 3B çalışma alanına eklendi!`
-          : `⚡ "${generated.name}" (${assemblyParts.length} parts assembly) added to 3D scene!`
-      );
-      onClose();
+  const addGeneratedSolidToStore = (generated: GeneratedCadSolid, changes = '') => {
+    if (generated.unrecognized) {
+      onNotification?.(t12(language, generated.explanation.en, generated.explanation.tr));
       return;
     }
-
-    const newPartId = `solid-${Date.now().toString(36)}`;
-    const newPart: DesignPart = {
-      id: newPartId,
-      name: generated.name,
-      kind: generated.kind,
-      params: generated.params,
-      outer: generated.outer,
-      inner: generated.inner,
-      solidOp: generated.solidOp,
-      position: { x: 0, y: 0, z: 0 },
-      rotation: { x: 0, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      color: generated.color,
-      visible: true,
-      locked: false,
-      parentId: null,
-      holes: generated.holes || [],
-      cuts: generated.cuts || [],
-    };
-
-    useDesignStore.setState((s) => ({
-      parts: [...s.parts, newPart],
-      selectedId: newPartId,
-      holes: generated.holes || [],
-      cuts: generated.cuts || [],
-    }));
-
-    if (generated.materialId) {
-      store.setSelectedMaterialId(generated.materialId);
-    }
-
+    const { parts, replaced } = insertSolid(generated);
     setTimeout(() => triggerCameraView('fit'), 100);
-
     const dfmNote = generated.dfm ? ` (DFM: %${generated.dfm.score})` : '';
     const massNote = generated.estimatedMassKg ? ` · ${generated.estimatedMassKg} kg` : '';
+    const count = parts.length > 1 ? t12(language, ` (${parts.length} parts)`, ` (${parts.length} parça)`) : '';
+    const open = generated.machine?.issues.length ? t12(language, ` · ${generated.machine.issues.length} checks need attention`, ` · ${generated.machine.issues.length} kontrol sınırı aşıyor`) : '';
     onNotification?.(
-      language === 'tr'
-        ? `⚡ 3B Katı Model Üretildi: ${generated.name}${massNote}${dfmNote}`
-        : `⚡ 3D Solid Model Generated: ${generated.name}${massNote}${dfmNote}`
+      replaced
+        ? t12(language, `✓ Revised: ${changes || generated.name}${open}`, `✓ Revize edildi: ${changes || generated.name}${open}`)
+        : t12(language, `⚡ 3D Solid Model Generated: ${generated.name}${count}${massNote}${dfmNote}${open}`, `⚡ 3B Katı Model Üretildi: ${generated.name}${count}${massNote}${dfmNote}${open}`)
     );
     onClose();
+  };
+
+  /** "uzunluğu 15 m yap": a change to the project in the scene. False when it is something else. */
+  const tryRevision = (cmd: string): boolean => {
+    const { source, partIds } = useDesignProject.getState();
+    const { parts, getSelected } = useDesignStore.getState();
+    if (!source || !looksLikeRevision(cmd) || !parts.some((p) => partIds.includes(p.id))) return false;
+    // A selected part outside the project keeps its own commands
+    const picked = getSelected();
+    if (picked && !partIds.includes(picked.id)) return false;
+    const r = reviseSolid(source, stripRevisionWord(cmd));
+    if (!r.solid) return false;
+    addGeneratedSolidToStore(r.solid, r.changes.map((c) => t12(language, c.en, c.tr)).join(' · '));
+    return true;
   };
 
   const handleFilesSelected = async (files: FileList | null) => {
@@ -220,6 +192,8 @@ export function Aegis3DCommandBar({
       return;
     }
 
+    if (tryRevision(finalCmd)) return;
+
     const store = useDesignStore.getState();
     const part = store.getSelected();
     const res = parseAegis3DCommand(finalCmd, part);
@@ -234,7 +208,8 @@ export function Aegis3DCommandBar({
     if (!res.recognized || isCreationIntent) {
       try {
         const generated = generateSolidFromPrompt(finalCmd);
-        if (generated) {
+        // A known command on the selected part wins over an unknown part name
+        if (!(generated.unrecognized && res.recognized)) {
           addGeneratedSolidToStore(generated);
           return;
         }

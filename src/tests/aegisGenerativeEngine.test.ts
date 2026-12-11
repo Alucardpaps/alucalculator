@@ -40,7 +40,8 @@ describe('⚡ AeGiS Autonomous Text-to-CAD Synthesizer & DFM Engine', () => {
   it('synthesizes DN50 PN16 Pipe Flange conforming to ISO 7005 with PCD bolt pattern', () => {
     const solid = generateSolidFromPrompt('DN50 PN16 boru flanşı 4xM16 PCD 125 paslanmaz çelik');
 
-    expect(solid.kind).toBe('pulley');
+    // A flange is a flat ring; the pulley shape has a belt groove and Ø171
+    expect(solid.kind).toBe('tube');
     expect(solid.params.diameter).toBe(165);
     expect(solid.params.height).toBe(18);
     expect(solid.params.bore).toBeCloseTo(60.3, 1);
@@ -58,7 +59,7 @@ describe('⚡ AeGiS Autonomous Text-to-CAD Synthesizer & DFM Engine', () => {
     expect(solid.params.diameter).toBe(35);
     expect(solid.params.length).toBe(180);
     expect(solid.params.keyWidth).toBe(10); // Standard key width for Ø35
-    expect(solid.params.keyDepth).toBe(8); // Standard key depth for Ø35
+    expect(solid.params.keyDepth).toBe(5); // Shaft groove depth t1 for Ø35 (8 is the key height)
     expect(solid.standards).toContain('DIN 6885-1:1968 (Paralel Kama)');
     expect(solid.standards).toContain('ISO 286-2:2010 (h6 Tolerans)');
     expect(solid.materialId).toBe('steel-4140');
