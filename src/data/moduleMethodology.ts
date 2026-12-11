@@ -248,13 +248,13 @@ const CARDS: Record<string, ModuleMethod> = {
     },
   },
   'belt-drive': {
-    formula: 'P_{\\text{corr}} = P_{\\text{rated}} \\cdot c_1 \\cdot c_3, \\quad L_p = 2C + 1.57(d_2 + d_1) + \\frac{(d_2 - d_1)^2}{4C}',
-    formulaNote: 'ISO 5291 industrial V-belt & pulley power transmission, arc of contact correction c1, service factor c3, and pitch length calculation.',
+    formula: 'P_{\\text{corr}} = P_{\\text{rated}} \\cdot c_1 \\cdot c_3, \\quad L_p = 2C + 1.57(d_2 + d_1) + \\frac{(d_2 - d_1)^2}{4C}, \\quad F_0 = \\frac{T_e}{2z} \\cdot \\frac{r+1}{r-1} + m v^2, \\quad f = \\frac{1}{2 L_s}\\sqrt{\\frac{F_0}{m}}',
+    formulaNote: 'ISO 5291 industrial V-belt & pulley power transmission, arc of contact correction c1, service factor c3, and pitch length calculation. Installation tension F0 per belt uses Euler–Eytelwein with the centrifugal term; r is the design tension ratio, m the belt mass per metre (Gates 508C constants) and f the span frequency to set.',
     standards: ['ISO 5291', 'DIN 2215 / DIN 7753', 'RMA IP-20'],
     assumptions: [
       'Small pulley diameter d1 exceeds minimum recommended bending limit to avoid premature fatigue',
       'Wrap angle on small pulley θ1 ≥ 120° for optimal frictional torque transmission',
-      'Installation and operational belt tension calibrated to prevent slippage without overloading shaft bearings',
+      'Installation tension: design ratio r capped at 5:1 (V) or 4:1 (ribbed) at 180° wrap; timing belts keep 10–30 % of Te on the slack side; new friction belts are set 1.3 times higher (Optibelt strand force tables)',
     ],
     workedExample: {
       title: 'Worked example — SPA Profile V-Belt (d1 = 100 mm, d2 = 200 mm, C = 450 mm, Power = 5.5 kW)',

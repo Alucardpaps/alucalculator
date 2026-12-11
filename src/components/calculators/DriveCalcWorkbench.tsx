@@ -78,7 +78,86 @@ const GROUP_LABELS: Record<string, string> = {
     geometry: '2. Geometry',
     load: '3. Load Case',
     operating: '4. Operating Data',
+    tensioning: '5. Belt Tensioning',
 };
+
+/** Belt outputs shown in the dedicated tensioning card, not in the general results list. */
+const TENSIONING_OUTPUT_KEYS = new Set([
+    'tensionF0New', 'tensionF0', 'tensionHzNew', 'tensionHz', 'tensionHzMin', 'tensionHzMax',
+    'spanLength', 'deflection', 'deflectionForceNew', 'deflectionForce', 'staticShaftLoad',
+    'tensionMass', 'measuredForce',
+]);
+
+function BeltTensioningCard({ outputs, isTiming }: { outputs: Record<string, number>; isTiming: boolean }) {
+    const fmt = (key: string, digits: number, unit: string) =>
+        outputs[key] != null ? `${outputs[key].toFixed(digits)} ${unit}` : '-';
+    if (outputs.tensionF0 == null) {
+        return (
+            <section className="rounded-[var(--radius-l)] border border-[var(--line)] bg-[var(--bg-1)] p-3" aria-label="Belt tensioning">
+                <h2 className="text-xs font-semibold text-[var(--ink)]">Belt tensioning</h2>
+                <p className="mt-1 text-[11px] text-[var(--alu-dim)]">Not available for this geometry. Check the warnings and inputs.</p>
+            </section>
+        );
+    }
+    const rows: { label: string; fresh: string; runIn: string }[] = [
+        { label: 'Strand force per belt', fresh: fmt('tensionF0New', 0, 'N'), runIn: fmt('tensionF0', 0, 'N') },
+        { label: 'Span frequency', fresh: fmt('tensionHzNew', 1, 'Hz'), runIn: fmt('tensionHz', 1, 'Hz') },
+        { label: `Force for ${fmt('deflection', 1, 'mm')} deflection`, fresh: fmt('deflectionForceNew', 1, 'N'), runIn: fmt('deflectionForce', 1, 'N') },
+    ];
+    const details = [
+        ['Accepted frequency', outputs.tensionHzMin != null ? `${outputs.tensionHzMin.toFixed(1)} – ${outputs.tensionHzMax.toFixed(1)} Hz` : '-'],
+        ['Free span length', fmt('spanLength', 1, 'mm')],
+        ['Mass per belt', fmt('tensionMass', 3, 'kg/m')],
+        ['Static shaft load', fmt('staticShaftLoad', 0, 'N')],
+    ];
+    const measured = outputs.measuredForce;
+    const hz = measured != null ? outputs.tensionHz * Math.sqrt(measured / outputs.tensionF0) : 0;
+    const state = measured == null ? null
+        : hz < outputs.tensionHzMin ? { text: 'Too slack', tone: 'text-[var(--bad)]' }
+            : hz > outputs.tensionHzMax ? { text: 'Too tight', tone: 'text-[var(--bad)]' }
+                : { text: 'Tension OK', tone: 'text-[var(--ok)]' };
+    return (
+        <section className="rounded-[var(--radius-l)] border border-[var(--accent-line)] bg-[var(--bg-1)] p-3 space-y-3" aria-label="Belt tensioning">
+            <h2 className="text-xs font-semibold text-[var(--ink)]">Belt tensioning</h2>
+            <table className="w-full text-[11px]">
+                <thead>
+                    <tr className="text-[var(--alu-dim)]">
+                        <th scope="col" className="pb-1 text-left font-medium">Set to</th>
+                        {!isTiming && <th scope="col" className="pb-1 text-right font-medium">New belt</th>}
+                        <th scope="col" className="pb-1 text-right font-medium">{isTiming ? 'Target' : 'Run-in belt'}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {rows.map((r) => (
+                        <tr key={r.label} className="border-t border-[var(--line)]">
+                            <th scope="row" className="py-1.5 pr-2 text-left font-normal text-[var(--alu)]">{r.label}</th>
+                            {!isTiming && <td className="py-1.5 pl-2 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-[var(--cyan)]">{r.fresh}</td>}
+                            <td className="py-1.5 pl-2 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-[var(--ink)]">{r.runIn}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+            <dl className="space-y-1 border-t border-[var(--line)] pt-2 text-[11px]">
+                {details.map(([label, value]) => (
+                    <div key={label} className="flex justify-between gap-2">
+                        <dt className="text-[var(--alu-dim)]">{label}</dt>
+                        <dd className="font-mono tabular-nums text-[var(--alu)]">{value}</dd>
+                    </div>
+                ))}
+            </dl>
+            <div className="border-t border-[var(--line)] pt-2 text-[11px]" role="status">
+                {state ? (
+                    <p className="flex justify-between gap-2">
+                        <span className={`font-semibold ${state.tone}`}>{state.text}</span>
+                        <span className="font-mono tabular-nums text-[var(--alu)]">{measured.toFixed(0)} N measured</span>
+                    </p>
+                ) : (
+                    <p className="text-[var(--alu-dim)]">Enter a measured frequency to check an installed belt.</p>
+                )}
+            </div>
+        </section>
+    );
+}
 
 export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
     const precision = useGlobalPrecision();
@@ -218,7 +297,7 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
     const visibleOutputs = useMemo(() => {
         if (!isBelt) return schema.outputs;
         const isTiming = values.beltType === 'timing';
-        return schema.outputs.filter((o) => isTiming || (o.key !== 'beltTeeth' && o.key !== 'catalogLength' && o.key !== 'centerDistActual' && o.key !== 'od1' && o.key !== 'od2' && o.key !== 'teethInMesh'));
+        return schema.outputs.filter((o) => !TENSIONING_OUTPUT_KEYS.has(o.key)).filter((o) => isTiming || (o.key !== 'beltTeeth' && o.key !== 'catalogLength' && o.key !== 'centerDistActual' && o.key !== 'od1' && o.key !== 'od2' && o.key !== 'teethInMesh'));
     }, [schema.outputs, isBelt, values.beltType]);
 
     const headerOutputs = useMemo(() => {
@@ -334,7 +413,7 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
             );
             groups[group] = [...(groups[group] ?? []), field];
         });
-        const order = ['selection', 'geometry', 'load', 'operating'];
+        const order = ['selection', 'geometry', 'load', 'operating', 'tensioning'];
         return order.filter((key) => groups[key]).map((key) => [key, groups[key]] as const);
     }, [schema]);
 
@@ -406,8 +485,8 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                                 {fields
                                     .filter((f) => {
                                         if (!isBelt) return true;
-                                        if (isTimingBelt) return f.key !== 'd1' && f.key !== 'd2';
-                                        return f.key !== 'z1' && f.key !== 'z2';
+                                        if (isTimingBelt) return f.key !== 'd1' && f.key !== 'd2' && f.key !== 'beltCount';
+                                        return f.key !== 'z1' && f.key !== 'z2' && f.key !== 'beltWidth';
                                     })
                                     .map((f) => {
                                     let field = f;
@@ -547,6 +626,7 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                             ))}
                         </div>
                     )}
+                    {isBelt && <BeltTensioningCard outputs={outputs} isTiming={isTimingBelt} />}
                     <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-1)]/60 p-3">
                         <div className="text-[10px] font-black text-[var(--alu-dim)] uppercase tracking-[0.2em] mb-2.5 flex items-center gap-2">
                             <Zap size={13} style={{ color: accent }} /> Engineering Results
