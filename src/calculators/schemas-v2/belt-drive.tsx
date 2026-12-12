@@ -8,12 +8,13 @@ import {
     snapTimingBeltCatalog,
 } from '@/components/visualizers/techframe-utils';
 import { estimateBeltLinearDensityKgM, rateOpenBelt } from '@/lib/openDriveRating';
+import { calculateBeltTensioning } from '@/lib/beltTensioning';
 
 const beltDriveSchema: CalculatorSchemaV2 = {
     id: 'belt-drive',
     metadata: {
         title: 'Belt Drive Calculator',
-        description: 'Calculate speeds, belt length, and tension for open belt drives.',
+        description: 'Calculate speeds, belt length, running tensions, and installation tension (strand force, span frequency, deflection test) for open belt drives.',
         category: 'mechanical',
         version: '1.0.0',
         author: 'AluCAD Engineering',
@@ -123,6 +124,42 @@ const beltDriveSchema: CalculatorSchemaV2 = {
             defaultValue: 0.3,
             description: 'Friction between belt and pulley. Ignored for timing belts.',
             validation: { required: true, min: 0.1, max: 0.8 }
+        },
+        {
+            key: 'beltCount',
+            label: 'Installed Belts / Ribs',
+            unit: '-',
+            defaultValue: 0,
+            description: 'Number of belts or ribs actually fitted. 0 = use the required number.',
+            validation: { required: false, min: 0, step: 1 },
+            group: 'tensioning'
+        },
+        {
+            key: 'beltWidth',
+            label: 'Timing Belt Width',
+            unit: 'mm',
+            defaultValue: 0,
+            description: 'Width of the fitted belt. 0 = required multiple of the profile reference width.',
+            validation: { required: false, min: 0 },
+            group: 'tensioning'
+        },
+        {
+            key: 'beltMass',
+            label: 'Belt Mass Override',
+            unit: 'g/m' as any,
+            defaultValue: 0,
+            description: 'g/m per V-belt or rib; per mm of width for timing belts. 0 = built-in catalogue value.',
+            validation: { required: false, min: 0 },
+            group: 'tensioning'
+        },
+        {
+            key: 'measuredHz',
+            label: 'Measured Frequency',
+            unit: 'Hz' as any,
+            defaultValue: 0,
+            description: 'Span frequency read with a tension meter or phone app, drive stopped. 0 = not measured.',
+            validation: { required: false, min: 0 },
+            group: 'tensioning'
         }
     ],
 
@@ -302,6 +339,110 @@ const beltDriveSchema: CalculatorSchemaV2 = {
             formulaLatex: 'z_m = z_1 \\theta / 2\\pi',
             description: 'Timing: number of teeth in wrap on the small pulley. Target ≥ 6.',
             precision: 1
+        },
+        {
+            key: 'tensionF0New',
+            label: 'Strand Force, New Belt',
+            unit: 'N',
+            formulaLatex: 'F_{new} = 1.3 \\cdot F_0',
+            description: 'Static strand force per belt to set when fitting a new belt. Timing belts use the same value as F0.',
+            precision: 0
+        },
+        {
+            key: 'tensionF0',
+            label: 'Strand Force, Run-in Belt (F0)',
+            unit: 'N',
+            formulaLatex: 'F_0 = \\frac{T_e}{2z} \\cdot \\frac{r+1}{r-1} + m v^2',
+            description: 'Required static strand force per belt after running in.',
+            precision: 0
+        },
+        {
+            key: 'tensionHzNew',
+            label: 'Frequency, New Belt',
+            unit: 'Hz' as any,
+            formulaLatex: 'f = \\frac{1}{2 L_s}\\sqrt{F/m}',
+            description: 'Target span frequency for a new belt, measured with the drive stopped.',
+            precision: 1
+        },
+        {
+            key: 'tensionHz',
+            label: 'Frequency, Run-in Belt',
+            unit: 'Hz' as any,
+            formulaLatex: 'f = \\frac{1}{2 L_s}\\sqrt{F_0/m}',
+            description: 'Target span frequency when re-tensioning a run-in belt.',
+            precision: 1
+        },
+        {
+            key: 'tensionHzMin',
+            label: 'Frequency, Lower Limit',
+            unit: 'Hz' as any,
+            formulaLatex: 'f_{min}',
+            description: 'Below this the belt is under-tensioned.',
+            precision: 1
+        },
+        {
+            key: 'tensionHzMax',
+            label: 'Frequency, Upper Limit',
+            unit: 'Hz' as any,
+            formulaLatex: 'f_{max}',
+            description: 'Above this the belt and bearings are overloaded.',
+            precision: 1
+        },
+        {
+            key: 'spanLength',
+            label: 'Free Span Length (Ls)',
+            unit: 'mm',
+            formulaLatex: 'L_s = \\sqrt{C^2 - ((d_2-d_1)/2)^2}',
+            description: 'Straight belt length between the pulley contact points.',
+            precision: 1
+        },
+        {
+            key: 'deflection',
+            label: 'Test Deflection',
+            unit: 'mm',
+            formulaLatex: '\\delta = L_s / 64',
+            description: 'Push the belt by this amount at mid-span.',
+            precision: 1
+        },
+        {
+            key: 'deflectionForceNew',
+            label: 'Deflection Force, New Belt',
+            unit: 'N',
+            formulaLatex: 'P = F_{new} / 16',
+            description: 'Force at mid-span that gives the test deflection on a new belt.',
+            precision: 1
+        },
+        {
+            key: 'deflectionForce',
+            label: 'Deflection Force, Run-in Belt',
+            unit: 'N',
+            formulaLatex: 'P = F_0 / 16',
+            description: 'Force at mid-span that gives the test deflection on a run-in belt.',
+            precision: 1
+        },
+        {
+            key: 'staticShaftLoad',
+            label: 'Static Shaft Load',
+            unit: 'N',
+            formulaLatex: 'F_s = 2 z F_{new} \\sin(\\theta/2)',
+            description: 'Radial load on each shaft at standstill after installation, all belts.',
+            precision: 0
+        },
+        {
+            key: 'tensionMass',
+            label: 'Mass per Belt',
+            unit: 'kg/m' as any,
+            formulaLatex: 'm',
+            description: 'Mass per metre of one complete belt used for the frequency target.',
+            precision: 3
+        },
+        {
+            key: 'measuredForce',
+            label: 'Measured Strand Force',
+            unit: 'N',
+            formulaLatex: 'F = 4 m L_s^2 f^2',
+            description: 'Strand force calculated from the measured frequency.',
+            precision: 0
         }
     ],
 
@@ -507,6 +648,41 @@ const beltDriveSchema: CalculatorSchemaV2 = {
             });
         }
 
+        // Installation tension
+        const installedElements = Number(inputs.beltCount?.value ?? 0) > 0
+            ? Math.round(Number(inputs.beltCount.value))
+            : requiredElements;
+        const massOverride = Number(inputs.beltMass?.value ?? 0) / 1000;
+        const beltWidthMm = Number(inputs.beltWidth?.value ?? 0) > 0
+            ? Number(inputs.beltWidth.value)
+            : (profile.referenceWidthMm ?? 0) * requiredElements;
+        const tensioning = calculateBeltTensioning({
+            family: type,
+            profileId: profile.id,
+            d1,
+            d2,
+            C,
+            Te: effectiveTension,
+            v,
+            wrapRad: theta_rad,
+            eulerRatio: ratio,
+            elements: installedElements,
+            widthMm: beltWidthMm,
+            massOverrideKgM: massOverride,
+            measuredHz: Number(inputs.measuredHz?.value ?? 0),
+        });
+        if (tensioning.valid && !isTiming && installedElements < requiredElements) {
+            warnings.push({ field: 'beltCount', message: `${installedElements} installed, but ${requiredElements} ${profile.elementLabel}(s) are required for the design power.`, severity: 'warning' });
+        }
+        if (tensioning.valid && !tensioning.massIsCatalogue) {
+            warnings.push({ field: 'beltMass', message: `Belt mass for ${profile.label} is an estimate. Enter the manufacturer value before using the frequency target.`, severity: 'warning' });
+        }
+        if (tensioning.verdict === 'low') {
+            warnings.push({ field: 'measuredHz', message: `Belt too slack: ${tensioning.measuredForce.toFixed(0)} N measured, at least ${tensioning.Fmin.toFixed(0)} N needed. Slip or tooth jump risk.`, severity: 'critical' });
+        } else if (tensioning.verdict === 'high') {
+            warnings.push({ field: 'measuredHz', message: `Belt too tight: ${tensioning.measuredForce.toFixed(0)} N measured, limit ${tensioning.Fmax.toFixed(0)} N. Bearings and belt are overloaded.`, severity: 'critical' });
+        }
+
         return {
             outputs: {
                 rpm2: createValidatedValue(n2, 'RPM' as any, 'derived'),
@@ -534,7 +710,26 @@ const beltDriveSchema: CalculatorSchemaV2 = {
                 Tc: createValidatedValue(beltRating.Tc, 'N', 'derived'),
                 shaftLoad: createValidatedValue(beltRating.shaftLoadN, 'N', 'derived'),
                 flexHz: createValidatedValue(beltRating.flexHz, 'Hz' as any, 'derived'),
-                teethInMesh: createValidatedValue(beltRating.teethInMesh, '-', 'derived')
+                teethInMesh: createValidatedValue(beltRating.teethInMesh, '-', 'derived'),
+                ...(tensioning.valid
+                    ? {
+                        tensionF0New: createValidatedValue(tensioning.F0New, 'N', 'derived'),
+                        tensionF0: createValidatedValue(tensioning.F0, 'N', 'derived'),
+                        tensionHzNew: createValidatedValue(tensioning.f0New, 'Hz' as any, 'derived'),
+                        tensionHz: createValidatedValue(tensioning.f0, 'Hz' as any, 'derived'),
+                        tensionHzMin: createValidatedValue(tensioning.fMin, 'Hz' as any, 'derived'),
+                        tensionHzMax: createValidatedValue(tensioning.fMax, 'Hz' as any, 'derived'),
+                        spanLength: createValidatedValue(tensioning.spanMm, 'mm', 'derived'),
+                        deflection: createValidatedValue(tensioning.deflectionMm, 'mm', 'derived'),
+                        deflectionForceNew: createValidatedValue(tensioning.deflectionForceNew, 'N', 'derived'),
+                        deflectionForce: createValidatedValue(tensioning.deflectionForce, 'N', 'derived'),
+                        staticShaftLoad: createValidatedValue(tensioning.shaftLoadStatic, 'N', 'derived'),
+                        tensionMass: createValidatedValue(tensioning.massKgM, 'kg/m' as any, 'derived'),
+                    }
+                    : {}),
+                ...(tensioning.verdict !== 'not-measured'
+                    ? { measuredForce: createValidatedValue(tensioning.measuredForce, 'N', 'derived') }
+                    : {}),
             },
             verified: true,
             warnings,
@@ -546,6 +741,9 @@ const beltDriveSchema: CalculatorSchemaV2 = {
         assumptions: [
             { id: 'thin-belt', text: 'Belt thickness is much smaller than pulley diameter.', impact: 'low' },
             { id: 'quasi-static', text: 'Centrifugal tension Tc = μ v² is subtracted from Euler available tension (ISO 1081).', impact: 'low' },
+            { id: 'install-tension', text: 'Installation tension: design tension ratio capped at 5:1 (V) or 4:1 (ribbed) at 180° wrap; timing belts keep 10–30 % of Te on the slack side. New friction belts are set 1.3 times higher, then checked after running in.', impact: 'high' },
+            { id: 'taut-string', text: 'Frequency and deflection targets treat the span as a taut string. Belt stiffness is neglected, so short spans read higher than calculated.', impact: 'medium' },
+            { id: 'belt-mass', text: 'Belt mass per metre: Gates 508C constants. Other makes can differ by 10–30 %; enter the manufacturer value for an exact frequency.', impact: 'medium' },
             { id: 'catalog-rating', text: 'Final belt section, tooth pitch, and number of ribs must be selected from manufacturer/standard rating tables.', impact: 'high' }
         ],
         standards: [

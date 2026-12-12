@@ -13,6 +13,7 @@ import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 import { useDesignStore } from '@/design-studio/designStore';
 import { generateSolidFromPrompt } from '@/engines/cad/AegisGenerativeEngine';
+import { insertSolid } from '@/engines/cad/designProject';
 import { consumeDesignImport } from '@/system/crossModuleBridge';
 
 const StudioLoadingFallback = ({ title, sub }: { title: string; sub: string }) => (
@@ -101,6 +102,7 @@ export function DesignStudioClient() {
   const [v2Mode, setV2Mode] = useState<boolean>(true);
   const [inventPrompt, setInventPrompt] = useState('');
   const [inventLoading, setInventLoading] = useState(false);
+  const [inventNote, setInventNote] = useState('');
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -112,47 +114,16 @@ export function DesignStudioClient() {
   const handleGenerateSolid = () => {
     if (!inventPrompt.trim()) return;
     setInventLoading(true);
+    setInventNote('');
 
     try {
       const generated = generateSolidFromPrompt(inventPrompt);
-      const store = useDesignStore.getState();
-
-      const newPartId = `solid-${Date.now().toString(36)}`;
-      const newPart = {
-        id: newPartId,
-        name: generated.name,
-        kind: generated.kind,
-        params: generated.params,
-        position: { x: 0, y: 0, z: 0 },
-        rotation: { x: 0, y: 0, z: 0 },
-        scale: { x: 1, y: 1, z: 1 },
-        color: generated.color,
-        visible: true,
-        locked: false,
-        parentId: null,
-        holes: generated.holes || [],
-        cuts: generated.cuts || [],
-      };
-
-      store.pushHistory();
-      if (generated.assemblyParts && generated.assemblyParts.length > 0) {
-        const assemblyParts = generated.assemblyParts;
-        useDesignStore.setState((s) => ({
-          parts: [...s.parts, ...assemblyParts],
-          selectedId: assemblyParts[0]?.id || null,
-        }));
-      } else {
-        useDesignStore.setState((s) => ({
-          parts: [...s.parts, newPart],
-          selectedId: newPartId,
-          holes: generated.holes || [],
-          cuts: generated.cuts || [],
-        }));
+      if (generated.unrecognized) {
+        setInventNote(t12(language, generated.explanation.en, generated.explanation.tr));
+        setInventLoading(false);
+        return;
       }
-
-      if (generated.materialId) {
-        store.setSelectedMaterialId(generated.materialId);
-      }
+      insertSolid(generated);
 
       setTimeout(() => {
         setInventLoading(false);
@@ -342,6 +313,12 @@ export function DesignStudioClient() {
                   </button>
                 ))}
               </div>
+
+              {inventNote && (
+                <p role="status" className="p-2.5 rounded-[var(--radius-s)] bg-[var(--warn)]/10 border border-[var(--warn)]/35 text-[11px] text-[var(--warn)]">
+                  {inventNote}
+                </p>
+              )}
 
               <button
                 type="button"

@@ -1358,6 +1358,18 @@ export function createRawBaseShapeGeometry(part: DesignPart, isSculpt = false): 
       // Rotate +90 deg around X so 2D profile (u=X, v=Z) sits flat in XZ plane
       extrude.rotateX(Math.PI / 2);
       extrude.translate(0, depth / 2, 0);
+
+      // Angled saw cuts: each end plane is y = ±L/2 + x·slopeX + z·slopeZ (weldment members)
+      const slopes = [p.cutStartX, p.cutStartZ, p.cutEndX, p.cutEndZ].map((v) => Number(v) || 0);
+      if (slopes.some((v) => v !== 0)) {
+        const attr = extrude.attributes.position;
+        for (let i = 0; i < attr.count; i++) {
+          const [sx, sz] = attr.getY(i) < 0 ? [slopes[0], slopes[1]] : [slopes[2], slopes[3]];
+          attr.setY(i, attr.getY(i) + attr.getX(i) * sx + attr.getZ(i) * sz);
+        }
+        attr.needsUpdate = true;
+        extrude.computeVertexNormals();
+      }
       return extrude;
     }
   }
@@ -2797,7 +2809,11 @@ function createHelicalFemaleThread(
   if (kind === 'pyramid') {
     const r = (p.width || 40) / 20;
     const h = (p.height || p.length || 40) / 10;
-    return new THREE.ConeGeometry(r * 1.414, h, 4, isSculpt ? 16 : 1);
+    // A 4-sided cone has its corners on the axes; turn it so width and depth are the base sides
+    const cone = new THREE.ConeGeometry(r * Math.SQRT2, h, 4, isSculpt ? 16 : 1);
+    cone.rotateY(Math.PI / 4);
+    cone.scale(1, 1, (p.depth || p.length || p.width || 40) / (p.width || 40));
+    return cone;
   }
 
   // 14. Wedge (Right-angled triangular prism / ramp)

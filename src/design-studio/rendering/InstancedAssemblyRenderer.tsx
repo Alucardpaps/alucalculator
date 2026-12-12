@@ -135,14 +135,15 @@ export function InstancedAssemblyRenderer({
                 (p.holes && p.holes.length > 0) ||
                 (p.cuts && p.cuts.length > 0) ||
                 p.customGeometry ||
-                p.solidOp
+                p.solidOp ||
+                p.visible === false
             ) {
                 unique.push(p);
                 continue;
             }
 
             // Generate signature for identical geometry & material
-            const sig = `${p.kind}|${p.materialId || ''}|${p.color || ''}|${p.outer ? JSON.stringify(p.outer) : ''}|${JSON.stringify(p.params || {})}`;
+            const sig = `${p.kind}|${p.materialId || ''}|${p.color || ''}|${p.outer ? JSON.stringify(p.outer) : ''}|${p.inner ? JSON.stringify(p.inner) : ''}|${JSON.stringify(p.params || {})}`;
             const existing = groups.get(sig);
             if (existing) {
                 existing.push(p);

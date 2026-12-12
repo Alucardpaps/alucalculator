@@ -27,12 +27,24 @@ function translateText(text: string, dict: Record<string, string>, fallbackDict?
     return text;
 }
 
+function uniqueTags(tags: string[]): string[] {
+    const seen = new Set<string>();
+    return tags.filter(t => {
+        const key = t.trim().toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+}
+
 function processEntry(entry: HandbookEntry, dict: Record<string, string>, fallbackDict: Record<string, string>): HandbookEntry {
     return {
         ...entry,
         title: translateText(entry.title, dict, fallbackDict),
         content: translateText(entry.content, dict, fallbackDict),
-        tags: entry.tags ? entry.tags.map(t => translateText(t, dict, fallbackDict)) : [],
+        // Entries carry both TR and EN tags (e.g. 'silindirik makaralı' + 'cylindrical roller');
+        // after translation they can collapse to the same string, so de-duplicate (case-insensitive).
+        tags: entry.tags ? uniqueTags(entry.tags.map(t => translateText(t, dict, fallbackDict))) : [],
         table: entry.table ? {
             headers: entry.table.headers.map(h => translateText(h, dict, fallbackDict)),
             rows: entry.table.rows.map(row => row.map(cell => translateText(cell, dict, fallbackDict)))

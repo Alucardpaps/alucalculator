@@ -492,6 +492,8 @@ export interface DesignPart {
   partDoc?: any;
   /** Render material per part / face (rendering/materials/renderMaterialLibrary.ts). Appearance only. */
   appearance?: import('./rendering/materials/renderMaterialLibrary').PartAppearance;
+  /** Parametric chassis this part belongs to; see weldments/chassis/chassisScene.ts. */
+  chassis?: import('./weldments/chassis/chassisScene').ChassisTag;
 }
 
 export interface GearPairConfig {

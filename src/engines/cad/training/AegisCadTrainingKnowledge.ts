@@ -15,6 +15,10 @@
  * the standard text (they come from the kernel tables or common practice).
  */
 
+import { ORIENTATION_TRAINING, PART_LIBRARY_EXAMPLES, PART_LIBRARY_TRAINING } from './partLibraryTraining';
+import { MACHINE_TRAINING } from './machineTraining';
+import { FABRICATION_RULES, STRUCTURAL_FRAME_EXAMPLES, STRUCTURAL_FRAME_TRAINING } from './structuralFrameTraining';
+
 export const CAD_COORDINATE_AXIOMS = `
 CAD 3D COORDINATE SYSTEM & GROUNDING RULES:
 1. AXES: Y = vertical (up), Y = 0 is the floor. X = left(-)/right(+). Z = back(-)/front(+).
@@ -353,6 +357,9 @@ When a size change moves a face, also update position so the part stays on its s
 A scene part with "kind": "feature-part" is edited by returning { "target": id, "part": <its complete FORMAT D document with the change applied> }
 (copy its "featurePart" from the scene, change only what was asked, keep the ids of unchanged features). Its base already stands on the floor.
 
+When a SPECIALIST section follows (calculated machines → FORMAT M, welded frames and chassis → template / frame format,
+standard library parts → FORMAT E), prefer it for what it covers; otherwise one machined part → FORMAT D, several bodies → FORMAT A.
+
 Every number is a plain JSON number in mm (no "mm" strings). Use only the kinds, parameters and features listed above.
 If the request needs something the kernel cannot build, approximate it with these primitives and say what was simplified in "explanation".
 
@@ -361,6 +368,49 @@ ${FEW_SHOT_CAD_TRAINING_EXAMPLES.map((ex) => `Request: ${ex.prompt}\nAnswer: ${J
 
 Return ONLY the JSON object.
 `;
+
+/** One example per line, as in the master prompt. */
+const examplesText = (list: { prompt: string; output: unknown }[]) =>
+  list.map((ex) => `Request: ${ex.prompt}
+Answer: ${JSON.stringify(ex.output)}`).join('\n\n');
+
+/**
+ * Specialist training added to the master prompt only when the request needs it, so that the
+ * master prompt stays small enough for 8k-context local models (aiCadPrompt.test.ts).
+ */
+export const SPECIALIST_CAD_TRAINING = {
+  frames: { test: /sase|sasi|chassis|frame|cerceve|iskelet|sehpa|tezgah|portal|gantry|raf\b|rack|skid|kaide|pedestal|kaynakli|weld|profil|kutu profil|bukumlu/, text: () => `${STRUCTURAL_FRAME_TRAINING}
+
+${FABRICATION_RULES}
+
+EXAMPLES:
+${examplesText(STRUCTURAL_FRAME_EXAMPLES)}` },
+  machines: { test: /konveyor|conveyor|bant|pres\b|press|vinc|crane|tank|mixer|karistir|hangar|\bhall\b|cati|roof|kolonlu|makine|machine/, text: () => MACHINE_TRAINING },
+  parts: { test: /flans|flange|rulman|bearing|civata|bolt|somun|nut|\bpul\b|washer|kasnak|pulley|disli|gear|\bmil\b|shaft|kama|plaka|plate|braket|bracket|nema|boru|pipe|burc|bush|yatak|housing/, text: () => `${PART_LIBRARY_TRAINING}
+
+${ORIENTATION_TRAINING}
+
+EXAMPLES:
+${examplesText(PART_LIBRARY_EXAMPLES)}` },
+} as const;
+
+const fold = (t: string) => t.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
+
+/** Master prompt plus the specialist sections this request (or the design being revised) needs. */
+export function aiCadTrainingPromptFor(request: string, revising?: 'machine' | 'chassis' | 'part' | 'ai'): string {
+  const t = fold(request);
+  const keys = (Object.keys(SPECIALIST_CAD_TRAINING) as (keyof typeof SPECIALIST_CAD_TRAINING)[]).filter((k) => SPECIALIST_CAD_TRAINING[k].test.test(t));
+  if (revising === 'machine' && !keys.includes('machines')) keys.push('machines');
+  if (revising === 'chassis' && !keys.includes('frames')) keys.push('frames');
+  if (revising === 'part' && !keys.includes('parts')) keys.push('parts');
+  if (!keys.length) return MASTER_AI_CAD_TRAINING_PROMPT;
+  return `${MASTER_AI_CAD_TRAINING_PROMPT}
+SPECIALIST SECTIONS FOR THIS REQUEST:
+${keys.map((k) => SPECIALIST_CAD_TRAINING[k].text()).join('\n\n')}
+
+Return ONLY the JSON object.
+`;
+}
 
 /**
  * Markdown documentation of the 3D training data (Turkish, for the training modal / export).
@@ -394,5 +444,18 @@ geometri kontrollerine göre doğrulanır, sorun varsa bir kez otomatik düzeltm
 ## 4. Düzenleme
 Sahnede parça varsa AI'ya kısa bir sahne listesi gönderilir; "flanşı 10 mm kalınlaştır" gibi istekler FORMAT C ile
 mevcut parçayı değiştirir.
+
+## 5. Kaynaklı Şasi ve Çerçeveler
+${STRUCTURAL_FRAME_TRAINING}
+
+## 6. Detay Tasarım Kuralları
+${FABRICATION_RULES}
+
+## 7. Parça Kütüphanesi ve Yönler
+${PART_LIBRARY_TRAINING}
+${ORIENTATION_TRAINING}
+
+## 8. Hesaplı Makine Projeleri
+${MACHINE_TRAINING}
 `;
 }

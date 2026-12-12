@@ -118,13 +118,22 @@ export function consumeCadImport(): number {
     const store = useCadStore.getState();
     store.clearEntities();
     store.addEntities(data.entities);
-    setTimeout(() => {
+    const fit = () => {
       try {
-        store.zoomExtents();
+        useCadStore.getState().zoomExtents();
       } catch {
         /* canvas initializing */
       }
-    }, 150);
+    };
+    setTimeout(fit, 150);
+    // After a full page load the canvas reports its real size later; fit once more then
+    const before = useCadStore.getState().viewport.width;
+    const stop = useCadStore.subscribe((q) => {
+      if (q.viewport.width === before) return;
+      stop();
+      setTimeout(fit, 50);
+    });
+    setTimeout(stop, 15000);
     return data.entities.length;
   } catch {
     return 0;

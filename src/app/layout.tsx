@@ -38,7 +38,7 @@ export const metadata: Metadata = {
     metadataBase: new URL('https://www.alucalculator.com'),
     title: {
         default: "AluCAD OS — VDI/ISO/DIN mechanical engineering solvers & reports",
-        template: "%s | AluCAD OS — VDI/ISO/DIN mechanical engineering solvers & reports"
+        template: "%s | AluCAD OS"
     },
     description: "AluCAD OS is a deterministic engineering engine for mechanical designers. Design, calculate, and build inside a single browser environment. Featuring 3D assembly workspace, validated engineering solvers, and real-time BOM generation.",
     applicationName: "AluCAD OS",

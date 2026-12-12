@@ -2,6 +2,8 @@ import React from 'react';
 import { Metadata } from 'next';
 import FastenerAssemblyModule from '@/components/modules/mechanical/FastenerAssemblyModule';
 import { ModulePageSeoShell } from '@/components/seo/ModulePageSeoShell';
+import { ModuleMethodologySection } from '@/components/seo/ModuleMethodologySection';
+import { ModuleGuideSection } from '@/components/seo/ModuleGuideSection';
 import { getModuleSeo } from '@/config/seo';
 import { getModuleMethod } from '@/data/moduleMethodology';
 import { StaticWorkedExample } from '@/components/solvers/StaticWorkedExample';
@@ -9,67 +11,32 @@ import { MathFormula } from '@/components/ui/MathFormula';
 import Link from 'next/link';
 import { ToolSections } from '@/components/modules/mechanical/paketA/ToolSections';
 
+const TITLE = 'Bolt Torque Calculator — Preload & Tightening Torque (VDI 2230)';
+const DESCRIPTION =
+  'Free bolt torque calculator per VDI 2230: tightening torque, preload, thread and head friction split, and yield utilisation for metric and imperial bolts in all property classes.';
+
 export const metadata: Metadata = {
-  title: 'Bolt Torque & Preload Calculator (VDI 2230)',
-  description:
-    'Calculate bolt tightening torque, preload clamp force, thread stripping safety, and yield utilization across metric and imperial fastener grades according to VDI 2230 / ISO 898-1.',
-  alternates: {
-    canonical: 'https://www.alucalculator.com/bolt-torque/',
-  },
+  title: TITLE,
+  description: DESCRIPTION,
+  alternates: { canonical: 'https://www.alucalculator.com/bolt-torque/' },
+  openGraph: { title: TITLE, description: DESCRIPTION, url: 'https://www.alucalculator.com/bolt-torque/', type: 'website' },
 };
 
 export default function BoltTorquePage() {
   const seo = getModuleSeo('bolt-torque');
-  const method = getModuleMethod('bolt-torque');
 
   return (
     <div className="module-page-frame bg-[var(--bg-0)] text-[var(--ink)]">
       <ModulePageSeoShell slug="bolt-torque" seo={seo} />
-      
+
       <div className="module-page-frame__body w-full p-3 sm:p-4 lg:p-6">
         <ToolSections tool="bolt-torque">
           <FastenerAssemblyModule />
         </ToolSections>
       </div>
 
-      <section className="shrink-0 border-t border-[var(--line)] bg-[var(--bg-1)]" aria-label="Calculation methodology">
-        <details className="mx-auto max-w-[1400px] px-3 py-2 sm:px-4">
-          <summary className="cursor-pointer list-none text-[10px] font-semibold uppercase tracking-wider text-[var(--alu-dim)]/50 hover:text-[var(--alu-dim)] [&::-webkit-details-marker]:hidden font-mono">
-            <span className="inline-flex items-center gap-2">
-              <span className="text-[var(--alu-dim)]/40">▸</span>
-              <span lang="en">Formula · assumptions · worked example</span>
-              <span className="font-mono font-normal normal-case tracking-normal text-[var(--alu-dim)]/50">
-                ({method.standards.slice(0, 3).join(' · ')})
-              </span>
-            </span>
-          </summary>
-          <div className="mt-3 grid gap-3 border-t border-[var(--line)] pt-3 pb-2 sm:grid-cols-2 lg:grid-cols-3 font-mono">
-            <div className="work-panel rounded-[var(--radius-s)] p-3 bg-[var(--bg-2)] border border-[var(--line)]">
-              <h2 className="work-label !mb-1.5 text-xs font-bold uppercase text-[var(--cyan)]">Formula</h2>
-              <div className="overflow-x-auto">
-                <MathFormula formula={method.formula} />
-              </div>
-              <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--alu-dim)] font-sans">{method.formulaNote}</p>
-            </div>
-            <div className="work-panel rounded-[var(--radius-s)] p-3 bg-[var(--bg-2)] border border-[var(--line)]">
-              <h2 lang="en" className="work-label !mb-1.5 text-xs font-bold uppercase text-[var(--ok)]">Assumptions</h2>
-              <ul className="space-y-1">
-                {method.assumptions.map((a) => (
-                  <li key={a} className="text-[11px] leading-snug text-[var(--alu-dim)] font-sans">· {a}</li>
-                ))}
-              </ul>
-              {method.academyHref && (
-                <Link href={method.academyHref} className="mt-2 inline-block text-[11px] text-[var(--cyan)] hover:text-[var(--cyan-dim)] font-mono">
-                  {method.academyLabel} →
-                </Link>
-              )}
-            </div>
-            <div className="work-panel rounded-[var(--radius-s)] p-3.5 sm:col-span-2 lg:col-span-3 bg-[var(--bg-2)] border border-[var(--line)]">
-              <StaticWorkedExample method={method} defaultTitle={seo.title.split('|')[0].trim()} />
-            </div>
-          </div>
-        </details>
-      </section>
+      <ModuleMethodologySection slug="bolt-torque" title={seo.title.split('|')[0].trim()} />
+      <ModuleGuideSection slug="bolt-torque" seo={seo} />
     </div>
   );
 }

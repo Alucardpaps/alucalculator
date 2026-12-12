@@ -210,6 +210,9 @@ export const ENGINEERING_MATERIALS: EngineeringMaterial[] = RAW_ENGINEERING_MATE
   };
 });
 
+/** Densities (g/cm³) of grades the part editor offers but the table above does not hold. */
+const EXTRA_DENSITIES: Record<string, number> = { 'steel-s355': 7.85, 'steel-c45': 7.85, 'ss-316l': 8.0, 'sandwich-panel': 0.2 };
+
 export interface MassProperties {
   metadata?: EngineMetadata;
   volumeMm3: number;
@@ -235,6 +238,18 @@ export interface MassProperties {
   };
 }
 
+/** Shoelace area of a closed outline and the x of its centroid. */
+function outlineArea(pts: { x: number; y: number }[]): { A: number; x: number } {
+  let [A, Sx] = [0, 0];
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length];
+    const k = p.x * q.y - q.x * p.y;
+    A += k / 2;
+    Sx += ((p.x + q.x) * k) / 6;
+  });
+  return { A: Math.abs(A), x: A ? Sx / A : 0 };
+}
+
 /**
  * Calculates physical mass properties (Volume, Mass, Area, CoG, Inertia) of a set of 3D parts.
  */
@@ -248,6 +263,9 @@ export function calculateAssemblyMassProperties(
     scale?: { x: number; y: number; z: number };
     /** Real solid volume (mm³) of mesh parts; null = mesh whose volume is not known (yet). */
     volumeMm3?: number | null;
+    outer?: { x: number; y: number }[];
+    inner?: { x: number; y: number }[][];
+    solidOp?: string;
   }>,
   defaultMaterialId = 'al-6061-t6'
 ): MassProperties {
@@ -255,7 +273,9 @@ export function calculateAssemblyMassProperties(
   // ids missing from ENGINEERING_MATERIALS used to silently fall back to aluminium density.
   const densityOf = (part: { materialId?: string; name?: string; kind?: string }): number => {
     const cat = ENGINEERING_MATERIALS.find((m) => m.id === (part.materialId || (part.name || part.kind ? '' : defaultMaterialId)));
-    return cat ? cat.density : resolvePartMaterial(part).density;
+    if (cat) return cat.density;
+    const extra = part.materialId ? EXTRA_DENSITIES[part.materialId] : undefined;
+    return extra ?? resolvePartMaterial(part).density;
   };
 
   let totalVolMm3 = 0;
@@ -331,6 +351,15 @@ export function calculateAssemblyMassProperties(
     } else if (p.massPerM && (p.length || p.extrudeDepth)) {
       const lenM = ((p.length || p.extrudeDepth) * sy) / 1000;
       vol = (p.massPerM * lenM * 1000) / Math.max(0.1, densityOf(part)) * 1000;
+    } else if (part.outer && part.outer.length > 2 && (part.solidOp === 'extrude' || part.solidOp === 'revolve')) {
+      // Profile: section minus holes, times length (extrude) or centroid path (revolve, Pappus)
+      const o = outlineArea(part.outer);
+      const holes = (part.inner ?? []).reduce((sum, q) => sum + outlineArea(q).A, 0);
+      const path = part.solidOp === 'extrude' ? p.extrudeDepth || p.length || p.depth || 0 : 2 * Math.PI * Math.abs(o.x);
+      if (path > 0) vol = (o.A - (part.solidOp === 'extrude' ? holes : 0)) * path * sx * sy * sz;
+    } else if (p.diameter && p.length && !p.width) {
+      vol = (Math.PI / 4) * (p.diameter ** 2 - (p.innerDiameter ?? 0) ** 2) * p.length * sx * sy * sz;
+      area = Math.PI * p.diameter * p.length;
     } else if (p.radius && !p.width) {
       // Cylinder / Tube approx
       const r = (p.radius || 20) * sx;

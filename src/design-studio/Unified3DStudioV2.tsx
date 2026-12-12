@@ -28,6 +28,7 @@ import {
   Sparkles,
   Check,
   X,
+  Pencil,
   Wrench,
   CircleDot,
   Plus,
@@ -91,6 +92,8 @@ import {
 } from './inspector/InspectorControls';
 // VR button only (feature detection); the XR layer itself is imported when it is pressed
 import { VrEntryButton } from './xr/VrEntryButton';
+import { ChassisTemplatesModal } from './weldments/chassis/ChassisTemplatesModal';
+import { ChassisEditorPanel } from './weldments/chassis/ChassisEditorPanel';
 import { ModalTransformHud } from './v2/ModalTransformHud';
 import { SolidWorksShortcutHud } from './v2/SolidWorksShortcutHud';
 import { DesignDoctorHud } from './v2/DesignDoctorHud';
@@ -120,8 +123,10 @@ import { calculateAssemblyMassProperties } from '@/design-studio/materialsEngine
 import { partVolumeForTotals } from '@/design-studio/partVolume';
 import { triggerCameraView } from '@/design-studio/cadCameraDispatcher';
 import { loadCADFile } from '@/design-studio/cadImporter';
-import { generateSolidFromPrompt, generateSolidWithAI } from '@/engines/cad/AegisGenerativeEngine';
+import { generateSolidFromPrompt, generateSolidWithAI, reviseSolid } from '@/engines/cad/AegisGenerativeEngine';
 import { aiWarningSuffix, applyAiFeaturePart, applyAiSceneEdit, formatAiCadError, sceneForAi } from '@/design-studio/v2/aiCadResultUi';
+import { insertSolid, useDesignProject } from '@/engines/cad/designProject';
+import { looksLikeRevision, stripRevisionWord } from '@/engines/cad/designRevision';
 import { useAIReady } from '@/lib/ai/aiSettingsStore';
 import { SheetMetalStudioModal } from '@/design-studio/SheetMetalStudioModal';
 import { StudioRegionsContext, type StudioRegionEls } from '@/design-studio/v2/studioRegions';
@@ -239,6 +244,17 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
   });
   const [cadTrainingModalOpen, setCadTrainingModalOpen] = useState<boolean>(false);
   const [cadAcademyModalOpen, setCadAcademyModalOpen] = useState<boolean>(false);
+  const [chassisModalOpen, setChassisModalOpen] = useState<boolean>(false);
+  const [chassisEditorOpen, setChassisEditorOpen] = useState<boolean>(false);
+  // The weld studio has its own part list and editor: give the space to the 3D view
+  const inWeldStudio = isWeldStudioOpenStore || currentWorkbench === 'weldment';
+  const [wasInWeldStudio, setWasInWeldStudio] = useState(false);
+  if (inWeldStudio !== wasInWeldStudio) {
+    setWasInWeldStudio(inWeldStudio);
+    setLeftOpen(!inWeldStudio);
+    setRightOpen(!inWeldStudio);
+  }
+  const hasChassis = useDesignStore((s) => s.parts.some((p) => p.chassis));
   const [sheetMetalModalOpen, setSheetMetalModalOpen] = useState<boolean>(false);
   const [sheetMetalInitialSpec, setSheetMetalInitialSpec] = useState<SheetMetalSpec | null>(null);
   const [sheetMetalEditingPartId, setSheetMetalEditingPartId] = useState<string | null>(null);
@@ -305,6 +321,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
 
     const modalParam = params.get('modal');
     if (modalParam === 'academy') setCadAcademyModalOpen(true);
+    if (modalParam === 'chassis') setChassisModalOpen(true);
     if (modalParam === 'sw') setSolidWorksHudOpen(true);
     if (modalParam === 'cmd') setCommandBarOpen(true);
     if (modalParam === 'grab') {
@@ -331,12 +348,14 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
 
   // Automatically open right inspector when a part is selected
   useEffect(() => {
-    // Auto-open the inspector on selection only where it does not cover the canvas (≥1200 px);
-    // on phones/tablets the bottom bar toggles it.
-    if (selectedId && typeof window !== 'undefined' && window.innerWidth >= 1200) {
+    // Chassis parts are edited in the chassis editor. Auto-open the inspector on selection only where
+    // it does not cover the canvas (≥1200 px); on phones/tablets the bottom bar toggles it.
+    const { parts: list, cadMode: mode } = useDesignStore.getState();
+    const own = (mode === 'weldment' || chassisEditorOpen) && list.some((p) => p.id === selectedId && p.chassis);
+    if (selectedId && !own && typeof window !== 'undefined' && window.innerWidth >= 1200) {
       setRightOpenRaw(true);
     }
-  }, [selectedId]);
+  }, [selectedId, chassisEditorOpen]);
   const addPart = useDesignStore((s) => s.addPart);
   const addTSlotPart = useDesignStore((s) => s.addTSlotPart);
   const deleteSelected = useDesignStore((s) => s.deleteSelected);
@@ -418,8 +437,8 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
   // from IndexedDB lands in customGeometries, so the totals follow it
   const storeGeometries = useDesignStore((s) => s.customGeometries);
   const massProps = useMemo(() => {
-    return calculateAssemblyMassProperties(parts.map((p) => ({ ...p, volumeMm3: partVolumeForTotals(p, storeGeometries) })));
-  }, [parts, storeGeometries]);
+    return calculateAssemblyMassProperties(parts.map((p) => ({ ...p, volumeMm3: partVolumeForTotals(p, storeGeometries) })), selectedMaterialId);
+  }, [parts, storeGeometries, selectedMaterialId]);
 
   const ping = (msg: string) => {
     setToastMessage(msg);
@@ -734,9 +753,16 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
     if (!promptText) return;
     setIsQuickAiBusy(true);
     try {
-      const generated = useAiApi
-        ? await generateSolidWithAI(promptText, [], undefined, undefined, { scene: sceneForAi() })
-        : generateSolidFromPrompt(promptText);
+      // "uzunluğu 15 m yap" changes the project in the scene instead of adding a part
+      const { source, partIds } = useDesignProject.getState();
+      const revise = source && looksLikeRevision(promptText) && useDesignStore.getState().parts.some((p) => partIds.includes(p.id));
+      const local = revise && !useAiApi ? reviseSolid(source, stripRevisionWord(promptText)) : null;
+      if (local && !local.solid) {
+        ping(local.note ? t12(language, local.note.en, local.note.tr) : t12(language, 'Nothing to change', 'Değişecek bir şey bulunamadı'));
+        return;
+      }
+      const generated = local?.solid
+        ?? (useAiApi ? await generateSolidWithAI(promptText, [], undefined, undefined, { scene: sceneForAi(), current: revise ? source : undefined }) : generateSolidFromPrompt(promptText));
 
       if (generated.featurePart) {
         applyAiFeaturePart(generated);
@@ -766,46 +792,11 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
         return;
       }
 
-      const store = useDesignStore.getState();
-      store.pushHistory();
-
-      if (generated.assemblyParts && generated.assemblyParts.length > 0) {
-        const assemblyParts = generated.assemblyParts;
-        useDesignStore.setState((s) => ({
-          parts: [...s.parts, ...assemblyParts],
-          selectedId: assemblyParts[0]?.id || null,
-        }));
-      } else {
-        const newPartId = `solid-${Date.now().toString(36)}`;
-        const newPart = {
-          id: newPartId,
-          name: generated.name,
-          kind: generated.kind,
-          params: generated.params,
-          outer: generated.outer,
-          inner: generated.inner,
-          solidOp: generated.solidOp,
-          position: generated.groundedPosition ?? { x: 0, y: 0, z: 0 },
-          rotation: { x: 0, y: 0, z: 0 },
-          scale: { x: 1, y: 1, z: 1 },
-          color: generated.color,
-          visible: true,
-          locked: false,
-          parentId: null,
-          holes: generated.holes || [],
-          cuts: generated.cuts || [],
-        };
-        useDesignStore.setState((s) => ({
-          parts: [...s.parts, newPart],
-          selectedId: newPartId,
-          holes: generated.holes || [],
-          cuts: generated.cuts || [],
-        }));
+      if (generated.unrecognized) {
+        ping(t12(language, generated.explanation.en, generated.explanation.tr));
+        return;
       }
-
-      if (generated.materialId) {
-        store.setSelectedMaterialId(generated.materialId);
-      }
+      insertSolid(generated);
       setQuickPrompt('');
       setRightOpen(true);
       setTimeout(() => triggerCameraView('fit'), 80);
@@ -1486,6 +1477,31 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
             <div className="w-full h-full relative">
               {!vrActive && <DesignViewport />}
 
+              {/* Editor of the parametric chassis in the scene */}
+              {hasChassis && !chassisEditorOpen && (
+                <button
+                  type="button"
+                  onClick={() => { setChassisEditorOpen(true); setRightOpen(false); }}
+                  className="absolute bottom-44 right-3 z-30 flex h-9 items-center gap-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] px-3 text-xs font-semibold text-[var(--accent-ink)] hover:brightness-110 cursor-pointer"
+                >
+                  <Pencil size={13} />
+                  {t12(language, 'Edit Chassis', 'Şasiyi Düzenle')}
+                </button>
+              )}
+              {hasChassis && chassisEditorOpen && (
+                <div className="absolute bottom-3 right-3 top-3 z-40 flex w-80 max-w-[calc(100%-1.5rem)] flex-col rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)]">
+                  <div className="flex items-center justify-between border-b border-[var(--line)] px-3 py-2">
+                    <span className="text-xs font-semibold text-[var(--ink)]">{t12(language, 'Edit Chassis', 'Şasiyi Düzenle')}</span>
+                    <button type="button" onClick={() => setChassisEditorOpen(false)} aria-label={t12(language, 'Close', 'Kapat')} className="rounded-[var(--radius-s)] p-1 text-[var(--alu-dim)] hover:bg-[var(--bg-2)] hover:text-[var(--ink)] cursor-pointer">
+                      <X size={14} />
+                    </button>
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
+                    <ChassisEditorPanel onNotification={ping} onAddNew={() => setChassisModalOpen(true)} />
+                  </div>
+                </div>
+              )}
+
               {/* TOP-CENTER CAD 3-MODE MASTER HUD: 1. PARÇA | 2. KAYNAK + ÇATMA + İŞLEME | 3. MONTAJ */}
               {(currentWorkbench === 'cad' || currentWorkbench === 'assembly' || currentWorkbench === 'sculpt') && (
                 <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5 max-w-[96vw] pointer-events-none">
@@ -1510,6 +1526,16 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                   {/* Mode 2: KAYNAK + ÇATMA + İŞLEME Ribbon */}
                   {cadMode === 'weldment' && (
                     <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-m)] bg-[var(--bg-0)]/95 border border-amber-500/50 shadow-2xl font-mono text-[10.5px]">
+                      {/* Parametric chassis templates */}
+                      <button
+                        type="button"
+                        onClick={() => setChassisModalOpen(true)}
+                        className="px-2.5 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:brightness-110 text-[var(--accent-ink)] font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Layers size={12} />
+                        <span>{t12(language, 'Chassis Templates', 'Şasi Şablonları')}</span>
+                      </button>
+
                       {/* + Kaynak Ekle */}
                       <button
                         type="button"
@@ -2720,6 +2746,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
 
       <AssemblyBomModal isOpen={bomModalOpen} onClose={() => setBomModalOpen(false)} />
       <WeldmentModal isOpen={isWeldModalOpen} onClose={closeWeldModal} />
+      <ChassisTemplatesModal isOpen={chassisModalOpen} onClose={() => setChassisModalOpen(false)} onNotification={ping} />
       <AssemblyMateModal />
       <SmartFastenersModal />
       <BoltCirclePcdModal isOpen={pcdModalOpen} onClose={() => setPcdModalOpen(false)} />

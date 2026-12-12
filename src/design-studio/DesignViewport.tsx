@@ -371,14 +371,18 @@ function CameraDispatcher({
           box.getBoundingSphere(sphere);
           const radius = Math.max(sphere.radius, 4);
 
+          // Keep the current view direction (measured before the target moves)
+          let viewDir = new THREE.Vector3().subVectors(camera.position, orbit?.target || center).normalize();
           if (orbit && orbit.target) {
             orbit.target.copy(center);
           }
 
           const fov = (camera as THREE.PerspectiveCamera).fov || 40;
-          const fitDist = (radius / Math.sin((fov * Math.PI) / 360)) * 0.90;
+          // In a portrait viewport the horizontal angle is the limiting one
+          const aspect = (camera as THREE.PerspectiveCamera).aspect || 1;
+          const halfAngle = Math.atan(Math.tan((fov * Math.PI) / 360) * Math.min(1, aspect));
+          const fitDist = (radius / Math.sin(halfAngle)) * 0.90;
 
-          let viewDir = new THREE.Vector3().subVectors(camera.position, center).normalize();
           if (viewDir.lengthSq() < 0.001 || Math.abs(viewDir.y) < 0.1) {
             viewDir = new THREE.Vector3(1.2, 0.9, 1.1).normalize();
           }
@@ -427,7 +431,7 @@ function CameraDispatcher({
       }
     };
 
-    if (!hasInitialFittedRef.current && parts.length > 0) {
+    if (!hasInitialFittedRef.current && controls && parts.length > 0) {
       hasInitialFittedRef.current = true;
       // a fresh import (e.g. a building from the 2D drafter) asks for an isometric first view
       let iso = false;

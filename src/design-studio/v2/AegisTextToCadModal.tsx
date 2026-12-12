@@ -31,15 +31,19 @@ import {
   GraduationCap,
 } from 'lucide-react';
 import { AegisCadTrainingModal } from './AegisCadTrainingModal';
-import { useDesignStore, type DesignPart } from '@/design-studio/designStore';
 import { triggerCameraView } from '@/design-studio/cadCameraDispatcher';
 import {
   generateSolidFromPrompt,
   generateSolidWithAI,
+  reviseSolid,
+  solidFromSource,
   exportGeneratedSolidToStep,
   exportGeneratedSolidToStl,
   type GeneratedCadSolid,
 } from '@/engines/cad/AegisGenerativeEngine';
+import { drawingFromSource } from '@/engines/cad/Aegis2DLocalGenerators';
+import { insertSolid, sendDrawingTo2D, useDesignProject } from '@/engines/cad/designProject';
+import { DesignProjectPanel, type PanelRevision } from './DesignProjectPanel';
 import { downloadStepFile } from '@/engines/cad/StepBRepExporter';
 import { downloadFile } from '@/design-studio/exporter';
 import { aiWarningLines, aiWarningSuffix, applyAiFeaturePart, applyAiSceneEdit, featureHoleCount, formatAiCadError, sceneForAi } from './aiCadResultUi';
@@ -71,6 +75,76 @@ interface CadPreset {
 }
 
 const CAD_PRESETS: CadPreset[] = [
+  {
+    labelTr: 'Çelik Hangar (Hesaplı)',
+    labelEn: 'Steel Hall (Calculated)',
+    icon: '🏢',
+    prompt: '12x30 m çelik hangar, saçak yüksekliği 5 m, kar yükü 1 kN/m²',
+    tag: 'EN 1993-1-1',
+  },
+  {
+    labelTr: 'Çelik Çatı, Duvar Üstü (Hesaplı)',
+    labelEn: 'Steel Roof on Walls (Calculated)',
+    icon: '🏠',
+    prompt: 'çelik çatı 10x20 m betonarme kolon üstü, eğim %20',
+    tag: 'EN 1991-1-3',
+  },
+  {
+    labelTr: 'C Kollu Makine Gövdesi (Hesaplı)',
+    labelEn: 'C-Arm Machine Body (Calculated)',
+    icon: '🦾',
+    prompt: 'kolonlu makine gövdesi, C kol radyal 5 kızak, 2 ton, yarıçap 500 mm',
+    tag: 'ISO 3408-2',
+  },
+  {
+    labelTr: 'Bantlı Konveyör (Hesaplı)',
+    labelEn: 'Belt Conveyor (Calculated)',
+    icon: '🏭',
+    prompt: '12 m bantlı konveyör, 120 t/h kum, 10 derece eğim',
+    tag: 'DIN 22101',
+  },
+  {
+    labelTr: 'Hidrolik Pres (Hesaplı)',
+    labelEn: 'Hydraulic Press (Calculated)',
+    icon: '🗜️',
+    prompt: '100 ton hidrolik pres, tabla 1000x600 mm, strok 400 mm, 250 bar',
+    tag: 'ISO 3320',
+  },
+  {
+    labelTr: 'Portal Vinç (Hesaplı)',
+    labelEn: 'Gantry Crane (Calculated)',
+    icon: '🏗️',
+    prompt: '5 ton portal vinç, açıklık 8 m, kanca yüksekliği 5 m',
+    tag: 'EN 13001-2',
+  },
+  {
+    labelTr: 'Karıştırıcılı Tank (Hesaplı)',
+    labelEn: 'Mixing Tank (Calculated)',
+    icon: '🧪',
+    prompt: '2000 litre karıştırıcılı tank, viskozite 500 cP, yoğunluk 1,1 t/m³',
+    tag: 'DIN 28011',
+  },
+  {
+    labelTr: 'Bükümlü Sac Şasi',
+    labelEn: 'Bent Sheet Chassis',
+    icon: '🔩',
+    prompt: '2500x1000 mm araç şasisi, 4 mm bükümlü sacdan U 100x50x4 profil, 5 travers, üstü 3 mm saç levha kaplı, 600 kg yük',
+    tag: 'DIN 6935',
+  },
+  {
+    labelTr: 'Kaynaklı Makine Sehpası',
+    labelEn: 'Welded Machine Stand',
+    icon: '🧑‍🏭',
+    prompt: '1500x800x850 mm kaynaklı makine sehpası, 60x60x4 kutu profil, 500 kg taşıma, S235 çelik',
+    tag: 'EN 10219',
+  },
+  {
+    labelTr: 'Römork Şasisi',
+    labelEn: 'Trailer Chassis',
+    icon: '🚛',
+    prompt: '2000x1200 mm römork şasisi, 80x40x4 kutu profil, 5 travers, 500 kg yük, çelik',
+    tag: 'EN 10219',
+  },
   {
     labelTr: 'NEMA 23 Motor Montaj Braketi',
     labelEn: 'NEMA 23 Stepper Motor Mount',
@@ -172,6 +246,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
   }, [promptState, attachments]);
 
   const activeSolid = aiSolid || localSolid;
+  const project = useDesignProject();
 
   // AeGiS chat hand-over: fill the prompt and run the generator once per request.
   const autoRunRef = useRef<((p: string) => void) | null>(null);
@@ -272,7 +347,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
   }
 
   const handleAddToScene = () => {
-    if (!activeSolid) return;
+    if (!activeSolid || activeSolid.unrecognized) return;
 
     if (activeSolid.featurePart) {
       applyAiFeaturePart(activeSolid);
@@ -299,63 +374,42 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
       return;
     }
 
-    const store = useDesignStore.getState();
-    store.pushHistory();
-
-    if (activeSolid.assemblyParts && activeSolid.assemblyParts.length > 0) {
-      const assemblyParts = activeSolid.assemblyParts;
-      useDesignStore.setState((s) => ({
-        parts: [...s.parts, ...assemblyParts],
-        selectedId: assemblyParts[0]?.id || null,
-      }));
-      if (activeSolid.materialId) {
-        store.setSelectedMaterialId(activeSolid.materialId);
-      }
-      setTimeout(() => triggerCameraView('fit'), 100);
-      onNotification?.(
-        t12f(language, '⚡ "{name}" ({n} parts assembly) added to 3D workspace!', '⚡ "{name}" ({n} parçalı montaj) başarıyla 3B çalışma alanına eklendi!', { name: activeSolid.name, n: assemblyParts.length })
-      );
-      onClose();
-      return;
-    }
-
-    const newPartId = `solid-${Date.now().toString(36)}`;
-    const newPart: DesignPart = {
-      id: newPartId,
-      name: activeSolid.name,
-      kind: activeSolid.kind,
-      params: activeSolid.params,
-      outer: activeSolid.outer,
-      inner: activeSolid.inner,
-      solidOp: activeSolid.solidOp,
-      position: activeSolid.groundedPosition ?? { x: 0, y: 0, z: 0 },
-      rotation: { x: 0, y: 0, z: 0 },
-      scale: { x: 1, y: 1, z: 1 },
-      color: activeSolid.color,
-      visible: true,
-      locked: false,
-      parentId: null,
-      holes: activeSolid.holes || [],
-      cuts: activeSolid.cuts || [],
-    };
-
-    useDesignStore.setState((s) => ({
-      parts: [...s.parts, newPart],
-      selectedId: newPartId,
-      holes: activeSolid.holes || [],
-      cuts: activeSolid.cuts || [],
-    }));
-
-    if (activeSolid.materialId) {
-      store.setSelectedMaterialId(activeSolid.materialId);
-    }
-
+    const { parts, replaced } = insertSolid(activeSolid);
+    // Keep the project id, so that the next revision replaces this version
+    setAiSolid({ ...activeSolid, source: activeSolid.source && (useDesignProject.getState().source ?? undefined) });
     setTimeout(() => triggerCameraView('fit'), 100);
-
     onNotification?.(
-      t12f(language, '⚡ "{name}" added to 3D workspace!', '⚡ "{name}" başarıyla 3B çalışma alanına eklendi!', { name: activeSolid.name })
+      replaced
+        ? t12(language, `"${activeSolid.name}" replaced the previous version in the scene.`, `"${activeSolid.name}" sahnedeki eski sürümün yerine kondu.`)
+        : t12(language, `⚡ "${activeSolid.name}" (${parts.length} parts) added to 3D workspace!`, `⚡ "${activeSolid.name}" (${parts.length} parça) 3B çalışma alanına eklendi!`)
     );
     onClose();
+  };
+
+  const handleRevise = (text: string): PanelRevision => {
+    if (!activeSolid?.source) return { applied: false, changes: [] };
+    const r = reviseSolid(activeSolid.source, text);
+    if (r.solid) setAiSolid(r.solid);
+    return { applied: Boolean(r.solid), changes: r.changes, note: r.note };
+  };
+
+  const handleReviseWithAI = async (text: string) => {
+    if (!activeSolid?.source) return;
+    setAiSolid(await generateSolidWithAI(text, attachments, undefined, undefined, { current: activeSolid.source }));
+  };
+
+  const handleOpenProject = () => {
+    const solid = project.source && solidFromSource(project.source);
+    if (solid) setAiSolid(solid);
+  };
+
+  const handleSendTo2D = () => {
+    const drawing = activeSolid?.source && drawingFromSource(activeSolid.source);
+    if (!drawing || !sendDrawingTo2D(drawing)) {
+      setAiError(t12(language, 'The drawing could not be handed over to the 2D editor.', 'Çizim 2B editöre aktarılamadı.'));
+      return;
+    }
+    window.location.href = '/cad-editor/';
   };
 
   const handleDownloadStep = () => {
@@ -713,6 +767,19 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
             </div>
           </div>
 
+          {project.source && project.source.id !== activeSolid?.source?.id && !(project.source.type === 'ai' && project.source.space === '2d') && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--line)] bg-[var(--bg-1)] px-3 py-2 text-[11px] text-[var(--ink)]">
+              <span>{t12(language, 'Current project:', 'Üzerinde çalışılan proje:')} <b>{project.name}</b></span>
+              <button
+                type="button"
+                onClick={handleOpenProject}
+                className="rounded border border-[var(--cyan)]/50 px-2.5 py-1 font-bold text-[var(--ink)] hover:bg-[var(--cyan)]/15 cursor-pointer"
+              >
+                {t12(language, 'Open to Revise', 'Revize İçin Aç')}
+              </button>
+            </div>
+          )}
+
           {/* Reactive Engineering Dossier & DFM Analysis */}
           {activeSolid ? (
             <div className="p-4 rounded-lg bg-[var(--bg-1)] border border-[var(--line)] space-y-3">
@@ -720,9 +787,11 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
                 <div className="flex flex-wrap items-center gap-2">
                   <Box size={16} className="text-[var(--cyan)]" />
                   <span className="text-sm font-bold text-[var(--ink)]">{activeSolid.name}</span>
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[var(--bg-2)] text-[var(--alu)] border border-[var(--line)]">
-                    {activeSolid.kind.toUpperCase()}
-                  </span>
+                  {!activeSolid.unrecognized && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[var(--bg-2)] text-[var(--alu)] border border-[var(--line)]">
+                      {activeSolid.kind.toUpperCase()}
+                    </span>
+                  )}
                   {activeSolid.aiSynthesized && (
                     <span className="flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-[var(--cyan)]/20 text-[var(--cyan)] border border-[var(--cyan)]/40">
                       <CheckCircle2 size={11} />
@@ -754,7 +823,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
               </div>
 
               {/* Parametric Stats Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              <div className={`${activeSolid.unrecognized ? 'hidden' : 'grid'} grid-cols-2 sm:grid-cols-4 gap-2 text-xs`}>
                 <div className="p-2 rounded bg-[var(--bg-0)] border border-[var(--line)]">
                   <span className="text-[10px] text-[var(--alu-dim)] block">{t12(language, 'Material / alloy', 'Malzeme / Alaşım')}</span>
                   <span className="font-bold text-[var(--ink)]">{activeSolid.materialName || 'Al 6061-T6'}</span>
@@ -762,7 +831,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
 
                 <div className="p-2 rounded bg-[var(--bg-0)] border border-[var(--line)]">
                   <span className="text-[10px] text-[var(--alu-dim)] block">{t12(language, 'Estimated weight', 'Tahmini Ağırlık')}</span>
-                  <span className="font-bold text-[var(--cyan)]">{activeSolid.estimatedMassKg ?? 0.25} kg</span>
+                  <span className="font-bold text-[var(--cyan)]">{activeSolid.estimatedMassKg != null ? `${activeSolid.estimatedMassKg} kg` : '–'}</span>
                 </div>
 
                 <div className="p-2 rounded bg-[var(--bg-0)] border border-[var(--line)]">
@@ -776,7 +845,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
                 <div className="p-2 rounded bg-[var(--bg-0)] border border-[var(--line)]">
                   <span className="text-[10px] text-[var(--alu-dim)] block">{t12(language, 'Critical wall thickness', 'Kritik Et Kalınlığı')}</span>
                   <span className="font-bold text-[var(--ink)]">
-                    {activeSolid.dfm ? `${activeSolid.dfm.minWallThicknessMm} mm` : '—'}
+                    {activeSolid.dfm ? `${activeSolid.dfm.minWallThicknessMm} mm` : activeSolid.params.wall ? `${activeSolid.params.wall} mm` : '–'}
                   </span>
                 </div>
               </div>
@@ -826,8 +895,20 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
                 </div>
               )}
 
+              {!activeSolid.unrecognized && activeSolid.reviewIssues && activeSolid.reviewIssues.length > 0 && (
+                <div className="p-2.5 rounded bg-[var(--bad)]/10 border border-[var(--bad)]/35 text-[10.5px] text-[var(--bad)] space-y-1">
+                  <div className="flex items-center gap-1 font-bold">
+                    <AlertTriangle size={13} />
+                    <span>{t12(language, activeSolid.machine ? 'Limits exceeded in the calculation:' : 'Geometry check found open points:', activeSolid.machine ? 'Hesapta sınırı aşan noktalar:' : 'Geometri denetiminde kalan sorunlar:')}</span>
+                  </div>
+                  {activeSolid.reviewIssues.map((w, i) => (
+                    <div key={i} className="pl-4">• {w}</div>
+                  ))}
+                </div>
+              )}
+
               {/* Methodology tier notice for AI output (AGENTS.md §6.1 — Heuristic Tier) */}
-              {activeSolid.methodology?.tier === 'heuristic' && (
+              {activeSolid.aiSynthesized && activeSolid.methodology?.tier === 'heuristic' && (
                 <div className="p-2.5 rounded bg-[var(--warn)]/10 border border-[var(--warn)]/35 text-[10.5px] text-[var(--warn)] flex items-start gap-1.5">
                   <AlertTriangle size={13} className="shrink-0 mt-0.5" />
                   <span>
@@ -844,6 +925,16 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
               <div className="text-[11px] text-[var(--alu)] bg-[var(--bg-0)] p-2.5 rounded border border-[var(--line)] leading-relaxed">
                 {t12(language, activeSolid.explanation.en, activeSolid.explanation.tr)}
               </div>
+
+              {activeSolid.source && (
+                <DesignProjectPanel
+                  source={activeSolid.source}
+                  machine={activeSolid.machine}
+                  aiReady={isAiReady}
+                  onRevise={handleRevise}
+                  onReviseWithAI={handleReviseWithAI}
+                />
+              )}
             </div>
           ) : (
             <div className="p-8 text-center text-[var(--alu-dim)] border border-dashed border-[var(--line)] rounded-lg">
@@ -861,7 +952,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
           <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled={!activeSolid || !!activeSolid.featurePart}
+              disabled={!activeSolid || activeSolid.unrecognized || !!activeSolid.featurePart}
               onClick={handleDownloadStep}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-[var(--cyan)]/40 bg-[var(--cyan)]/10 hover:bg-[var(--cyan)]/20 text-[var(--cyan)] text-xs font-bold transition-colors disabled:opacity-40 cursor-pointer"
               title="Download ISO 10303-21 STEP B-Rep file"
@@ -872,7 +963,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
 
             <button
               type="button"
-              disabled={!activeSolid}
+              disabled={!activeSolid || activeSolid.unrecognized}
               onClick={handleDownloadStl}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-[var(--line)] bg-[var(--bg-2)] hover:border-[var(--cyan)]/50 text-[var(--ink)] text-xs font-bold transition-colors disabled:opacity-40 cursor-pointer"
               title="Download 3D STL mesh file"
@@ -893,7 +984,17 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
 
             <button
               type="button"
-              disabled={!activeSolid}
+              disabled={!activeSolid?.source}
+              onClick={handleSendTo2D}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded border border-[var(--cyan)]/50 text-[var(--ink)] hover:bg-[var(--cyan)]/15 text-xs font-bold transition-colors disabled:opacity-40 cursor-pointer"
+            >
+              <FileText size={13} />
+              <span>{t12(language, 'Open as 2D Drawing', '2B Çizime Aktar')}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!activeSolid || activeSolid.unrecognized}
               onClick={handleAddToScene}
               className="flex items-center gap-1.5 px-4 py-1.5 rounded bg-[var(--cyan)] hover:brightness-110 text-[var(--accent-ink)] text-xs font-extrabold shadow-lg transition-all disabled:opacity-40 cursor-pointer"
             >

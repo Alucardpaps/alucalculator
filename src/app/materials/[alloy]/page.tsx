@@ -22,10 +22,14 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { alloy } = await params;
   const data = getAlloy(alloy);
   if (!data) return { title: 'Alloy not found' };
+  const title = `${data.name}: Properties, Density & Weight Calculator`;
+  const description = `${data.name} (${data.standard}) datasheet: density ${data.density.toFixed(2)} g/cm³, yield ${data.yieldMPa} MPa, tensile ${data.tensileMPa} MPa, shear ${data.shearMPa ?? '—'} MPa, composition, weldability and a free weight calculator for plate, bar and tube.`;
+  const url = `https://www.alucalculator.com/materials/${data.slug}/`;
   return {
-    title: `${data.name} Density (${data.density.toFixed(2)} g/cm³), Yield Strength, Weight Calculator & Datasheet`,
-    description: `${data.name} (${data.standard}): true density ${data.density.toFixed(2)} g/cm³, yield strength ${data.yieldMPa} MPa, tensile ${data.tensileMPa} MPa, shear ${data.shearMPa ?? '—'} MPa, chemical composition & live 10-shape weight calculator.`,
-    alternates: { canonical: `https://www.alucalculator.com/materials/${data.slug}/` },
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: { title, description, url, type: 'article' },
   };
 }
 
@@ -55,33 +59,53 @@ export default async function AlloyPage({ params }: PageProps) {
     { label: 'Elec. Cond.', value: data.electricalConductivityIACS ? `${data.electricalConductivityIACS}% IACS` : '—', hint: `CNC Vc ≈ ${data.cncVcMMin ?? 380} m/min` },
   ];
 
+  // One source for both the visible FAQ and the FAQPage markup (Google requires
+  // FAQ structured data to match content that is visible on the page).
+  const faqs = [
+    {
+      q: `What is the density of ${data.name}?`,
+      a: `The density of ${data.name} (${data.standard}) is ${data.density.toFixed(2)} g/cm³ (${Math.round(data.density * 1000)} kg/m³ or ${(data.density * 0.036127).toFixed(4)} lb/in³). ${
+        Math.abs(err) < 0.05
+          ? 'This matches the generic 2.70 g/cm³ value used in most aluminium weight tables.'
+          : `Using the generic 2.70 g/cm³ aluminium value instead gives a ${err >= 0 ? '+' : ''}${err.toFixed(2)}% mass error.`
+      }`,
+    },
+    {
+      q: `What is the yield strength and tensile strength of ${data.name}?`,
+      a: `In the ${data.temper} temper, ${data.name} has a typical yield strength (Rp0.2) of ${data.yieldMPa} MPa, an ultimate tensile strength (Rm) of ${data.tensileMPa} MPa${data.shearMPa ? ` and an ultimate shear strength of ${data.shearMPa} MPa` : ''}, with ${data.elongationPct}% elongation.`,
+    },
+    {
+      q: `Can ${data.name} be welded?`,
+      a: `${data.name} has ${data.weldability.toLowerCase()} arc weldability. ${
+        data.weldability === 'Poor'
+          ? 'Join it with mechanical fasteners (bolts, rivets or Hi-Lok pins) rather than fusion welding.'
+          : 'It can be TIG or MIG welded with ER4043 or ER5356 filler; expect reduced strength in the heat-affected zone for heat-treated (T) and strain-hardened (H) tempers.'
+      }`,
+    },
+    {
+      q: `How do I calculate the weight of ${data.name}?`,
+      a: `Weight = volume × density. A 1 m² plate 10 mm thick in ${data.name} weighs ${correct.toFixed(2)} kg (0.01 m³ × ${Math.round(data.density * 1000)} kg/m³). Use the weight calculator on this page for round and hex bar, tube, box section, T-profile and other stock shapes.`,
+    },
+  ];
+
   const faqJsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: [
+    '@graph': [
       {
-        '@type': 'Question',
-        name: `What is the exact density of ${data.name}?`,
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: `The true density of ${data.name} (${data.standard}) is ${data.density.toFixed(2)} g/cm³ (${Math.round(data.density * 1000)} kg/m³ or ${(data.density * 0.036127).toFixed(4)} lb/in³). Using the generic 2.70 g/cm³ aluminum assumption introduces a ${err.toFixed(2)}% mass calculation error.`,
-        },
+        '@type': 'FAQPage',
+        mainEntity: faqs.map((f) => ({
+          '@type': 'Question',
+          name: f.q,
+          acceptedAnswer: { '@type': 'Answer', text: f.a },
+        })),
       },
       {
-        '@type': 'Question',
-        name: `What is the yield strength and tensile strength of ${data.name}?`,
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: `In the ${data.temper} temper, ${data.name} has a typical yield strength (Rp0.2) of ${data.yieldMPa} MPa, an ultimate tensile strength (Rm) of ${data.tensileMPa} MPa, and an ultimate shear strength of ${data.shearMPa ?? Math.round(data.tensileMPa * 0.6)} MPa with ${data.elongationPct}% elongation.`,
-        },
-      },
-      {
-        '@type': 'Question',
-        name: `Can ${data.name} be welded?`,
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: `${data.name} has ${data.weldability.toLowerCase()} arc weldability. ${data.pitfalls[0]}`,
-        },
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.alucalculator.com/' },
+          { '@type': 'ListItem', position: 2, name: 'Materials', item: 'https://www.alucalculator.com/materials/' },
+          { '@type': 'ListItem', position: 3, name: data.name, item: `https://www.alucalculator.com/materials/${data.slug}/` },
+        ],
       },
     ],
   };
@@ -266,6 +290,30 @@ export default async function AlloyPage({ params }: PageProps) {
           <Link href="/materials/" className="work-btn-primary">
             All Materials & Alloy Selector Hub →
           </Link>
+        </div>
+      </section>
+
+      <section className="work-card mt-6" aria-labelledby="alloy-faq-heading">
+        <h2 id="alloy-faq-heading" className="text-sm font-bold text-[var(--ink)] mb-3">
+          {data.name} — frequently asked questions
+        </h2>
+        <div className="divide-y divide-[var(--line)]">
+          {faqs.map((f) => (
+            <div key={f.q} className="py-3 first:pt-0 last:pb-0">
+              <h3 className="text-[13px] font-semibold text-[var(--ink)]">{f.q}</h3>
+              <p className="mt-1 text-[13px] leading-relaxed text-[var(--alu)]">{f.a}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="work-card mt-6">
+        <h2 className="text-sm font-bold text-[var(--ink)] mb-3">Use {data.name} in a calculation</h2>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/beam-deflection/" className="work-btn">Beam deflection (E = {data.modulusGPa} GPa) →</Link>
+          <Link href="/welding/" className="work-btn">Weld strength →</Link>
+          <Link href="/bolt-torque/" className="work-btn">Bolt torque (VDI 2230) →</Link>
+          <Link href="/aluminum/" className="work-btn">Aluminium profile weight →</Link>
         </div>
       </section>
 

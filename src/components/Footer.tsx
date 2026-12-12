@@ -79,7 +79,6 @@ export const Footer = ({ lang, dict }: { lang: string, dict: any }) => {
                         <a href="/license" className="hover:text-cyan-400 transition-colors">License</a>
                         <a href="/privacy" className="hover:text-cyan-400 transition-colors">Privacy & KVKK</a>
                         <a href="mailto:contact@alucalculator.com" className="hover:text-cyan-400 transition-colors">contact@alucalculator.com</a>
-                        <a href="tel:+905324910000" className="hover:text-cyan-400 transition-colors">+90 (532) 491-0000</a>
                     </div>
                 </div>
             </div>

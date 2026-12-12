@@ -14,13 +14,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle, ArrowRight, CheckCircle2, FileText, GraduationCap, Image as ImageIcon, KeyRound,
-  Loader2, ScanLine, Sparkles, Trash2, Upload, Wand2, X, ListChecks, Ruler, Bot, Building2, Camera, Box,
+  Loader2, ScanLine, Sparkles, Trash2, Upload, Wand2, X, ListChecks, Ruler, Bot, Building2, Camera, Box, Layers,
 } from 'lucide-react';
 import { AegisCadTrainingModal } from '@/design-studio/v2/AegisCadTrainingModal';
 import {
   addGenerated2DCadToStore,
   extractDrawingBrief,
   generate2DCadWithAI,
+  generate2DCadFromPrompt,
   generateDrawingFromBrief,
   pdfSegmentsToDrawing,
   readBuildingPhoto,
@@ -28,8 +29,15 @@ import {
   traceResultToDrawing,
   traceRgba,
   Ai2DGenerationError,
+  reviseDrawing,
+  reviseDrawingWithAI,
+  sourceOfCanvas,
   type Generated2DCadDrawing,
 } from '@/engines/cad/Aegis2DCadEngine';
+import { drawingFromSource } from '@/engines/cad/Aegis2DLocalGenerators';
+import { insertDrawing, sendSourceTo3D, useDesignProject } from '@/engines/cad/designProject';
+import type { DesignSource } from '@/engines/cad/designRevision';
+import { DesignProjectPanel, type PanelRevision } from '@/design-studio/v2/DesignProjectPanel';
 import {
   BUILDING_LIMITS, summarizeBrief, titleForBuilding, parsePartFields, mergeBuilding, parseBuildingFields,
   TYPOLOGIES, TYPOLOGY_LIMITS, TYPOLOGY_NAMES, STOREY_DEFAULT, PLAN_SHAPES, ANNEX_KINDS, defaultMassing,
@@ -75,6 +83,69 @@ const CAD_2D_PRESETS: Cad2DPreset[] = [
   { labelTr: 'NEMA 23 Step Motor Plakası', labelEn: 'NEMA 23 Stepper Motor Plate', icon: '🤖', tag: 'NEMA ICS 16', prompt: 'NEMA 23 step motor montaj plakası 60x60mm, merkez delik Ø38.1mm, 4x Ø5.2mm delik, eksen çizgileri' },
   { labelTr: 'DIN 6885 Kamalı Mil Kesiti', labelEn: 'DIN 6885 Keyed Shaft Section', icon: '⚡', tag: 'DIN 6885', prompt: 'DIN 6885 kamalı mil 2B kesiti: mil çapı Ø40mm, kama kanalı genişliği 12mm, derinliği 5mm' },
   { labelTr: 'IPE 200 Kiriş Kesiti', labelEn: 'IPE 200 Beam Cross-Section', icon: '🏗️', tag: 'EN 10365', prompt: 'IPE 200 çelik profil kesiti' },
+  {
+    labelTr: 'Çelik Hangar (Hesaplı)',
+    labelEn: 'Steel Hall (Calculated)',
+    icon: '🏢',
+    prompt: '12x30 m çelik hangar, saçak yüksekliği 5 m, kar yükü 1 kN/m²',
+    tag: 'EN 1993-1-1',
+  },
+  {
+    labelTr: 'Çelik Çatı, Duvar Üstü (Hesaplı)',
+    labelEn: 'Steel Roof on Walls (Calculated)',
+    icon: '🏠',
+    prompt: 'çelik çatı 10x20 m betonarme kolon üstü, eğim %20',
+    tag: 'EN 1991-1-3',
+  },
+  {
+    labelTr: 'C Kollu Makine Gövdesi (Hesaplı)',
+    labelEn: 'C-Arm Machine Body (Calculated)',
+    icon: '🦾',
+    prompt: 'kolonlu makine gövdesi, C kol radyal 5 kızak, 2 ton, yarıçap 500 mm',
+    tag: 'ISO 3408-2',
+  },
+  {
+    labelTr: 'Bantlı Konveyör (Hesaplı)',
+    labelEn: 'Belt Conveyor (Calculated)',
+    icon: '🏭',
+    prompt: '12 m bantlı konveyör, 120 t/h kum, 10 derece eğim',
+    tag: 'DIN 22101',
+  },
+  {
+    labelTr: 'Hidrolik Pres (Hesaplı)',
+    labelEn: 'Hydraulic Press (Calculated)',
+    icon: '🗜️',
+    prompt: '100 ton hidrolik pres, tabla 1000x600 mm, strok 400 mm, 250 bar',
+    tag: 'ISO 3320',
+  },
+  {
+    labelTr: 'Portal Vinç (Hesaplı)',
+    labelEn: 'Gantry Crane (Calculated)',
+    icon: '🏗️',
+    prompt: '5 ton portal vinç, açıklık 8 m, kanca yüksekliği 5 m',
+    tag: 'EN 13001-2',
+  },
+  {
+    labelTr: 'Karıştırıcılı Tank (Hesaplı)',
+    labelEn: 'Mixing Tank (Calculated)',
+    icon: '🧪',
+    prompt: '2000 litre karıştırıcılı tank, viskozite 500 cP, yoğunluk 1,1 t/m³',
+    tag: 'DIN 28011',
+  },
+  {
+    labelTr: 'Bükümlü Sac Şasi (Açınım Ölçülü)',
+    labelEn: 'Bent Sheet Chassis (Blank Sizes)',
+    icon: '🔩',
+    prompt: '2500x1000 mm araç şasisi, 4 mm bükümlü sacdan U 100x50x4 profil, 5 travers, üstü 3 mm saç levha kaplı',
+    tag: 'DIN 6935',
+  },
+  {
+    labelTr: 'Kaynaklı Şasi (3 Görünüş + Kesim Listesi)',
+    labelEn: 'Welded Chassis (3 Views + Cut List)',
+    icon: '🧑‍🏭',
+    prompt: '3000x900 mm merdiven tipi araç şasisi, 100x50x4 kutu profil, 5 travers, üç görünüş ve kesim listesi',
+    tag: 'EN 10219',
+  },
 ];
 
 const BUILDING_FIELDS: Array<{ key: keyof typeof BUILDING_LIMITS; en: string; tr: string; step?: number; flats?: true }> = [
@@ -259,6 +330,9 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
   const [prepNotes, setPrepNotes] = useState<Record<string, string>>({});
   const abortRef = useRef<AbortController | null>(null);
   const currentEntCount = useCadStore((s) => s.entities.length);
+  const project = useDesignProject();
+  const [canvasSource, setCanvasSource] = useState<DesignSource | null>(null);
+  const isSynthesizing = busy !== null;
 
   const imageAtt = attachments.find((a) => a.mimeType.startsWith('image/'));
   const pdfAtt = attachments.find((a) => a.mimeType.includes('pdf'));
@@ -486,6 +560,7 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
   const handleMain = async () => {
     if (photoAtt && !prompt.trim()) return projectFromPhoto();
     if (traceAtt && !prompt.trim()) return trace();
+    if (!attachments.length && drawDirect(prompt)) return;
     const b = await analyze(prompt);
     if (b && !traceAtt) {
       // brief shown for review; drawing waits for the user's "Draw"
@@ -493,14 +568,21 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
   };
 
   autoRunRef.current = (p: string) => {
+    if (drawDirect(p)) return;
     // Puter needs a sign-in popup, which browsers only allow from a click → parse locally.
     void analyze(p, aiSettings.provider === 'puter').then((b) => b && draw(b));
   };
 
   const handleInsertToCanvas = () => {
     if (!lastGenerated) return;
-    addGenerated2DCadToStore(lastGenerated);
-    onNotification?.(t12f(language, '✓ {n} entities inserted into canvas and zoomed to fit.', '✓ {n} varlık çizim alanına aktarıldı ve ekrana sığdırıldı.', { n: lastGenerated.entities.length }));
+    const { replaced } = insertDrawing(lastGenerated);
+    // Keep the project id, so that the next revision replaces this version
+    setLastGenerated({ ...lastGenerated, source: lastGenerated.source && (useDesignProject.getState().source ?? undefined) });
+    onNotification?.(
+      replaced
+        ? t12(language, `✓ The revised drawing replaced the previous one (${lastGenerated.entities.length} entities).`, `✓ Revize çizim eskisinin yerine kondu (${lastGenerated.entities.length} varlık).`)
+        : t12f(language, '✓ {n} entities inserted into canvas and zoomed to fit.', '✓ {n} varlık çizim alanına aktarıldı ve ekrana sığdırıldı.', { n: lastGenerated.entities.length })
+    );
     onClose();
   };
 
@@ -520,6 +602,69 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
     } finally {
       setSending3D(false);
     }
+  };
+
+  // ── design project: revisions, the canvas drawing, 3D model behind a drawing ──
+  const handleRevise = (text: string): PanelRevision => {
+    if (!lastGenerated?.source) return { applied: false, changes: [] };
+    const r = reviseDrawing(lastGenerated.source, text);
+    if (r.drawing) setLastGenerated(r.drawing);
+    return { applied: Boolean(r.drawing), changes: r.changes, note: r.note };
+  };
+
+  const handleReviseWithAI = async (text: string) => {
+    const src = lastGenerated?.source ?? canvasSource;
+    if (src) setLastGenerated(await reviseDrawingWithAI(src, text));
+  };
+
+  const projectOnCanvas = Boolean(project.source && project.entityIds.length);
+
+  const handleOpenProject = () => {
+    const drawing = project.source && drawingFromSource(project.source);
+    if (drawing) {
+      setLastGenerated(drawing);
+      return;
+    }
+    handleOpenCanvas();
+  };
+
+  /** A drawing that did not come from this window, e.g. an imported DXF. */
+  const handleOpenCanvas = () => {
+    const entities = useCadStore.getState().entities;
+    const src = sourceOfCanvas(entities);
+    if (!src) {
+      setErrorMessage(t12(language, 'The drawing is too large for an AI revision (more than 400 entities).', 'Çizim AI revizesi için çok büyük (400 varlıktan fazla).'));
+      return;
+    }
+    // The revised drawing takes the place of what is on the canvas
+    const id = `canvas-${Date.now().toString(36)}`;
+    const source = { ...src, id };
+    useDesignProject.setState({ name: t12(language, 'Canvas drawing', 'Ekrandaki çizim'), source, entityIds: entities.map((e) => e.id), partIds: [], beadIds: [], anchor: null });
+    setLastGenerated(null);
+    setCanvasSource(source);
+  };
+
+  /** Machines, chassis and library parts have a 3D model behind the drawing. */
+  const handleOpenIn3D = () => {
+    const src = lastGenerated?.source;
+    if (!src || !sendSourceTo3D(src)) {
+      setErrorMessage(t12(language, 'This drawing has no 3D model behind it.', 'Bu çizimin arkasında 3B model yok.'));
+      return;
+    }
+    window.location.href = '/design-studio/';
+  };
+  const has3D = Boolean(!lastGenerated?.building && lastGenerated?.source && lastGenerated.source.type !== 'ai');
+
+  /** Calculated machines, chassis and library parts are drawn at once, without the brief step. */
+  const drawDirect = (text: string): boolean => {
+    // Same routing as the local generator: buildings and drafted part types keep the brief step
+    const d = generate2DCadFromPrompt(text, lang);
+    if (d.unrecognized || !d.source || d.source.type === 'ai') return false;
+    setBrief(null);
+    setErrorMessage(null);
+    setLastGenerated(d);
+    notify(d);
+    return true;
   };
 
   // ── brief editing ──────────────────────────────────────────────────────────
@@ -722,6 +867,32 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
                 </div>
               )}
             </div>
+
+            {!isSynthesizing && (currentEntCount > 0 || project.source) && !lastGenerated && !canvasSource && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-2)] px-3 py-2 text-[11px] text-[var(--ink)]">
+                <span>
+                  {project.source
+                    ? <>{t12(language, 'Current project:', 'Üzerinde çalışılan proje:')} <b>{project.name}</b></>
+                    : t12(language, `${currentEntCount} entities on the canvas`, `Çizim alanında ${currentEntCount} varlık var`)}
+                </span>
+                <span className="flex flex-wrap gap-2">
+                  {project.source && (
+                    <button type="button" onClick={handleOpenProject} className="rounded-[var(--radius-s)] border border-[var(--cyan)]/50 px-2.5 py-1 font-bold hover:bg-[var(--cyan)]/15">
+                      {t12(language, 'Open to Revise', 'Revize İçin Aç')}
+                    </button>
+                  )}
+                  {currentEntCount > 0 && !projectOnCanvas && (
+                    <button type="button" onClick={handleOpenCanvas} className="rounded-[var(--radius-s)] border border-[var(--line)] px-2.5 py-1 font-bold hover:border-[var(--cyan)]/50">
+                      {t12(language, 'Revise the Canvas Drawing', 'Ekrandaki Çizimi Revize Et')}
+                    </button>
+                  )}
+                </span>
+              </div>
+            )}
+
+            {canvasSource && !lastGenerated && (
+              <DesignProjectPanel source={canvasSource} aiReady={aiReady} onRevise={handleRevise} onReviseWithAI={handleReviseWithAI} />
+            )}
 
             {/* Building photo → project */}
             {imageAtt && !imageRoute && (
@@ -1070,11 +1241,33 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
                     {lastGenerated.sheets.map((s) => <span key={s.key} className={`${chipClass} border-[var(--line)] text-[var(--alu)]`}>{s.title}</span>)}
                   </div>
                 ) : null}
+
+                {lastGenerated.reviewIssues && lastGenerated.reviewIssues.length > 0 && (
+                  <div className="p-2.5 rounded-[var(--radius-s)] bg-[var(--warn)]/10 border border-[var(--warn)]/35 text-[var(--warn)] text-[10.5px] space-y-1">
+                    <div className="flex items-center gap-1 font-bold">
+                      <AlertTriangle size={13} />
+                      <span>{T('Drawing check found open points:', 'Çizim denetiminde kalan noktalar:')}</span>
+                    </div>
+                    {lastGenerated.reviewIssues.map((w, i) => (
+                      <div key={i} className="pl-4">• {w}</div>
+                    ))}
+                  </div>
+                )}
                 <div className="flex flex-wrap gap-1.5 text-[10px]">
                   {lastGenerated.standards.map((std, i) => <span key={i} className={`${chipClass} border-[var(--accent-line)] text-[var(--std)]`}>{std}</span>)}
                   {lastGenerated.features.map((feat, i) => <span key={i} className={`${chipClass} border-[var(--line)] text-[var(--alu)]`}>{feat}</span>)}
                   {lastGenerated.metadata && <span className={`${chipClass} border-[var(--line)] text-[var(--muted)]`}>{T('Tier', 'Seviye')}: {lastGenerated.metadata.methodologyType}</span>}
                 </div>
+                {lastGenerated.source && (
+                  <DesignProjectPanel
+                    source={lastGenerated.source}
+                    machine={lastGenerated.machine}
+                    aiReady={aiReady}
+                    onRevise={handleRevise}
+                    onReviseWithAI={handleReviseWithAI}
+                  />
+                )}
+
                 <div className="pt-2 border-t border-[var(--line)] flex items-center justify-between">
                   <span className="text-[10px] text-[var(--muted)]">{t12f(language, 'Current Canvas: {currentEntCount} entities', 'Mevcut Çizim Alanı: {currentEntCount} varlık', { currentEntCount })}</span>
                   <div className="flex items-center gap-2">
@@ -1083,6 +1276,12 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
                       title={T('Insert the set and open the same building as 3D solids in the Design Studio', 'Paftaları çizime ekler ve aynı binayı 3B katılar olarak Tasarım Stüdyosu’nda açar')}>
                       {sending3D ? <Loader2 size={13} className="animate-spin" /> : <Box size={13} />}
                       <span className="text-xs font-bold">{T('Send to 3D', '3D’ye aktar')}</span>
+                    </button>
+                  )}
+                  {has3D && (
+                    <button type="button" onClick={handleOpenIn3D} className={secondaryBtn} data-testid="aegis-open-3d">
+                      <Layers size={13} />
+                      <span className="text-xs font-bold">{T('Open in 3D', '3B’ye Aktar')}</span>
                     </button>
                   )}
                   <button type="button" onClick={handleInsertToCanvas} className={primaryBtn} data-testid="aegis-insert">
