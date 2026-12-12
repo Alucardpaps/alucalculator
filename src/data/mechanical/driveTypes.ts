@@ -225,7 +225,7 @@ export function timingPldForProfile(profile: BeltProfile): number {
     if (Math.abs(pitch - 2) < 0.05) return 0.51;
     if (Math.abs(pitch - 2.5) < 0.05) return 0.64;
     if (Math.abs(pitch - 10) < 0.05) return 1.98;
-    // Inch trapezoidal fallback (approximate PLD from pitch)
+    // Inch trapezoidal entries carry ISO 5294 2u explicitly; this is a last-resort estimate.
     return pitch * 0.25;
 }
 
@@ -398,12 +398,13 @@ export const BELT_PROFILES: BeltProfile[] = [
     { id: 'pk', family: 'poly-v', label: 'PK ribbed belt', pitchMm: 3.56, minSmallPulleyMm: 45, maxSpeedMs: 55, nominalKwAt10Ms: 0.55, elementLabel: 'rib' },
     { id: 'pl', family: 'poly-v', label: 'PL ribbed belt', pitchMm: 4.70, minSmallPulleyMm: 75, maxSpeedMs: 55, nominalKwAt10Ms: 0.95, elementLabel: 'rib' },
     // —— Timing: İnç Esaslı Standartlar (Klasik Güç İletimi) ——
-    timingProfile('mxl', 'MXL (2.032 mm)', 2.032, 15, 'inch-classic', 'trapezoidal', 'Hassas cihazlar, 3D yazıcılar, tıbbi cihazlar', 0.08, 6),
-    timingProfile('xl', 'XL (5.08 mm)', 5.08, 15, 'inch-classic', 'trapezoidal', 'Küçük ev aletleri, otomasyon, hafif tork', 0.15, 10),
-    timingProfile('l', 'L (9.525 mm)', 9.525, 18, 'inch-classic', 'trapezoidal', 'Orta yük konveyörleri, genel endüstriyel', 0.4, 19),
-    timingProfile('h', 'H (12.7 mm)', 12.7, 18, 'inch-classic', 'trapezoidal', 'Ağır iş makineleri, yüksek güç aktarım', 0.8, 25),
-    timingProfile('xh', 'XH (22.225 mm)', 22.225, 18, 'inch-classic', 'trapezoidal', 'Ağır sanayi, büyük pompalar', 2.5, 38),
-    timingProfile('xxh', 'XXH (31.75 mm)', 31.75, 18, 'inch-classic', 'trapezoidal', 'Ağır sanayi, yüksek yük binen şaftlar', 5.0, 50),
+    // pldMm = 2u pitch line differential per ISO 5294 (Do = dp − 2u).
+    timingProfile('mxl', 'MXL (2.032 mm)', 2.032, 15, 'inch-classic', 'trapezoidal', 'Hassas cihazlar, 3D yazıcılar, tıbbi cihazlar', 0.08, 6, { pldMm: 0.508 }),
+    timingProfile('xl', 'XL (5.08 mm)', 5.08, 15, 'inch-classic', 'trapezoidal', 'Küçük ev aletleri, otomasyon, hafif tork', 0.15, 10, { pldMm: 0.508 }),
+    timingProfile('l', 'L (9.525 mm)', 9.525, 18, 'inch-classic', 'trapezoidal', 'Orta yük konveyörleri, genel endüstriyel', 0.4, 19, { pldMm: 0.762 }),
+    timingProfile('h', 'H (12.7 mm)', 12.7, 18, 'inch-classic', 'trapezoidal', 'Ağır iş makineleri, yüksek güç aktarım', 0.8, 25, { pldMm: 1.372 }),
+    timingProfile('xh', 'XH (22.225 mm)', 22.225, 18, 'inch-classic', 'trapezoidal', 'Ağır sanayi, büyük pompalar', 2.5, 38, { pldMm: 2.794 }),
+    timingProfile('xxh', 'XXH (31.75 mm)', 31.75, 18, 'inch-classic', 'trapezoidal', 'Ağır sanayi, yüksek yük binen şaftlar', 5.0, 50, { pldMm: 3.048 }),
     // —— Timing: Metrik HTD ——
     timingProfile('htd-3m', 'HTD 3M (3 mm)', 3, 22, 'htd', 'curvilinear', 'Küçük el aletleri, skuterler, kompakt motor', 0.35, 15, { pldMm: 0.76 }),
     timingProfile('htd-5m', 'HTD 5M (5 mm)', 5, 14, 'htd', 'curvilinear', 'Küçük el aletleri, skuterler, kompakt motor', 1.0, 25, { pldMm: 1.14 }),
