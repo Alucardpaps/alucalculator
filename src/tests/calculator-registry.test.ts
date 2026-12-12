@@ -11,7 +11,7 @@ import {
 describe('Calculator Canonical Registry (Single Source of Truth)', () => {
   it('enforces exact equality between solverCount and solvers.length (no invented precision)', () => {
     expect(solverCount).toBe(solvers.length);
-    expect(solverCount).toBe(86);
+    expect(solverCount).toBe(87);
   });
 
   it('maintains separate counters for field tools and academy units', () => {
@@ -32,7 +32,7 @@ describe('Calculator Canonical Registry (Single Source of Truth)', () => {
   });
 
   it('generates consistent canonical string labels', () => {
-    expect(CANONICAL_SOLVERS_LABEL).toBe('86 solvers');
-    expect(CANONICAL_MODULES_LABEL).toBe('86 modules');
+    expect(CANONICAL_SOLVERS_LABEL).toBe('87 solvers');
+    expect(CANONICAL_MODULES_LABEL).toBe('87 modules');
   });
 });

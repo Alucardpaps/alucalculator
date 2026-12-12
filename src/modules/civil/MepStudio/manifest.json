@@ -1,0 +1,23 @@
+{
+    "id": "alucalc.civil.mep-studio",
+    "version": "1.0.0",
+    "type": "mep-studio",
+    "category": "civil",
+    "title": "MEP Studio",
+    "description": "Building-services design: ventilation, heating/cooling, plumbing, electrical and sprinklers with a deterministic coordination checker (EN 16798, EN 12831, DIN 1988-300, EN 12056, IEC 60364, EN 12845).",
+    "icon": "Building2",
+    "defaultSize": {
+        "width": 1280,
+        "height": 860
+    },
+    "capabilities": [
+        "building-services",
+        "coordination-check",
+        "aegis-brief"
+    ],
+    "permissions": [
+        "project.read"
+    ],
+    "engineVersionRequired": ">=1.0.0",
+    "author": "AluCAD OS"
+}

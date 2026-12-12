@@ -7,10 +7,10 @@
  * panel) call this before anything else, so every entry point reaches the same
  * generators.
  *
- * Explicit commands always win:  /3d …, /2d …, /flow …   (also /3b, /2b, /akış)
+ * Explicit commands always win:  /3d …, /2d …, /flow …, /mep …   (also /3b, /2b, /akış, /tesisat)
  */
 
-export type AegisCadTarget = '3d' | '2d' | 'flow';
+export type AegisCadTarget = '3d' | '2d' | 'flow' | 'mep';
 
 export interface AegisCadIntent {
   target: AegisCadTarget;
@@ -25,6 +25,7 @@ export const AEGIS_CAD_ROUTES: Record<AegisCadTarget, string> = {
   '3d': '/design-studio/',
   '2d': '/cad-editor/',
   flow: '/flow/',
+  mep: '/mep-studio/',
 };
 
 const norm = (s: string) =>
@@ -41,12 +42,16 @@ const COMMANDS: Array<[RegExp, AegisCadTarget]> = [
   [/^\/(3d|3b|solid|kati)\b\s*/i, '3d'],
   [/^\/(2d|2b|drawing|cizim|dxf)\b\s*/i, '2d'],
   [/^\/(flow|akis|graph)\b\s*/i, 'flow'],
+  [/^\/(mep|tesisat|hvac)\b\s*/i, 'mep'],
 ];
 
 /** verbs that mean "make something" (TR + EN, normalised) */
 const MAKE_VERBS =
   /\b(ciz|cizer|cizin|cizebilir|tasarla|tasarlar|modelle|olustur|uret|yap(?:ar)?\s*(?:misin|misiniz)?|ciziver|generate|create|draw|design|model|sketch|build|make)\w*/;
 
+/** building-services design → MEP Studio */
+const KW_MEP =
+  /\b(mep|tesisat\w*|hvac|havalandirma\s*proje\w*|sprinkler\s*(?:sistem|proje)\w*|building\s*services|mekanik\s*proje\w*)\b/;
 const KW_FLOW =
   /\b(flow|akis|akisi|dugum|node|pipeline|hesap\s*hatti|hesaplama\s*zinciri|graph|graf)\w*/;
 const KW_2D =
@@ -83,6 +88,7 @@ export function detectAegisCadIntent(text: string, pathname = '/'): AegisCadInte
   const isQuestion = /\?\s*$/.test(raw) && !MAKE_VERBS.test(n);
   if (isQuestion || !MAKE_VERBS.test(n)) return null;
 
+  if (KW_MEP.test(n)) return { target: 'mep', prompt: raw, reason: 'keyword' };
   if (KW_FLOW.test(n)) return { target: 'flow', prompt: raw, reason: 'keyword' };
   if (KW_2D.test(n)) return { target: '2d', prompt: raw, reason: 'keyword' };
   if (KW_3D.test(n)) return { target: '3d', prompt: raw, reason: 'keyword' };
@@ -98,4 +104,5 @@ export const AEGIS_CAD_LABELS: Record<AegisCadTarget, { tr: string; en: string }
   '3d': { tr: '3D Text-to-CAD (katı model)', en: '3D Text-to-CAD (solid)' },
   '2d': { tr: '2D AI Teknik Resim', en: '2D AI Drafter' },
   flow: { tr: 'Flow AI Hesap Akışı', en: 'Flow AI calculation graph' },
+  mep: { tr: 'MEP Studio (bina tesisat tasarımı)', en: 'MEP Studio (building services design)' },
 };

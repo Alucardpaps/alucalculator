@@ -98,6 +98,7 @@ const CalculatorModule = dynamic(() => import('@/components/modules/science/Calc
 // Elite Phase D Wiring
 const MfgReadinessModule = dynamic(() => import('@/modules/mechanical/MfgReadiness').then(mod => mod.default as any), { loading: () => <ModuleLoading /> });
 const DragAndBuildModule = dynamic(() => import('@/modules/mechanical/DragAndBuild').then(mod => mod.default as any), { loading: () => <ModuleLoading /> });
+const MepStudioModule = dynamic(() => import('@/modules/civil/MepStudio').then(mod => mod.default), { loading: () => <ModuleLoading /> });
 const FailurePredictionModule = dynamic(() => import('@/modules/mechanical/FailurePrediction').then(mod => mod.default as any), { loading: () => <ModuleLoading /> });
 const MotorSelectionModule = dynamic(() => import('@/modules/mechanical/MotorSelection').then(mod => mod.default as any), { loading: () => <ModuleLoading /> });
 const ConcreteReinforcementModule = dynamic(() => import('@/modules/civil/ConcreteReinforcement').then(mod => mod.default as any), { loading: () => <ModuleLoading /> });
@@ -222,6 +223,7 @@ export function WindowContent({ type }: WindowContentProps) {
         case 'machining-details': return <MachiningDetailsModule />;
         case 'fatigue-analysis': return <FatigueAnalysisModule initialTab="sn-curve" />;
         case 'failure-prediction': return <FatigueAnalysisModule initialTab="weibull" />;
+        case 'mep-studio': return <MepStudioModule />;
         case 'sound-meter': return <SoundMeterModule />;
         case 'clinometer': return <ClinometerModule />;
         case 'gps-surveyor': return <GPSSurveyorModule />;

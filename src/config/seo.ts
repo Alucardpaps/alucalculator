@@ -245,6 +245,12 @@ export const SEO_REGISTRY: SeoRegistryMap = {
       canonicalSlug: '/thermal/',
       category: 'science'
     },
+    'mep-studio': {
+      title: 'MEP Studio — Building Services Design & Coordination',
+      description: 'Design ventilation (EN 16798-1), heating loads (EN 12831-1), water and drainage (DIN 1988-300, EN 12056-2), cables (IEC 60364-5-52) and sprinklers (EN 12845) with a deterministic clash and code checker.',
+      canonicalSlug: '/mep-studio/',
+      category: 'civil'
+    },
     'cutting-optimizer': {
       title: '1D Linear Cut Stock Optimizer',
       description: 'Minimize scrap material and cutting waste with linear 1D cut stock optimization. Solves stock bar cuts, blade kerf offsets, and remnant reuse.',

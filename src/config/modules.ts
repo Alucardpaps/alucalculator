@@ -8,7 +8,7 @@ import {
     Bot, Scan, DollarSign, Droplet, BarChart3, Box, Factory, PenTool, Variable,
     Terminal, Sparkles, Thermometer, Activity,
     Rocket, FlaskConical, Dna, Code, Plane, Anchor, Cpu, ShieldCheck,
-    Volume2, Compass, Workflow
+    Volume2, Compass, Workflow, Building2
 } from 'lucide-react';
 
 export type ModuleType =
@@ -43,6 +43,7 @@ export type ModuleType =
     | 'engineering-selection'
     | 'manufacturing-readiness'
     | 'failure-prediction'
+    | 'mep-studio'
     | 'fatigue-analysis'
     | 'fluid-dynamics'
     | 'bolt-torque'
@@ -332,6 +333,13 @@ export const BASE_REGISTRY = {
         category: 'other',
         iconName: 'Settings',
         defaultSize: { width: 1000, height: 750 }
+    },
+    'mep-studio': {
+        type: 'mep-studio',
+        title: 'MEP Studio',
+        category: 'civil',
+        iconName: 'Building2',
+        defaultSize: { width: 1280, height: 860 }
     },
     'failure-prediction': {
         type: 'failure-prediction',
@@ -795,6 +803,7 @@ export const getModuleIcon = (name: string) => {
         case 'Sparkles': return Sparkles;
         case 'Thermometer': return Thermometer;
         case 'Activity': return Activity;
+        case 'Building2': return Building2;
         case 'Rocket': return Rocket;
         case 'FlaskConical': return FlaskConical;
         case 'Dna': return Dna;
