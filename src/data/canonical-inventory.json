@@ -977,6 +977,36 @@
     ]
   },
   {
+    "id": "mep-studio",
+    "route": "/mep-studio",
+    "titleEn": "MEP Studio — Building Services Design & Coordination",
+    "titleTr": "MEP Studio — Bina Tesisat Tasarımı & Koordinasyon",
+    "pillar": "fluids_thermal_power",
+    "badge": "MEP",
+    "iconName": "Building2",
+    "engineType": "deterministic_solver",
+    "standards": [
+      "EN 16798-1",
+      "EN 12831-1",
+      "DIN 1988-300",
+      "EN 12056-2",
+      "IEC 60364-5-52",
+      "EN 12845"
+    ],
+    "keywords": [
+      "mep",
+      "hvac",
+      "tesisat",
+      "havalandirma",
+      "sprinkler",
+      "sihhi tesisat",
+      "elektrik",
+      "building services",
+      "kanal",
+      "duct"
+    ]
+  },
+  {
     "id": "heat-sink",
     "route": "/heat-sink",
     "titleEn": "Extruded Aluminum Heat Sink (Thermal Resistance)",

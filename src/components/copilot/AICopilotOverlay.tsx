@@ -575,6 +575,7 @@ export const AICopilotOverlay: React.FC<AICopilotOverlayProps> = ({ embedded = f
           ['/3d ', '🧊', language === 'tr' ? '3D model' : '3D model'],
           ['/2d ', '📐', language === 'tr' ? '2D çizim' : '2D drawing'],
           ['/flow ', '🔀', language === 'tr' ? 'Flow akışı' : 'Flow graph'],
+          ['/mep ', '🏢', language === 'tr' ? 'Bina tesisatı' : 'Building MEP'],
         ] as const).map(([cmd, icon, label]) => (
           <button
             key={cmd}

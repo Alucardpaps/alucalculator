@@ -16,6 +16,7 @@ import grossNetFloorAreaManifest from '@/modules/civil/GrossNetFloorArea/manifes
 import farTaksKaksManifest from '@/modules/civil/FarTaksKaks/manifest.json';
 import stairGeometryManifest from '@/modules/civil/StairGeometry/manifest.json';
 import accessibleRampManifest from '@/modules/civil/AccessibleRamp/manifest.json';
+import mepManifest from '@/modules/civil/MepStudio/manifest.json';
 
 // Manifests (G3-B Structural & Geotechnical)
 import loadCombinationsManifest from '@/modules/civil/LoadCombinations/manifest.json';
@@ -53,6 +54,7 @@ import FoundationBearingCapacityModule from '@/modules/civil/FoundationBearingCa
 import TwoWaySlabModule from '@/modules/civil/TwoWaySlab';
 import PunchingShearModule from '@/modules/civil/PunchingShear';
 import BishopSlopeStabilityModule from '@/modules/civil/BishopSlopeStability';
+import MepStudioModule from '@/modules/civil/MepStudio';
 
 export function UDA_Bootstrapper() {
     useEffect(() => {
@@ -71,6 +73,7 @@ export function UDA_Bootstrapper() {
         ModuleRegistry.register(farTaksKaksManifest as any, FarTaksKaksModule);
         ModuleRegistry.register(stairGeometryManifest as any, StairGeometryModule);
         ModuleRegistry.register(accessibleRampManifest as any, AccessibleRampModule);
+        ModuleRegistry.register(mepManifest as any, MepStudioModule);
 
         // Register G3-B Structural & Geotechnical Modules
         ModuleRegistry.register(loadCombinationsManifest as any, LoadCombinationsModule);

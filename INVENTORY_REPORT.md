@@ -1,8 +1,8 @@
 # AluCalc OS — Faz 0 Envanter & Tek Kaynak Doğruluk Raporu
 
-> **Tarih**: 2026-12-06  
+> **Tarih**: 2026-12-12  
 > **Tek Doğruluk Kaynağı**: `src/data/canonicalInventory.ts`  
-> **Denetlenen Toplam Gerçek Mühendislik Aracı**: **65**  
+> **Denetlenen Toplam Gerçek Mühendislik Aracı**: **66**  
 > **Ayrık Alt Modüller**: 34 Saha Sensör Aracı (`/field`) + 15 Akademi Ünitesi (`/academy`)  
 
 ## 1. Sayı Tutarsızlığının Çözümü (The Canonical Resolution)
@@ -15,8 +15,8 @@ AluCalc OS üzerinde daha önce görülen 36 / 44 / 48 / 90+ çelişkisinin tam 
 4. **Pazarlama Metinleri ("90+ / 94+ Solvers")**: Gerçekte platformda bulunan 70+ TS çözücüsü, CAD atölyeleri, simülasyonlar ve şemalar kabaca "90+" olarak yuvarlanmıştı.
 
 ### Alınan Kesin Karar:
-- **Tek Sayı**: **`65`**. Platformda çalışan, rotası, motoru veya şeması olan benzersiz mühendislik araç sayısı tam olarak **65**'dir.
-- Tüm hardcoded stringler (`48 Modules`, `Over 48 modules`, `90+ Solvers`, `WORKSPACE 36`) yerine `CANONICAL_TOOL_COUNT` (65) sabiti bağlanacaktır.
+- **Tek Sayı**: **`66`**. Platformda çalışan, rotası, motoru veya şeması olan benzersiz mühendislik araç sayısı tam olarak **66**'dir.
+- Tüm hardcoded stringler (`48 Modules`, `Over 48 modules`, `90+ Solvers`, `WORKSPACE 36`) yerine `CANONICAL_TOOL_COUNT` (66) sabiti bağlanacaktır.
 
 ## 2. 6 Sütunlu Birleşik Bilgi Mimarisi
 
@@ -25,11 +25,11 @@ AluCalc OS üzerinde daha önce görülen 36 / 44 / 48 / 90+ çelişkisinin tam 
 | 1 | **CAD & Design Studios** (`cad_design`) | **9** | Parametric Part Configurator (3D CAD), 2D AluCAD Drafting & Constraints, AI Architectural & Site Planner, Engineering Diagram Studio (AI)... |
 | 2 | **Mechanical Solvers (ISO/DIN/VDI)** (`mechanical`) | **18** | Bolt Preload & Torque (VDI 2230), Parallel Keyway Stress (DIN 6885), Interference / Press Fit (DIN 7190), O-Ring Gland & Squeeze (ISO 3601)... |
 | 3 | **Materials, Structural & Manufacturing** (`materials_mfg`) | **14** | Beam Deflection & Bending Moments, Column Buckling (Euler & Johnson), Reinforced Concrete (RC) Sizing, ISO Fits & Tolerances (ISO 286)... |
-| 4 | **Fluids, Thermal & Electrical Power** (`fluids_thermal_power`) | **14** | Extruded Aluminum Heat Sink (Thermal Resistance), Linear & Volumetric Thermal Expansion, Centrifugal Pump Performance & NPSH, Pipe Flow & Darcy-Weisbach Pressure Drop... |
+| 4 | **Fluids, Thermal & Electrical Power** (`fluids_thermal_power`) | **15** | MEP Studio — Building Services Design & Coordination, Extruded Aluminum Heat Sink (Thermal Resistance), Linear & Volumetric Thermal Expansion, Centrifugal Pump Performance & NPSH... |
 | 5 | **Engineering Science & Theory** (`science_theory`) | **7** | Scientific CAS & Unit Calculator, Hardness & Engineering Unit Converter, Quick Formulas (Physics & Chemistry Reference), Computational Physics & Classical Mechanics... |
 | 6 | **Platform, Field & Academy** (`platform_academy`) | **3** | Engineering Academy & Interactive Curriculum, Field Engineering Mobile Sensor Suite, Mobile Workstation (PWA & Offline Mode)... |
 
-## 3. Tam Mühendislik Envanteri (65 Araç)
+## 3. Tam Mühendislik Envanteri (66 Araç)
 
 | # | Başlık (EN) | Başlık (TR) | Rota | Sütun | Motor Tipi | Standart / Referans |
 |---|---|---|---|---|---|---|
@@ -74,30 +74,31 @@ AluCalc OS üzerinde daha önce görülen 36 / 44 / 48 / 90+ çelişkisinin tam 
 | 39 | **Manufacturing Process Planner** | İmalat Süreç Planlama Kılavuzu | `/manufacturing` | materials_mfg | `deterministic_solver` | Production Routing Best Practices |
 | 40 | **Truss Member 2D Matrix Analysis** | Kafes Kiriş Matris Analizi | `/truss-analysis` | materials_mfg | `deterministic_solver` | Method of Joints & Sections, Stiffness Method |
 | 41 | **Bending Moment & Shear Force Diagrams (SFD/BMD)** | Eğilme Momenti & Kesme Kuvveti Diyagramı | `/bending-moment` | materials_mfg | `deterministic_solver` | Singularity Functions, M/EI Curvature |
-| 42 | **Extruded Aluminum Heat Sink (Thermal Resistance)** | Alüminyum Soğutucu Profil (Termal Direnç) | `/heat-sink` | fluids_thermal_power | `deterministic_solver` | Natural & Forced Convection Rth Formulas |
-| 43 | **Linear & Volumetric Thermal Expansion** | Lineer & Hacimsel Isıl Genleşme Hesabı | `/thermal-expansion` | fluids_thermal_power | `deterministic_solver` | ASTM E228 Coefficient of Thermal Expansion (CTE) |
-| 44 | **Centrifugal Pump Performance & NPSH** | Santrifüj Pompa & NPSH Hesabı | `/pumps` | fluids_thermal_power | `deterministic_solver` | ISO 9906 Rotodynamic Pumps, HI 1.3 |
-| 45 | **Pipe Flow & Darcy-Weisbach Pressure Drop** | Boru Akışı & Basınç Düşümü Hesabı | `/fluid-dynamics` | fluids_thermal_power | `deterministic_solver` | Darcy-Weisbach Equation, Colebrook-White Formula |
-| 46 | **Thin & Thick-Walled Pressure Vessel** | İnce & Kalın Çeperli Basınçlı Kap | `/pressure-vessel` | fluids_thermal_power | `deterministic_solver` | ASME Boiler & Pressure Vessel Code Sec VIII Div 1 |
-| 47 | **HVAC Heating & Cooling Thermal Load** | HVAC Isıtma & Soğutma Yükü Hesabı | `/hvac-load` | fluids_thermal_power | `deterministic_solver` | EN 12831 heat loss (U·A·ΔT + ventilation), Simplified steady-state cooling estimate (not ASHRAE RTS/CLTD) |
-| 48 | **Gearbox Thermal Capacity & Lubrication** | Redüktör Termal Güç & Yağlama Hesabı | `/reducer-lubrication` | fluids_thermal_power | `deterministic_solver` | ISO/TR 14179 Gearbox Thermal Capacity |
-| 49 | **Atmospheric Flight Dynamics (ISA Model)** | Atmosferik Uçuş Dinamiği (ISA Modeli) | `/aerospace-dynamics` | fluids_thermal_power | `deterministic_solver` | International Standard Atmosphere (ICAO Doc 7488) |
-| 50 | **Three-Phase AC Power & Power Factor (IEEE 141)** | 3 Faz Güç & Güç Faktörü Hesabı (IEEE 141) | `/three-phase-power` | fluids_thermal_power | `deterministic_solver` | IEEE 141 (Red Book), IEC 60364 |
-| 51 | **Ohm's Law & DC/AC Electrical Circuit Solver** | Ohm Kanunu & DC/AC Devre Çözücü | `/ohms-law` | fluids_thermal_power | `deterministic_solver` | IEC 60050, Ohm's Law & Joule Heating |
-| 52 | **Cable Sizing & Voltage Drop (IEC 60287)** | Kablo Kesiti & Gerilim Düşümü (IEC 60287) | `/voltage-drop` | fluids_thermal_power | `deterministic_solver` | IEC 60287, IEC 60364-5-52, NEC Chapter 9 |
-| 53 | **Transformer Winding & Core Sizing (IEEE C57)** | Transformatör Sargı & Nüve Boyutlandırma | `/transformer-calculation` | fluids_thermal_power | `deterministic_solver` | IEEE C57.12, IEC 60076 |
-| 54 | **Active & Passive Analog Filter Design** | Aktif & Pasif Analog Filtre Tasarımı | `/filter-design` | fluids_thermal_power | `deterministic_solver` | First-order passive RC filter (fc = 1/2πRC) |
-| 55 | **Aerodynamic Lift & Drag Coefficients** | Aerodinamik Taşıma & Sürükleme Katsayısı | `/lift-coefficient` | fluids_thermal_power | `deterministic_solver` | Thin Airfoil Theory, Kutta-Joukowski Theorem |
-| 56 | **Scientific CAS & Unit Calculator** | Bilimsel CAS & Birimli Hesap Makinesi | `/calculator` | science_theory | `deterministic_solver` | IEEE 754 64-bit Floating Point Precision |
-| 57 | **Hardness & Engineering Unit Converter** | Sertlik & Mühendislik Birim Dönüştürücü | `/unit-converter` | science_theory | `deterministic_solver` | ASTM E140 Hardness Conversion, BIPM SI Units Guide |
-| 58 | **Quick Formulas (Physics & Chemistry Reference)** | Hızlı Formüller (Fizik & Kimya Referansı) | `/quick-formulas` | science_theory | `deterministic_solver` | Closed-form textbook relations (no design standard) |
-| 59 | **Computational Physics & Classical Mechanics** | Hesaplamalı Fizik & Klasik Mekanik Çözücü | `/physics-solver` | science_theory | `deterministic_solver` | Newtonian & Lagrangian Mechanics |
-| 60 | **High-Cycle Fatigue & Goodman / Gerber Life** | Yorulma Ömrü (Goodman / Gerber Kriteri) | `/fatigue-analysis` | science_theory | `deterministic_solver` | ASTM E466, Goodman, Soderberg, Gerber Criteria |
-| 61 | **Interactive Periodic Table of Elements** | Etkileşimli Periyodik Element Tablosu | `/periodic-table` | science_theory | `deterministic_solver` | IUPAC Standard Atomic Weights |
-| 62 | **Boolean Algebra & Digital Logic Gate Simulator** | Boole Cebiri & Dijital Mantık Kapıları | `/digital-logic` | science_theory | `deterministic_solver` | IEEE 91/91a Binary Logic Symbols |
-| 63 | **Engineering Academy & Interactive Curriculum** | Mühendislik Akademisi & İnteraktif Müfredat | `/academy` | platform_academy | `academy_curriculum` | 15 Interactive Mechanical & CAD Engineering Units |
-| 64 | **Field Engineering Mobile Sensor Suite** | Saha Mühendisliği Mobil Sensör Kiti | `/field` | platform_academy | `sensor_suite_34` | 34 Live Hardware Sensors & Inspection Tools |
-| 65 | **Mobile Workstation (PWA & Offline Mode)** | Mobil İş İstasyonu (PWA & Çevrimdışı Mod) | `/mobile` | platform_academy | `pwa_workstation` | W3C Progressive Web App (PWA), ServiceWorker Cache |
+| 42 | **MEP Studio — Building Services Design & Coordination** | MEP Studio — Bina Tesisat Tasarımı & Koordinasyon | `/mep-studio` | fluids_thermal_power | `deterministic_solver` | EN 16798-1, EN 12831-1, DIN 1988-300, EN 12056-2, IEC 60364-5-52, EN 12845 |
+| 43 | **Extruded Aluminum Heat Sink (Thermal Resistance)** | Alüminyum Soğutucu Profil (Termal Direnç) | `/heat-sink` | fluids_thermal_power | `deterministic_solver` | Natural & Forced Convection Rth Formulas |
+| 44 | **Linear & Volumetric Thermal Expansion** | Lineer & Hacimsel Isıl Genleşme Hesabı | `/thermal-expansion` | fluids_thermal_power | `deterministic_solver` | ASTM E228 Coefficient of Thermal Expansion (CTE) |
+| 45 | **Centrifugal Pump Performance & NPSH** | Santrifüj Pompa & NPSH Hesabı | `/pumps` | fluids_thermal_power | `deterministic_solver` | ISO 9906 Rotodynamic Pumps, HI 1.3 |
+| 46 | **Pipe Flow & Darcy-Weisbach Pressure Drop** | Boru Akışı & Basınç Düşümü Hesabı | `/fluid-dynamics` | fluids_thermal_power | `deterministic_solver` | Darcy-Weisbach Equation, Colebrook-White Formula |
+| 47 | **Thin & Thick-Walled Pressure Vessel** | İnce & Kalın Çeperli Basınçlı Kap | `/pressure-vessel` | fluids_thermal_power | `deterministic_solver` | ASME Boiler & Pressure Vessel Code Sec VIII Div 1 |
+| 48 | **HVAC Heating & Cooling Thermal Load** | HVAC Isıtma & Soğutma Yükü Hesabı | `/hvac-load` | fluids_thermal_power | `deterministic_solver` | EN 12831 heat loss (U·A·ΔT + ventilation), Simplified steady-state cooling estimate (not ASHRAE RTS/CLTD) |
+| 49 | **Gearbox Thermal Capacity & Lubrication** | Redüktör Termal Güç & Yağlama Hesabı | `/reducer-lubrication` | fluids_thermal_power | `deterministic_solver` | ISO/TR 14179 Gearbox Thermal Capacity |
+| 50 | **Atmospheric Flight Dynamics (ISA Model)** | Atmosferik Uçuş Dinamiği (ISA Modeli) | `/aerospace-dynamics` | fluids_thermal_power | `deterministic_solver` | International Standard Atmosphere (ICAO Doc 7488) |
+| 51 | **Three-Phase AC Power & Power Factor (IEEE 141)** | 3 Faz Güç & Güç Faktörü Hesabı (IEEE 141) | `/three-phase-power` | fluids_thermal_power | `deterministic_solver` | IEEE 141 (Red Book), IEC 60364 |
+| 52 | **Ohm's Law & DC/AC Electrical Circuit Solver** | Ohm Kanunu & DC/AC Devre Çözücü | `/ohms-law` | fluids_thermal_power | `deterministic_solver` | IEC 60050, Ohm's Law & Joule Heating |
+| 53 | **Cable Sizing & Voltage Drop (IEC 60287)** | Kablo Kesiti & Gerilim Düşümü (IEC 60287) | `/voltage-drop` | fluids_thermal_power | `deterministic_solver` | IEC 60287, IEC 60364-5-52, NEC Chapter 9 |
+| 54 | **Transformer Winding & Core Sizing (IEEE C57)** | Transformatör Sargı & Nüve Boyutlandırma | `/transformer-calculation` | fluids_thermal_power | `deterministic_solver` | IEEE C57.12, IEC 60076 |
+| 55 | **Active & Passive Analog Filter Design** | Aktif & Pasif Analog Filtre Tasarımı | `/filter-design` | fluids_thermal_power | `deterministic_solver` | First-order passive RC filter (fc = 1/2πRC) |
+| 56 | **Aerodynamic Lift & Drag Coefficients** | Aerodinamik Taşıma & Sürükleme Katsayısı | `/lift-coefficient` | fluids_thermal_power | `deterministic_solver` | Thin Airfoil Theory, Kutta-Joukowski Theorem |
+| 57 | **Scientific CAS & Unit Calculator** | Bilimsel CAS & Birimli Hesap Makinesi | `/calculator` | science_theory | `deterministic_solver` | IEEE 754 64-bit Floating Point Precision |
+| 58 | **Hardness & Engineering Unit Converter** | Sertlik & Mühendislik Birim Dönüştürücü | `/unit-converter` | science_theory | `deterministic_solver` | ASTM E140 Hardness Conversion, BIPM SI Units Guide |
+| 59 | **Quick Formulas (Physics & Chemistry Reference)** | Hızlı Formüller (Fizik & Kimya Referansı) | `/quick-formulas` | science_theory | `deterministic_solver` | Closed-form textbook relations (no design standard) |
+| 60 | **Computational Physics & Classical Mechanics** | Hesaplamalı Fizik & Klasik Mekanik Çözücü | `/physics-solver` | science_theory | `deterministic_solver` | Newtonian & Lagrangian Mechanics |
+| 61 | **High-Cycle Fatigue & Goodman / Gerber Life** | Yorulma Ömrü (Goodman / Gerber Kriteri) | `/fatigue-analysis` | science_theory | `deterministic_solver` | ASTM E466, Goodman, Soderberg, Gerber Criteria |
+| 62 | **Interactive Periodic Table of Elements** | Etkileşimli Periyodik Element Tablosu | `/periodic-table` | science_theory | `deterministic_solver` | IUPAC Standard Atomic Weights |
+| 63 | **Boolean Algebra & Digital Logic Gate Simulator** | Boole Cebiri & Dijital Mantık Kapıları | `/digital-logic` | science_theory | `deterministic_solver` | IEEE 91/91a Binary Logic Symbols |
+| 64 | **Engineering Academy & Interactive Curriculum** | Mühendislik Akademisi & İnteraktif Müfredat | `/academy` | platform_academy | `academy_curriculum` | 15 Interactive Mechanical & CAD Engineering Units |
+| 65 | **Field Engineering Mobile Sensor Suite** | Saha Mühendisliği Mobil Sensör Kiti | `/field` | platform_academy | `sensor_suite_34` | 34 Live Hardware Sensors & Inspection Tools |
+| 66 | **Mobile Workstation (PWA & Offline Mode)** | Mobil İş İstasyonu (PWA & Çevrimdışı Mod) | `/mobile` | platform_academy | `pwa_workstation` | W3C Progressive Web App (PWA), ServiceWorker Cache |
 
 ## 4. Kanonik Alias & Yönlendirme Eşleşmeleri (85 Alias)
 

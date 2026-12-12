@@ -40,6 +40,7 @@ ID,Route,TitleEn,TitleTr,Pillar,EngineType,Badge,Standards
 "manufacturing","/manufacturing","Manufacturing Process Planner","İmalat Süreç Planlama Kılavuzu","materials_mfg","deterministic_solver","","Production Routing Best Practices"
 "truss-analysis","/truss-analysis","Truss Member 2D Matrix Analysis","Kafes Kiriş Matris Analizi","materials_mfg","deterministic_solver","","Method of Joints & Sections; Stiffness Method"
 "bending-moment","/bending-moment","Bending Moment & Shear Force Diagrams (SFD/BMD)","Eğilme Momenti & Kesme Kuvveti Diyagramı","materials_mfg","deterministic_solver","","Singularity Functions; M/EI Curvature"
+"mep-studio","/mep-studio","MEP Studio — Building Services Design & Coordination","MEP Studio — Bina Tesisat Tasarımı & Koordinasyon","fluids_thermal_power","deterministic_solver","MEP","EN 16798-1; EN 12831-1; DIN 1988-300; EN 12056-2; IEC 60364-5-52; EN 12845"
 "heat-sink","/heat-sink","Extruded Aluminum Heat Sink (Thermal Resistance)","Alüminyum Soğutucu Profil (Termal Direnç)","fluids_thermal_power","deterministic_solver","THERMAL","Natural & Forced Convection Rth Formulas"
 "thermal-expansion","/thermal-expansion","Linear & Volumetric Thermal Expansion","Lineer & Hacimsel Isıl Genleşme Hesabı","fluids_thermal_power","deterministic_solver","","ASTM E228 Coefficient of Thermal Expansion (CTE)"
 "pumps","/pumps","Centrifugal Pump Performance & NPSH","Santrifüj Pompa & NPSH Hesabı","fluids_thermal_power","deterministic_solver","","ISO 9906 Rotodynamic Pumps; HI 1.3"

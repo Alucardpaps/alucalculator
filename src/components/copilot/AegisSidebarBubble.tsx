@@ -562,6 +562,7 @@ export function AegisSidebarBubble({ collapsed = false }: AegisSidebarBubbleProp
                   ['/3d ', '🧊 3D'],
                   ['/2d ', '📐 2D'],
                   ['/flow ', '🔀 Flow'],
+                  ['/mep ', '🏢 MEP'],
                 ] as const).map(([cmd, label]) => (
                   <button
                     key={cmd}

@@ -293,8 +293,8 @@ export const useAegisStore = create<AegisState>((set, get) => ({
           text:
             (hasLocal && intent ? localReply(intent, isTr) + '\n\n' : '') +
             (isTr
-              ? '💡 Serbest sohbet için bir yapay zekâ hesabı bağla (en kolayı ücretsiz **Puter** girişi). Çizim/model üretimi ("/3d …", "/2d …", "/flow …") bağlantısız da çalışır.'
-              : '💡 Connect an AI account for free-form chat (easiest: free **Puter** sign-in). Generation ("/3d …", "/2d …", "/flow …") works offline too.'),
+              ? '💡 Serbest sohbet için bir yapay zekâ hesabı bağla (en kolayı ücretsiz **Puter** girişi). Çizim/model üretimi ("/3d …", "/2d …", "/flow …", "/mep …") bağlantısız da çalışır.'
+              : '💡 Connect an AI account for free-form chat (easiest: free **Puter** sign-in). Generation ("/3d …", "/2d …", "/flow …", "/mep …") works offline too.'),
           intent: hasLocal && intent?.actionUrl ? intent : ({ actionUrl: '/ai-connect/', actionLabel: isTr ? 'AI bağlantısını aç' : 'Open AI connection', assumptionsMade: [] } as unknown as CopilotIntent),
         });
       } else {
