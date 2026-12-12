@@ -33,6 +33,16 @@ import type { MateFeature, MateKind } from './assembly/mateTypes';
 import { applyPushPull } from './directModelingEngine';
 import { WeldmentsLayer } from './weldments/WeldmentsLayer';
 import { useViewportLook } from './rendering/viewportTheme';
+import {
+  applyBrushDab,
+  bakeSculptMesh,
+  commitSculpt,
+  getSculptGeometry,
+  isSculptBaked,
+  pushSculptUndo,
+  refreshNormals,
+  subdividePartForSculpt,
+} from './sculpt/sculptSession';
 
 /**
  * Headless camera dispatcher inside R3F Canvas to manipulate OrbitControls and perspective camera
@@ -359,7 +369,9 @@ function SolidMesh({
   const sculptStrength = useDesignStore((s) => s.sculptStrength);
   const sculptDirection = useDesignStore((s) => s.sculptDirection);
   const sculptSymmetry = useDesignStore((s) => s.sculptSymmetry);
+  const sculptSymmetryAxis = useDesignStore((s) => s.sculptSymmetryAxis);
   const sculptVersion = useDesignStore((s) => s.sculptVersion);
+  const controls = useThree((s) => s.controls) as unknown as { enabled: boolean } | null;
   const isolatedPartId = useDesignStore((s) => s.isolatedPartId);
   const ghostIsolated = useDesignStore((s) => s.ghostIsolated);
   const addMeasurement = useDesignStore((s) => s.addMeasurement);
@@ -403,7 +415,15 @@ function SolidMesh({
 
   // Generate base geometry (with dense subdivision if sculpt mode is active and boolean CSG cuts)
   const geom = useMemo(() => {
+    // A sculpted part renders its baked, stroke-edited mesh (holes/cuts are already in it).
+    if (isSculptBaked(part)) {
+      const baked = getSculptGeometry(part.id);
+      if (baked) return baked;
+    }
     return createCustomGeometry(part, isSculptMode, effectiveHoles, effectiveCuts);
+    // sculptVersion re-reads the baked mesh after subdivide / reset; `part` itself is left out on
+    // purpose so moving a part does not rebuild its CSG geometry.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [part.id, part.kind, part.params, part.outer, part.solidOp, isSculptMode, sculptVersion, part.customGeometry, effectiveHoles, effectiveCuts]);
 
   // ─── CONTINUOUS ENGINEERING: LIVE FEA STRESS HEATMAP & CAM TOOLPATH ───
@@ -523,78 +543,94 @@ function SolidMesh({
     return c;
   }, [geom]);
 
-  // ─── BLENDER REAL-TIME VERTEX DEFORMATION ENGINE ───
-  const applySculptAtPoint = useCallback((worldHitPoint: THREE.Vector3, worldNormal: THREE.Vector3) => {
+  // ─── SCULPT STROKES (welded, baked mesh — see sculpt/sculptSession.ts) ───
+  // Strokes edit the baked BufferGeometry in place; the store is only touched
+  // when the stroke ends (commitSculpt), so nothing rebuilds mid-stroke.
+  const strokeGeomRef = useRef<THREE.BufferGeometry | null>(null);
+  const hoverRef = useRef(false);
+  const cameraLockedRef = useRef(false);
+  const lastLocalHitRef = useRef<THREE.Vector3 | null>(null);
+  const lastNormalRefreshRef = useRef(0);
+
+  const brushRadiusLocal = useCallback(() => {
     const mesh = meshRef.current;
-    if (!mesh || !mesh.geometry) return;
+    const worldR = (sculptRadius || 30) / 10;
+    if (!mesh) return worldR;
+    const s = new THREE.Vector3();
+    mesh.getWorldScale(s);
+    return worldR / Math.max(1e-6, (Math.abs(s.x) + Math.abs(s.y) + Math.abs(s.z)) / 3);
+  }, [sculptRadius]);
 
-    const geometry = mesh.geometry;
-    const posAttr = geometry.attributes.position;
-    if (!posAttr) return;
-
+  const applySculptAtPoint = useCallback((worldHitPoint: THREE.Vector3, localFaceNormal: THREE.Vector3) => {
+    const mesh = meshRef.current;
+    const g = strokeGeomRef.current;
+    if (!mesh || !g) return;
     const localHit = mesh.worldToLocal(worldHitPoint.clone());
-    const localNormal = worldNormal.clone().transformDirection(new THREE.Matrix4().copy(mesh.matrixWorld).invert()).normalize();
+    // Raycaster face normals are already in object space.
+    const localNormal = localFaceNormal.clone().normalize();
+    const last = lastLocalHitRef.current;
+    const grabDelta = last ? localHit.clone().sub(last) : new THREE.Vector3();
+    lastLocalHitRef.current = localHit;
+    const moved = applyBrushDab(g, localHit, localNormal, {
+      brush: sculptBrush,
+      radius: brushRadiusLocal(),
+      strength: sculptStrength || 0.5,
+      direction: sculptDirection,
+      symmetry: sculptSymmetry,
+      symmetryAxis: sculptSymmetryAxis || 'x',
+    }, grabDelta);
+    const now = performance.now();
+    if (moved && now - lastNormalRefreshRef.current > 40) {
+      lastNormalRefreshRef.current = now;
+      refreshNormals(g);
+      g.computeBoundingSphere();
+    }
+  }, [sculptBrush, sculptStrength, sculptDirection, sculptSymmetry, sculptSymmetryAxis, brushRadiusLocal]);
 
-    const brushR = (sculptRadius || 30) / 10;
-    const strength = (sculptStrength || 0.5) * 0.4;
-    const isAdd = sculptDirection === 'add';
-    const dirFactor = isAdd ? 1 : -1;
+  const beginSculptStroke = useCallback((worldHitPoint: THREE.Vector3, localFaceNormal: THREE.Vector3) => {
+    const mesh = meshRef.current;
+    if (!mesh || !geom) return;
+    let g = isSculptBaked(part) ? getSculptGeometry(part.id) : null;
+    if (!g || !g.getIndex()) g = bakeSculptMesh(part, geom, brushRadiusLocal() / 4);
+    pushSculptUndo(part.id);
+    strokeGeomRef.current = g;
+    lastLocalHitRef.current = null;
+    if (controls) { controls.enabled = false; cameraLockedRef.current = true; }
+    if (sculptBrush !== 'grab') applySculptAtPoint(worldHitPoint, localFaceNormal);
+    else lastLocalHitRef.current = mesh.worldToLocal(worldHitPoint.clone());
+  }, [part, geom, controls, sculptBrush, applySculptAtPoint, brushRadiusLocal]);
 
-    const p = new THREE.Vector3();
-    const count = posAttr.count;
-    let modified = false;
+  const endSculptStroke = useCallback(() => {
+    isPointerDownRef.current = false;
+    // Stay locked while the brush still hovers the part, so the next stroke does not orbit.
+    if (controls && !hoverRef.current && cameraLockedRef.current) {
+      controls.enabled = true;
+      cameraLockedRef.current = false;
+    }
+    if (!strokeGeomRef.current) return;
+    strokeGeomRef.current = null;
+    lastLocalHitRef.current = null;
+    commitSculpt(part.id); // also bumps sculptVersion for the inspector
+  }, [controls, part.id]);
 
-    // Helper for vertex deformation at a specific hit center
-    const deformCenter = (targetLocalHit: THREE.Vector3, targetLocalNorm: THREE.Vector3) => {
-      for (let i = 0; i < count; i++) {
-        p.fromBufferAttribute(posAttr, i);
-        const dist = p.distanceTo(targetLocalHit);
-
-        if (dist < brushR) {
-          // Smooth cosine bell falloff
-          const factor = Math.pow(Math.cos((dist / brushR) * (Math.PI / 2)), 2);
-          const delta = strength * factor;
-
-          if (sculptBrush === 'clay' || sculptBrush === 'draw') {
-            p.addScaledVector(targetLocalNorm, delta * dirFactor);
-          } else if (sculptBrush === 'inflate') {
-            const outDir = p.clone().sub(targetLocalHit).normalize();
-            if (outDir.lengthSq() < 0.001) outDir.copy(targetLocalNorm);
-            p.addScaledVector(outDir, delta * dirFactor);
-          } else if (sculptBrush === 'smooth') {
-            p.lerp(targetLocalHit, delta * 0.3);
-          } else if (sculptBrush === 'pinch') {
-            p.lerp(targetLocalHit, delta * 0.5 * dirFactor);
-          } else if (sculptBrush === 'flatten') {
-            const diff = p.clone().sub(targetLocalHit);
-            const planeDist = diff.dot(targetLocalNorm);
-            p.addScaledVector(targetLocalNorm, -planeDist * delta * 0.8);
-          } else if (sculptBrush === 'grab') {
-            p.addScaledVector(targetLocalNorm, delta * dirFactor * 1.5);
-          }
-
-          posAttr.setXYZ(i, p.x, p.y, p.z);
-          modified = true;
-        }
-      }
+  // Never leave the camera locked after sculpt mode ends or the part is deselected.
+  useEffect(() => {
+    if ((!isSculptMode || !isSelected) && cameraLockedRef.current && controls) {
+      controls.enabled = true;
+      cameraLockedRef.current = false;
+    }
+    return () => {
+      if (cameraLockedRef.current && controls) { controls.enabled = true; cameraLockedRef.current = false; }
     };
+  }, [isSculptMode, isSelected, controls]);
 
-    // 1. Primary Brush Stroke
-    deformCenter(localHit, localNormal);
-
-    // 2. X-Symmetry Mirror Stroke (Blender-style)
-    if (sculptSymmetry) {
-      const symHit = new THREE.Vector3(-localHit.x, localHit.y, localHit.z);
-      const symNorm = new THREE.Vector3(-localNormal.x, localNormal.y, localNormal.z);
-      deformCenter(symHit, symNorm);
-    }
-
-    if (modified) {
-      posAttr.needsUpdate = true;
-      geometry.computeVertexNormals();
-      if (onSculptStroke) onSculptStroke(geometry);
-    }
-  }, [sculptBrush, sculptRadius, sculptStrength, sculptDirection, sculptSymmetry, onSculptStroke]);
+  // Release outside the mesh (or outside the canvas) still ends the stroke.
+  useEffect(() => {
+    if (!isSculptMode) return;
+    const up = () => { if (strokeGeomRef.current || isPointerDownRef.current) endSculptStroke(); };
+    window.addEventListener('pointerup', up);
+    return () => window.removeEventListener('pointerup', up);
+  }, [isSculptMode, endSculptStroke]);
 
 
   // Solid Section Stencil Capping Plane calculation
@@ -1082,6 +1118,10 @@ function SolidMesh({
               setActiveFace(pickedFace);
             }
             select(part.id);
+          } else if (isSculptMode && !isSelected) {
+            // In sculpt mode a click picks the part to sculpt; strokes need a selection.
+            e.stopPropagation();
+            select(part.id);
           }
         }}
         onDoubleClick={(e) => {
@@ -1092,11 +1132,11 @@ function SolidMesh({
         }}
         onPointerDown={(e) => {
           if (isSketchMode) return;
-          if (isSculptMode && isSelected) {
+          if (isSculptMode && isSelected && e.button === 0) {
             e.stopPropagation();
             isPointerDownRef.current = true;
             if (e.point && e.face?.normal) {
-              applySculptAtPoint(e.point, e.face.normal);
+              beginSculptStroke(e.point, e.face.normal);
             }
           }
         }}
@@ -1119,10 +1159,23 @@ function SolidMesh({
           }
         }}
         onPointerUp={() => {
+          if (strokeGeomRef.current) endSculptStroke();
           isPointerDownRef.current = false;
         }}
+        onPointerEnter={() => {
+          // OrbitControls sees pointerdown before R3F does, so the camera is
+          // locked while the brush hovers the part, not when the stroke starts.
+          hoverRef.current = true;
+          if (isSculptMode && isSelected && controls) { controls.enabled = false; cameraLockedRef.current = true; }
+        }}
         onPointerLeave={() => {
-          isPointerDownRef.current = false;
+          hoverRef.current = false;
+          // Keep a sculpt stroke alive when the brush briefly leaves the surface;
+          // the window pointerup listener ends it.
+          if (!strokeGeomRef.current) {
+            isPointerDownRef.current = false;
+            if (cameraLockedRef.current && controls) { controls.enabled = true; cameraLockedRef.current = false; }
+          }
           if (tool === 'mate') {
             onHoverMateFeature?.(null);
           }
@@ -3707,7 +3760,7 @@ export function DesignViewport() {
   const setSculptDirection = useDesignStore((s) => s.setSculptDirection);
   const sculptSymmetry = useDesignStore((s) => s.sculptSymmetry);
   const setSculptSymmetry = useDesignStore((s) => s.setSculptSymmetry);
-  const subdivideSelectedPartMesh = useDesignStore((s) => s.subdivideSelectedPartMesh);
+  const activeWorkbenchMain = useDesignStore((s) => s.activeWorkbench);
 
   const [dynamicBlockDropdownOpen, setDynamicBlockDropdownOpen] = useState(false);
   const [filletRadiusInput, setFilletRadiusInput] = useState<number>(5);
@@ -6000,8 +6053,9 @@ export function DesignViewport() {
         </div>
       )}
 
-      {/* ─── BLENDER-STYLE SCULPT & ORGANIC SURFACE STUDIO FLOATING HUD ─── */}
-      {isSculptMode && (
+      {/* ─── BLENDER-STYLE SCULPT & ORGANIC SURFACE STUDIO FLOATING HUD ───
+          (the V2 Sculpt workbench shows the fuller SculptWorkbenchPanel instead) */}
+      {isSculptMode && activeWorkbenchMain !== 'sculpt' && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-[var(--radius-m)] border border-fuchsia-500/70 bg-[var(--bg-1)]/98 shadow-[0_12px_45px_rgba(0,0,0,0.92)] font-mono text-xs text-white select-none animate-in fade-in slide-in-from-top-2 duration-150 max-w-[95vw]">
           {/* Header Badge */}
           <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-[var(--radius-s)] bg-fuchsia-500/20 text-fuchsia-300 font-bold text-[10px] border border-fuchsia-500/40">
@@ -6105,7 +6159,10 @@ export function DesignViewport() {
           {selectedPart && (
             <button
               type="button"
-              onClick={() => subdivideSelectedPartMesh()}
+              onClick={() => {
+                // Welded, watertight subdivision on the shared sculpt mesh (keeps strokes).
+                subdividePartForSculpt(selectedPart, () => { const st = useDesignStore.getState(); return createCustomGeometry(selectedPart, true, st.holes, st.cuts); }, Math.max(0.05, sculptRadius / 40));
+              }}
               className="px-2.5 py-0.5 rounded-[var(--radius-s)] bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-black text-[9.5px] shadow transition flex items-center gap-1 cursor-pointer active:scale-95"
               title="Üçgenleri 4'e böler ve mesh çözünürlüğünü katlar (Blender DynTopo/Multiresolution)"
             >
