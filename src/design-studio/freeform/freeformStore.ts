@@ -10,6 +10,7 @@ import {
   mergeVertices, deleteFaces, deleteVertices, dissolveEdges, edgeLoop, edgeRing, parseEdge, edgeKey, clone, topology,
 } from './mesh';
 import { type History, startHistory, push, undo, redo } from './history';
+import { arrayMesh, duplicateFaces, flipFaces, growFaces, growVerts, linkedFaces, linkedVerts, pokeFaces, smoothVerts, solidify, subdivideFaces } from './meshTools';
 import type { Falloff, BrushKind } from './sculpt';
 
 export type SelectMode = 'vertex' | 'edge' | 'face';
@@ -71,6 +72,16 @@ interface FreeformState {
   merge: () => boolean;
   remove: () => boolean;
   dissolve: () => boolean;
+  /** Blender-style tools (meshTools.ts) */
+  duplicate: () => boolean;
+  selectLinked: () => boolean;
+  grow: (dir: 1 | -1) => boolean;
+  flip: () => boolean;
+  smooth: () => boolean;
+  subdivide: () => boolean;
+  poke: () => boolean;
+  solidify: (thickness: number) => boolean;
+  array: (count: number, step: [number, number, number]) => boolean;
   setCrease: (w: number) => void;
   setSubdiv: (n: number) => void;
   toggleMirror: (a: Axis) => void;
@@ -245,6 +256,62 @@ export const useFreeformStore = create<FreeformState>((set, get) => {
       const s = get().sel;
       if (get().mode !== 'edge' || !s.edges.length) return false;
       record({ mesh: dissolveEdges(cur().mesh, s.edges) }, NONE);
+      return true;
+    },
+    duplicate: () => {
+      const s = get().sel;
+      if (get().mode !== 'face' || !s.faces.length) return false;
+      const r = duplicateFaces(cur().mesh, s.faces);
+      record({ mesh: r.mesh }, { ...NONE, faces: r.faces });
+      return true;
+    },
+    selectLinked: () => {
+      const m = cur().mesh, s = get().sel, mode = get().mode;
+      if (mode === 'face') { if (!s.faces.length) return false; set({ sel: { ...NONE, faces: linkedFaces(m, s.faces) } }); return true; }
+      const verts = selectedVerts(m, s, mode);
+      if (!verts.length) return false;
+      set({ mode: 'vertex', sel: { ...NONE, verts: linkedVerts(m, verts) } });
+      return true;
+    },
+    grow: (dir) => {
+      const m = cur().mesh, s = get().sel, mode = get().mode;
+      if (mode === 'face') { if (!s.faces.length) return false; set({ sel: { ...NONE, faces: growFaces(m, s.faces, dir) } }); return true; }
+      const verts = selectedVerts(m, s, mode);
+      if (!verts.length) return false;
+      set({ mode: 'vertex', sel: { ...NONE, verts: growVerts(m, verts, dir) } });
+      return true;
+    },
+    flip: () => {
+      const s = get().sel;
+      record({ mesh: flipFaces(cur().mesh, get().mode === 'face' ? s.faces : undefined) }, s);
+      return true;
+    },
+    smooth: () => {
+      const m = cur().mesh, s = get().sel;
+      const verts = selectedVerts(m, s, get().mode);
+      record({ mesh: smoothVerts(m, verts.length ? verts : null, 0.5, 1) }, s);
+      return true;
+    },
+    subdivide: () => {
+      const s = get().sel;
+      const r = subdivideFaces(cur().mesh, get().mode === 'face' ? s.faces : undefined);
+      record({ mesh: r.mesh }, get().mode === 'face' ? { ...NONE, faces: r.faces } : NONE);
+      return true;
+    },
+    poke: () => {
+      const s = get().sel;
+      if (get().mode !== 'face' || !s.faces.length) return false;
+      record({ mesh: pokeFaces(cur().mesh, s.faces) }, NONE);
+      return true;
+    },
+    solidify: (thickness) => {
+      if (!(thickness > 0)) return false;
+      record({ mesh: solidify(cur().mesh, thickness) }, NONE);
+      return true;
+    },
+    array: (count, step) => {
+      if (count < 2) return false;
+      record({ mesh: arrayMesh(cur().mesh, count, step) }, NONE);
       return true;
     },
     setCrease: (w) => {

@@ -2807,6 +2807,11 @@ export const useDesignStore = create<DesignState>()(
       holes: [],
       editingPartId: null,
       editingSubAssemblyId: null,
+      // welds and mates belong to the parts: they go with them
+      weldBeads: [],
+      mates: [],
+      selectedWeldId: null,
+      selectedMateId: null,
     });
   },
   setGridSnap: (n) => set({ gridSnap: n }),
@@ -4707,6 +4712,27 @@ export const useDesignStore = create<DesignState>()(
   },
 }
 ));
+
+// A new design replacing the whole scene (project load, solver export, AI result) drops the
+// welds and mates of the old parts. Edits that keep any old part leave them alone, so undo of
+// a single delete still finds its welds.
+if (typeof window !== 'undefined') {
+  useDesignStore.subscribe((state, prevState) => {
+    if (state.parts === prevState.parts || prevState.parts.length === 0) return;
+    if (state.weldBeads.length === 0 && state.mates.length === 0) return;
+    const ids = new Set(state.parts.map((p) => p.id));
+    if (prevState.parts.some((p) => ids.has(p.id))) return;
+    const weldBeads = state.weldBeads.filter((w) => ids.has(w.partAId) || ids.has(w.partBId));
+    const mates = state.mates.filter((m) => ids.has(m.partAId) || ids.has(m.partBId));
+    if (weldBeads.length !== state.weldBeads.length || mates.length !== state.mates.length) {
+      useDesignStore.setState({
+        weldBeads,
+        mates,
+        selectedWeldId: weldBeads.some((w) => w.id === state.selectedWeldId) ? state.selectedWeldId : null,
+      });
+    }
+  });
+}
 
 // Wire changes to the high-speed local auto-save & disk sync engine
 if (typeof window !== 'undefined') {

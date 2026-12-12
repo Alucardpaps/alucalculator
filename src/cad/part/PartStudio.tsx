@@ -2590,7 +2590,7 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
     f.operation === 'cut' ? <Scissors size={13} /> : <Box size={13} />
   );
   const tree = (
-    <aside className={regions ? 'flex h-full min-h-0 w-full flex-col text-[12px]' : 'flex w-[250px] xl:w-[270px] shrink-0 flex-col border-r border-[var(--line)] bg-[var(--bg-1)] text-[12px]'}>
+    <aside className={regions ? 'flex h-full min-h-0 w-full flex-col text-[12px]' : 'flex w-[250px] xl:w-[270px] shrink-0 flex-col border-r border-[var(--line)] bg-[var(--bg-1)] text-[12px] max-sm:w-full max-sm:max-h-[36%] max-sm:overflow-y-auto max-sm:border-r-0 max-sm:border-t'}>
       <div className="flex items-center justify-between border-b border-[var(--line)] px-2 py-1.5">
         <input value={doc.name} onChange={(e) => st.setDoc({ ...doc, name: e.target.value }, false)} className="w-full bg-transparent font-semibold text-[var(--ink)] outline-none" />
       </div>
@@ -2707,7 +2707,8 @@ export function PartStudio({ onClose, embedded, onSendBodies, sendLabel }: PartS
 
       )}
 
-      <div className="flex min-h-0 flex-1">
+      {/* phones (standalone page): the view on top at full width, the feature tree below it */}
+      <div className={`flex min-h-0 flex-1 ${regions ? '' : 'max-sm:flex-col-reverse'}`}>
         {regions ? <Region region="left">{tree}</Region> : tree}
         <div className="relative min-w-0 flex-1">
           <PartViewport doc={doc} regen={shownRegen} previewTool={preview?.tool ?? null} isTr={isTr} />

@@ -148,24 +148,25 @@ export function FlowToolbar({
     };
 
     return (
-        <header className="w-full h-13 bg-[var(--bg-1)] border-b border-[var(--line)] px-4 py-2 flex items-center justify-between gap-3 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden shrink-0 select-none z-20 shadow-[0_4px_24px_rgba(0,0,0,0.5)]">
+        <header className="w-full h-13 bg-[var(--bg-1)] border-b border-[var(--line)] px-2 md:px-4 py-2 flex items-center justify-between gap-2 md:gap-3 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden shrink-0 select-none z-20 shadow-[var(--shadow-2)]">
             {/* Left: Brand Identity & Telemetry */}
             <div className="flex shrink-0 items-center gap-3">
                 <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-cyan-400 ">
-                        <Zap size={14} className="fill-cyan-400/30" />
+                    <div className="w-7 h-7 rounded-[var(--radius-s)] bg-[var(--cyan)]/15 border border-[var(--cyan)]/40 flex items-center justify-center text-[var(--cyan)]">
+                        <Zap size={14} />
                     </div>
-                    <div>
+                    {/* phones: the icon is enough, the run button must be on screen */}
+                    <div className="hidden md:block">
                         <div className="flex items-center gap-2">
-                            <span className="text-xs font-black tracking-wider text-slate-100 uppercase">Flow Studio</span>
-                            <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-cyan-950/70 border border-cyan-500/40 text-cyan-300 font-bold">
+                            <span className="text-xs font-black tracking-wider text-[var(--ink)] uppercase">Flow Studio</span>
+                            <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-[var(--bg-2)] border border-[var(--cyan)]/40 text-[var(--cyan)] font-bold">
                                 NX-CORE
                             </span>
                         </div>
-                        <div className="text-[9px] font-mono text-slate-400 flex items-center gap-1.5">
-                            <span className="text-slate-300 font-bold">{nodeCount}</span> {t12(language, 'Nodes', 'Düğüm')}
-                            <span className="text-slate-600">·</span>
-                            <span className="text-slate-300 font-bold">{edgeCount}</span> {t12(language, 'Edges', 'Hat')}
+                        <div className="text-[9px] font-mono text-[var(--alu-dim)] flex items-center gap-1.5">
+                            <span className="text-[var(--alu)] font-bold">{nodeCount}</span> {t12(language, 'Nodes', 'Düğüm')}
+                            <span className="text-[var(--muted)]">·</span>
+                            <span className="text-[var(--alu)] font-bold">{edgeCount}</span> {t12(language, 'Edges', 'Hat')}
                         </div>
                     </div>
                 </div>
@@ -174,13 +175,13 @@ export function FlowToolbar({
                 {lastExecution && (
                     <div className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-[9px] font-mono font-bold ${
                         lastExecution.success
-                            ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-300 '
-                            : 'bg-red-950/30 border-red-500/40 text-red-300 '
+                            ? 'bg-[var(--ok)]/10 border-[var(--ok)]/40 text-[var(--ok)]'
+                            : 'bg-[var(--bad)]/10 border-[var(--bad)]/40 text-[var(--bad)]'
                     }`}>
-                        {lastExecution.success ? <CheckCircle2 size={11} className="text-emerald-400" /> : <AlertTriangle size={11} className="text-red-400" />}
+                        {lastExecution.success ? <CheckCircle2 size={11} /> : <AlertTriangle size={11} />}
                         <span>{lastExecution.success ? 'PASS' : 'FAIL'}</span>
-                        <span className="text-slate-400">({lastExecution.executionTimeMs.toFixed(1)}ms)</span>
-                        {lastExecution.errorCount > 0 && <span className="text-red-400">{lastExecution.errorCount} ERR</span>}
+                        <span className="hidden md:inline text-[var(--alu-dim)]">({lastExecution.executionTimeMs.toFixed(1)}ms)</span>
+                        {lastExecution.errorCount > 0 && <span>{lastExecution.errorCount} ERR</span>}
                     </div>
                 )}
             </div>
@@ -191,12 +192,12 @@ export function FlowToolbar({
                 <button
                     type="button"
                     onClick={run}
-                    className="flex items-center gap-2 px-4 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-black font-extrabold text-xs tracking-wider uppercase active:scale-[0.98] transition-all"
+                    className="flex items-center gap-2 px-3 md:px-4 py-1.5 rounded-[var(--radius-s)] bg-[var(--cyan)] hover:brightness-110 text-[var(--accent-ink)] font-extrabold text-xs tracking-wider uppercase active:scale-[0.98] transition-all"
                     title={t12(language, 'Execute Graph (Ctrl + Enter)', 'Grafiği Çözümle (Ctrl + Enter)')}
                 >
                     <Play size={12} fill="currentColor" />
                     <span>{t12(language, 'Execute', 'Çözümle')}</span>
-                    <span className="text-[9px] font-mono bg-black/20 text-black/80 px-1 py-0.5 rounded font-normal">
+                    <span className="hidden md:inline text-[9px] font-mono bg-[var(--bg-0)]/20 px-1 py-0.5 rounded font-normal">
                         Ctrl+↵
                     </span>
                 </button>

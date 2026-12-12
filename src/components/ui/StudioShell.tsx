@@ -22,7 +22,8 @@ export interface StudioCrumb {
 export function StudioCrumbBar({ crumbs, ariaLabel, right, testId }: { crumbs: StudioCrumb[]; ariaLabel: string; right?: React.ReactNode; testId?: string }) {
   return (
     <div data-testid={testId} className="flex shrink-0 items-center gap-x-4 gap-y-1 px-3 py-1 border-b border-[var(--line)] bg-[var(--bg-1)] font-mono text-[11px] select-none min-h-[40px] overflow-x-auto no-scrollbar">
-      <nav aria-label={ariaLabel} className="flex items-center gap-1 min-w-0 shrink text-[var(--alu-dim)]">
+      {/* phones: the mode buttons need the row; a squeezed crumb trail only showed a stray chevron */}
+      <nav aria-label={ariaLabel} className={`${right ? 'hidden sm:flex' : 'flex'} items-center gap-1 min-w-0 shrink text-[var(--alu-dim)]`}>
         {crumbs.map((c, i) => {
           const last = i === crumbs.length - 1;
           return (
@@ -37,7 +38,7 @@ export function StudioCrumbBar({ crumbs, ariaLabel, right, testId }: { crumbs: S
           );
         })}
       </nav>
-      {right && <div className="flex items-center gap-x-3 ml-auto shrink-0">{right}</div>}
+      {right && <div className="flex items-center gap-x-3 sm:ml-auto shrink-0">{right}</div>}
     </div>
   );
 }

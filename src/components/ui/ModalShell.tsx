@@ -7,7 +7,7 @@
 import type { ReactNode } from 'react';
 
 /** Full-screen backdrop that centres the panel. */
-export const modalScrimClass = 'fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--scrim)]';
+export const modalScrimClass = 'fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-[var(--scrim)]';
 /** Dialog surface. Add size/height utilities (max-w-4xl, h-[90vh] …) at the call site. */
 export const modalPanelClass =
   'flex flex-col overflow-hidden rounded-[var(--radius-l)] border border-[var(--line)] bg-[var(--bg-1)] text-[var(--ink)] shadow-[var(--shadow-2)]';

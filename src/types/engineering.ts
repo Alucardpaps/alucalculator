@@ -157,6 +157,8 @@ export interface CalculationResult {
     warnings: Array<{
         field: string;
         message: string;
+        /** Turkish text of a message with numbers in it (the t12 table cannot key those). */
+        messageTr?: string;
         severity: 'info' | 'warning' | 'critical';
     }>;
 

@@ -52,6 +52,8 @@ import { CAD_LANGUAGES } from './AluCAD';
 import { getCadTranslations } from '@/locales/cadTranslations';
 import { useAegisCadHost } from '@/store/aegisStore';
 
+const AegisRoaming2D = dynamic(() => import('@/components/aegis/AegisRoaming2D').then((m) => m.AegisRoaming2D), { ssr: false });
+
 const CadCanvas = dynamic(() => import('./CadCanvas').then((m) => m.CadCanvas), {
   ssr: false,
   loading: () => (
@@ -406,7 +408,7 @@ export function Mobile2DCad({
       />
 
       {/* ─── Top Industrial Header Strip ─── */}
-      <div className="flex-none flex items-center justify-between px-2 py-1.5 border-b border-[var(--line)] bg-[var(--bg-1)] z-20 shadow-md gap-2 overflow-x-auto no-scrollbar">
+      <div className="flex-none flex items-center justify-between px-1.5 py-1.5 border-b border-[var(--line)] bg-[var(--bg-1)] z-20 shadow-md gap-1 overflow-x-auto no-scrollbar">
         {/* Left: Menu & Category Tabs */}
         <div className="flex items-center gap-1 shrink-0">
           <button
@@ -425,7 +427,7 @@ export function Mobile2DCad({
                 key={cat}
                 type="button"
                 onClick={() => setActiveCategory(cat)}
-                className={`px-2 py-1 rounded text-[9px] font-bold uppercase transition-all whitespace-nowrap ${
+                className={`px-1.5 py-1 rounded text-[9px] font-bold uppercase transition-all whitespace-nowrap ${
                   activeCategory === cat
                     ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
                     : 'text-[var(--alu-dim)] hover:text-[var(--ink)]'
@@ -463,50 +465,6 @@ export function Mobile2DCad({
 
         {/* Right: Quick Modes & Actions */}
         <div className="flex items-center gap-1 shrink-0">
-          {/* Unit Toggle Button [ MM | IN ] */}
-          <button
-            type="button"
-            onClick={() => {
-              const nextUnit: CadUnit = units === 'mm' ? 'in' : 'mm';
-              setUnits(nextUnit);
-              showToast(`Unit: ${nextUnit.toUpperCase()}`);
-            }}
-            className={`px-1.5 h-7 rounded text-[9px] font-mono font-black border transition-all ${
-              units === 'in'
-                ? 'bg-[var(--warn)]/20 border-[var(--warn)] text-[var(--warn)]'
-                : 'bg-[var(--cyan)]/20 border-[var(--cyan)] text-[var(--cyan)]'
-            }`}
-            title={units === 'in' ? (tCad.units?.switchToMm || 'Switch to MM') : (tCad.units?.switchToInches || 'Switch to Inches')}
-          >
-            {units.toUpperCase()}
-          </button>
-
-          <button
-            type="button"
-            onClick={toggleSnap}
-            className={`px-1.5 h-7 rounded text-[9px] font-black border transition-all ${
-              snapEnabled
-                ? 'bg-[var(--cyan)]/20 border-[var(--cyan)] text-[var(--cyan)]'
-                : 'bg-[var(--bg-2)] border-[var(--line)] text-[var(--alu-dim)]'
-            }`}
-            title="Object Snap (F3)"
-          >
-            SNAP
-          </button>
-
-          <button
-            type="button"
-            onClick={toggleOrtho}
-            className={`px-1.5 h-7 rounded text-[9px] font-black border transition-all ${
-              orthoEnabled
-                ? 'bg-[var(--warn)]/20 border-[var(--warn)] text-[var(--warn)]'
-                : 'bg-[var(--bg-2)] border-[var(--line)] text-[var(--alu-dim)]'
-            }`}
-            title="Ortho Mode (F8)"
-          >
-            ORTHO
-          </button>
-
           <button
             type="button"
             onClick={() => { undo(); showToast('Undo'); }}
@@ -527,37 +485,11 @@ export function Mobile2DCad({
 
           <button
             type="button"
-            onClick={() => {
-              if (useCadStore.getState().entities.length > 0) {
-                if (window.confirm(t12(language, 'Clear canvas and start a blank drawing?', 'Çizimi temizleyip boş sayfa başlatılsın mı?'))) {
-                  clearEntities();
-                  showToast(t12(language, 'Blank canvas ready', 'Boş sayfa açıldı'));
-                }
-              }
-            }}
-            className="w-7 h-7 flex items-center justify-center rounded bg-[var(--bg-2)] border border-[var(--line)] text-[var(--alu)] active:scale-90 hover:text-rose-400"
-            title={t12(language, 'New / Clear (Blank Canvas)', 'Yeni / Temizle (Boş Sayfa)')}
-          >
-            <Trash2 size={12} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setExportOpen(true)}
-            className="px-2 h-7 flex items-center gap-1 rounded bg-[var(--bg-3)] border border-[var(--line-strong)] text-[var(--ink)] text-[9px] font-bold active:scale-95"
-            title="Export / Import"
-          >
-            <Download size={11} className="text-[var(--cyan)]" />
-            <span>IO</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setAiCadOpen(true)}
-            className="flex items-center gap-1 px-2 h-7 rounded bg-purple-500/20 border border-purple-500/40 text-purple-300 text-[9px] font-black uppercase active:scale-95"
+            className="flex items-center gap-1 px-2 h-7 rounded bg-[var(--cyan)]/15 border border-[var(--cyan)]/50 text-[var(--cyan)] text-[9px] font-black uppercase active:scale-95"
             title={t12(language, 'AI 2D CAD Drafting', 'AI 2B CAD Çizim')}
           >
-            <Sparkles size={11} className="text-purple-400" />
+            <Sparkles size={11} />
             <span>AI</span>
           </button>
 
@@ -613,6 +545,8 @@ export function Mobile2DCad({
       {/* ─── Interactive CAD Canvas ─── */}
       <div className="relative flex-1 min-h-0 w-full">
         <CadCanvas />
+        {/* AeGiS Mini walks above the coordinate pills; tap it to talk */}
+        <AegisRoaming2D lift="bottom-12" />
 
         {/* Dynamic Coordinate & Input Pill (Bottom Left) */}
         <div className="absolute left-2.5 bottom-2.5 z-20 flex items-center gap-1.5">
@@ -642,6 +576,31 @@ export function Mobile2DCad({
             }`}
           >
             {units.toUpperCase()}
+          </button>
+          <button
+            type="button"
+            onClick={toggleSnap}
+            className={`px-2 py-1 rounded text-[10px] shadow-lg active:scale-95 font-black border transition-all ${
+              snapEnabled
+                ? 'bg-[var(--cyan)]/20 border-[var(--cyan)] text-[var(--cyan)]'
+                : 'bg-[var(--bg-2)] border-[var(--line)] text-[var(--alu-dim)]'
+            }`}
+            title="Object Snap (F3)"
+          >
+            SNAP
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleOrtho}
+            className={`px-2 py-1 rounded text-[10px] shadow-lg active:scale-95 font-black border transition-all ${
+              orthoEnabled
+                ? 'bg-[var(--warn)]/20 border-[var(--warn)] text-[var(--warn)]'
+                : 'bg-[var(--bg-2)] border-[var(--line)] text-[var(--alu-dim)]'
+            }`}
+            title="Ortho Mode (F8)"
+          >
+            ORTHO
           </button>
         </div>
 
@@ -905,6 +864,23 @@ export function Mobile2DCad({
                     <span className="text-[10px] text-[var(--alu-dim)]">{activeSnaps.length}</span>
                   </button>
 
+          <button
+                    type="button"
+                    onClick={() => {
+                      if (useCadStore.getState().entities.length > 0) {
+                        if (window.confirm(t12(language, 'Clear canvas and start a blank drawing?', 'Çizimi temizleyip boş sayfa başlatılsın mı?'))) {
+                          clearEntities();
+                          setMenuOpen(false);
+                          showToast(t12(language, 'Blank canvas ready', 'Boş sayfa açıldı'));
+                        }
+                      }
+                    }}
+                    className="w-full flex items-center gap-2 p-2.5 rounded bg-[var(--bg-2)] border border-[var(--line)] text-[var(--ink)] active:scale-98"
+                    title={t12(language, 'New / Clear (Blank Canvas)', 'Yeni / Temizle (Boş Sayfa)')}
+                  >
+                    <Trash2 size={14} className="text-[var(--bad)]" />
+                    <span>{t12(language, 'New / clear drawing', 'Yeni / çizimi temizle')}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => { setExportOpen(true); setMenuOpen(false); }}

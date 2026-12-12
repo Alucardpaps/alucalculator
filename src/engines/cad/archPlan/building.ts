@@ -16,6 +16,7 @@ import { LEVEL_NAMES, type LevelKind, type PlanCheck, type PlanModel, type PlanO
 import { ARCH_SOURCES_EXT, OPENING_HEIGHTS, STRUCT } from './rules';
 import { structuralGrid } from './structure';
 import { placeOnSite, siteChecks, type SiteResult } from './site';
+import { fitResidentialToSite } from './siteFit';
 
 export interface BuildingLevel {
   key: string;
@@ -131,7 +132,9 @@ function assignCodes(levels: BuildingLevel[], p: BuildingProgram): OpeningType[]
 
 /** Generates every level of the building, the shared structure, opening codes and checks. */
 export function generateBuilding(program: BuildingProgram): BuildingModel {
-  const p = { ...program };
+  // flat blocks follow the parcel (bar typologies fit inside planWings)
+  const fit = isBar(program) ? { program, notes: [] } : fitResidentialToSite(program);
+  const p = { ...fit.program };
   const wings = isBar(p) ? planWings(p, p.typology) : null;
   if (wings) p.floors = wings.floors;
   const plan = levelPlan(p);
@@ -153,7 +156,7 @@ export function generateBuilding(program: BuildingProgram): BuildingModel {
   const heightM = +(Math.max(0, p.floors - 1) * p.storeyHeightM).toFixed(2);
   const openingTypes = assignCodes(levels, p);
   const typical = levels.find((l) => l.level === refLevel)!.model;
-  const assumptions = [...typical.assumptions];
+  const assumptions = [...fit.notes, ...typical.assumptions];
   for (const l of levels) for (const a of l.model.assumptions) if (!assumptions.some((x) => x.tr === a.tr)) assumptions.push(a);
   assumptions.push(
     { tr: `Taşıyıcı sistem: betonarme çerçeve + perde çekirdek; aks aralığı ≤ ${STRUCT.maxSpanM} m, kolon ${STRUCT.columnM[0] * 100}×${STRUCT.columnM[1] * 100} cm (ön boyut, statik hesap değildir).`, en: `Structure: RC frame + shear-wall cores; spans ≤ ${STRUCT.maxSpanM} m, columns ${STRUCT.columnM[0] * 1000}×${STRUCT.columnM[1] * 1000} mm (preliminary, not a structural design).` },

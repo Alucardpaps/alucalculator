@@ -47,12 +47,12 @@ function CalcField({ field, value, accent, onChange, optionGroups }: {
                             ? optionGroups!.map((g) => (
                                 <optgroup key={g.label} label={g.label}>
                                     {g.options.map((o) => (
-                                        <option key={String(o.value)} value={String(o.value)} className="bg-[var(--bg-1)]">{o.label}</option>
+                                        <option key={String(o.value)} value={String(o.value)} className="bg-[var(--bg-1)]">{t12(language, String(o.label))}</option>
                                     ))}
                                 </optgroup>
                             ))
                             : field.options!.map((o) => (
-                                <option key={String(o.value)} value={String(o.value)} className="bg-[var(--bg-1)]">{o.label}</option>
+                                <option key={String(o.value)} value={String(o.value)} className="bg-[var(--bg-1)]">{t12(language, String(o.label))}</option>
                             ))}
                     </select>
                 ) : (
@@ -98,43 +98,44 @@ const TENSIONING_OUTPUT_KEYS = new Set([
     'tensionMass', 'measuredForce',
 ]);
 
-function BeltTensioningCard({ outputs, isTiming }: { outputs: Record<string, number>; isTiming: boolean }) {
+function BeltTensioningCard({ outputs, isTiming, language }: { outputs: Record<string, number>; isTiming: boolean; language: string }) {
+    const tx = (en: string, tr: string) => t12(language, en, tr);
     const fmt = (key: string, digits: number, unit: string) =>
         outputs[key] != null ? `${outputs[key].toFixed(digits)} ${unit}` : '-';
     if (outputs.tensionF0 == null) {
         return (
-            <section className="rounded-[var(--radius-l)] border border-[var(--line)] bg-[var(--bg-1)] p-3" aria-label="Belt tensioning">
-                <h2 className="text-xs font-semibold text-[var(--ink)]">Belt tensioning</h2>
-                <p className="mt-1 text-[11px] text-[var(--alu-dim)]">Not available for this geometry. Check the warnings and inputs.</p>
+            <section className="rounded-[var(--radius-l)] border border-[var(--line)] bg-[var(--bg-1)] p-3" aria-label={tx('Belt tensioning', 'Kayış gerdirme')}>
+                <h2 className="text-xs font-semibold text-[var(--ink)]">{tx('Belt tensioning', 'Kayış gerdirme')}</h2>
+                <p className="mt-1 text-[11px] text-[var(--alu-dim)]">{tx('Not available for this geometry. Check the warnings and inputs.', 'Bu geometri için hesaplanamadı. Uyarıları ve girdileri kontrol edin.')}</p>
             </section>
         );
     }
     const rows: { label: string; fresh: string; runIn: string }[] = [
-        { label: 'Strand force per belt', fresh: fmt('tensionF0New', 0, 'N'), runIn: fmt('tensionF0', 0, 'N') },
-        { label: 'Span frequency', fresh: fmt('tensionHzNew', 1, 'Hz'), runIn: fmt('tensionHz', 1, 'Hz') },
-        { label: `Force for ${fmt('deflection', 1, 'mm')} deflection`, fresh: fmt('deflectionForceNew', 1, 'N'), runIn: fmt('deflectionForce', 1, 'N') },
+        { label: tx('Strand force per belt', 'Kayış başına kol kuvveti'), fresh: fmt('tensionF0New', 0, 'N'), runIn: fmt('tensionF0', 0, 'N') },
+        { label: tx('Span frequency', 'Serbest kol frekansı'), fresh: fmt('tensionHzNew', 1, 'Hz'), runIn: fmt('tensionHz', 1, 'Hz') },
+        { label: t12(language, `Force for ${fmt('deflection', 1, 'mm')} deflection`, `${fmt('deflection', 1, 'mm')} sehim için kuvvet`), fresh: fmt('deflectionForceNew', 1, 'N'), runIn: fmt('deflectionForce', 1, 'N') },
     ];
     const details = [
-        ['Accepted frequency', outputs.tensionHzMin != null ? `${outputs.tensionHzMin.toFixed(1)} – ${outputs.tensionHzMax.toFixed(1)} Hz` : '-'],
-        ['Free span length', fmt('spanLength', 1, 'mm')],
-        ['Mass per belt', fmt('tensionMass', 3, 'kg/m')],
-        ['Static shaft load', fmt('staticShaftLoad', 0, 'N')],
+        [tx('Accepted frequency', 'Kabul edilen frekans'), outputs.tensionHzMin != null ? `${outputs.tensionHzMin.toFixed(1)} – ${outputs.tensionHzMax.toFixed(1)} Hz` : '-'],
+        [tx('Free span length', 'Serbest kol boyu'), fmt('spanLength', 1, 'mm')],
+        [tx('Mass per belt', 'Kayış birim kütlesi'), fmt('tensionMass', 3, 'kg/m')],
+        [tx('Static shaft load', 'Statik mil yükü'), fmt('staticShaftLoad', 0, 'N')],
     ];
     const measured = outputs.measuredForce;
     const hz = measured != null ? outputs.tensionHz * Math.sqrt(measured / outputs.tensionF0) : 0;
     const state = measured == null ? null
-        : hz < outputs.tensionHzMin ? { text: 'Too slack', tone: 'text-[var(--bad)]' }
-            : hz > outputs.tensionHzMax ? { text: 'Too tight', tone: 'text-[var(--bad)]' }
-                : { text: 'Tension OK', tone: 'text-[var(--ok)]' };
+        : hz < outputs.tensionHzMin ? { text: tx('Too slack', 'Fazla gevşek'), tone: 'text-[var(--bad)]' }
+            : hz > outputs.tensionHzMax ? { text: tx('Too tight', 'Fazla gergin'), tone: 'text-[var(--bad)]' }
+                : { text: tx('Tension OK', 'Gerginlik uygun'), tone: 'text-[var(--ok)]' };
     return (
-        <section className="rounded-[var(--radius-l)] border border-[var(--accent-line)] bg-[var(--bg-1)] p-3 space-y-3" aria-label="Belt tensioning">
-            <h2 className="text-xs font-semibold text-[var(--ink)]">Belt tensioning</h2>
+        <section className="rounded-[var(--radius-l)] border border-[var(--accent-line)] bg-[var(--bg-1)] p-3 space-y-3" aria-label={tx('Belt tensioning', 'Kayış gerdirme')}>
+            <h2 className="text-xs font-semibold text-[var(--ink)]">{tx('Belt tensioning', 'Kayış gerdirme')}</h2>
             <table className="w-full text-[11px]">
                 <thead>
                     <tr className="text-[var(--alu-dim)]">
-                        <th scope="col" className="pb-1 text-left font-medium">Set to</th>
-                        {!isTiming && <th scope="col" className="pb-1 text-right font-medium">New belt</th>}
-                        <th scope="col" className="pb-1 text-right font-medium">{isTiming ? 'Target' : 'Run-in belt'}</th>
+                        <th scope="col" className="pb-1 text-left font-medium">{tx('Set to', 'Ayar')}</th>
+                        {!isTiming && <th scope="col" className="pb-1 text-right font-medium">{tx('New belt', 'Yeni kayış')}</th>}
+                        <th scope="col" className="pb-1 text-right font-medium">{isTiming ? tx('Target', 'Hedef') : tx('Run-in belt', 'Alışmış kayış')}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -159,10 +160,10 @@ function BeltTensioningCard({ outputs, isTiming }: { outputs: Record<string, num
                 {state ? (
                     <p className="flex justify-between gap-2">
                         <span className={`font-semibold ${state.tone}`}>{state.text}</span>
-                        <span className="font-mono tabular-nums text-[var(--alu)]">{measured.toFixed(0)} N measured</span>
+                        <span className="font-mono tabular-nums text-[var(--alu)]">{measured.toFixed(0)} N {tx('measured', 'ölçüldü')}</span>
                     </p>
                 ) : (
-                    <p className="text-[var(--alu-dim)]">Enter a measured frequency to check an installed belt.</p>
+                    <p className="text-[var(--alu-dim)]">{tx('Enter a measured frequency to check an installed belt.', 'Takılı bir kayışı kontrol etmek için ölçülen frekansı girin.')}</p>
                 )}
             </div>
         </section>
@@ -403,7 +404,10 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
         }
         const family = (values.beltType ?? 'classical-v') as BeltDriveKind;
         const profile = resolveBeltProfile(String(values.beltProfile ?? 'a'), family);
-        const beltWidth = profile.topWidthMm ?? profile.heightMm ?? 20;
+        const fittedWidth = num(values.beltWidth, 0);
+        const beltWidth = isTimingBelt
+            ? (fittedWidth > 0 ? fittedWidth : (profile.referenceWidthMm ?? profile.topWidthMm ?? 20))
+            : (profile.topWidthMm ?? profile.heightMm ?? 20);
         const C = isTimingBelt && beltGeometry.C_actual != null ? beltGeometry.C_actual : num(values.centerDist, 500);
         CrossModuleBridge.exportBeltDriveTo3D(beltGeometry.d1, beltGeometry.d2, C, beltWidth, {
             switchWindow: true,
@@ -463,7 +467,7 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                         type="button"
                         onClick={handleDownloadLayoutDxf}
                         className="px-2.5 py-1.5 bg-[var(--bg-1)] hover:bg-[var(--bg-2)] text-[var(--ink)] border border-[var(--line)] rounded-xl text-[9px] font-black uppercase transition-all flex items-center gap-1 cursor-pointer"
-                        title="Download AutoCAD DXF of the complete drive"
+                        title={t12(language, 'Download AutoCAD DXF of the complete drive', 'Tahrikin tamamını AutoCAD DXF olarak indir')}
                     >
                         DXF
                     </button>
@@ -471,10 +475,10 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                         type="button"
                         onClick={handleExportTo3D}
                         className="px-2.5 py-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 rounded-[var(--radius-s)] text-[9px] font-mono font-bold uppercase transition-all flex items-center gap-1 cursor-pointer"
-                        title="Export pulleys / sprockets and belt/chain loop to 3D Design Studio"
+                        title={t12(language, 'Export pulleys / sprockets and belt/chain loop to 3D Design Studio', 'Kasnakları / dişlileri ve kayış/zincir halkasını 3D Tasarım Stüdyosuna aktar')}
                     >
                         <Box size={13} />
-                        Export to 3D
+                        {t12(language, 'Export to 3D', "3D'ye aktar")}
                     </button>
                     {headerOutputs.map((o) => (
                         <div key={o.key} className="px-3 py-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg-1)] min-w-[96px]">
@@ -493,7 +497,7 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                 {/* Inputs */}
                 <aside className="md:w-[250px] md:shrink-0 md:overflow-y-auto custom-scrollbar space-y-3">
                     <div className="text-[10px] font-black text-[var(--alu-dim)] uppercase tracking-[0.2em] flex items-center gap-2">
-                        <Settings2 size={13} style={{ color: accent }} /> Parameters
+                        <Settings2 size={13} style={{ color: accent }} /> {t12(language, 'Parameters', 'Parametreler')}
                     </div>
                     <div className="space-y-3">
                         {groupedInputs.map(([group, fields]) => (
@@ -639,12 +643,12 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                                         ? 'border-amber-500/20 bg-amber-500/5 text-amber-400'
                                         : 'border-blue-500/20 bg-blue-500/5 text-blue-400'
                                 }`}>
-                                    <AlertTriangle size={13} className="shrink-0 mt-0.5" /> <DataText language={language} text={w.message} />
+                                    <AlertTriangle size={13} className="shrink-0 mt-0.5" /> {language === 'tr' && w.messageTr ? <span>{w.messageTr}</span> : <DataText language={language} text={w.message} />}
                                 </div>
                             ))}
                         </div>
                     )}
-                    {isBelt && <BeltTensioningCard outputs={outputs} isTiming={isTimingBelt} />}
+                    {isBelt && <BeltTensioningCard outputs={outputs} isTiming={isTimingBelt} language={language} />}
                     <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-1)]/60 p-3">
                         <div className="text-[10px] font-black text-[var(--alu-dim)] uppercase tracking-[0.2em] mb-2.5 flex items-center gap-2">
                             <Zap size={13} style={{ color: accent }} /> {t12(language, 'Engineering Results', 'Mühendislik Sonuçları')}

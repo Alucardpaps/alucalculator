@@ -227,7 +227,9 @@ export function WeldmentsLayer() {
       {subAssemblies.filter((sa) => sa.weldment).map((sa) => <WeldmentExtraBodies key={sa.id} wid={sa.id} />)}
       {weldBeads.map((bead) => {
         const owner = parts.find((p) => p.id === bead.partAId);
-        if (owner && outOfScope({ ...scope, subAssemblies }, owner)) return null;
+        // a bead whose parts were deleted is not drawn (older saves may still hold it)
+        if (!owner) return null;
+        if (outOfScope({ ...scope, subAssemblies }, owner)) return null;
         const partA = bead.joint ? owner : undefined;
         if (bead.joint && partA) {
           return (

@@ -17,6 +17,8 @@
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { AegisMiniMascot } from '@/components/aegis/AegisMiniMascot';
+import type { MascotActivity } from '@/store/aegisMascotStore';
 import styles from './AegisMascot.module.css';
 
 export type AegisPose =
@@ -384,7 +386,32 @@ const CONFETTI = [
 
 // ─── component ──────────────────────────────────────────────────────────────
 
-export function AegisMascot({
+/**
+ * One AeGiS everywhere: every AegisMascot (home hero, chat avatar, mobile menu, sidebar) now draws
+ * the AeGiS Mini wolf-fox (components/aegis/AegisMiniMascot) — the face alone for small icons,
+ * the standing figure otherwise. The old titanium figure stays below as AegisMascotLegacy.
+ */
+const POSE_TO_ACTIVITY: Partial<Record<AegisPose, MascotActivity>> = {
+  thinking: 'thinking', calculation: 'thinking', blueprint: 'thinking', cad3d: 'thinking', newton: 'thinking', einstein: 'thinking', tesla: 'thinking',
+  speaking: 'speaking', listening: 'listening', error: 'warning', laser: 'warning', celebrate: 'success', wave: 'success', walk: 'walking', quest: 'walking',
+};
+
+export function AegisMascot({ size = 64, fluid = false, variant, className = '', pose = 'idle', emotion = 'normal', isHovered = false }: AegisMascotProps) {
+  const compact = variant === 'face' || variant === 'compact' ? true : variant === 'panoramic' || variant === 'full' ? false : size < 88;
+  const activity: MascotActivity =
+    POSE_TO_ACTIVITY[pose] ?? (emotion === 'celebrate' || emotion === 'happy' || isHovered ? 'success' : 'idle');
+  return (
+    <AegisMiniMascot
+      form={compact ? 'head' : 'quadruped'}
+      activity={activity}
+      size={size}
+      title="AeGiS"
+      className={`${fluid ? 'h-auto w-full' : ''} ${className}`.trim()}
+    />
+  );
+}
+
+export function AegisMascotLegacy({
   size = 64,
   fluid = false,
   variant,

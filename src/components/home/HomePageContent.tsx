@@ -3,7 +3,7 @@
 /**
  * Home — a calm, mascot-centred landing page (v6).
  *
- * AeGiS hovers over a heavy machined display pedestal in the middle of the page and reacts
+ * AeGiS stands on a machined 3D display pedestal in the middle of the page and reacts
  * to the ask box: it looks down at the box while you type, speaks when it finds matching
  * calculations and thinks when it does not (Enter then hands the question to the AeGiS
  * chat). Below it: one question, one box and a dock with the five workspaces.
@@ -16,7 +16,6 @@ import { Box, Calculator, CornerDownLeft, GraduationCap, PenTool, Search, Workfl
 import { useI18nStore } from '@/store/i18nStore';
 import { t12, t12f } from '@/locales/t12';
 import { AegisHeroCard } from '@/components/home/AegisHeroCard';
-import { DisplayPedestal } from '@/components/home/DisplayPedestal';
 import { AegisMascot, type AegisPose } from '@/components/copilot/AegisMascot';
 import { solverCount } from '@/lib/registry/calculatorRegistry';
 import { searchTools } from '@/lib/search/toolSearch';
@@ -103,10 +102,10 @@ export function HomePageContent() {
       className={`relative isolate flex min-h-[calc(100svh-53px-80px)] shrink-0 flex-col items-center justify-center overflow-x-clip px-4 text-center sm:min-h-[calc(100svh-53px)] ${styles.page}`}
     >
       <div className={styles.stage}>
-        <DisplayPedestal />
         <AegisHeroCard
           size={styles.mascot}
           greet
+          pedestal
           forcedPose={POSE[state]}
           lookAt={state === 'listening' || state === 'found' ? LOOK_AT_BOX : null}
           message={message}

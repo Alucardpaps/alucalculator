@@ -120,7 +120,9 @@ function pair(t: string, def: MachineDef): { p: ParamDef; q: Quantity }[] {
 /** "8 x 5 m": sizes in the order of the definition; a missing unit is the last one written. */
 function takeChains(t: string, def: MachineDef, put: (key: string, v: number) => void): string {
   if (!def.chain.length) return t;
-  return t.replace(/(\d+(?:\.\d+)?)\s*(mm|cm|m)?\s*x\s*(\d+(?:\.\d+)?)\s*(mm|cm|m)?(?:\s*x\s*(\d+(?:\.\d+)?)\s*(mm|cm|m)?)?(?![a-z0-9/])/g, (_, a, ua, b, ub, c, uc) => {
+  return t.replace(/(\d+(?:\.\d+)?)\s*(mm|cm|metre|meter|mt|m)?\s*x\s*(\d+(?:\.\d+)?)\s*(mm|cm|metre|meter|mt|m)?(?:\s*x\s*(\d+(?:\.\d+)?)\s*(mm|cm|metre|meter|mt|m)?)?(?![a-z0-9/])/g, (_, a, ua, b, ub, c, uc) => {
+    const unit = (u?: string) => (u && u !== 'mm' && u !== 'cm' ? 'm' : u);
+    [ua, ub, uc] = [unit(ua), unit(ub), unit(uc)];
     const last = uc || ub || ua || 'mm';
     [[a, ua], [b, ub], [c, uc]].forEach(([v, u], i) => {
       const key = def.chain[i];
@@ -138,9 +140,18 @@ function choicesIn(t: string, def: MachineDef): { p: ParamDef; value: number }[]
   });
 }
 
+/** Removes option phrases that carry numbers ("100x100 kutu profil") so they are not read as sizes. */
+function maskChoiceNumbers(t: string, def: MachineDef): string {
+  let out = t;
+  for (const p of def.params) for (const c of p.choices ?? []) {
+    out = out.replace(new RegExp(`(?<![a-z])(?:${c.match})`, 'g'), (m) => (/\d/.test(m) ? ' ; ' : m));
+  }
+  return out;
+}
+
 export function readMachineInputs(prompt: string, def: MachineDef): Record<string, number> {
   const given: Record<string, number> = {};
-  const t = takeChains(machineText(prompt), def, (key, v) => { given[key] ??= v; });
+  const t = takeChains(maskChoiceNumbers(machineText(prompt), def), def, (key, v) => { given[key] ??= v; });
   for (const c of splitClauses(t)) for (const { p, q } of pair(c, def)) if (given[p.key] == null) given[p.key] = toParam(p, q);
   for (const { p, value } of choicesIn(machineText(prompt), def)) given[p.key] ??= value;
   return given;

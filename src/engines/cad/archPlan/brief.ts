@@ -11,7 +11,7 @@
  */
 
 import { UNIT_RULES } from './rules';
-import type { SiteInput } from './site';
+import { siteFromDims, SITE_LIMITS, SITE_TYPED_DEFAULT, type SiteInput, type SiteTyped } from './site';
 import type { EstateInput } from './estate';
 
 export type FieldSource = 'text' | 'ai' | 'default' | 'photo';
@@ -346,7 +346,29 @@ export function parseBuildingFields(text: string): Partial<BuildingProgram> {
   if (Object.keys(massing).length) out.massing = massing as Massing;
   const estate = parseEstate(s);
   if (estate) out.estate = estate;
+  const site = parseTypedSite(s);
+  if (site) out.site = siteFromDims(site);
   return out;
+}
+
+/**
+ * Parcel typed in the brief: "arsa 12x12", "parsel 20 × 30 m", "plot 15 by 25",
+ * setbacks "çekme 5/3/3" or "ön 5 yan 3 arka 3" (metres; defaults from SITE_TYPED_DEFAULT).
+ * Values are clamped to SITE_LIMITS like the site panel does.
+ */
+export function parseTypedSite(s: string): SiteTyped | null {
+  const m = s.match(/(?:arsa|parsel|plot|\blot\b|parcel)[^\d]{0,20}(\d+(?:\.\d+)?)\s*(?:m\s*)?(?:x|×|\*|by|'?e|'?a)\s*(\d+(?:\.\d+)?)/);
+  if (!m) return null;
+  const t: SiteTyped = { ...SITE_TYPED_DEFAULT, widthM: Number(m[1]), depthM: Number(m[2]) };
+  const trio = s.match(/(?:çekme|cekme|setbacks?)[^\d]{0,12}(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
+  if (trio) { t.frontM = Number(trio[1]); t.sideM = Number(trio[2]); t.rearM = Number(trio[3]); }
+  const one = (re: RegExp) => { const x = s.match(re); return x ? Number(x[1]) : undefined; };
+  t.frontM = one(/(?:ön|front)\s*(?:bahçe|bahce|çekme|cekme|setback|yard)?\s*(\d+(?:\.\d+)?)\s*m?\b/) ?? t.frontM;
+  t.sideM = one(/(?:yan|side)\s*(?:bahçe|bahce|çekme|cekme|setback|yard)?\s*(\d+(?:\.\d+)?)\s*m?\b/) ?? t.sideM;
+  t.rearM = one(/(?:arka|rear|back)\s*(?:bahçe|bahce|çekme|cekme|setback|yard)?\s*(\d+(?:\.\d+)?)\s*m?\b/) ?? t.rearM;
+  if (/bitişik|bitisik|adjacent|terraced/.test(s)) t.sideM = 0;
+  for (const k of Object.keys(SITE_LIMITS) as (keyof SiteTyped)[]) t[k] = Math.min(SITE_LIMITS[k][1], Math.max(SITE_LIMITS[k][0], t[k]));
+  return t;
 }
 
 /**
@@ -550,6 +572,9 @@ export function mergeBuilding(
   // estate (site with several blocks): explicit text wins
   const est = textFields.estate ?? aiFields.estate;
   if (est) { program.estate = { zones: [], ...(aiFields.estate ?? {}), ...(textFields.estate ?? {}) }; sources.estate = textFields.estate ? 'text' : 'ai'; }
+  // parcel typed in the brief ("arsa 12x12"): explicit text wins over a site from the panel or AI
+  if (textFields.site) { program.site = textFields.site; sources.site = 'text'; }
+  else if (aiFields.site) { program.site = aiFields.site; sources.site = 'ai'; }
   const { program: clean } = validateBuilding(program as unknown as Record<keyof BuildingProgram, unknown>);
   return { program: { ...program, ...clean } as BuildingProgram, sources };
 }

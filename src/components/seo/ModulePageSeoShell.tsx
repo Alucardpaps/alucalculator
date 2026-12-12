@@ -19,6 +19,9 @@ import { RELATED_BY_CATEGORY, getModuleMethod } from '@/data/moduleMethodology';
 import type { ModuleSeoRecord } from '@/types/seo';
 import { ModuleConnectBar } from '@/components/os/ModuleConnectBar';
 import { CANONICAL_TOOLS } from '@/data/canonicalInventory';
+import { buildCalcHelperContext } from '@/lib/ai/calcHelperContext';
+import { useAegisMascotStore } from '@/store/aegisMascotStore';
+import { AegisCalcHelperCard } from '@/components/aegis/AegisCalcHelperCard';
 
 const ENGINEERING_WORKSTATION_SLUGS = new Set([
   'cylinders',
@@ -107,6 +110,7 @@ export function ModulePageSeoShell({ slug, seo }: { slug: string; seo: ModuleSeo
 
   return (
     <header className="w-full shrink-0 border-b border-[var(--line)] bg-[var(--bg-1)] select-none">
+      <AegisCalcHelperCard language={language} />
       {/* ═══ TOP BREADCRUMB & CONTEXT ROW ═══ */}
       <div className="mx-auto max-w-[1400px] px-3 sm:px-4 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs font-mono">
         {/* Left: Breadcrumbs & Back Link */}
@@ -172,6 +176,30 @@ export function ModulePageSeoShell({ slug, seo }: { slug: string; seo: ModuleSeo
         </div>
         {/* Right: Quick Jumps & Guide Triggers */}
         <div className="flex items-center gap-1.5 shrink-0 ml-auto font-mono">
+          {method && (
+            <button
+              type="button"
+              data-testid="ask-aegis-calc"
+              onClick={() =>
+                useAegisMascotStore.getState().openCalcHelper(
+                  buildCalcHelperContext({
+                    calculatorId: slug,
+                    calculatorName: displayTitle,
+                    standard: method.standards.slice(0, 3).join(' / '),
+                    outputs: [],
+                    warnings: [],
+                    outputFormulas: { method: method.formula },
+                    language,
+                    live: false,
+                  }),
+                )
+              }
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-s)] border border-[var(--warn)]/50 bg-[var(--warn)]/10 text-[11px] font-bold text-[var(--warn)] hover:bg-[var(--warn)]/20"
+              title={t12(language, 'AeGiS explains this calculator: formula, standard, next step', 'AeGiS bu hesabı anlatır: formül, standart, sonraki adım')}
+            >
+              ? {t12(language, 'Ask AeGiS', "AeGiS'e sor")}
+            </button>
+          )}
           {/* Methodology & Formula Jump Button */}
           <button
             type="button"

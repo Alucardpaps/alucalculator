@@ -58,6 +58,10 @@ export const HEB_PROFILES: SteelProfile[] = [
     { name: 'HEB 240', standard: 'EN 10365', h: 240, b: 240, tw: 10, tf: 17, r: 21, A: 10600, Iy: 11260, Iz: 3923, mass: 83.2 },
     { name: 'HEB 300', standard: 'EN 10365', h: 300, b: 300, tw: 11, tf: 19, r: 27, A: 14910, Iy: 25170, Iz: 8563, mass: 117 },
     { name: 'HEB 400', standard: 'EN 10365', h: 400, b: 300, tw: 13.5, tf: 24, r: 27, A: 19780, Iy: 57680, Iz: 10820, mass: 155 },
+    { name: 'HEB 450', standard: 'EN 10365', h: 450, b: 300, tw: 14, tf: 26, r: 27, A: 21800, Iy: 79890, Iz: 11720, mass: 171 },
+    { name: 'HEB 500', standard: 'EN 10365', h: 500, b: 300, tw: 14.5, tf: 28, r: 27, A: 23860, Iy: 107200, Iz: 12620, mass: 187 },
+    { name: 'HEB 550', standard: 'EN 10365', h: 550, b: 300, tw: 15, tf: 29, r: 27, A: 25410, Iy: 136700, Iz: 13080, mass: 199 },
+    { name: 'HEB 600', standard: 'EN 10365', h: 600, b: 300, tw: 15.5, tf: 30, r: 27, A: 27000, Iy: 171000, Iz: 13530, mass: 212 },
 ];
 
 export const UPN_PROFILES: SteelProfile[] = [
@@ -66,8 +70,17 @@ export const UPN_PROFILES: SteelProfile[] = [
     { name: 'UPN 120', standard: 'EN 10365', h: 120, b: 55, tw: 7, tf: 9, r: 9, A: 1700, Iy: 364, Iz: 43.2, mass: 13.4 },
     { name: 'UPN 140', standard: 'EN 10365', h: 140, b: 60, tw: 7, tf: 10, r: 10, A: 2040, Iy: 605, Iz: 62.7, mass: 16.0 },
     { name: 'UPN 160', standard: 'EN 10365', h: 160, b: 65, tw: 7.5, tf: 10.5, r: 10.5, A: 2400, Iy: 925, Iz: 85.3, mass: 18.8 },
+    { name: 'UPN 180', standard: 'EN 10365', h: 180, b: 70, tw: 8, tf: 11, r: 11, A: 2800, Iy: 1350, Iz: 114, mass: 22 },
     { name: 'UPN 200', standard: 'EN 10365', h: 200, b: 75, tw: 8.5, tf: 11.5, r: 11.5, A: 3220, Iy: 1910, Iz: 148, mass: 25.3 },
+    { name: 'UPN 220', standard: 'EN 10365', h: 220, b: 80, tw: 9, tf: 12.5, r: 12.5, A: 3740, Iy: 2690, Iz: 197, mass: 29.4 },
+    { name: 'UPN 240', standard: 'EN 10365', h: 240, b: 85, tw: 9.5, tf: 13, r: 13, A: 4230, Iy: 3600, Iz: 248, mass: 33.2 },
+    { name: 'UPN 260', standard: 'EN 10365', h: 260, b: 90, tw: 10, tf: 14, r: 14, A: 4830, Iy: 4820, Iz: 317, mass: 37.9 },
+    { name: 'UPN 280', standard: 'EN 10365', h: 280, b: 95, tw: 10, tf: 15, r: 15, A: 5330, Iy: 6280, Iz: 399, mass: 41.8 },
     { name: 'UPN 300', standard: 'EN 10365', h: 300, b: 100, tw: 10, tf: 16, r: 16, A: 5880, Iy: 8030, Iz: 495, mass: 46.2 },
+    { name: 'UPN 320', standard: 'EN 10365', h: 320, b: 100, tw: 14, tf: 17.5, r: 17.5, A: 7580, Iy: 10870, Iz: 597, mass: 59.5 },
+    { name: 'UPN 350', standard: 'EN 10365', h: 350, b: 100, tw: 14, tf: 16, r: 16, A: 7730, Iy: 12840, Iz: 570, mass: 60.6 },
+    { name: 'UPN 380', standard: 'EN 10365', h: 380, b: 102, tw: 13.5, tf: 16, r: 16, A: 8040, Iy: 15760, Iz: 615, mass: 63.1 },
+    { name: 'UPN 400', standard: 'EN 10365', h: 400, b: 110, tw: 14, tf: 18, r: 18, A: 9150, Iy: 20350, Iz: 846, mass: 71.8 },
 ];
 
 export interface AngleProfile {

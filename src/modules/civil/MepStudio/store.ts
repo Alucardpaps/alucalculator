@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import { runMepProject, validateSpec, DEFAULT_SPEC, type MepRunResult } from './engine';
 import type { BuildingSpec } from './engine/types';
 import { readBriefWithAi } from './aiBrief';
+import { specFromArchProject, type ArchProjectInput, type ProjectSpecResult } from './projectSpec';
 
 interface BriefState {
   text: string;
@@ -19,6 +20,10 @@ interface MepState {
   errors: string[];
   brief: BriefState | null;
   readingBrief: boolean;
+  /** 2D architecture project the inputs were taken from */
+  project: (Pick<ProjectSpecResult, 'taken' | 'limited' | 'link'>) | null;
+  applyProject: (ref: ArchProjectInput) => void;
+  unlinkProject: () => void;
   setSpec: (patch: Partial<BuildingSpec>) => void;
   run: () => void;
   reset: () => void;
@@ -41,13 +46,20 @@ export const useMepStore = create<MepState>((set, get) => ({
   errors: [],
   brief: null,
   readingBrief: false,
+  project: null,
+
+  applyProject: (ref) => {
+    const r = specFromArchProject(ref, get().spec);
+    set({ spec: r.spec, project: { taken: r.taken, limited: r.limited, link: r.link }, brief: null, ...safeRun(r.spec) });
+  },
+  unlinkProject: () => set({ project: null }),
 
   setSpec: (patch) => {
     const spec = { ...get().spec, ...patch };
     set({ spec, ...safeRun(spec) });
   },
   run: () => set(safeRun(get().spec)),
-  reset: () => set({ spec: DEFAULT_SPEC, brief: null, ...safeRun(DEFAULT_SPEC) }),
+  reset: () => set({ spec: DEFAULT_SPEC, brief: null, project: null, ...safeRun(DEFAULT_SPEC) }),
 
   applyBrief: async (text) => {
     if (!text.trim() || get().readingBrief) return;

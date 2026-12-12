@@ -507,34 +507,34 @@ const beltDriveSchema: CalculatorSchemaV2 = {
         }
         const effectiveTension = v > 0 ? (designPower * 1000) / v : 0;
 
-        const warnings: { field: string; message: string; severity: 'info' | 'warning' | 'critical' }[] = [];
+        const warnings: { field: string; message: string; messageTr?: string; severity: 'info' | 'warning' | 'critical' }[] = [];
         if (d1 <= 0 || d2 <= 0) {
-            warnings.push({ field: 'd1', message: 'Pulley diameters must be positive.', severity: 'critical' });
+            warnings.push({ field: 'd1', message: 'Pulley diameters must be positive.', messageTr: 'Kasnak çapları pozitif olmalı.', severity: 'critical' });
         }
         if (n1 <= 0) {
-            warnings.push({ field: 'rpm1', message: 'Input speed must be positive.', severity: 'critical' });
+            warnings.push({ field: 'rpm1', message: 'Input speed must be positive.', messageTr: 'Giriş devri pozitif olmalı.', severity: 'critical' });
         }
         if (Math.min(d1, d2) > 0 && Math.max(d1, d2) / Math.min(d1, d2) > 8) {
-            warnings.push({ field: 'd2', message: `Ratio ${(Math.max(d1, d2) / Math.min(d1, d2)).toFixed(1)}:1 exceeds practical 8:1 limit.`, severity: 'warning' });
+            warnings.push({ field: 'd2', message: `Ratio ${(Math.max(d1, d2) / Math.min(d1, d2)).toFixed(1)}:1 exceeds practical 8:1 limit.`, messageTr: `Oran ${(Math.max(d1, d2) / Math.min(d1, d2)).toFixed(1)}:1, pratik 8:1 sınırını aşıyor.`, severity: 'warning' });
         }
         if (C_target < dLarge / 2) {
-            warnings.push({ field: 'centerDist', message: `Center distance ${C_target} mm < large pulley radius ${(dLarge / 2).toFixed(0)} mm — physically impossible.`, severity: 'critical' });
+            warnings.push({ field: 'centerDist', message: `Center distance ${C_target} mm < large pulley radius ${(dLarge / 2).toFixed(0)} mm — physically impossible.`, messageTr: `Eksen mesafesi ${C_target} mm, büyük kasnak yarıçapından (${(dLarge / 2).toFixed(0)} mm) küçük — fiziksel olarak imkânsız.`, severity: 'critical' });
         }
         if (isTiming && (z1 < 12 || z2 < 12)) {
-            warnings.push({ field: z1 < 12 ? 'z1' : 'z2', message: `Timing pulley z=${Math.min(z1, z2)} < 12 teeth may cause excessive chordal action.`, severity: 'warning' });
+            warnings.push({ field: z1 < 12 ? 'z1' : 'z2', message: `Timing pulley z=${Math.min(z1, z2)} < 12 teeth may cause excessive chordal action.`, messageTr: `Triger kasnağı z=${Math.min(z1, z2)} < 12 diş: çokgen etkisi titreşim yapabilir.`, severity: 'warning' });
         }
         if (v <= 0) {
-            warnings.push({ field: 'beltVelocity', message: 'Belt velocity is zero — check diameters and RPM.', severity: 'critical' });
+            warnings.push({ field: 'beltVelocity', message: 'Belt velocity is zero — check diameters and RPM.', messageTr: 'Kayış hızı sıfır — çapları ve devri kontrol edin.', severity: 'critical' });
         }
         if (isTiming && Math.abs(C_actual - C_target) > 0.5) {
             warnings.push({
                 field: 'centerDist',
-                message: `Integer belt teeth (${beltTeeth}) snaps center distance to ${C_actual.toFixed(1)} mm (target ${C_target.toFixed(0)} mm).`,
+                message: `Integer belt teeth (${beltTeeth}) snaps center distance to ${C_actual.toFixed(1)} mm (target ${C_target.toFixed(0)} mm).`, messageTr: `Tam sayı kayış dişi (${beltTeeth}) eksen mesafesini ${C_actual.toFixed(1)} mm yapar (hedef ${C_target.toFixed(0)} mm).`,
                 severity: 'info',
             });
         }
         if (theta_deg < 120) {
-            warnings.push({ field: 'arcOfContact', message: `Wrap angle ${theta_deg.toFixed(1)} deg < 120 deg. Increase center distance or pulley sizes.`, severity: 'warning' });
+            warnings.push({ field: 'arcOfContact', message: `Wrap angle ${theta_deg.toFixed(1)} deg < 120 deg. Increase center distance or pulley sizes.`, messageTr: `Sarım açısı ${theta_deg.toFixed(1)}° < 120°. Eksen mesafesini veya kasnak çaplarını artırın.`, severity: 'warning' });
         }
 
         // Geometric physical interference & impossible span diagnostics
@@ -542,13 +542,15 @@ const beltDriveSchema: CalculatorSchemaV2 = {
         if (C <= minC_contact) {
             warnings.push({
                 field: 'centerDist',
-                message: `İmkansız Ölçü: Akslar arası mesafe (C=${C.toFixed(1)} mm), kasnakların fiziksel dış çapları toplamından küçüktür (Min ${minC_contact.toFixed(1)} mm). Kasnaklar fiziksel olarak iç içe geçer/çarpışır!`,
+                message: `Impossible geometry: the centre distance (C=${C.toFixed(1)} mm) is smaller than half the sum of the pulley outside diameters (min ${minC_contact.toFixed(1)} mm). The pulleys collide.`,
+                messageTr: `İmkânsız ölçü: eksen mesafesi (C=${C.toFixed(1)} mm), kasnak dış çaplarının yarı toplamından küçük (en az ${minC_contact.toFixed(1)} mm). Kasnaklar çarpışır.`,
                 severity: 'critical',
             });
         } else if (C < minC_contact + 10) {
             warnings.push({
                 field: 'centerDist',
-                message: `Kasnak flanşları/kenarları arası boşluk çok dar (< 10 mm). Titreşim veya kayış montajında temas riski.`,
+                message: 'Clearance between the pulley rims is very small (< 10 mm). Risk of contact from vibration or while fitting the belt.',
+                messageTr: 'Kasnak kenarları arası boşluk çok dar (< 10 mm). Titreşimde veya kayış takılırken temas riski.',
                 severity: 'warning',
             });
         }
@@ -556,15 +558,16 @@ const beltDriveSchema: CalculatorSchemaV2 = {
         if (Math.abs(d2 - d1) / (2 * Math.max(C, 1e-6)) >= 1.0) {
             warnings.push({
                 field: 'centerDist',
-                message: `İmkansız Ölçü: Kasnak çap farkı (|d2 - d1|=${Math.abs(d2 - d1).toFixed(1)} mm) 2C mesafesini aşıyor. Açık kayış sarımı geometrik olarak imkansızdır.`,
+                message: `Impossible geometry: the pulley diameter difference (|d2 − d1|=${Math.abs(d2 - d1).toFixed(1)} mm) exceeds 2C. An open belt cannot wrap these pulleys.`,
+                messageTr: `İmkânsız ölçü: kasnak çap farkı (|d2 − d1|=${Math.abs(d2 - d1).toFixed(1)} mm) 2C'yi aşıyor. Açık kayış bu kasnakları saramaz.`,
                 severity: 'critical',
             });
         }
         if (v > belt.velocityLimit) {
-            warnings.push({ field: 'beltVelocity', message: `${belt.label} speed ${v.toFixed(1)} m/s exceeds ${belt.velocityLimit} m/s guideline.`, severity: 'warning' });
+            warnings.push({ field: 'beltVelocity', message: `${belt.label} speed ${v.toFixed(1)} m/s exceeds ${belt.velocityLimit} m/s guideline.`, messageTr: `${belt.label}: hız ${v.toFixed(1)} m/s, ${belt.velocityLimit} m/s öneri sınırını aşıyor.`, severity: 'warning' });
         }
         if (belt.positiveDrive && profile.pitchMm) {
-            warnings.push({ field: 'beltType', message: 'Timing belt: verify catalog length (Lp) and tooth count against manufacturer table.', severity: 'info' });
+            warnings.push({ field: 'beltType', message: 'Timing belt: verify catalog length (Lp) and tooth count against manufacturer table.', messageTr: 'Triger kayışı: katalog boyunu (Lp) ve diş sayısını üretici tablosuyla doğrulayın.', severity: 'info' });
         }
 
         const beltRating = rateOpenBelt({
@@ -586,21 +589,21 @@ const beltDriveSchema: CalculatorSchemaV2 = {
         if (beltRating.flexHz > 30) {
             warnings.push({
                 field: 'beltVelocity',
-                message: `Belt flex frequency ${beltRating.flexHz.toFixed(0)} Hz is high — heat and cord fatigue risk. Lengthen the belt or slow the drive.`,
+                message: `Belt flex frequency ${beltRating.flexHz.toFixed(0)} Hz is high — heat and cord fatigue risk. Lengthen the belt or slow the drive.`, messageTr: `Kayış bükülme frekansı ${beltRating.flexHz.toFixed(0)} Hz yüksek — ısınma ve kord yorulması riski. Kayışı uzatın veya hızı düşürün.`,
                 severity: 'warning',
             });
         }
         if (belt.positiveDrive && beltRating.teethInMesh > 0 && beltRating.teethInMesh < 6) {
             warnings.push({
                 field: 'z1',
-                message: `Only ${beltRating.teethInMesh.toFixed(1)} timing teeth in mesh (target ≥ 6). Increase wrap or driver teeth.`,
+                message: `Only ${beltRating.teethInMesh.toFixed(1)} timing teeth in mesh (target ≥ 6). Increase wrap or driver teeth.`, messageTr: `Kavramada yalnız ${beltRating.teethInMesh.toFixed(1)} diş var (hedef ≥ 6). Sarımı veya tahrik kasnağının diş sayısını artırın.`,
                 severity: 'warning',
             });
         }
         if (beltRating.centrifugalShare > 0.25) {
             warnings.push({
                 field: 'beltVelocity',
-                message: `Centrifugal tension is ${(beltRating.centrifugalShare * 100).toFixed(0)}% of tight-side tension. Reduce speed or belt mass.`,
+                message: `Centrifugal tension is ${(beltRating.centrifugalShare * 100).toFixed(0)}% of tight-side tension. Reduce speed or belt mass.`, messageTr: `Merkezkaç gerilmesi sıkı taraf geriliminin %${(beltRating.centrifugalShare * 100).toFixed(0)}'i. Hızı veya kayış kütlesini azaltın.`,
                 severity: 'warning',
             });
         }
@@ -630,20 +633,20 @@ const beltDriveSchema: CalculatorSchemaV2 = {
             if (zSmall < profile.minTeeth) {
                 warnings.push({
                     field: isTiming ? 'z1' : 'd1',
-                    message: `Small pulley z=${zSmall} teeth (d=${minSmallPulley.toFixed(1)} mm) below ${profile.label} minimum z=${profile.minTeeth} (pitch dia. ${profile.minSmallPulleyMm.toFixed(1)} mm).`,
+                    message: `Small pulley z=${zSmall} teeth (d=${minSmallPulley.toFixed(1)} mm) below ${profile.label} minimum z=${profile.minTeeth} (pitch dia. ${profile.minSmallPulleyMm.toFixed(1)} mm).`, messageTr: `Küçük kasnak z=${zSmall} diş (d=${minSmallPulley.toFixed(1)} mm), ${profile.label} için en az z=${profile.minTeeth} (hatve çapı ${profile.minSmallPulleyMm.toFixed(1)} mm) değerinin altında.`,
                     severity: 'critical',
                 });
             }
         } else if (minSmallPulley < profile.minSmallPulleyMm) {
-            warnings.push({ field: 'd1', message: `Small pulley ${minSmallPulley.toFixed(0)} mm is below ${profile.label} minimum ${profile.minSmallPulleyMm.toFixed(0)} mm.`, severity: 'critical' });
+            warnings.push({ field: 'd1', message: `Small pulley ${minSmallPulley.toFixed(0)} mm is below ${profile.label} minimum ${profile.minSmallPulleyMm.toFixed(0)} mm.`, messageTr: `Küçük kasnak ${minSmallPulley.toFixed(0)} mm, ${profile.label} için en küçük ${profile.minSmallPulleyMm.toFixed(0)} mm değerinin altında.`, severity: 'critical' });
         }
         if (requiredElements > 6 && !belt.positiveDrive) {
-            warnings.push({ field: 'power', message: `${requiredElements} ${profile.elementLabel}s required; select larger profile or increase pulley diameter.`, severity: 'warning' });
+            warnings.push({ field: 'power', message: `${requiredElements} ${profile.elementLabel}s required; select larger profile or increase pulley diameter.`, messageTr: `${requiredElements} adet kayış/kanal gerekiyor; daha büyük profil seçin veya kasnak çapını artırın.`, severity: 'warning' });
         }
         if (belt.positiveDrive && requiredElements > 1) {
             warnings.push({
                 field: 'power',
-                message: `Design power ${designPower.toFixed(2)} kW exceeds ${profile.referenceWidthMm ?? 40} mm catalog rating (${profileCapacity.toFixed(2)} kW at n1=${n1} rpm). Increase belt width or driver teeth.`,
+                message: `Design power ${designPower.toFixed(2)} kW exceeds ${profile.referenceWidthMm ?? 40} mm catalog rating (${profileCapacity.toFixed(2)} kW at n1=${n1} rpm). Increase belt width or driver teeth.`, messageTr: `Tasarım gücü ${designPower.toFixed(2)} kW, ${profile.referenceWidthMm ?? 40} mm genişliğin katalog değerini (n1=${n1} d/dk'da ${profileCapacity.toFixed(2)} kW) aşıyor. Kayış genişliğini veya tahrik kasnağının diş sayısını artırın.`,
                 severity: 'warning',
             });
         }
@@ -672,15 +675,15 @@ const beltDriveSchema: CalculatorSchemaV2 = {
             measuredHz: Number(inputs.measuredHz?.value ?? 0),
         });
         if (tensioning.valid && !isTiming && installedElements < requiredElements) {
-            warnings.push({ field: 'beltCount', message: `${installedElements} installed, but ${requiredElements} ${profile.elementLabel}(s) are required for the design power.`, severity: 'warning' });
+            warnings.push({ field: 'beltCount', message: `${installedElements} installed, but ${requiredElements} ${profile.elementLabel}(s) are required for the design power.`, messageTr: `${installedElements} adet takılı, ancak tasarım gücü için ${requiredElements} adet gerekli.`, severity: 'warning' });
         }
         if (tensioning.valid && !tensioning.massIsCatalogue) {
-            warnings.push({ field: 'beltMass', message: `Belt mass for ${profile.label} is an estimate. Enter the manufacturer value before using the frequency target.`, severity: 'warning' });
+            warnings.push({ field: 'beltMass', message: `Belt mass for ${profile.label} is an estimate. Enter the manufacturer value before using the frequency target.`, messageTr: `${profile.label} için kayış kütlesi tahmini. Frekans hedefini kullanmadan önce üretici değerini girin.`, severity: 'warning' });
         }
         if (tensioning.verdict === 'low') {
-            warnings.push({ field: 'measuredHz', message: `Belt too slack: ${tensioning.measuredForce.toFixed(0)} N measured, at least ${tensioning.Fmin.toFixed(0)} N needed. Slip or tooth jump risk.`, severity: 'critical' });
+            warnings.push({ field: 'measuredHz', message: `Belt too slack: ${tensioning.measuredForce.toFixed(0)} N measured, at least ${tensioning.Fmin.toFixed(0)} N needed. Slip or tooth jump risk.`, messageTr: `Kayış gevşek: ölçülen ${tensioning.measuredForce.toFixed(0)} N, en az ${tensioning.Fmin.toFixed(0)} N gerekli. Kayma veya diş atlama riski.`, severity: 'critical' });
         } else if (tensioning.verdict === 'high') {
-            warnings.push({ field: 'measuredHz', message: `Belt too tight: ${tensioning.measuredForce.toFixed(0)} N measured, limit ${tensioning.Fmax.toFixed(0)} N. Bearings and belt are overloaded.`, severity: 'critical' });
+            warnings.push({ field: 'measuredHz', message: `Belt too tight: ${tensioning.measuredForce.toFixed(0)} N measured, limit ${tensioning.Fmax.toFixed(0)} N. Bearings and belt are overloaded.`, messageTr: `Kayış fazla gergin: ölçülen ${tensioning.measuredForce.toFixed(0)} N, sınır ${tensioning.Fmax.toFixed(0)} N. Rulmanlar ve kayış aşırı yüklenir.`, severity: 'critical' });
         }
 
         return {

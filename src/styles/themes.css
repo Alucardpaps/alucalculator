@@ -263,3 +263,20 @@
 :root.theme-transition *::after {
   transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, fill 180ms ease !important;
 }
+
+/* ── AeGiS Mini (brushed CNC aluminium, docs/assets/aegis): light metal in every theme ── */
+:root {
+  --agm-shell-hi: color-mix(in oklab, var(--ink) 88%, var(--alu));
+  --agm-shell: var(--alu);
+  --agm-shell-lo: color-mix(in oklab, var(--alu-dim) 80%, var(--bg-1));
+  --agm-joint: color-mix(in oklab, var(--bg-1) 80%, var(--alu-dim));
+  --agm-outline: color-mix(in oklab, var(--bg-0) 70%, black);
+}
+:root[data-theme="light"],
+:root[data-theme="paper"] {
+  --agm-shell-hi: var(--bg-0);
+  --agm-shell: color-mix(in oklab, var(--bg-3) 70%, var(--alu-dim));
+  --agm-shell-lo: color-mix(in oklab, var(--alu-dim) 70%, var(--bg-3));
+  --agm-joint: color-mix(in oklab, var(--ink) 75%, var(--alu-dim));
+  --agm-outline: color-mix(in oklab, var(--ink) 80%, var(--alu-dim));
+}

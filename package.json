@@ -53,6 +53,7 @@
     "next": "^16.2.10",
     "next-auth": "^4.24.14",
     "occt-import-js": "^0.0.23",
+    "onnxruntime-web": "^1.23.2",
     "openai": "^6.45.0",
     "pako": "^3.0.1",
     "paper": "^0.12.18",

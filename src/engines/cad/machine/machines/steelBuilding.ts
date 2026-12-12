@@ -8,7 +8,7 @@
  * Earthquake, connections and foundations are not verified.
  */
 
-import { HEB_PROFILES, L_ANGLES, type SteelProfile } from '@/data/steelProfileStandards';
+import { HEB_PROFILES, IPE_PROFILES, L_ANGLES, UPN_PROFILES, type SteelProfile } from '@/data/steelProfileStandards';
 import type { HoleItem } from '@/design-studio/holeStandards';
 import type { Point2D } from '@/design-studio/designStore';
 import { sectionOutline, type V3 } from '@/design-studio/weldments/chassis/frameKernel';
@@ -21,7 +21,7 @@ import { FY, hollow, inertia, inMm, sizeHallFrame, type Hollow } from './hallFra
 /** EN 10219 sections for purlins, girts and gable posts. */
 const RHS: Hollow[] = [
   [60, 40, 3], [80, 40, 3], [80, 60, 3], [100, 50, 3], [100, 60, 4], [120, 60, 4], [120, 80, 4], [140, 80, 4], [150, 100, 4], [160, 80, 5], [180, 100, 5], [200, 100, 5],
-  [200, 100, 6], [200, 120, 8], [250, 150, 8], [300, 200, 8],
+  [200, 100, 6], [200, 120, 8], [250, 150, 8], [300, 200, 8], [350, 250, 10], [400, 200, 10], [400, 300, 12], [450, 250, 12],
 ];
 /** Anchor size and stress area, mm2. */
 const ANCHORS: [number, number][] = [[20, 245], [24, 353], [30, 561], [36, 817], [42, 1121], [48, 1473]];
@@ -46,14 +46,35 @@ function pickBeam(list: Hollow[], span: number, qy: number, qz: number, qChar: n
   return { sec, ...rate(sec) };
 }
 
+/**
+ * Same check for rolled IPE / UPN members; `sec` is their envelope (height, width, web) for the layout.
+ * UPN minor axis: lever to the flange tip taken as 0.7·b (centroid near the web).
+ */
+function pickRolled(list: SteelProfile[], span: number, qy: number, qz: number, qChar: number, limit: number) {
+  const rate = (p: SteelProfile) => {
+    const [I, Iz] = [p.Iy * 1e4, p.Iz * 1e4];
+    const Wz = Iz / (p.name.startsWith('UPN') ? 0.7 * p.b : p.b / 2);
+    return { u: ((qy * span ** 2) / 8 / (I / (p.h / 2)) + (qz * span ** 2) / 8 / Wz) / FY, w: (5 * qChar * span ** 4) / (384 * E_STEEL * I) };
+  };
+  const prof = list.find((k) => rate(k).u <= 0.95 && rate(k).w <= span / limit) ?? list[list.length - 1];
+  return { prof, sec: [prof.h, prof.b, prof.tw] as Hollow, label: prof.name, mass: prof.mass, ...rate(prof) };
+}
+
+/** Buckling reduction χ, EN 1993-1-1 6.3.1.2, S235. */
+function chi(Lcr: number, i: number, alphaImp: number) {
+  const lam = Lcr / i / 93.9;
+  const phi = 0.5 * (1 + alphaImp * (lam - 0.2) + lam ** 2);
+  return Math.min(1, 1 / (phi + Math.sqrt(Math.max(0, phi ** 2 - lam ** 2))));
+}
+
 export const steelBuilding: MachineDef = {
   id: 'steel-building',
   name: { tr: 'Çelik Hangar / Çatı', en: 'Steel Hall / Roof' },
-  match: /celik (?:yapi|konstruksiyon|bina|hal\b|depo)|hangar\w*|(?<![a-z])cati(?:si|yi|li|nin|lar)?\b|kafes kiris|depo binasi|fabrika binasi|(?<![a-z])ahir\b|steel (?:building|structure|hall|shed|warehouse)|\broof\b|\btruss(?:es)?\b|\bwarehouse\b|\bbarn\b/,
+  match: /celik (?:yapi|konstruksiyon|bina|hal\b|depo)|hangar\w*|fabrika\w*|atolye\w*|imalathane\w*|uretim (?:tesis|bina|hol)\w*|\bfactory\b|\bworkshop\b|(?<![a-z])cati(?:si|yi|li|nin|lar)?\b|kafes kiris|depo binasi|fabrika binasi|(?<![a-z])ahir\b|steel (?:building|structure|hall|shed|warehouse)|\broof\b|\btruss(?:es)?\b|\bwarehouse\b|\bbarn\b/,
   params: [
-    { key: 'span', tr: 'Açıklık (genişlik)', en: 'Span (width)', dim: 'length', unit: 'mm', min: 4000, max: 36000, words: 'acikli\\w*|genisli\\w*|genislet\\w*|daralt\\w*|eni(?:ni)?\\b|span|width|wide\\w*', bare: true },
+    { key: 'span', tr: 'Açıklık (toplam genişlik)', en: 'Span (total width)', dim: 'length', unit: 'mm', min: 4000, max: 150000, words: 'acikli\\w*|genisli\\w*|genislet\\w*|daralt\\w*|eni(?:ni)?\\b|span|width|wide\\w*', bare: true },
     { key: 'length', tr: 'Yapı boyu', en: 'Building length', dim: 'length', unit: 'mm', min: 3000, max: 100000, words: 'uzunlu\\w*|boy(?:u|unu|una)?\\b|uzat\\w*|kisalt\\w*|length\\w*|long\\w*|shorten' },
-    { key: 'height', tr: 'Saçak yüksekliği', en: 'Eaves height', dim: 'length', unit: 'mm', min: 2500, max: 14000, words: '(?:kolon |sacak |yan )?yuksekli\\w*|kolon boyu\\w*|yukselt\\w*|alcalt\\w*|(?:eaves? )?height|high\\w*|taller' },
+    { key: 'height', tr: 'Saçak yüksekliği', en: 'Eaves height', dim: 'length', unit: 'mm', min: 2500, max: 20000, words: '(?:kolon |sacak |yan )?yuksekli\\w*|kolon boyu\\w*|yukselt\\w*|alcalt\\w*|(?:eaves? )?height|high\\w*|taller' },
     { key: 'pitch', tr: 'Çatı eğimi', en: 'Roof pitch', dim: 'angle', unit: '°', min: 3, max: 40, words: '(?:cati )?egim\\w*|aci(?:si|yi|sini)\\b|pitch|slope', bare: true, percentSlope: true },
     { key: 'bay', tr: 'Makas / çerçeve aralığı', en: 'Frame spacing', dim: 'length', unit: 'mm', min: 2000, max: 8000, words: '(?:aks|makas|cerceve|kolon) ara(?:lik|lig)\\w*|aks\\b|(?:bay|frame|truss) spacing|bays?\\b' },
     { key: 'snow', tr: 'Zemin kar yükü', en: 'Ground snow load', dim: 'areaLoad', unit: 'kN/m²', min: 0, max: 6, words: 'kar(?: yuku\\w*)?\\b|snow(?: load)?', bare: true },
@@ -66,6 +87,22 @@ export const steelBuilding: MachineDef = {
     { key: 'columns', tr: 'Kolonlar', en: 'Columns', dim: 'choice', unit: '', min: 0, max: 1, words: '', choices: [
       { value: 0, tr: 'yok (duvar üstü)', en: 'none (on walls)', match: 'sadece cati|yalniz(?:ca)? cati|kolonsuz|beton\\w*(?: \\w+)? (?:uzeri|ustu)\\w*|duvar\\w* (?:uzeri|ustu)\\w*|mevcut (?:bina|yapi|duvar)\\w*|roof only|without columns|on (?:existing |concrete )?(?:walls|columns)' },
       { value: 1, tr: 'çelik', en: 'steel', match: 'kolonlu|with columns' },
+    ] },
+    { key: 'spans', tr: 'Açıklık sayısı', en: 'Number of spans', dim: 'choice', unit: '', min: 1, max: 6, words: '', choices: [
+      { value: 1, tr: 'tek açıklık', en: 'single span', match: 'tek aciklik|single span|ara kolonsuz|kolonsuz ic' },
+      ...[2, 3, 4, 5, 6].map((v) => ({ value: v, tr: `${v} açıklık`, en: `${v} spans`, match: `${v} ?(?:aciklik|acikli|span)\\w*|${['iki', 'uc', 'dort', 'bes', 'alti'][v - 2]} aciklik\\w*${v === 2 ? '|cift aciklik\\w*|double span' : ''}` })),
+    ] },
+    { key: 'colBox', tr: 'Kolon kesiti', en: 'Column section', dim: 'choice', unit: '', min: 0, max: 400, words: '', choices: [
+      { value: 0, tr: 'HEB (hesapla seçilir)', en: 'HEB (sized by calculation)', match: 'heb kolon\\w*|kolon\\w* heb' },
+      ...[80, 100, 120, 140, 150, 160, 180, 200, 250, 300].map((v) => ({ value: v, tr: `${v}x${v} kutu profil`, en: `${v}x${v} box section`, match: `(?<!\\d)${v} ?x ?${v}(?: ?x ?[\\d.,]+)?(?: ?mm)?(?: \\w+){0,1} (?:kutu|box|shs|kare profil)\\w*` })),
+    ] },
+    { key: 'secondary', tr: 'Aşık ve kuşaklar', en: 'Purlins and girts', dim: 'choice', unit: '', min: 1, max: 2, words: '', choices: [
+      { value: 2, tr: 'IPE aşık + UPN kuşak', en: 'IPE purlins + UPN girts', match: '\\bu (?:ve|,) ?(?:i|ı) profil\\w*|(?:i|ı) (?:ve|,) ?u profil\\w*|upn|ipe (?:asik|asık)\\w*|u profil\\w*|i profil\\w*|channel|i-?beam' },
+      { value: 1, tr: 'kutu profil (EN 10219)', en: 'hollow sections (EN 10219)', match: 'kutu profil (?:asik|kusak)\\w*|rhs (?:purlin|girt)\\w*' },
+    ] },
+    { key: 'knee', tr: 'Köşe payandası (eli belinde)', en: 'Knee braces', dim: 'choice', unit: '', min: 0, max: 1, words: '', choices: [
+      { value: 0, tr: 'yok', en: 'none', match: 'payandasiz|eli belindesiz|without knee' },
+      { value: 1, tr: 'var', en: 'yes', match: 'eli belinde\\w*|el(?:i)? bel(?:i)?nde\\w*|diz payanda\\w*|kose payanda\\w*|payanda\\w*|knee brac\\w*' },
     ] },
     { key: 'cover', tr: 'Kaplama', en: 'Cladding', dim: 'choice', unit: '', min: 0, max: 2, words: '', choices: [
       { value: 0, tr: 'gösterilmiyor', en: 'hidden', match: 'kaplamasiz|kaplama\\w* (?:kaldir|gizle|gosterme)|(?:without|hide|no|remove) cladding' },
@@ -86,9 +123,16 @@ export const steelBuilding: MachineDef = {
       as.push({ tr: `${tr} ${def}`, en: `${en} ${def}` });
       return def;
     };
-    const L = or('span', 12000, 'açıklık (mm)', 'span (mm)');
-    const B = or('length', roundUp(2 * L, 1000), 'yapı boyu (mm)', 'building length (mm)');
-    const steelCols = (g.columns ?? 1) >= 0.5;
+    const W = or('span', 12000, 'açıklık (mm)', 'span (mm)');
+    const B = or('length', Math.min(100000, roundUp(2 * W, 1000)), 'yapı boyu (mm)', 'building length (mm)');
+    const steelColsWanted = (g.columns ?? 1) >= 0.5;
+    // Wide buildings get rows of interior columns: spans of at most 30 m
+    const spans = steelColsWanted ? Math.round(g.spans ?? Math.max(1, Math.ceil(W / 30000 - 1e-6))) : 1;
+    if (g.spans == null && spans > 1) as.push({ tr: `${spans} açıklık (${r1(W / spans / 1000)} m), ${spans - 1} iç kolon sırası`, en: `${spans} spans (${r1(W / spans / 1000)} m), ${spans - 1} interior column rows` });
+    const L = W / spans;
+    const steelCols = steelColsWanted;
+    const secondaryIU = (g.secondary ?? 1) >= 1.5;
+    const knee = (g.knee ?? 0) >= 0.5 && steelCols;
     const H = steelCols ? or('height', L < 8000 ? 3500 : 5000, 'saçak yüksekliği (mm)', 'eaves height (mm)') : 0;
     const crane = steelCols ? g.crane ?? 0 : 0;
     const pitch = or('pitch', 10, 'çatı eğimi (°)', 'roof pitch (°)');
@@ -133,9 +177,9 @@ export const steelBuilding: MachineDef = {
     const w = slopeStep / 1000; // width carried by one purlin, m
     const qDown = (1.35 * (gCover + gPurlin) + 1.5 * snow * Math.cos(alpha)) * w;
     const qUp = Math.max(0, 1.5 * 0.9 * qp - gCover) * w;
-    const purlin = pickBeam(RHS, bay, Math.max(qDown * Math.cos(alpha), qUp), qDown * Math.sin(alpha), (gCover + gPurlin + snow) * w, 200);
+    const purlin = secondaryIU ? pickRolled(IPE_PROFILES, bay, Math.max(qDown * Math.cos(alpha), qUp), qDown * Math.sin(alpha), (gCover + gPurlin + snow) * w, 200) : (() => { const q = pickBeam(RHS, bay, Math.max(qDown * Math.cos(alpha), qUp), qDown * Math.sin(alpha), (gCover + gPurlin + snow) * w, 200); return { ...q, label: name(q.sec), mass: hollow(q.sec).mass, prof: undefined as SteelProfile | undefined }; })();
     const fix = { tr: 'Makas aralığını azaltın.', en: 'Reduce the frame spacing.' };
-    c.check(`Aşık eğilmesi (${name(purlin.sec)})`, `Purlin bending (${name(purlin.sec)})`, 'u', `çift eksenli, L=${Math.round(bay)} mm, aralık ${Math.round(slopeStep)} mm`, purlin.u, 1, '–', 'EN 1993-1-1 6.2.9', fix);
+    c.check(`Aşık eğilmesi (${purlin.label})`, `Purlin bending (${purlin.label})`, 'u', `çift eksenli, L=${Math.round(bay)} mm, aralık ${Math.round(slopeStep)} mm`, purlin.u, 1, '–', 'EN 1993-1-1 6.2.9', fix);
     c.check('Aşık sehimi', 'Purlin deflection', 'w', '5qL⁴/384EI, sınır L/200', purlin.w, bay / 200, 'mm', 'uygulama değeri', fix);
 
     // ── Crane ──
@@ -149,7 +193,7 @@ export const steelBuilding: MachineDef = {
     const tieStep = half / Math.max(1, Math.round(half / 4000));
     const f = sizeHallFrame({
       portal, steelCols, L, H, bay, alpha, n, dx, eave, topAt, depthAt, tieStep, snow, qp,
-      dead: gCover + (hollow(purlin.sec).mass * G) / w / 1000,
+      dead: gCover + (purlin.mass * G) / w / 1000,
       crane: crane ? { y: Math.max(600, yCrane), max: Rmax, min: (0.1 * crab + bridge / 2) * G, surge: 0.05 * (crane * 1000 + crab) * G } : undefined,
     });
     const { col, raf, top, bot, diag, vert, base, pull } = f;
@@ -172,6 +216,18 @@ export const steelBuilding: MachineDef = {
     }
     if (steelCols) {
       row('col', 'Kolon, burkulma + eğilme', 'Column, buckling + bending', col.name, both);
+      // A box column the user asked for: checked with the same forces, sway length 2H, curve c (cold formed)
+      const want = g.colBox ?? 0;
+      const qc = f.use.col;
+      if (want > 0 && qc) {
+        const t = want <= 100 ? 4 : want <= 160 ? 6 : 8;
+        const p = hollow([want, want, t]);
+        const u = qc.N / (chi(2 * H, Math.sqrt(p.I / p.A), 0.49) * p.A * FY) + qc.M / (p.W * FY);
+        c.add(`İstenen kolon ${want}x${want}x${t} kutu, kullanım oranı`, `Requested column ${want}x${want}x${t} box, utilisation`, 'u', `N/(χ·A·f_y)+M/(W·f_y), L_cr=2H=${Math.round(2 * H)} mm, eğri c`, u, '–', 'EN 1993-1-1 6.3.1 (basit)');
+        as.push(u <= 1
+          ? { tr: `istenen ${want}x${want}x${t} kutu kolon yeterli (u=${u.toFixed(2)}); çizimde hesapla seçilen ${col.name} gösterildi`, en: `the requested ${want}x${want}x${t} box column is adequate (u=${u.toFixed(2)}); the drawing shows the calculated ${col.name}` }
+          : { tr: `istenen ${want}x${want}x${t} kutu kolon bu yükseklik ve açıklık için yetersiz (u=${u.toFixed(2)} > 1); ${col.name} kullanıldı. Kutu profil, ara elemanlarda ve kısa kolonlarda kullanılabilir`, en: `the requested ${want}x${want}x${t} box column is too weak for this height and span (u=${u.toFixed(2)} > 1); ${col.name} used. Box sections suit secondary members and short columns` });
+      }
       c.check('Saçak yatay ötelenmesi', 'Eaves sway', 'u_x', 'rüzgâr, sınır H/150', f.drift, H / 150, 'mm', 'uygulama değeri', fixF);
     }
     c.check('Mahya sehimi', 'Ridge deflection', 'w', 'G+S, sınır L/200', f.sag, L / 200, 'mm', 'uygulama değeri', fixF);
@@ -217,8 +273,8 @@ export const steelBuilding: MachineDef = {
     const rows = steelCols ? Math.max(1, Math.round((H - 1000) / 1600)) : 0;
     const rowStep = rows ? (H - 1000 - 250) / rows : 0;
     const qGirt = 1.1 * qp * Math.max(0.8, rowStep / 1000);
-    const girt = pickBeam(RHS, bay, 1.5 * qGirt, 0, qGirt, 150);
-    if (steelCols) c.check(`Cephe kuşağı (${name(girt.sec)})`, `Wall girt (${name(girt.sec)})`, 'u', `rüzgâr, L=${Math.round(bay)} mm`, girt.u, 1, '–', 'EN 1993-1-1 6.2.5', fix);
+    const girt = secondaryIU ? pickRolled(UPN_PROFILES, bay, 1.5 * qGirt, 0, qGirt, 150) : (() => { const q = pickBeam(RHS, bay, 1.5 * qGirt, 0, qGirt, 150); return { ...q, label: name(q.sec), mass: hollow(q.sec).mass, prof: undefined as SteelProfile | undefined }; })();
+    if (steelCols) c.check(`Cephe kuşağı (${girt.label})`, `Wall girt (${girt.label})`, 'u', `rüzgâr, L=${Math.round(bay)} mm`, girt.u, 1, '–', 'EN 1993-1-1 6.2.5', fix);
 
     // ── Base plate and anchors ──
     const plate: V3 = steelCols ? [roundUp(col.h + (portal ? 140 : 240), 20), 20, roundUp(col.b + 120, 20)] : [260, 15, 220];
@@ -232,7 +288,7 @@ export const steelBuilding: MachineDef = {
       const p = Math.min(13.3, base.N / (plate[0] * plate[2]) + (6 * base.M) / (plate[2] * plate[0] ** 2)); // C20/25
       const mPlate = Math.max((p * arm ** 2) / 2, (2 * perBolt * Math.max(10, arm - 45)) / plate[2]);
       const tReq = Math.sqrt((6 * mPlate) / FY);
-      plate[1] = nextOf([20, 25, 30, 35, 40, 50, 60], tReq);
+      plate[1] = nextOf([20, 25, 30, 35, 40, 50, 60, 70, 80], tReq);
       c.add('Temel düşey yükü (hesap)', 'Foundation vertical load (design)', 'N_Ed', solver, base.N / 1000, 'kN', 'EN 1990');
       c.add('Temel yatay yükü (hesap)', 'Foundation horizontal load (design)', 'H_Ed', solver, base.H / 1000, 'kN', 'EN 1990');
       if (!portal) c.add('Temel momenti (hesap)', 'Foundation moment (design)', 'M_Ed', solver, base.M / 1e6, 'kNm', 'EN 1990');
@@ -344,6 +400,18 @@ export const steelBuilding: MachineDef = {
       else truss(zz);
     }
 
+    // Knee braces ("eli belinde"): a strut from the column to the rafter / bottom chord at every frame,
+    // bolted at both ends. Not in the frame model, so the checked frame stays on the safe side.
+    if (knee) {
+      const reach = Math.min(1500, Math.max(600, L / 12));
+      for (const zz of zs) for (const k of [-1, 1]) {
+        const xr = k * (face - reach);
+        const a: V3 = [k * face, Math.max(plate[1] + 500, underside(k * face) - reach), zz];
+        m.tube('Köşe payandası (eli belinde)', { h: 80, b: 80, t: 4 }, a, [xr, underside(xr) - 40, zz], { color: tie1, note: 'Uçlarda 2×M16 8.8 ile bulonlu; çerçeve hesabında rijitliği dikkate alınmadı' });
+      }
+      m.listOnly('Cıvata 8.8 + somun + pul (eli belinde)', 'M16x50', 4 * 2 * zs.length);
+    }
+
     // Members along the hall, up to 12 m stock length
     const perBar = Math.max(1, Math.floor(12000 / bay));
     const runs: [number, number][] = [];
@@ -352,7 +420,10 @@ export const steelBuilding: MachineDef = {
     for (const k of [-1, 1]) {
       for (let i = 0; i <= n; i++) {
         const x = k * (i === n ? Math.max(110, purlin.sec[1] + purlin.sec[0] * Math.sin(alpha)) : half - i * dx);
-        for (const [a, b] of runs) m.tube('Aşık', sq(purlin.sec), onRoof(x, purlinOff, a), onRoof(x, purlinOff, b), { up: normal(k), color: long });
+        for (const [a, b] of runs) {
+          if (purlin.prof) m.steel('Aşık', purlin.prof, onRoof(x, purlinOff, a), onRoof(x, purlinOff, b), { up: normal(k), color: long });
+          else m.tube('Aşık', sq(purlin.sec), onRoof(x, purlinOff, a), onRoof(x, purlinOff, b), { up: normal(k), color: long });
+        }
       }
       if (portal) {
         // Stays hold the lower rafter flange at every second purlin
@@ -371,7 +442,10 @@ export const steelBuilding: MachineDef = {
       if (!steelCols) continue;
       for (let r = 0; r <= rows; r++) {
         const x = k * (half + col.h / 2 + girt.sec[0] / 2);
-        for (const [a, b] of runs) m.tube('Cephe kuşağı', sq(girt.sec), [x, 1000 + r * rowStep, a], [x, 1000 + r * rowStep, b], { up: [k, 0, 0], color: long });
+        for (const [a, b] of runs) {
+          if (girt.prof) m.steel('Cephe kuşağı', girt.prof, [x, 1000 + r * rowStep, a], [x, 1000 + r * rowStep, b], { up: [k, 0, 0], color: long });
+          else m.tube('Cephe kuşağı', sq(girt.sec), [x, 1000 + r * rowStep, a], [x, 1000 + r * rowStep, b], { up: [k, 0, 0], color: long });
+        }
       }
       for (let i = 0; i < nb; i++) m.tube('Saçak bağ kirişi', { h: 80, b: 80, t: 4 }, [k * half, H - 120, zs[i] + col.tw / 2], [k * half, H - 120, zs[i + 1] - col.tw / 2]);
     }
@@ -412,7 +486,9 @@ export const steelBuilding: MachineDef = {
         const y = 1000 + r * rowStep;
         for (let i = 0; i + 1 < xs.length; i++) {
           const gate = fields % 2 === 1 && i === (fields - 1) / 2 && y < Math.min(4200, H - 900);
-          if (!gate) m.tube('Kalkan kuşağı', sq(girt.sec), [xs[i], y, zg], [xs[i + 1], y, zg], { up: [0, 0, 1], color: long });
+          if (gate) continue;
+          if (girt.prof) m.steel('Kalkan kuşağı', girt.prof, [xs[i], y, zg], [xs[i + 1], y, zg], { up: [0, 0, 1], color: long });
+          else m.tube('Kalkan kuşağı', sq(girt.sec), [xs[i], y, zg], [xs[i + 1], y, zg], { up: [0, 0, 1], color: long });
         }
       }
     }
@@ -456,11 +532,49 @@ export const steelBuilding: MachineDef = {
         m.listOnly('Cıvata 8.8 + somun + pul', `M${d}x${roundUp(2 * jT + 1.6 * d + 5, 5)}`, 4 * joints * zs.length);
       }
     }
+    // ── Several spans: the frame above is repeated across the width; shared lines get one interior column ──
+    if (spans > 1) {
+      const colLine = new Set(['Kolon', 'Taban levhası', 'Ankraj 8.8', 'Kolon başlık levhası']);
+      const wall = new Set(['Cephe kuşağı', 'Cephe rüzgâr çaprazı', 'Cephe paneli']);
+      const inner = (x: number, copy: number) => (x < 0 ? copy > 0 : copy < spans - 1);
+      m.repeatX(Array.from({ length: spans }, (_, i) => -W / 2 + L / 2 + i * L), (p, copy) => {
+        const x = p.position.x;
+        if (!inner(x, copy)) return true;
+        if (colLine.has(p.name) && Math.abs(Math.abs(x) - half) <= plate[0] / 2 + 5) return false;
+        if (wall.has(p.name) && Math.abs(x) >= half - 5) return false;
+        return !(p.name === 'Saçak bağ kirişi' && x < 0);
+      });
+      // Interior column: about twice the axial force of an outer column, little moment (frames on both sides);
+      // no girts, so both axes buckle over H. Curve b (y-y) / c (z-z), S235.
+      const N = 2 * base.N;
+      const rate = (q: SteelProfile) => {
+        const A = q.A;
+        const [iy, iz] = [Math.sqrt((q.Iy * 1e4) / A), Math.sqrt((q.Iz * 1e4) / A)];
+        return N / (Math.min(chi(H, iy, 0.34), chi(H, iz, 0.49)) * A * FY);
+      };
+      const from = Math.max(0, HEB_PROFILES.findIndex((q) => q.name === col.name));
+      const inCol = HEB_PROFILES.slice(from).find((q) => rate(q) <= 1) ?? HEB_PROFILES[HEB_PROFILES.length - 1];
+      c.check(`İç kolon, burkulma (${inCol.name})`, `Interior column, buckling (${inCol.name})`, 'u', `N≈2·N_Ed,kenar=${kN(N)} kN (iki yanda çerçeve), L_cr=H`, rate(inCol), 1, '–', 'EN 1993-1-1 6.3.1 (basit)', fixF);
+      const yEnd = portal ? H + raf.h / 2 / Math.cos(alpha) : Math.max(H + top[0] / 2, topAt(face - jT) + jTop.h / 2);
+      const [hx, hz] = [plate[0] / 2 - 40, plate[2] / 2 - 40];
+      for (let i = 1; i < spans; i++) {
+        const x = -W / 2 + i * L;
+        for (const zz of zs) {
+          m.box('Taban levhası', plate, [x, plate[1] / 2, zz], dark, anchor <= 30 ? bolts(`M${anchor}`, [-hx, hx], [-hz, hz]) : []);
+          for (const a of [-1, 1]) for (const b of [-1, 1]) {
+            m.round('Ankraj 8.8', [x + a * hx, 0, zz + b * hz], [x + a * hx, plate[1] + 2.2 * anchor, zz + b * hz], anchor, { bought: true, size: `M${anchor}`, color: COLOR.bright });
+          }
+          m.steel('İç kolon', inCol, [x, plate[1], zz], [x, yEnd, zz], { up: [1, 0, 0] });
+          m.box('Kolon başlık levhası', [inCol.h + 20, 12, inCol.b + 20], [x, yEnd + 6, zz], dark);
+        }
+      }
+    }
+
     const bom = m.bom();
     const kg = bom.reduce((sum, l) => sum + (l.massKg ?? 0), 0);
-    c.add('Çelik ağırlığı (metrekareye)', 'Steel weight (per square metre)', 'g', `${Math.round(kg)} kg / ${Math.round((L * B) / 1e6)} m²`, kg / ((L * B) / 1e6), 'kg/m²', 'parça listesi');
+    c.add('Çelik ağırlığı (metrekareye)', 'Steel weight (per square metre)', 'g', `${Math.round(kg)} kg / ${Math.round((W * B) / 1e6)} m²`, kg / ((W * B) / 1e6), 'kg/m²', 'parça listesi');
     const clear = portal ? topAt(face) - 1.5 * raf.h - raf.h * 0.5 : H - eave - bot[0] / 2;
-    const size = `${r1(L / 1000)}x${r1(B / 1000)} m`;
+    const size = `${r1(W / 1000)}x${r1(B / 1000)} m${spans > 1 ? ` (${spans}×${r1(L / 1000)} m)` : ''}`;
     const kind = portal
       ? { tr: `${raf.name} mertekli portal çerçeve`, en: `portal frames with ${raf.name} rafters` }
       : { tr: `kafes makas (başlıklar ${name(top)} / ${name(bot)}, örgü ${name(diag)})`, en: `lattice trusses (chords ${name(top)} / ${name(bot)}, web ${name(diag)})` };
@@ -468,16 +582,17 @@ export const steelBuilding: MachineDef = {
     return {
       title: steelCols ? { tr: `Çelik Hangar ${size}`, en: `Steel Hall ${size}` } : { tr: `Çelik Çatı ${size}`, en: `Steel Roof ${size}` },
       summary: {
-        tr: `${nb + 1} adet ${kind.tr}, ${r1(bay / 1000)} m aralık${steelCols ? `, ${col.name} kolon, net yükseklik ${r1(clear / 1000)} m` : ''}, aşık ${name(purlin.sec)}, ${Math.round(kg)} kg çelik${crane ? `, ${crane} ton gezer vinç` : ''}.`,
-        en: `${nb + 1} ${kind.en} at ${r1(bay / 1000)} m${steelCols ? `, ${col.name} columns, clear height ${r1(clear / 1000)} m` : ''}, purlins ${name(purlin.sec)}, ${Math.round(kg)} kg steel${crane ? `, ${crane} ton overhead crane` : ''}.`,
+        tr: `${nb + 1} adet ${kind.tr}, ${r1(bay / 1000)} m aralık${steelCols ? `, ${col.name} kolon, net yükseklik ${r1(clear / 1000)} m` : ''}, aşık ${purlin.label}, ${Math.round(kg)} kg çelik${crane ? `, ${crane} ton gezer vinç` : ''}.`,
+        en: `${nb + 1} ${kind.en} at ${r1(bay / 1000)} m${steelCols ? `, ${col.name} columns, clear height ${r1(clear / 1000)} m` : ''}, purlins ${purlin.label}, ${Math.round(kg)} kg steel${crane ? `, ${crane} ton overhead crane` : ''}.`,
       },
-      values: { span: L, length: B, height: H, pitch, bay, snow: sk, wind: vb, crane, system: portal ? 2 : 1, columns: steelCols ? 1 : 0, cover },
+      values: { span: W, length: B, height: H, pitch, bay, snow: sk, wind: vb, crane, system: portal ? 2 : 1, columns: steelCols ? 1 : 0, cover, spans, colBox: g.colBox ?? 0, secondary: secondaryIU ? 2 : 1, knee: knee ? 1 : 0 },
       calc: c.rows,
       parts: m.parts,
       bom,
       dims: [
-        { view: 'front', a: [-half, 0, 0], b: [half, 0, 0], row: -1 },
-        ...(steelCols ? [{ view: 'front' as const, a: [-half, 0, 0] as V3, b: [-half, H, 0] as V3, row: 0.8 }] : []),
+        { view: 'front', a: [-W / 2, 0, 0], b: [W / 2, 0, 0], row: spans > 1 ? -2 : -1 },
+        ...(spans > 1 ? [{ view: 'front' as const, a: [-W / 2, 0, 0] as V3, b: [-W / 2 + L, 0, 0] as V3, row: -1 }] : []),
+        ...(steelCols ? [{ view: 'front' as const, a: [-W / 2, 0, 0] as V3, b: [-W / 2, H, 0] as V3, row: 0.8 }] : []),
         { view: 'side', a: [0, 0, zs[0]], b: [0, 0, zs[1]], row: -1 },
         { view: 'side', a: [0, 0, zs[0]], b: [0, 0, zs[nb]], row: -2 },
       ],

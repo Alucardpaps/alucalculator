@@ -47,6 +47,19 @@ export interface ViewportProps {
   onPick?: (faceIndex: number, point: THREE.Vector3) => void;
 }
 
+/** frameloop="demand": redraw when the canvas is resized (phones: the panel below loads and
+ *  reflows the viewport after the first frame, which left it blank until the first touch). */
+function RedrawOnResize() {
+  const size = useThree((s) => s.size);
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    invalidate();
+    const id = requestAnimationFrame(() => invalidate());
+    return () => cancelAnimationFrame(id);
+  }, [size.width, size.height, invalidate]);
+  return null;
+}
+
 function CameraFit({ display, fitKey }: { display: DisplayMesh | null; fitKey: string }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update: () => void } | null;
@@ -137,6 +150,7 @@ export default function AnalysisViewport(props: ViewportProps) {
       <ViewportGuard>
         <Canvas frameloop="demand" dpr={[1, 2]} camera={{ fov: 40, position: [200, 160, 260] }} gl={{ antialias: true, alpha: true, preserveDrawingBuffer: false }}>
           <ContextLossWatcher />
+          <RedrawOnResize />
           <ambientLight intensity={0.55} />
           <hemisphereLight args={['#ffffff', '#445566', 0.45]} />
           <directionalLight position={[3, 5, 4]} intensity={1.1} />

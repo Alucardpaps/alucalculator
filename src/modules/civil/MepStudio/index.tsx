@@ -13,6 +13,7 @@ import { useMepStore } from './store';
 import { summarizeForAi, CONVENTIONS, type MepRunResult } from './engine';
 import type { BuildingSpec, Discipline, SizedElement } from './engine/types';
 import { DISCIPLINE_TOKEN } from './disciplineTokens';
+import { MepProjectLink } from './MepProjectLink';
 import { useI18nStore } from '@/store/i18nStore';
 import { registerPageContext } from '@/lib/ai/copilotEngine';
 import { useAegisCadHost, openAegis } from '@/store/aegisStore';
@@ -287,6 +288,10 @@ export default function MepStudioModule() {
               )}
             </div>
           )}
+        </Panel>
+
+        <Panel title={lang === 'tr' ? '2D inşaat projesi bağlantısı' : '2D building project link'}>
+          <MepProjectLink lang={lang} btn={btn} />
         </Panel>
 
         {errors.length > 0 && (

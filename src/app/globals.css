@@ -208,6 +208,11 @@ html {
 /* Two consent dialogs never stack on top of each other: the cookie/ads one waits for the privacy one. */
 body:has([data-consent-privacy]) [data-cookie-banner] { display: none; }
 
+/* Phones: an open full-screen dialog hides the bottom nav. Many dialogs live inside a page's own
+   stacking context, so no z-index on them can lift them over the fixed nav, which then covered
+   their bottom action buttons (e.g. "Local parse" in the 2D AI dialog). */
+body:has(.fixed.inset-0.z-50:not(.hidden):not(.pointer-events-none), .fixed.inset-0.z-\[60\], .fixed.inset-0.z-\[100\]) [data-mobile-bottom-nav] { display: none; }
+
 /* Touch targets on coarse pointers (phones/tablets) */
 @media (pointer: coarse) and (max-width: 1024px) {
   button:not(.touch-compact),

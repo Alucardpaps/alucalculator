@@ -27,6 +27,7 @@ import { generateAssemblyStep } from '@/engines/cad/StepBRepExporter';
 import { exportPartsToSTL } from '@/design-studio/exporter';
 import { streamChat, PROVIDERS, type AIFileAttachment, type ChatMessage } from '@/lib/ai/providers';
 import { getActiveConnection } from '@/lib/ai/aiSettingsStore';
+import { readPrompt } from './promptDetail';
 import type { WeldBead } from '@/design-studio/weldments/weldmentTypes';
 import {
   buildChassis,
@@ -2095,6 +2096,13 @@ export async function generateSolidWithAI(
   onDelta?: (chunk: string) => void,
   options: GenerateSolidWithAIOptions = {},
 ): Promise<GeneratedCadSolid> {
+  // A new request that a calculated generator (machines, steel buildings, chassis) understands is
+  // built by it: members sized by the standards instead of guessed by the model.
+  // Only when the text gives sizes: a bare "chassis" is left to the model's design.
+  if (!attachments.length && !options.current && (readPrompt(prompt)?.given.length ?? 0) > 0) {
+    const calc = generateSolidFromPrompt(prompt);
+    if (calc.source && (calc.source.type === 'machine' || calc.source.type === 'chassis')) return calc;
+  }
   const conn = getActiveConnection();
   const providerMeta = PROVIDERS[conn.provider];
 

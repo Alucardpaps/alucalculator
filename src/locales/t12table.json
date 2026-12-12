@@ -151768,5 +151768,332 @@
     "ja": "棟間距離 m（空 = PAİY）",
     "ko": "동 간격 m (비움 = PAİY)",
     "ar": "المسافة بين الكتل م (فارغ = PAİY)"
+  },
+  "Belt Drive Calculator": {
+    "tr": "Kayış Tahrik Hesabı"
+  },
+  "Calculate speeds, belt length, running tensions, and installation tension (strand force, span frequency, deflection test) for open belt drives.": {
+    "tr": "Açık kayış tahrikleri için devirleri, kayış boyunu, çalışma gerilmelerini ve montaj gerginliğini (kol kuvveti, kol frekansı, sehim testi) hesaplar."
+  },
+  "Rotational speed of the driving pulley.": {
+    "tr": "Tahrik eden kasnağın devri."
+  },
+  "Driver Diameter (d1)": {
+    "tr": "Tahrik Kasnağı Çapı (d1)"
+  },
+  "Pitch diameter of the driving pulley.": {
+    "tr": "Tahrik eden kasnağın hatve çapı."
+  },
+  "Driven Diameter (d2)": {
+    "tr": "Tahrik Edilen Kasnak Çapı (d2)"
+  },
+  "Pitch diameter of the driven pulley.": {
+    "tr": "Tahrik edilen kasnağın hatve çapı."
+  },
+  "Number of teeth on the driving pulley (timing belts).": {
+    "tr": "Tahrik eden kasnağın diş sayısı (triger kayışı)."
+  },
+  "Number of teeth on the driven pulley (timing belts).": {
+    "tr": "Tahrik edilen kasnağın diş sayısı (triger kayışı)."
+  },
+  "Distance between the centers of the two pulleys.": {
+    "tr": "İki kasnak merkezi arasındaki mesafe."
+  },
+  "Application factor for shock, duty cycle, and start frequency.": {
+    "tr": "Darbe, çalışma süresi ve kalkış sıklığı için işletme katsayısı."
+  },
+  "Select belt family; this changes slip model, velocity limit, and pretension estimate.": {
+    "tr": "Kayış ailesini seçin; kayma modeli, hız sınırı ve ön gerilme tahmini buna göre değişir."
+  },
+  "Belt Section / Profile": {
+    "tr": "Kayış Kesiti / Profili"
+  },
+  "Production profile used for min pulley, speed, and required belt/rib count checks.": {
+    "tr": "En küçük kasnak, hız ve gerekli kayış/kanal sayısı kontrolleri için kullanılan profil."
+  },
+  "Friction Coefficient (μ)": {
+    "tr": "Sürtünme Katsayısı (μ)"
+  },
+  "Friction between belt and pulley. Ignored for timing belts.": {
+    "tr": "Kayış ile kasnak arasındaki sürtünme. Triger kayışlarında kullanılmaz."
+  },
+  "Installed Belts / Ribs": {
+    "tr": "Takılı Kayış / Kanal Sayısı"
+  },
+  "Number of belts or ribs actually fitted. 0 = use the required number.": {
+    "tr": "Gerçekte takılan kayış veya kanal sayısı. 0 = gerekli sayı kullanılır."
+  },
+  "Timing Belt Width": {
+    "tr": "Triger Kayışı Genişliği"
+  },
+  "Belt Mass Override": {
+    "tr": "Kayış Kütlesi (elle)"
+  },
+  "g/m per V-belt or rib; per mm of width for timing belts. 0 = built-in catalogue value.": {
+    "tr": "V-kayış veya kanal başına g/m; triger kayışında mm genişlik başına. 0 = yerleşik katalog değeri."
+  },
+  "Measured Frequency": {
+    "tr": "Ölçülen Frekans"
+  },
+  "Span frequency read with a tension meter or phone app, drive stopped. 0 = not measured.": {
+    "tr": "Gerginlik ölçer veya telefon uygulamasıyla, tahrik dururken okunan kol frekansı. 0 = ölçülmedi."
+  },
+  "Rotational speed of the driven pulley.": {
+    "tr": "Tahrik edilen kasnağın devri."
+  },
+  "Belt Velocity (v)": {
+    "tr": "Kayış Hızı (v)"
+  },
+  "Linear speed of the belt.": {
+    "tr": "Kayışın çizgisel hızı."
+  },
+  "Catalog Belt Length (L)": {
+    "tr": "Katalog Kayış Boyu (L)"
+  },
+  "Standard pitch length from integer belt tooth count (timing) or ISO 5291 geometry (friction belts).": {
+    "tr": "Tam sayı diş sayısından (triger) veya ISO 5291 geometrisinden (sürtünmeli kayışlar) standart hatve boyu."
+  },
+  "Belt Teeth (z)": {
+    "tr": "Kayış Diş Sayısı (z)"
+  },
+  "Integer tooth count — physical belts cannot have fractional teeth (ISO 13050).": {
+    "tr": "Tam sayı diş sayısı — gerçek kayışta kesirli diş olmaz (ISO 13050)."
+  },
+  "Theoretical Length (Lth)": {
+    "tr": "Teorik Boy (Lth)"
+  },
+  "Continuous geometry length before integer tooth snap.": {
+    "tr": "Tam sayı dişe yuvarlanmadan önceki sürekli geometri boyu."
+  },
+  "Actual Center Distance (C)": {
+    "tr": "Gerçek Eksen Mesafesi (C)"
+  },
+  "Back-solved shaft center distance for the standard integer-tooth belt length.": {
+    "tr": "Standart tam sayı dişli kayış boyu için geri hesaplanan mil eksen mesafesi."
+  },
+  "Driver Outside Ø (Do1)": {
+    "tr": "Tahrik Kasnağı Dış Ø (Do1)"
+  },
+  "Hobbing outside diameter: pitch diameter minus profile PLD (2a).": {
+    "tr": "Azdırma dış çapı: hatve çapı eksi profil PLD (2a)."
+  },
+  "Driven Outside Ø (Do2)": {
+    "tr": "Tahrik Edilen Kasnak Dış Ø (Do2)"
+  },
+  "Hobbing outside diameter for driven pulley.": {
+    "tr": "Tahrik edilen kasnağın azdırma dış çapı."
+  },
+  "Arc of Contact (θ)": {
+    "tr": "Sarım Açısı (θ)"
+  },
+  "deg": {
+    "tr": "°"
+  },
+  "Tension Ratio (T1/T2)": {
+    "tr": "Gerilme Oranı (T1/T2)"
+  },
+  "Friction-belt tension ratio. Timing belts report 0 because tooth engagement is the governing model.": {
+    "tr": "Sürtünmeli kayış gerilme oranı. Triger kayışlarında diş kavraması belirleyici olduğu için 0 gösterilir."
+  },
+  "Effective Tension (Te)": {
+    "tr": "Efektif Kuvvet (Te)"
+  },
+  "Tight-minus-slack tension required to transmit design power.": {
+    "tr": "Tasarım gücünü iletmek için gereken sıkı eksi gevşek taraf kuvveti."
+  },
+  "Slack Side Tension (T2)": {
+    "tr": "Gevşek Taraf Kuvveti (T2)"
+  },
+  "Slack-side belt tension for the given power.": {
+    "tr": "Verilen güç için gevşek taraf kayış kuvveti."
+  },
+  "Tight Side Tension (T1)": {
+    "tr": "Sıkı Taraf Kuvveti (T1)"
+  },
+  "Tight-side belt tension for the given power.": {
+    "tr": "Verilen güç için sıkı taraf kayış kuvveti."
+  },
+  "Belt speed as percentage of the selected belt family guideline limit.": {
+    "tr": "Kayış hızının, seçilen kayış ailesinin öneri sınırına oranı (%)."
+  },
+  "Profile Capacity": {
+    "tr": "Profil Kapasitesi"
+  },
+  "Estimated capacity per belt/rib/base-width from selected profile and geometry corrections.": {
+    "tr": "Seçilen profil ve geometri düzeltmelerinden kayış/kanal/temel genişlik başına tahmini kapasite."
+  },
+  "Required Belts / Ribs": {
+    "tr": "Gerekli Kayış / Kanal"
+  },
+  "Preliminary number of belts, ribs, or base belt widths needed.": {
+    "tr": "Gereken kayış, kanal veya temel kayış genişliği sayısı (ön boyut)."
+  },
+  "Min Pulley Usage": {
+    "tr": "En Küçük Kasnak Kullanımı"
+  },
+  "Small pulley diameter versus the selected profile minimum.": {
+    "tr": "Küçük kasnak çapının seçilen profilin en küçük değerine oranı."
+  },
+  "Centrifugal Tension (Tc)": {
+    "tr": "Merkezkaç Kuvveti (Tc)"
+  },
+  "Belt mass-velocity tension subtracted from Euler available tension.": {
+    "tr": "Kayış kütlesi ve hızından doğan kuvvet; Euler kullanılabilir kuvvetinden düşülür."
+  },
+  "Shaft Load (Fs)": {
+    "tr": "Mil Yükü (Fs)"
+  },
+  "Resultant radial load on each shaft from belt tensions.": {
+    "tr": "Kayış kuvvetlerinden her mile gelen bileşke radyal yük."
+  },
+  "Flex Frequency": {
+    "tr": "Bükülme Frekansı"
+  },
+  "Belt flex cycles per second (two pulleys). High values drive heat and fatigue.": {
+    "tr": "Saniyedeki kayış bükülme sayısı (iki kasnak). Yüksek değer ısınma ve yorulma yapar."
+  },
+  "Teeth in Mesh": {
+    "tr": "Kavramadaki Diş Sayısı"
+  },
+  "Timing: number of teeth in wrap on the small pulley. Target ≥ 6.": {
+    "tr": "Triger: küçük kasnak sarımındaki diş sayısı. Hedef ≥ 6."
+  },
+  "Strand Force, New Belt": {
+    "tr": "Kol Kuvveti, Yeni Kayış"
+  },
+  "Static strand force per belt to set when fitting a new belt. Timing belts use the same value as F0.": {
+    "tr": "Yeni kayış takılırken kayış başına ayarlanacak statik kol kuvveti. Triger kayışında F0 ile aynıdır."
+  },
+  "Strand Force, Run-in Belt (F0)": {
+    "tr": "Kol Kuvveti, Alışmış Kayış (F0)"
+  },
+  "Required static strand force per belt after running in.": {
+    "tr": "Alışma sonrası kayış başına gereken statik kol kuvveti."
+  },
+  "Frequency, New Belt": {
+    "tr": "Frekans, Yeni Kayış"
+  },
+  "Target span frequency for a new belt, measured with the drive stopped.": {
+    "tr": "Yeni kayış için hedef kol frekansı; tahrik dururken ölçülür."
+  },
+  "Frequency, Run-in Belt": {
+    "tr": "Frekans, Alışmış Kayış"
+  },
+  "Target span frequency when re-tensioning a run-in belt.": {
+    "tr": "Alışmış kayış yeniden gerdirilirken hedef kol frekansı."
+  },
+  "Frequency, Lower Limit": {
+    "tr": "Frekans, Alt Sınır"
+  },
+  "Below this the belt is under-tensioned.": {
+    "tr": "Bunun altında kayış yeterince gergin değildir."
+  },
+  "Frequency, Upper Limit": {
+    "tr": "Frekans, Üst Sınır"
+  },
+  "Above this the belt and bearings are overloaded.": {
+    "tr": "Bunun üstünde kayış ve rulmanlar aşırı yüklenir."
+  },
+  "Free Span Length (Ls)": {
+    "tr": "Serbest Kol Boyu (Ls)"
+  },
+  "Straight belt length between the pulley contact points.": {
+    "tr": "Kasnak temas noktaları arasındaki düz kayış boyu."
+  },
+  "Test Deflection": {
+    "tr": "Test Sehimi"
+  },
+  "Push the belt by this amount at mid-span.": {
+    "tr": "Kayışı kolun ortasından bu kadar bastırın."
+  },
+  "Deflection Force, New Belt": {
+    "tr": "Sehim Kuvveti, Yeni Kayış"
+  },
+  "Force at mid-span that gives the test deflection on a new belt.": {
+    "tr": "Yeni kayışta test sehimini veren kol ortası kuvveti."
+  },
+  "Deflection Force, Run-in Belt": {
+    "tr": "Sehim Kuvveti, Alışmış Kayış"
+  },
+  "Force at mid-span that gives the test deflection on a run-in belt.": {
+    "tr": "Alışmış kayışta test sehimini veren kol ortası kuvveti."
+  },
+  "Static Shaft Load": {
+    "tr": "Statik Mil Yükü"
+  },
+  "Radial load on each shaft at standstill after installation, all belts.": {
+    "tr": "Montajdan sonra dururken her mile gelen radyal yük, tüm kayışlar."
+  },
+  "Mass per Belt": {
+    "tr": "Kayış Birim Kütlesi"
+  },
+  "Mass per metre of one complete belt used for the frequency target.": {
+    "tr": "Frekans hedefinde kullanılan, bir kayışın metre başına kütlesi."
+  },
+  "Measured Strand Force": {
+    "tr": "Ölçülen Kol Kuvveti"
+  },
+  "Strand force calculated from the measured frequency.": {
+    "tr": "Ölçülen frekanstan hesaplanan kol kuvveti."
+  },
+  "Pulley diameters must be positive.": {
+    "tr": "Kasnak çapları pozitif olmalı."
+  },
+  "Input speed must be positive.": {
+    "tr": "Giriş devri pozitif olmalı."
+  },
+  "Belt velocity is zero — check diameters and RPM.": {
+    "tr": "Kayış hızı sıfır — çapları ve devri kontrol edin."
+  },
+  "Clearance between the pulley rims is very small (< 10 mm). Risk of contact from vibration or while fitting the belt.": {
+    "tr": "Kasnak kenarları arası boşluk çok dar (< 10 mm). Titreşimde veya kayış takılırken temas riski."
+  },
+  "Timing belt: verify catalog length (Lp) and tooth count against manufacturer table.": {
+    "tr": "Triger kayışı: katalog boyunu (Lp) ve diş sayısını üretici tablosuyla doğrulayın."
+  },
+  "Belt thickness is much smaller than pulley diameter.": {
+    "tr": "Kayış kalınlığı kasnak çapına göre çok küçüktür."
+  },
+  "Centrifugal tension Tc = μ v² is subtracted from Euler available tension (ISO 1081).": {
+    "tr": "Merkezkaç kuvveti Tc = μ v², Euler kullanılabilir kuvvetinden düşülür (ISO 1081)."
+  },
+  "Installation tension: design tension ratio capped at 5:1 (V) or 4:1 (ribbed) at 180° wrap; timing belts keep 10–30 % of Te on the slack side. New friction belts are set 1.3 times higher, then checked after running in.": {
+    "tr": "Montaj gerginliği: tasarım gerilme oranı 180° sarımda 5:1 (V) veya 4:1 (kanallı) ile sınırlıdır; triger kayışlarında gevşek tarafta Te'nin %10–30'u kalır. Yeni sürtünmeli kayışlar 1,3 kat yüksek gerdirilir, alışmadan sonra kontrol edilir."
+  },
+  "Frequency and deflection targets treat the span as a taut string. Belt stiffness is neglected, so short spans read higher than calculated.": {
+    "tr": "Frekans ve sehim hedefleri kolu gergin bir tel gibi ele alır. Kayış rijitliği ihmal edilir; kısa kollarda ölçüm hesaptan yüksek çıkar."
+  },
+  "Belt mass per metre: Gates 508C constants. Other makes can differ by 10–30 %; enter the manufacturer value for an exact frequency.": {
+    "tr": "Kayış birim kütlesi: Gates 508C sabitleri. Diğer markalar %10–30 farklı olabilir; kesin frekans için üretici değerini girin."
+  },
+  "Final belt section, tooth pitch, and number of ribs must be selected from manufacturer/standard rating tables.": {
+    "tr": "Son kayış kesiti, diş hatvesi ve kanal sayısı üretici/standart güç tablolarından seçilmelidir."
+  },
+  "V-belt drives — Grooved pulleys": {
+    "tr": "V-kayış tahrikleri — Kanallı kasnaklar"
+  },
+  "Metric synchronous belt drives — Pulleys and belts": {
+    "tr": "Metrik senkron kayış tahrikleri — Kasnaklar ve kayışlar"
+  },
+  "Flat Belt": {
+    "tr": "Düz Kayış"
+  },
+  "Classical V-Belt": {
+    "tr": "Klasik V-Kayış"
+  },
+  "Narrow V-Belt": {
+    "tr": "Dar V-Kayış"
+  },
+  "Cogged / Raw Edge V-Belt": {
+    "tr": "Dişli / Ham Kenarlı V-Kayış"
+  },
+  "Poly-V / Ribbed Belt": {
+    "tr": "Poly-V / Kanallı Kayış"
+  },
+  "Timing / Synchronous Belt": {
+    "tr": "Triger / Senkron Kayış"
+  },
+  "Export to 3D": {
+    "tr": "3D'ye aktar"
   }
 }

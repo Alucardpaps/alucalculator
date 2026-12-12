@@ -28,8 +28,10 @@ import {
   Sparkles,
   Check,
   X,
+  MoreHorizontal,
   Pencil,
   Wrench,
+  Link2,
   CircleDot,
   Plus,
   Copy,
@@ -45,11 +47,10 @@ import {
   FlipHorizontal,
   ExternalLink,
   Download,
-  GraduationCap,
   FileText,
-  Zap,
   Paperclip,
 } from 'lucide-react';
+import { ToolIcon } from './v2/toolbarPrefs';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12, t12f } from '@/locales/t12';
 import {
@@ -128,11 +129,10 @@ import { generateSolidFromPrompt, generateSolidWithAI, reviseSolid } from '@/eng
 import { aiWarningSuffix, applyAiFeaturePart, applyAiSceneEdit, formatAiCadError, sceneForAi } from '@/design-studio/v2/aiCadResultUi';
 import { insertSolid, useDesignProject } from '@/engines/cad/designProject';
 import { looksLikeRevision, stripRevisionWord } from '@/engines/cad/designRevision';
-import { useAIReady } from '@/lib/ai/aiSettingsStore';
 import { SheetMetalStudioModal } from '@/design-studio/SheetMetalStudioModal';
 import { StudioRegionsContext, type StudioRegionEls } from '@/design-studio/v2/studioRegions';
 import { ModeSwitchBar, MODE_META, type Crumb } from '@/design-studio/v2/ModeSwitchBar';
-import { useAegisCadHost } from '@/store/aegisStore';
+import { openAegis, useAegisCadHost } from '@/store/aegisStore';
 import { useRealism } from './rendering/realism/realismStore';
 import { RealismControls } from './rendering/realism/RealismControls';
 import { PartAppearancePanel } from './rendering/materials/PartAppearancePanel';
@@ -204,6 +204,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
   const [leftOpen, setLeftOpenRaw] = useState<boolean>(true);
   // immersive VR open: the desktop canvas is unmounted so the headset gets the whole GPU
   const [vrActive, setVrActive] = useState(false);
+  const [hudMore, setHudMore] = useState(false);
   const renderViewOpen = useRealism((s) => s.renderOpen);
   const [rightOpen, setRightOpenRaw] = useState<boolean>(true);
   // panel collapsed state is shared by every mode and survives F5
@@ -246,6 +247,11 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
   const [cadTrainingModalOpen, setCadTrainingModalOpen] = useState<boolean>(false);
   const [cadAcademyModalOpen, setCadAcademyModalOpen] = useState<boolean>(false);
   const [chassisModalOpen, setChassisModalOpen] = useState<boolean>(false);
+  // 2D CAD "frame from this outline" lands here with ?chassis=outline
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (new URLSearchParams(window.location.search).get('chassis') === 'outline') setChassisModalOpen(true);
+  }, []);
   const [chassisEditorOpen, setChassisEditorOpen] = useState<boolean>(false);
   // The weld studio has its own part list and editor: give the space to the 3D view
   const inWeldStudio = isWeldStudioOpenStore || currentWorkbench === 'weldment';
@@ -746,7 +752,6 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
     setTimeout(() => triggerCameraView('fit'), 60);
   };
 
-  const isAiConnected = useAIReady();
   const [isQuickAiBusy, setIsQuickAiBusy] = useState(false);
 
   const handleQuickSynthesize = async (useAiApi = false) => {
@@ -758,6 +763,13 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
       const { source, partIds } = useDesignProject.getState();
       const revise = source && looksLikeRevision(promptText) && useDesignStore.getState().parts.some((p) => partIds.includes(p.id));
       const local = revise && !useAiApi ? reviseSolid(source, stripRevisionWord(promptText)) : null;
+      // Everything that is not a calculated revision of the project in the scene goes through the one
+      // AeGiS conversation: it routes to the generator (calculated first, then the connected AI)
+      if (!local?.solid && !useAiApi) {
+        openAegis(`/3d ${promptText}`, true);
+        setQuickPrompt('');
+        return;
+      }
       if (local && !local.solid) {
         ping(local.note ? t12(language, local.note.en, local.note.tr) : t12(language, 'Nothing to change', 'Değişecek bir şey bulunamadı'));
         return;
@@ -1157,13 +1169,13 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
         data-testid="mode-ribbon"
         data-mode={activeMode}
         style={{ borderBottomColor: MODE_META[activeMode].accent }}
-        className="relative flex flex-wrap whitespace-nowrap items-center justify-between gap-x-3 gap-y-1 px-3 py-1 min-h-[38px] border-b-2 bg-[var(--bg-0)] z-30 shrink-0 text-[10px]"
+        className="relative flex flex-wrap max-sm:flex-nowrap whitespace-nowrap items-center justify-between gap-x-2 sm:gap-x-3 gap-y-1 px-2 sm:px-3 py-1 min-h-[38px] border-b-2 bg-[var(--bg-0)] z-30 shrink-0 text-[10px]"
       >
-        <div className={`flex items-center gap-x-3 min-w-0 flex-1 basis-[min(100%,48rem)] ${activeMode === 'assembly' || activeMode === 'weld' ? 'flex-wrap gap-y-1' : 'flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'}`}>
+        <div className={`flex items-center gap-x-2 sm:gap-x-3 min-w-0 flex-1 basis-auto sm:basis-[min(100%,48rem)] ${activeMode === 'assembly' || activeMode === 'weld' ? 'flex-wrap max-sm:flex-nowrap gap-y-1' : 'flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'}`}>
           {/* first cell: mode name + icon */}
-          <div className="flex items-center gap-1.5 pr-3 border-r border-[var(--line)] font-bold text-[11px]" style={{ color: MODE_META[activeMode].accent }}>
-            {React.createElement(MODE_META[activeMode].icon, { size: 14 })}
-            <span>{t12(language, MODE_META[activeMode].en, MODE_META[activeMode].tr)}</span>
+          {/* the mode bar above already names the mode: an icon is enough here */}
+          <div className="flex items-center pr-2 border-r border-[var(--line)]" style={{ color: MODE_META[activeMode].accent }} title={t12(language, MODE_META[activeMode].en, MODE_META[activeMode].tr)}>
+            {React.createElement(MODE_META[activeMode].icon, { size: 16 })}
           </div>
 
           {/* tool strip of the hosted workspace (Part, Weld, Sheet metal, Freeform, Drawing) */}
@@ -1172,7 +1184,6 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
           {/* group: Add (catalogue shortcuts collapse into one menu; Assembly and Weld) */}
           {(activeMode === 'assembly' || activeMode === 'weld') && (
             <div className="relative flex items-center gap-1">
-              <span className="text-[9px] font-bold text-[var(--alu-dim)]">{t12(language, 'Add', 'Ekle')}</span>
               <button
                 type="button"
                 data-testid="ribbon-add-menu"
@@ -1216,31 +1227,12 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
             </div>
           )}
 
-          {/* Assembly groups: Mate | Analysis | View */}
+          {/* Assembly: mates (interference sits in the header, explode in the view bar) */}
           {activeMode === 'assembly' && (
-            <>
-              <div className="flex items-center gap-1">
-                <span className="text-[9px] font-bold text-[var(--alu-dim)]">{t12(language, 'Mate', 'İlişki')}</span>
-                <button type="button" onClick={() => openMateModal()} className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--ok)] text-[var(--accent-ink)] font-bold flex items-center gap-1 cursor-pointer">
-                  <span>{t12(language, '+ New Mate', '+ Yeni İlişki')}</span>
-                </button>
-                <button type="button" onClick={() => openFastenersModal()} className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] hover:border-[var(--cyan)] text-[var(--ink)] font-bold cursor-pointer">
-                  {t12(language, 'Auto Fasteners', 'Otomatik Bağlantı Elemanları')}
-                </button>
-              </div>
-              <div className="flex items-center gap-1">
-                <span className="text-[9px] font-bold text-[var(--alu-dim)]">{t12(language, 'Analysis', 'Analiz')}</span>
-                <button type="button" onClick={() => handleRunInterferenceCheck()} className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] border border-[var(--line)] hover:border-[var(--cyan)] text-[var(--ink)] font-bold cursor-pointer">
-                  {t12(language, 'Check Interference', 'Çakışma')}
-                </button>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-[9px] font-bold text-[var(--alu-dim)]">{t12(language, 'View', 'Görünüm')}</span>
-                <span className="text-[var(--alu)]">{t12(language, 'Explode:', 'Patlat:')}</span>
-                <input type="range" min={0} max={100} value={explodeFactor} onChange={(e) => setExplodeFactor(Number(e.target.value))} className="w-16 accent-[var(--cyan)] cursor-pointer" />
-                <span className="w-7 text-[var(--ink)] tabular-nums">{explodeFactor}%</span>
-              </div>
-            </>
+            <div className="flex items-center gap-0.5">
+              <ToolIcon icon={Link2} label={t12(language, 'New mate', 'Yeni ilişki')} onClick={() => openMateModal()} tone="accent" showLabel />
+              <ToolIcon icon={Wrench} label={t12(language, 'Auto fasteners (bolts, nuts, washers)', 'Otomatik bağlantı elemanları (cıvata, somun, pul)')} onClick={() => openFastenersModal()} />
+            </div>
           )}
 
           {/* Sheet metal: single entry to the workspace */}
@@ -1251,12 +1243,13 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
           )}
 
           {/* one guidance line: what to do first in this mode */}
-          <span data-testid="mode-guidance" className="text-[var(--muted)] truncate max-w-[46ch]">{guidance}</span>
+          {/* phones: no room for a hint line (it wrapped into its own row) */}
+          <span data-testid="mode-guidance" className="hidden sm:inline text-[var(--muted)] truncate max-w-[46ch]">{guidance}</span>
         </div>
 
         {/* Right: labelled AI group. Full labels from 1100px up; below that icons only (tooltips + aria-labels carry the meaning). */}
-        <div data-testid="ai-action-group" role="group" aria-label={t12(language, 'AI actions', 'AI işlemleri')} className="ml-auto flex items-center gap-1.5 shrink-0 pl-3 border-l border-[var(--line)]">
-          <span className="text-[9px] font-bold text-[var(--alu-dim)] whitespace-nowrap">{t12(language, 'AI', 'AI')}</span>
+        <div data-testid="ai-action-group" role="group" aria-label={t12(language, 'AI actions', 'AI işlemleri')} className="ml-auto flex items-center gap-1.5 shrink-0 pl-2 sm:pl-3 border-l border-[var(--line)]">
+          <span className="hidden sm:inline text-[9px] font-bold text-[var(--alu-dim)] whitespace-nowrap">{t12(language, 'AI', 'AI')}</span>
           <div className="relative hidden min-[1100px]:block w-[190px] min-[1500px]:w-[280px] shrink-0">
             <Wand2 size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--cyan)]" />
             <input
@@ -1264,7 +1257,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
               value={quickPrompt}
               onChange={(e) => setQuickPrompt(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') handleQuickSynthesize(isAiConnected);
+                if (e.key === 'Enter') handleQuickSynthesize(false);
               }}
               aria-label={t12(language, 'Describe the 3D part in words, e.g. "4-hole M12 flange, 160 mm OD". Then press Enter, Quick build or AI Draw.', 'Parçayı kelimelerle tarif edin, ör. "4 delikli M12 flanş, Ø160". Sonra Enter, Hızlı Üret veya AI Çiz\'e basın.')}
               title={t12(language, 'Describe the 3D part in words, e.g. "4-hole M12 flange, 160 mm OD". Then press Enter, Quick build or AI Draw.', 'Parçayı kelimelerle tarif edin, ör. "4 delikli M12 flanş, Ø160". Sonra Enter, Hızlı Üret veya AI Çiz\'e basın.')}
@@ -1278,43 +1271,21 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
             type="button"
             onClick={() => handleQuickSynthesize(false)}
             disabled={!quickPrompt.trim() || isQuickAiBusy}
-            className="hidden min-[1100px]:flex h-7 px-2 items-center gap-1 whitespace-nowrap rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:border-[var(--cyan)] border border-[var(--line)] disabled:opacity-40 text-[var(--ink)] font-bold text-[10px] cursor-pointer shrink-0 focus-visible:[box-shadow:var(--focus-ring)]"
-            title={t12(language, 'Quick build: makes a simple parametric part from your text with built-in presets (flange, shaft, bracket…). Needs a text description; no AI connection required.', 'Hızlı Üret: yazdığınız metinden yerleşik şablonlarla basit bir parametrik parça üretir (flanş, mil, braket…). Metin gerekir; AI bağlantısı gerekmez.')}
-            aria-label={t12(language, 'Quick build: makes a simple parametric part from your text with built-in presets (flange, shaft, bracket…). Needs a text description; no AI connection required.', 'Hızlı Üret: yazdığınız metinden yerleşik şablonlarla basit bir parametrik parça üretir (flanş, mil, braket…). Metin gerekir; AI bağlantısı gerekmez.')}
-          >
-            <Zap size={11} />
-            <span>{t12(language, 'Quick build', 'Hızlı Üret')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleQuickSynthesize(true)}
-            disabled={!quickPrompt.trim() || isQuickAiBusy}
+            data-testid="quick-to-aegis"
             className="hidden min-[1100px]:flex h-7 px-2.5 items-center gap-1 whitespace-nowrap rounded-[var(--radius-s)] bg-[var(--cyan)] hover:brightness-110 disabled:opacity-40 text-[var(--accent-ink)] font-extrabold text-[10px] cursor-pointer shrink-0 focus-visible:[box-shadow:var(--focus-ring)]"
-            title={t12(language, 'AI Draw: sends your text to the connected AI, which designs the part or assembly (set up in AI Connect). Needs a text description and a connected AI.', 'AI Çiz: yazdığınız metni bağlı AI\'a gönderir; AI parçayı veya montajı tasarlar (AI Bağlantısı\'ndan kurulur). Metin ve bağlı bir AI gerekir.')}
-            aria-label={t12(language, 'AI Draw: sends your text to the connected AI, which designs the part or assembly (set up in AI Connect). Needs a text description and a connected AI.', 'AI Çiz: yazdığınız metni bağlı AI\'a gönderir; AI parçayı veya montajı tasarlar (AI Bağlantısı\'ndan kurulur). Metin ve bağlı bir AI gerekir.')}
+            title={t12(language, 'Send to AeGiS: a calculated design when the engines read it, else the connected AI. A change to the project in the scene ("make the length 15 m") is applied directly.', "AeGiS'e gönder: motorlar okuyabiliyorsa hesaplı tasarım, yoksa bağlı AI. Sahnedeki projeye bir değişiklik (\"uzunluğu 15 m yap\") doğrudan uygulanır.")}
           >
             <Sparkles size={11} />
-            <span>{isQuickAiBusy ? '...' : t12(language, 'AI Draw', 'AI Çiz')}</span>
+            <span>{isQuickAiBusy ? '...' : 'AeGiS'}</span>
           </button>
           <button
             type="button"
             onClick={() => setTextToCadModalOpen(true)}
-            className="h-7 px-2 flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-s)] bg-[var(--accent-soft)] hover:brightness-110 border border-[var(--accent-line)] text-[var(--cyan)] font-bold text-[10px] cursor-pointer shrink-0 focus-visible:[box-shadow:var(--focus-ring)]"
-            title={t12(language, 'Image / PDF to 3D: opens the Text-to-CAD studio where you upload a photo, sketch (PNG/JPG) or 2D PDF drawing and the AI models the part from it.', 'Görsel / PDF → 3B: Metinden CAD stüdyosunu açar; fotoğraf, eskiz (PNG/JPG) veya 2B PDF teknik resim yüklersiniz, AI parçayı ona göre modeller.')}
-            aria-label={t12(language, 'Image / PDF to 3D: opens the Text-to-CAD studio where you upload a photo, sketch (PNG/JPG) or 2D PDF drawing and the AI models the part from it.', 'Görsel / PDF → 3B: Metinden CAD stüdyosunu açar; fotoğraf, eskiz (PNG/JPG) veya 2B PDF teknik resim yüklersiniz, AI parçayı ona göre modeller.')}
+            className="h-7 w-7 flex items-center justify-center rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:border-[var(--cyan)] border border-[var(--line)] text-[var(--cyan)] cursor-pointer shrink-0 focus-visible:[box-shadow:var(--focus-ring)]"
+            title={t12(language, 'Attach an image or 2D PDF: AeGiS models the part from it', 'Görsel veya 2B PDF ekle: AeGiS parçayı ondan modeller')}
+            aria-label={t12(language, 'Attach an image or 2D PDF', 'Görsel veya 2B PDF ekle')}
           >
             <Paperclip size={12} />
-            <span className="hidden min-[1100px]:inline">{t12(language, 'Image / PDF', 'Görsel / PDF')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setCadTrainingModalOpen(true)}
-            className="h-7 px-2 flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:border-[var(--cyan)] border border-[var(--line)] text-[var(--cyan)] font-bold text-[10px] cursor-pointer shrink-0 focus-visible:[box-shadow:var(--focus-ring)]"
-            title={t12(language, 'AI Guide: how to use AI design in 3 steps, how to write a good prompt, the exact output formats and worked examples. Opens a help window; needs no input.', 'AI Kılavuzu: AI ile tasarımın 3 adımı, iyi prompt nasıl yazılır, tam çıktı biçimleri ve çözümlü örnekler. Yardım penceresini açar; girdi gerekmez.')}
-            aria-label={t12(language, 'AI Guide: how to use AI design in 3 steps, how to write a good prompt, the exact output formats and worked examples. Opens a help window; needs no input.', 'AI Kılavuzu: AI ile tasarımın 3 adımı, iyi prompt nasıl yazılır, tam çıktı biçimleri ve çözümlü örnekler. Yardım penceresini açar; girdi gerekmez.')}
-          >
-            <GraduationCap size={12} />
-            <span className="hidden min-[1100px]:inline">{t12(language, 'AI Guide', 'AI Kılavuzu')}</span>
           </button>
         </div>
       </div>
@@ -1681,48 +1652,43 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
             </div>
           )}
 
-          {/* Bottom-Right HUD: Camera Views + Render Style Switcher + Explode Slider */}
-          <div className="absolute bottom-3 right-3 z-20 flex flex-wrap items-center gap-1.5 p-1.5 rounded-[var(--radius-s)] bg-[var(--bg-0)]/95 border border-[var(--line)] text-[9.5px] shadow-lg">
+          {/* Bottom-Right HUD: camera views, render style, explode. Phones: one row (VR, realism, fit, more);
+              the views and styles open above it with "more", so the model keeps the screen. */}
+          <div data-testid="view-hud" className="absolute bottom-3 right-3 max-sm:bottom-2 max-sm:right-2 max-sm:left-2 z-20 flex flex-wrap items-center justify-end gap-1.5 p-1.5 rounded-[var(--radius-s)] bg-[var(--bg-0)]/95 border border-[var(--line)] text-[9.5px] shadow-lg">
             {/* enters VR on a headset, otherwise opens a short help popover */}
             <VrEntryButton onActiveChange={setVrActive} />
             <RealismControls target={partStudioOpen || isPartStudioOpenStore ? 'part' : 'assembly'} />
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => triggerCameraView('iso')}
-                className="px-2 py-0.5 rounded bg-[var(--bg-2)] hover:bg-[var(--bg-3)] text-white font-bold cursor-pointer"
-              >
-                ISO
-              </button>
-              <button
-                onClick={() => triggerCameraView('top')}
-                className="px-2 py-0.5 rounded bg-[var(--bg-2)] hover:bg-[var(--bg-3)] text-slate-300 cursor-pointer"
-              >
-                TOP
-              </button>
-              <button
-                onClick={() => triggerCameraView('front')}
-                className="px-2 py-0.5 rounded bg-[var(--bg-2)] hover:bg-[var(--bg-3)] text-slate-300 cursor-pointer"
-              >
-                FRONT
-              </button>
-              <button
-                onClick={() => triggerCameraView('right')}
-                className="px-2 py-0.5 rounded bg-[var(--bg-2)] hover:bg-[var(--bg-3)] text-slate-300 cursor-pointer"
-              >
-                RIGHT
-              </button>
-              <button
-                onClick={() => triggerCameraView('fit')}
-                className="px-2 py-0.5 rounded bg-[var(--cyan)]/20 text-[var(--cyan)] font-bold hover:bg-[var(--cyan)]/30 cursor-pointer"
-              >
-                FIT (Z)
-              </button>
+            <div className={`${hudMore ? 'flex' : 'hidden sm:flex'} items-center gap-1`}>
+              {(
+                [
+                  ['iso', 'ISO'],
+                  ['top', 'TOP'],
+                  ['front', 'FRONT'],
+                  ['right', 'RIGHT'],
+                ] as const
+              ).map(([v, label]) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => triggerCameraView(v)}
+                  className="px-2 py-1 sm:py-0.5 rounded bg-[var(--bg-2)] hover:bg-[var(--bg-3)] text-[var(--alu)] hover:text-[var(--ink)] font-bold cursor-pointer"
+                >
+                  {label}
+                </button>
+              ))}
             </div>
+            <button
+              type="button"
+              onClick={() => triggerCameraView('fit')}
+              className="px-2 py-1 sm:py-0.5 rounded bg-[var(--cyan)]/20 text-[var(--cyan)] font-bold hover:bg-[var(--cyan)]/30 cursor-pointer"
+            >
+              FIT (Z)
+            </button>
 
-            <div className="w-[1px] h-3.5 bg-[var(--line)]" />
+            <div className={`${hudMore ? 'block' : 'hidden sm:block'} w-[1px] h-3.5 bg-[var(--line)]`} />
 
             {/* Render Mode Selector */}
-            <div className="flex items-center gap-1">
+            <div className={`${hudMore ? 'flex' : 'hidden sm:flex'} items-center gap-1`}>
               {(
                 [
                   { id: 'solid', label: 'Solid' },
@@ -1736,10 +1702,10 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
                   key={rm.id}
                   type="button"
                   onClick={() => setRenderMode(rm.id)}
-                  className={`px-1.5 py-0.5 rounded font-bold cursor-pointer ${
+                  className={`px-1.5 py-1 sm:py-0.5 rounded font-bold cursor-pointer ${
                     renderMode === rm.id
-                      ? 'bg-[var(--cyan)] text-black'
-                      : 'bg-[var(--bg-1)] text-slate-400 hover:text-white'
+                      ? 'bg-[var(--cyan)] text-[var(--accent-ink)]'
+                      : 'bg-[var(--bg-1)] text-[var(--alu-dim)] hover:text-[var(--ink)]'
                   }`}
                 >
                   {rm.label}
@@ -1748,21 +1714,29 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
             </div>
 
             {parts.length > 1 && (
-              <>
+              <div className={`${hudMore ? 'flex' : 'hidden sm:flex'} items-center gap-1`}>
                 <div className="w-[1px] h-3.5 bg-[var(--line)]" />
-                <div className="flex items-center gap-1">
-                  <span className="text-[var(--alu-dim)]">{t12(language, 'Explode:', 'Patlat:')}</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={explodeFactor}
-                    onChange={(e) => setExplodeFactor(Number(e.target.value))}
-                    className="w-14 accent-[var(--cyan)] cursor-pointer"
-                  />
-                </div>
-              </>
+                <span className="text-[var(--alu-dim)]">{t12(language, 'Explode:', 'Patlat:')}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={explodeFactor}
+                  onChange={(e) => setExplodeFactor(Number(e.target.value))}
+                  aria-label={t12(language, 'Explode', 'Patlat')}
+                  className="w-14 max-sm:w-24 accent-[var(--cyan)] cursor-pointer"
+                />
+              </div>
             )}
+            <button
+              type="button"
+              onClick={() => setHudMore((v) => !v)}
+              aria-pressed={hudMore}
+              aria-label={t12(language, 'More view options', 'Diğer görünüm seçenekleri')}
+              className={`sm:hidden px-2 py-1 rounded font-bold cursor-pointer ${hudMore ? 'bg-[var(--cyan)] text-[var(--accent-ink)]' : 'bg-[var(--bg-2)] text-[var(--alu)]'}`}
+            >
+              {hudMore ? <X size={13} /> : <MoreHorizontal size={13} />}
+            </button>
           </div>
         </main>
         </StudioRegionsContext.Provider>
@@ -2723,7 +2697,7 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
           className="flex flex-col items-center justify-center gap-0.5 py-1 px-2 rounded text-slate-300 cursor-pointer"
         >
           <Maximize2 size={14} />
-          <span>Odakla</span>
+          <span>{t12(language, 'Focus', 'Odakla')}</span>
         </button>
       </div>
 

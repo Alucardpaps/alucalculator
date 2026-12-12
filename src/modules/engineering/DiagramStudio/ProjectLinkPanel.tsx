@@ -11,23 +11,13 @@ import Link from 'next/link';
 import { Building2, RefreshCw, Send } from 'lucide-react';
 import { t12 } from '@/locales/t12';
 import type { DiagramDoc, DiagramTemplate } from '@/engines/diagram/schema';
+import { loadArchProjects } from '@/lib/archProjects';
 import { buildingOf, linkDoc, linkStatus, projectLevels, relinkDoc, type ArchProjectRef } from '@/engines/diagram/project/link';
 
 type Lang = 'en' | 'tr';
 
 /** Building sets remembered with the 2D drawing (localStorage), plus the ones in the last auto-save. */
-async function loadProjects(): Promise<ArchProjectRef[]> {
-  const { listArchSets } = await import('@/cad/archSets');
-  const out: ArchProjectRef[] = listArchSets().map((e) => ({ prefix: e.prefix, title: e.title, program: e.program, t: e.t }));
-  try {
-    const { loadAutoSaveFromIndexedDb } = await import('@/cad/persistence/cadIndexedDb');
-    const rec = await loadAutoSaveFromIndexedDb();
-    for (const e of rec?.project?.cad2d?.archSets ?? []) if (!out.some((x) => x.prefix === e.prefix)) out.push({ prefix: e.prefix, title: e.title, program: e.program, t: e.t });
-  } catch {
-    /* no auto-save */
-  }
-  return out;
-}
+const loadProjects = loadArchProjects;
 
 export function ProjectLinkPanel({ doc, tpl, lang, setDoc, btn }: { doc: DiagramDoc; tpl: DiagramTemplate; lang: Lang; setDoc: (d: DiagramDoc) => void; btn: string }) {
   const [projects, setProjects] = useState<ArchProjectRef[] | null>(null);
@@ -178,6 +168,11 @@ export function ProjectLinkPanel({ doc, tpl, lang, setDoc, btn }: { doc: Diagram
         <Building2 size={12} /> {doc.link ? t12(lang, 'Link to this level', 'Bu kata bağla') : t12(lang, 'Generate from project', 'Projeden üret')}
       </button>
       {msg && <p className={`text-[11px] ${msg.ok ? 'text-[var(--ok)]' : 'text-[var(--bad)]'}`}>{msg.text}</p>}
+      {project && (
+        <Link href={`/mep-studio/?project=${encodeURIComponent(project.prefix)}`} className={btn} title={t12(lang, 'Size ventilation, heating/cooling, plumbing, electrical and fire systems of this building', 'Bu binanın havalandırma, ısıtma/soğutma, sıhhi tesisat, elektrik ve yangın sistemlerini boyutlandır')}>
+          <Building2 size={12} /> {t12(lang, 'Size this building in MEP Studio', 'Bu binayı MEP Studio’da hesapla')}
+        </Link>
+      )}
     </div>
   );
 }

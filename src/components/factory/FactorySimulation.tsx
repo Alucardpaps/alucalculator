@@ -400,6 +400,10 @@ export function FactorySimulation() {
   );
 
   const selectedComp = factorySchema.components[selectedCompIndex] || factorySchema.components[0];
+  // phones: start with the view free (the inspector covered the whole 3D scene); tap a machine to open it
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 640) setSelectedMachineId('');
+  }, []);
 
   return (
     <div className="relative w-full h-full flex flex-col bg-[var(--bg-0)] text-[var(--ink)] font-mono select-none overflow-hidden">
@@ -789,8 +793,9 @@ export function FactorySimulation() {
         )}
 
         {/* ─── SIMS-STYLE TRANSFORM INSPECTOR (FLOATING RIGHT PANEL) ─── */}
-        {selectedComp && (
-          <div className="absolute top-3 right-3 z-10 w-80 bg-[var(--bg-1)]/95 border border-[var(--line)] rounded-[var(--radius-m)] shadow-2xl flex flex-col p-3.5 space-y-3 max-h-[calc(100%-2rem)] overflow-y-auto custom-scrollbar">
+        {/* shown only for a real selection: the close button clears it (the old fallback re-opened machine #1) */}
+        {selectedComp && selectedCompIndex >= 0 && (
+          <div className="absolute top-3 right-3 z-10 w-80 max-sm:top-auto max-sm:bottom-3 max-sm:left-3 max-sm:w-auto max-sm:max-h-[55%] bg-[var(--bg-1)]/95 border border-[var(--line)] rounded-[var(--radius-m)] shadow-2xl flex flex-col p-3.5 space-y-3 max-h-[calc(100%-2rem)] overflow-y-auto custom-scrollbar">
             {/* Header */}
             <div className="flex items-start justify-between border-b border-[var(--line)] pb-2.5">
               <div className="min-w-0">

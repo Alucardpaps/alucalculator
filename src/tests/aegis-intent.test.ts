@@ -5,6 +5,9 @@ describe('AeGiS intent router', () => {
   it('explicit commands win', () => {
     expect(detectAegisCadIntent('/3d NEMA 23 plaka 8mm')).toMatchObject({ target: '3d', prompt: 'NEMA 23 plaka 8mm', reason: 'command' });
     expect(detectAegisCadIntent('/2b DN50 flanş')).toMatchObject({ target: '2d', prompt: 'DN50 flanş' });
+    // machines and steel buildings written freely go to the 3D generators too
+    expect(detectAegisCadIntent('50x50 m fabrika tasarla, yüksekliği 15 m')?.target).toBe('3d');
+    expect(detectAegisCadIntent('10 ton gezer vinç yap')?.target).toBe('3d');
     expect(detectAegisCadIntent('/akış cıvata ön yük zinciri')).toMatchObject({ target: 'flow' });
     expect(detectAegisCadIntent('/3d   ')).toBeNull();
   });

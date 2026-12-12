@@ -89,7 +89,8 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
         <main
           className={`flex-1 min-w-0 min-h-0 flex flex-col ${
             isStudioRoute
-              ? 'overflow-hidden p-0 h-full w-full'
+              ? // phones: the floating bottom nav (≈ 58 px + 8 px gap) must not cover the studio's own tool trays
+                'overflow-hidden p-0 h-full w-full max-sm:pb-[calc(4.25rem+env(safe-area-inset-bottom))]'
               : 'overflow-y-auto custom-scrollbar pb-20 sm:pb-0'
           }`}
         >

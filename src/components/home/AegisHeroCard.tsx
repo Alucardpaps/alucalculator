@@ -1,47 +1,38 @@
 'use client';
 
 /**
- * AeGiS stage: the floating companion on the home page.
- *
- * Performance notes (v6):
- *  - Gaze tracking writes --lx/--ly CSS variables on the stage (one rAF per pointer move);
- *    the mascot smooths them with CSS transitions, so React does not re-render at 60 fps.
- *  - Autonomous behaviour only runs while the stage is on screen, the tab is visible, the
- *    visitor has not asked for reduced motion and the page is not driving the pose.
- *  - Sounds only play in response to the visitor's own clicks/drags and can be muted.
+ * AeGiS stage on the home page: the 3D AeGiS Mini (components/aegis/AegisMini3D) on four legs.
+ * The old 2D companion show (patrol, spin, jump, squash-and-stretch, drag-and-toss) is gone:
+ * the 3D figure carries the life itself (gaze follows the pointer, blinks, ear twitches, tail).
+ * Hover: it trots in place; click: a happy hop and a tip in the speech bubble.
+ * Three.js loads after the first paint (dynamic, ssr: false); until then the SVG figure stands in.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Volume2, VolumeX } from 'lucide-react';
-import {
-  AegisMascot,
-  isMascotSoundEnabled,
-  playMascotChirp,
-  setMascotSoundEnabled,
-  useReducedMotion,
-  type AegisPose,
-} from '@/components/copilot/AegisMascot';
+import { isMascotSoundEnabled, playMascotChirp, setMascotSoundEnabled, useReducedMotion, type AegisPose } from '@/components/copilot/AegisMascot';
+import { AegisMiniMascot } from '@/components/aegis/AegisMiniMascot';
+import type { MascotActivity } from '@/store/aegisMascotStore';
 import { useI18nStore } from '@/store/i18nStore';
 
-type Emotion = 'normal' | 'happy' | 'curious' | 'wink' | 'celebrate';
-
-const PATROL_WAYPOINTS = [
-  { x: 0, y: 0, tilt: 0 },
-  { x: -46, y: -14, tilt: -6 },
-  { x: 50, y: -10, tilt: 7 },
-  { x: -30, y: 16, tilt: -4 },
-  { x: 38, y: 18, tilt: 5 },
-];
+const AegisMini3DStage = dynamic(() => import('@/components/aegis/AegisMini3DStage'), {
+  ssr: false,
+  loading: () => <div className="flex h-full w-full items-center justify-center"><AegisMiniMascot form="quadruped" size={220} /></div>,
+});
 
 const COMPANION_REMARKS = [
   { tr: 'Bir cıvata, dişli ya da rulman yaz; standardıyla hesaplayayım.', en: 'Type a bolt, gear or bearing — I will run it against its standard.' },
   { tr: 'Sonuçları sohbette adım adım açıklayabilirim.', en: 'I can explain any result step by step in the chat.' },
-  { tr: 'Beni sürükleyip bırakabilirsin.', en: 'You can drag me around.' },
+  { tr: 'Fareni gezdir, seni gözlerimle takip ederim.', en: 'Move your pointer — I will follow it with my eyes.' },
   { tr: '3D stüdyoda parametrik bir parça tasarlayalım mı?', en: 'Shall we model a parametric part in the 3D studio?' },
-  { tr: 'Göğsümdeki dişliye dokun, hızlanayım!', en: 'Tap the gear in my chest to speed me up!' },
+  { tr: '2D ve 3D çizimde de yanındayım; bana tıklayıp sor.', en: 'I am in the 2D and 3D editors too — click me to ask.' },
 ];
 
-const clamp1 = (v: number) => Math.max(-1, Math.min(1, v));
+const POSE_ACTIVITY: Partial<Record<AegisPose, MascotActivity>> = {
+  thinking: 'thinking', calculation: 'thinking', blueprint: 'thinking', cad3d: 'thinking', newton: 'thinking', einstein: 'thinking', tesla: 'thinking',
+  speaking: 'speaking', listening: 'listening', error: 'warning', laser: 'warning', celebrate: 'success', wave: 'success', walk: 'walking', quest: 'walking',
+};
 
 export interface AegisHeroCardProps {
   /**
@@ -57,237 +48,45 @@ export interface AegisHeroCardProps {
   forcedPose?: AegisPose | null;
   /** persistent speech bubble text (click remarks replace it briefly) */
   message?: string | null;
+  /** stand AeGiS on the 3D display pedestal (home page) */
+  pedestal?: boolean;
   className?: string;
 }
 
-function AegisHeroCardImpl({ size = 260, lookAt = null, greet = false, forcedPose = null, message = null, className = '' }: AegisHeroCardProps) {
+function AegisHeroCardImpl({ size = 260, greet = false, forcedPose = null, message = null, pedestal = false, className = '' }: AegisHeroCardProps) {
   const fluid = typeof size === 'string';
   const { language } = useI18nStore();
   const isTr = language === 'tr';
   const reduced = useReducedMotion();
-
-  const stageRef = useRef<HTMLDivElement>(null);
-  const moverRef = useRef<HTMLDivElement>(null);
-  const visibleRef = useRef(true);
-  const timersRef = useRef<number[]>([]);
-
-  const [visible, setVisible] = useState(true);
-  const [position, setPosition] = useState({ x: 0, y: 0 });
-  const [tilt, setTilt] = useState(0);
-  const [squash, setSquash] = useState({ sx: 1, sy: 1 });
-  const [rolling, setRolling] = useState(false);
-  const [jumping, setJumping] = useState(false);
-  const [pose, setPose] = useState<AegisPose>('idle');
-  const [emotion, setEmotion] = useState<Emotion>('normal');
+  const timers = useRef<number[]>([]);
+  const [activity, setActivity] = useState<MascotActivity>('idle');
   const [hovered, setHovered] = useState(false);
-  const [dragging, setDragging] = useState(false);
   const [remark, setRemark] = useState<string | null>(null);
   const [sound, setSound] = useState(true);
-  const dragStart = useRef({ mouseX: 0, mouseY: 0, startX: 0, startY: 0 });
 
-  const later = useCallback((fn: () => void, ms: number) => {
-    timersRef.current.push(window.setTimeout(fn, ms));
-  }, []);
-
+  const later = useCallback((fn: () => void, ms: number) => { timers.current.push(window.setTimeout(fn, ms)); }, []);
   useEffect(() => {
     setSound(isMascotSoundEnabled());
-    const timers = timersRef.current;
-    return () => timers.forEach((t) => clearTimeout(t));
+    const t = timers.current;
+    return () => t.forEach((x) => clearTimeout(x));
   }, []);
 
-  /* ─── hello wave ─── */
+  // hello: a happy hop once after mounting
   useEffect(() => {
     if (!greet || reduced) return;
-    const start = window.setTimeout(() => setPose('wave'), 650);
-    const stop = window.setTimeout(() => setPose((p) => (p === 'wave' ? 'idle' : p)), 3000);
-    return () => {
-      clearTimeout(start);
-      clearTimeout(stop);
-    };
+    const a = window.setTimeout(() => setActivity('success'), 650);
+    const b = window.setTimeout(() => setActivity((p) => (p === 'success' ? 'idle' : p)), 2200);
+    return () => { clearTimeout(a); clearTimeout(b); };
   }, [greet, reduced]);
 
-  /* ─── visibility ─── */
-  useEffect(() => {
-    const el = stageRef.current;
-    if (!el) return;
-    let onScreen = true;
-    const update = () => {
-      const v = onScreen && document.visibilityState !== 'hidden';
-      visibleRef.current = v;
-      setVisible(v);
-    };
-    const io =
-      typeof IntersectionObserver !== 'undefined'
-        ? new IntersectionObserver(([entry]) => {
-            onScreen = entry.isIntersecting;
-            update();
-          })
-        : null;
-    io?.observe(el);
-    document.addEventListener('visibilitychange', update);
-    return () => {
-      io?.disconnect();
-      document.removeEventListener('visibilitychange', update);
-    };
-  }, []);
-
-  /* ─── gaze: pointer → CSS variables (no React renders) ─── */
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    let frame = 0;
-    let px = 0;
-    let py = 0;
-    const apply = () => {
-      frame = 0;
-      const box = (moverRef.current ?? stage).getBoundingClientRect();
-      const cx = box.left + box.width / 2;
-      const cy = box.top + box.height * 0.35;
-      const halfW = Math.max(window.innerWidth / 2, 450);
-      const halfH = Math.max(window.innerHeight / 2, 350);
-      stage.style.setProperty('--lx', clamp1((px - cx) / halfW).toFixed(3));
-      stage.style.setProperty('--ly', clamp1((py - cy) / halfH).toFixed(3));
-    };
-    const onMove = (e: PointerEvent) => {
-      px = e.clientX;
-      py = e.clientY;
-      if (!frame && visibleRef.current) frame = requestAnimationFrame(apply);
-    };
-    window.addEventListener('pointermove', onMove, { passive: true });
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      if (frame) cancelAnimationFrame(frame);
-    };
-  }, []);
-
-  /* ─── autonomous behaviour ─── */
-  useEffect(() => {
-    if (!visible || reduced || dragging || hovered || forcedPose) return;
-    let waypoint = 0;
-    // a short show, then AeGiS settles (and the mascot rests its CPU-heavy part animations);
-    // hover, drag or scrolling back into view re-runs this effect and starts a new show
-    let rounds = 0;
-    const interval = window.setInterval(() => {
-      if (++rounds > 2) {
-        clearInterval(interval);
-        return;
-      }
-      const roll = Math.random();
-      if (roll < 0.4) {
-        waypoint = (waypoint + 1) % PATROL_WAYPOINTS.length;
-        const target = PATROL_WAYPOINTS[waypoint];
-        setSquash({ sx: 0.96, sy: 1.05 });
-        setTilt(target.tilt * 1.4);
-        setPosition({ x: target.x, y: target.y });
-        setPose('idle');
-        later(() => {
-          setSquash({ sx: 1.04, sy: 0.96 });
-          setTilt(target.tilt * 0.3);
-          later(() => {
-            setSquash({ sx: 1, sy: 1 });
-            setTilt(0);
-          }, 320);
-        }, 850);
-      } else if (roll < 0.6) {
-        setEmotion('curious');
-        setTilt(8);
-        later(() => {
-          setEmotion('normal');
-          setTilt(0);
-        }, 2000);
-      } else if (roll < 0.76) {
-        setPose('wave');
-        later(() => setPose('idle'), 2400);
-      } else if (roll < 0.9) {
-        setPose('thinking');
-        later(() => setPose('idle'), 2600);
-      } else {
-        setRolling(true);
-        setEmotion('happy');
-        later(() => {
-          setRolling(false);
-          setEmotion('wink');
-          later(() => setEmotion('normal'), 700);
-        }, 1100);
-      }
-    }, 6500);
-    return () => clearInterval(interval);
-  }, [visible, reduced, dragging, hovered, forcedPose, later]);
-
-  // when the page starts driving the pose, settle back to the centre
-  useEffect(() => {
-    if (!forcedPose) return;
-    setPosition({ x: 0, y: 0 });
-    setTilt(0);
-    setRolling(false);
-  }, [forcedPose]);
-
-  /* ─── click: celebrate + remark ─── */
   const celebrate = useCallback(() => {
-    setJumping(true);
-    setEmotion('happy');
-    setPose('celebrate');
-    setSquash({ sx: 0.92, sy: 1.1 }); // the mascot plays its own celebrate chirp
+    setActivity('success');
+    if (sound) playMascotChirp(980, 'solve');
     const next = COMPANION_REMARKS[Math.floor(Math.random() * COMPANION_REMARKS.length)];
     setRemark(isTr ? next.tr : next.en);
     later(() => setRemark(null), 3600);
-    later(() => {
-      setSquash({ sx: 1.05, sy: 0.95 });
-      later(() => {
-        setJumping(false);
-        setSquash({ sx: 1, sy: 1 });
-        setPose('idle');
-        setEmotion('normal');
-      }, 380);
-    }, 900);
-  }, [isTr, later]);
-
-  /* ─── drag & toss ─── */
-  const onPointerDown = (e: React.PointerEvent) => {
-    e.stopPropagation();
-    setDragging(true);
-    dragStart.current = { mouseX: e.clientX, mouseY: e.clientY, startX: position.x, startY: position.y };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  };
-  const onPointerMove = (e: React.PointerEvent) => {
-    if (!dragging) return;
-    const dx = e.clientX - dragStart.current.mouseX;
-    const dy = e.clientY - dragStart.current.mouseY;
-    if (Math.abs(dx) + Math.abs(dy) > 4) setEmotion('curious');
-    setPosition({
-      x: Math.max(-140, Math.min(140, dragStart.current.startX + dx)),
-      y: Math.max(-70, Math.min(70, dragStart.current.startY + dy)),
-    });
-    setTilt(Math.max(-18, Math.min(18, dx * 0.16)));
-  };
-  const onPointerUp = (e: React.PointerEvent) => {
-    if (!dragging) return;
-    setDragging(false);
-    try {
-      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
-    } catch {
-      /* already released */
-    }
-    const moved = Math.hypot(position.x - dragStart.current.startX, position.y - dragStart.current.startY);
-    if (moved < 4) return; // a click, handled by onClick
-    setSquash({ sx: 1.08, sy: 0.93 });
-    playMascotChirp(840, 'ping');
-    later(() => {
-      setSquash({ sx: 1, sy: 1 });
-      setTilt(0);
-      setPosition({ x: 0, y: 0 });
-      setEmotion('happy');
-      later(() => setEmotion('normal'), 1200);
-    }, 300);
-  };
-
-  const onPointerCancel = () => {
-    if (!dragging) return;
-    setDragging(false);
-    setTilt(0);
-    setPosition({ x: 0, y: 0 });
-    setEmotion('normal');
-  };
+    later(() => setActivity('idle'), 1400);
+  }, [isTr, later, sound]);
 
   const toggleSound = () => {
     const next = !sound;
@@ -297,11 +96,12 @@ function AegisHeroCardImpl({ size = 260, lookAt = null, greet = false, forcedPos
   };
 
   const bubble = remark ?? message;
-  const activePose = forcedPose ?? pose;
+  const shown: MascotActivity = forcedPose ? POSE_ACTIVITY[forcedPose] ?? 'idle' : activity;
+  // fluid: the canvas fills the CSS-sized button (no fixed 300 px canvas inside a narrower box)
+  const px: number | string = fluid ? '100%' : Math.round((size as number) * 1.15);
 
   return (
     <div
-      ref={stageRef}
       data-tour="home-mascot"
       className={`relative flex w-full flex-col items-center justify-end select-none ${className}`}
       style={fluid ? undefined : { minHeight: (size as number) + 70 }}
@@ -337,48 +137,17 @@ function AegisHeroCardImpl({ size = 260, lookAt = null, greet = false, forcedPos
         </div>
       </div>
 
-      <div
-        ref={moverRef}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerCancel}
-        onMouseEnter={() => {
-          setHovered(true);
-          if (!forcedPose) setEmotion('happy');
-        }}
-        onMouseLeave={() => {
-          setHovered(false);
-          setEmotion('normal');
-        }}
+      <button
+        type="button"
         onClick={celebrate}
-        style={{
-          transform: `translate3d(${position.x}px, ${position.y + (jumping ? -22 : 0)}px, 0) rotateZ(${tilt}deg)${rolling ? ' rotateY(360deg)' : ''}`,
-          transition: dragging
-            ? 'none'
-            : rolling
-            ? 'transform 1.1s cubic-bezier(0.34, 1.56, 0.64, 1)'
-            : 'transform 1s cubic-bezier(0.25, 1, 0.5, 1)',
-          cursor: dragging ? 'grabbing' : 'grab',
-          // vertical swipes keep scrolling the page on phones; horizontal drags move AeGiS
-          touchAction: 'pan-y',
-        }}
-        className={`relative z-10 mt-1 flex flex-col items-center justify-center ${fluid ? (size as string) : ''}`}
-        title={isTr ? 'AeGiS — tıkla veya sürükle' : 'AeGiS — click or drag me'}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        className={`relative z-10 mt-1 flex cursor-pointer items-center justify-center rounded-[var(--radius-l)] focus-visible:[box-shadow:var(--focus-ring)] ${fluid ? (size as string) : ''}`}
+        title={isTr ? 'AeGiS — tıkla' : 'AeGiS — click me'}
+        aria-label={isTr ? 'AeGiS — tıkla' : 'AeGiS — click me'}
       >
-        <AegisMascot
-          size={fluid ? 280 : (size as number)}
-          fluid={fluid}
-          lookAt={lookAt}
-          variant="full"
-          clean
-          isHovered={hovered && !forcedPose}
-          pose={activePose}
-          emotion={emotion}
-          squashStretch={squash}
-          soundEnabled={sound}
-        />
-      </div>
+        <AegisMini3DStage size={px} pedestal={pedestal} activity={shown} walking={hovered && !reduced && shown === 'idle'} />
+      </button>
     </div>
   );
 }

@@ -8,6 +8,7 @@ import React, { useMemo, useState } from 'react';
 import {
   MousePointer2, Spline, Square, ArrowUpFromLine, SquareDashed, Scissors, Slash, Link2, PaintBucket, Merge, Trash2, Eraser,
   Undo2, Redo2, Brush, Box, Cylinder, Circle, Donut, RectangleHorizontal, FlipHorizontal, Layers, Send, AlertTriangle, Check,
+  Copy, Grid2x2, Waves, FlipVertical2, Rows3, Plus, Minus,
 } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
@@ -28,6 +29,14 @@ function Tool({ icon, label, kbd, onClick, active, disabled, title }: { icon: Re
       <span className="ps-label whitespace-nowrap">{label}</span>
     </button>
   );
+}
+
+/** Array step: the cage's X size, so the copies touch and weld. */
+function arrayStep(st: { h: { present: { mesh: { v: [number, number, number][] } } }; live: { mesh: { v: [number, number, number][] } } | null }): number {
+  const v = (st.live ?? st.h.present).mesh.v;
+  if (!v.length) return 20;
+  const xs = v.map((p) => p[0]);
+  return Math.max(1, Math.max(...xs) - Math.min(...xs));
 }
 
 function Group({ label, children }: { label: string; children: React.ReactNode }) {
@@ -62,6 +71,19 @@ export function FreeformRibbon() {
         <Tool icon={<Merge size={15} />} label={T('Merge', 'Birleştir')} kbd="M" onClick={() => msg(st.merge(), 'Select two or more vertices', 'İki veya daha fazla köşe seçin')} />
         <Tool icon={<Eraser size={15} />} label={T('Dissolve', 'Çöz')} disabled={st.mode !== 'edge' || !st.sel.edges.length} onClick={() => msg(st.dissolve(), 'Select edges to dissolve', 'Çözülecek kenarları seçin')} />
         <Tool icon={<Trash2 size={15} />} label={T('Delete', 'Sil')} kbd="X" onClick={() => msg(st.remove(), 'Nothing selected', 'Seçim yok')} />
+      </Group>
+      <Group label={T('Mesh', 'Ağ')}>
+        <Tool icon={<Copy size={15} />} label={T('Duplicate', 'Çoğalt')} kbd="Shift+D" disabled={!faces} onClick={() => msg(st.duplicate(), 'Select faces to duplicate', 'Çoğaltmak için yüz seçin')} />
+        <Tool icon={<Grid2x2 size={15} />} label={T('Subdivide', 'Böl')} onClick={() => st.subdivide()} title={T('Flat subdivide: selected faces (or all) into quads', 'Düz bölme: seçili yüzler (ya da tümü) dörtgenlere')} />
+        <Tool icon={<Waves size={15} />} label={T('Smooth', 'Yumuşat')} kbd="Shift+S" onClick={() => st.smooth()} />
+        <Tool icon={<FlipVertical2 size={15} />} label={T('Flip', 'Ters çevir')} kbd="Alt+N" onClick={() => st.flip()} title={T('Flip normals', 'Normalleri ters çevir')} />
+        <Tool icon={<Layers size={15} />} label={T('Solidify', 'Kalınlık')} onClick={() => msg(st.solidify(st.extrudeDist > 0 ? st.extrudeDist : 2), 'Thickness must be > 0', 'Kalınlık 0’dan büyük olmalı')} title={T('Solidify with the extrude distance as wall thickness', 'Ekstrüzyon mesafesi kadar et kalınlığı ver')} />
+        <Tool icon={<Rows3 size={15} />} label={T('Array ×3', 'Dizi ×3')} onClick={() => msg(st.array(3, [arrayStep(st), 0, 0]), 'Nothing to array', 'Dizilecek bir şey yok')} title={T('Array modifier: 3 copies along X, touching copies welded', 'Dizi: X boyunca 3 kopya, değen kopyalar kaynaklanır')} />
+      </Group>
+      <Group label={T('Selection', 'Seçim+')}>
+        <Tool icon={<Link2 size={15} />} label={T('Linked', 'Bağlı')} kbd="L" onClick={() => msg(st.selectLinked(), 'Select something first', 'Önce bir şey seçin')} />
+        <Tool icon={<Plus size={15} />} label={T('Grow', 'Büyüt')} kbd="Ctrl++" onClick={() => msg(st.grow(1), 'Select something first', 'Önce bir şey seçin')} />
+        <Tool icon={<Minus size={15} />} label={T('Shrink', 'Küçült')} kbd="Ctrl+-" onClick={() => msg(st.grow(-1), 'Select something first', 'Önce bir şey seçin')} />
       </Group>
       <Group label={T('Sculpt', 'Heykel')}>
         <Tool icon={<Brush size={15} />} label={T('Sculpt', 'Heykel')} active={st.sculpt.on} onClick={() => st.set({ sculpt: { ...st.sculpt, on: !st.sculpt.on } })} title={T('Brushes on the cage: draw, inflate, grab, smooth, flatten', 'Kafes üzerinde fırçalar: çiz, şişir, tut-çek, yumuşat, düzle')} />

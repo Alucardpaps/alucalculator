@@ -15,6 +15,7 @@ import { partsExtents } from './AegisAssemblyReview';
 import type { DesignSource } from './designRevision';
 import { solidFromSource, solidToParts, type GeneratedCadSolid } from './AegisGenerativeEngine';
 import { addGenerated2DCadToStore, type Generated2DCadDrawing } from './Aegis2DCadEngine';
+import { entitiesBounds } from './preview/entitiesToSvg';
 
 interface DesignProjectState {
   name: string;
@@ -88,6 +89,40 @@ export function insertSolid(g: GeneratedCadSolid): { parts: DesignPart[]; replac
 }
 
 /** Puts a drawing on the 2D canvas; a revision replaces the drawing it came from. */
+const POINT_KEYS = ['start', 'end', 'center', 'position', 'textPoint', 'origin', 'insertionPoint', 'point', 'basePoint', 'leaderPoint'];
+const POINT_LISTS = ['vertices', 'boundaryVertices', 'points', 'controlPoints', 'fitPoints'];
+type XY = { x: number; y: number };
+const isXY = (v: unknown): v is XY => !!v && typeof v === 'object' && typeof (v as XY).x === 'number' && typeof (v as XY).y === 'number';
+
+/** Copy of a generated entity moved by (dx, dy): every placed point of its geometry, never sizes or directions. */
+export function shiftEntity<T extends { geometry: unknown }>(e: T, dx: number, dy: number): T {
+  const g = { ...(e.geometry as Record<string, unknown>) };
+  const mv = (p: XY): XY => ({ ...p, x: p.x + dx, y: p.y + dy });
+  if (g.type === 'POINT' && typeof g.x === 'number' && typeof g.y === 'number') { g.x = (g.x as number) + dx; g.y = (g.y as number) + dy; }
+  for (const k of POINT_KEYS) if (isXY(g[k])) g[k] = mv(g[k] as XY);
+  for (const k of POINT_LISTS) if (Array.isArray(g[k])) g[k] = (g[k] as unknown[]).map((p) => (isXY(p) ? mv(p) : p));
+  if (Array.isArray(g.holes)) g.holes = (g.holes as unknown[]).map((h) => (Array.isArray(h) ? h.map((p) => (isXY(p) ? mv(p) : p)) : h));
+  return { ...e, geometry: g };
+}
+
+/**
+ * A new (not revised) drawing must not land on top of what is already on the sheet: when its
+ * extents overlap the existing ones it moves to the right of them with a gap of 10 % of its width.
+ */
+function placeBesideExisting(d: Generated2DCadDrawing, existing: CadEntity[]): Generated2DCadDrawing {
+  if (!existing.length || !d.entities.length) return d;
+  const a = entitiesBounds(existing), b = entitiesBounds(d.entities);
+  const overlap = a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  if (!overlap) return d;
+  const dx = a.x1 - b.x0 + Math.max(1000, (b.x1 - b.x0) * 0.1);
+  const mvR = <R extends { x0: number; x1: number }>(r: R): R => ({ ...r, x0: r.x0 + dx, x1: r.x1 + dx });
+  return {
+    ...d,
+    entities: d.entities.map((e) => shiftEntity(e, dx, 0)),
+    sheets: d.sheets?.map((sh) => ({ ...sh, box: mvR(sh.box), content: mvR(sh.content) })),
+  };
+}
+
 export function insertDrawing(d: Generated2DCadDrawing): { replaced: boolean } {
   const old = useDesignProject.getState();
   const swap = sameProject(d.source);
@@ -98,6 +133,8 @@ export function insertDrawing(d: Generated2DCadDrawing): { replaced: boolean } {
     store.pushHistory('Revise drawing');
     useCadStore.setState({ entities: store.entities.filter((e) => !gone.has(e.id)), selectedIds: [] });
   }
+  // a brand-new drawing goes beside the existing content, a revision takes the old one's place
+  if (!replaced) d = placeBesideExisting(d, useCadStore.getState().entities);
   // Layers, archive of building sets and auto-save come with the drawing
   addGenerated2DCadToStore(d);
   if (d.source) {

@@ -118,7 +118,7 @@ export function RealismControls({ target }: { target: 'assembly' | 'part' }) {
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-1 rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] p-1">
+    <div className="flex flex-wrap max-sm:flex-nowrap items-center gap-1 rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] p-1">
       <button
         type="button"
         data-testid="realism-toggle"
@@ -127,7 +127,8 @@ export function RealismControls({ target }: { target: 'assembly' | 'part' }) {
         className={`${BTN} ${live.enabled ? 'border-[var(--cyan)] text-[var(--cyan)]' : ''}`}
       >
         <Sparkles size={12} aria-hidden />
-        {t12(language, 'Realistic', 'Gerçekçi')}
+        {/* phones: icons only, so the view bar stays one row */}
+        <span className="hidden sm:inline">{t12(language, 'Realistic', 'Gerçekçi')}</span>
       </button>
 
       <select
@@ -203,7 +204,7 @@ export function RealismControls({ target }: { target: 'assembly' | 'part' }) {
         className="inline-flex items-center gap-1 rounded-[var(--radius-s)] border border-[var(--cyan)] bg-[var(--cyan)] px-2 py-1 text-[11px] font-semibold text-[var(--accent-ink)] hover:opacity-90 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-[var(--cyan)]"
       >
         <Camera size={12} aria-hidden />
-        {t12(language, 'Render', 'Render')}
+        <span className="hidden sm:inline">{t12(language, 'Render', 'Render')}</span>
       </button>
     </div>
   );

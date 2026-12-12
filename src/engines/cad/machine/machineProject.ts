@@ -57,7 +57,7 @@ export function parseMachinePrompt(prompt: string): MachineDesign | null {
   return buildMachine(def, { ...given, ...def.infer?.(machineText(prompt), given) });
 }
 
-const show = (p: ParamDef, v: number, lang: 'tr' | 'en' = 'tr') => p.choices ? p.choices.find((c) => c.value === v)?.[lang] ?? String(v) : `${Number(v.toFixed(Math.abs(v) >= 100 ? 0 : 2))} ${p.unit}`;
+export const show = (p: ParamDef, v: number, lang: 'tr' | 'en' = 'tr') => p.choices ? p.choices.find((c) => c.value === v)?.[lang] ?? String(v) : `${Number(v.toFixed(Math.abs(v) >= 100 ? 0 : 2))} ${p.unit}`;
 
 export interface MachineRevision { design: MachineDesign; changes: Bi[]; unread: string[] }
 

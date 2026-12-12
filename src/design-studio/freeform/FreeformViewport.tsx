@@ -280,7 +280,7 @@ export function FreeformViewport() {
       const k = e.key.toLowerCase();
       const md = modalRef.current;
       // keys this workspace uses never reach the studio shell (its Esc leaves the mode, W/E/R pick tools)
-      const mine = (e.ctrlKey || e.metaKey) ? ['z', 'y', 'r', 'b'].includes(k) : /^(escape|enter|[0-9.,-]|decimal|g|r|s|e|i|f|m|x|y|z|a|o|\[|\]|delete|home|backspace)$/.test(k);
+      const mine = (e.ctrlKey || e.metaKey) ? ['z', 'y', 'r', 'b', 'l', '+', '=', '-'].includes(k) : /^(escape|enter|[0-9.,-]|decimal|g|r|s|e|i|f|m|x|y|z|a|o|d|l|n|p|\[|\]|delete|home|backspace)$/.test(k);
       if (mine) e.stopImmediatePropagation();
       if (md) {
         e.preventDefault();
@@ -298,7 +298,19 @@ export function FreeformViewport() {
       if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); s.redo(); return; }
       if ((e.ctrlKey || e.metaKey) && k === 'r') { e.preventDefault(); setCutArmed((v) => !v); return; }
       if ((e.ctrlKey || e.metaKey) && k === 'b') { e.preventDefault(); if (!s.bevel()) s.set({ status: t12(language, 'Bevel needs a closed edge loop on quads (Alt+click an edge)', 'Pah için dörtgenler üzerinde kapalı kenar döngüsü gerekir (kenara Alt+tık)') }); return; }
+      if ((e.ctrlKey || e.metaKey) && (k === '+' || k === '=' || k === '-')) { e.preventDefault(); s.grow(k === '-' ? -1 : 1); return; }
+      if ((e.ctrlKey || e.metaKey) && k === 'l') { e.preventDefault(); s.selectLinked(); return; }
       if (e.ctrlKey || e.metaKey) return;
+      // Blender: Shift+D duplicate then grab, L linked, Alt+N flip, Shift+S smooth, Shift+P poke
+      if (e.shiftKey && k === 'd') {
+        if (!s.duplicate()) { s.set({ status: t12(language, 'Duplicate works on selected faces', 'Çoğaltma seçili yüzlerde çalışır') }); return; }
+        beginModal('G');
+        return;
+      }
+      if (k === 'l' && !e.shiftKey) { s.selectLinked(); return; }
+      if (e.altKey && k === 'n') { e.preventDefault(); s.flip(); return; }
+      if (e.shiftKey && k === 's') { s.smooth(); return; }
+      if (e.shiftKey && k === 'p') { s.poke(); return; }
       if (k === 'escape') { if (cutArmed) setCutArmed(false); else s.selectNone(); return; }
       if (k === '1') s.setMode('vertex');
       else if (k === '2') s.setMode('edge');

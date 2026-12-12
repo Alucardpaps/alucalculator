@@ -34,8 +34,7 @@
   display: flex;
   justify-content: center;
   width: 100%;
-  /* room for the pedestal below the mascot's ground line */
-  padding-bottom: calc(var(--ped-solid) - var(--dial-lift));
+  /* the pedestal is 3D now, inside the mascot's own canvas (AegisMini3DStage pedestal) */
   /* the page's one entrance: AeGiS settles onto the pedestal */
   animation: home-stage-in 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }

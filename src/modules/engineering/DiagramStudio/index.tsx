@@ -433,6 +433,8 @@ export default function DiagramStudio() {
   const [tab, setTab] = useState<'props' | 'results' | 'ai'>('results');
   const [tool, setTool] = useState<'select' | 'connect'>('select');
   const [showResults, setShowResults] = useState(true);
+  // phones: one column at a time (gallery / canvas / inspector) instead of three squeezed ones
+  const [mobilePane, setMobilePane] = useState<'gallery' | 'canvas' | 'inspect'>('canvas');
   const aiReady = useAIReady();
   const [prompt, setPrompt] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
@@ -665,9 +667,28 @@ export default function DiagramStudio() {
         </div>
       </header>
 
+      <div role="tablist" className="md:hidden flex shrink-0 border-b border-[var(--line)] bg-[var(--bg-1)] text-xs">
+        {([
+          ['gallery', t12(lang, 'Templates', 'Şablonlar')],
+          ['canvas', t12(lang, 'Canvas', 'Tuval')],
+          ['inspect', t12(lang, 'Results', 'Sonuçlar') + (failedCount ? ` (${failedCount})` : '')],
+        ] as const).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={mobilePane === k}
+            onClick={() => setMobilePane(k)}
+            className={`flex-1 py-2 font-bold border-b-2 ${mobilePane === k ? 'border-[var(--cyan)] text-[var(--ink)]' : 'border-transparent text-[var(--alu-dim)]'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       <div className="flex-1 flex min-h-0">
         {/* gallery + palette */}
-        <aside className="w-60 shrink-0 border-r border-[var(--line)] bg-[var(--bg-1)] overflow-y-auto">
+        <aside className={`${mobilePane === 'gallery' ? 'flex-1' : 'hidden'} md:block md:flex-none md:w-60 shrink-0 border-r border-[var(--line)] bg-[var(--bg-1)] overflow-y-auto`}>
           {isPlan && (
             <Section title={t12(lang, 'Architecture project', 'Mimari proje')}>
               <ProjectLinkPanel doc={doc} tpl={tpl} lang={lang} setDoc={setDoc} btn={btn} />
@@ -730,7 +751,7 @@ export default function DiagramStudio() {
         </aside>
 
         {/* canvas */}
-        <main className="flex-1 min-w-0 relative">
+        <main className={`${mobilePane === 'canvas' ? '' : 'max-md:hidden'} flex-1 min-w-0 relative`}>
           <DiagramCanvas doc={doc} tpl={tpl} sol={sol} lang={lang} showResults={showResults} tool={tool} onToolDone={() => setTool('select')} />
           {tool === 'connect' && (
             <div className="absolute top-2 left-1/2 -translate-x-1/2 text-xs px-3 py-1 rounded-[var(--radius-m)] bg-[var(--bg-2)] border border-[var(--accent-line)] text-[var(--cyan)]">
@@ -778,7 +799,7 @@ export default function DiagramStudio() {
         </main>
 
         {/* inspector */}
-        <aside className="w-80 shrink-0 border-l border-[var(--line)] bg-[var(--bg-1)] flex flex-col min-h-0">
+        <aside className={`${mobilePane === 'inspect' ? 'flex flex-1' : 'hidden'} md:flex md:flex-none md:w-80 shrink-0 border-l border-[var(--line)] bg-[var(--bg-1)] flex-col min-h-0`}>
           <div className="flex border-b border-[var(--line)]">
             {([
               ['results', t12(lang, 'Results', 'Sonuçlar') + (failedCount ? ` (${failedCount})` : '')],

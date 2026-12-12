@@ -128,6 +128,25 @@ export class MachineModel {
     }
   }
 
+  /**
+   * Copies every part to the given X offsets (the parts themselves move to the first one).
+   * `keep(part, copy)` drops a part from one copy, e.g. a column shared by two spans.
+   */
+  repeatX(offsets: number[], keep: (p: DesignPart, copy: number) => boolean = () => true) {
+    const src = this.parts.map((p, i) => [structuredClone(p), this.info[i]] as const);
+    this.parts = [];
+    this.info = [];
+    offsets.forEach((dx, copy) => {
+      for (const [p, info] of src) {
+        if (!keep(p, copy)) continue;
+        const c: DesignPart = { ...structuredClone(p), id: copy === 0 ? p.id : `${p.id}-s${copy}` };
+        c.position = { ...p.position, x: p.position.x + dx };
+        this.push(c, info);
+      }
+    });
+    this.loose = this.loose.map((q) => ({ ...q, qty: q.qty * offsets.length }));
+  }
+
   lift(dy: number, from = 0) {
     for (const p of this.parts.slice(from)) p.position = { ...p.position, y: p.position.y + dy };
   }

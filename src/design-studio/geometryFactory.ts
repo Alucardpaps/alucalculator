@@ -21,6 +21,7 @@ import { generateTimingPulleyContour, calculatePulleySpecs, type PulleyProfileTy
 import { ISO4183_GROOVES, resolveVGrooveSection, vGrooveGeometry, vGrooveRimContour } from '@/engines/belts/vGroove';
 import type { PulleyProfileId } from '@/engines/gears';
 import { createDriveLoop } from '@/engines/math/drive-loop-engine';
+import { beltOutlineRings, layoutBeltOnLoop, resolveTimingToothSpec } from '@/engines/math/timing-belt-mesh';
 import { SOCKET_CAP_DATA } from '@/data/boltHeadStandards';
 import { DIN_7991 } from '@/data/machiningStandards';
 
@@ -1180,6 +1181,16 @@ function finishAxialSolid(geom: THREE.BufferGeometry): THREE.BufferGeometry {
   return geom;
 }
 
+/**
+ * Open belt drive loop as a real belt solid (was a round tube).
+ * - Timing belt: the toothed belt outline of timing-belt-mesh.ts (teeth seated in the
+ *   pulley grooves on the pitch circle, ISO 13050 / ISO 5296 tooth data), extruded by
+ *   the belt width.
+ * - V-belt: ISO 4184 trapezoid section (top width b, height h, 40° groove angle) swept
+ *   along the loop with the datum line on the datum diameter.
+ * - Flat belt: rectangular section lying on the pulley rim.
+ * Loop in the XZ plane, belt width along Y (the pulley axis), centred on y = 0.
+ */
 function createOpenDriveTubeGeometry(p: Record<string, any>): THREE.BufferGeometry {
   const d1 = Math.max(1, Number(p.d1 || 100));
   const d2 = Math.max(1, Number(p.d2 || 250));
@@ -1188,15 +1199,62 @@ function createOpenDriveTubeGeometry(p: Record<string, any>): THREE.BufferGeomet
   if (!loop) {
     return new THREE.TorusGeometry(C / 20, 0.35, 8, 32);
   }
-  const n = 180;
-  const pts: THREE.Vector3[] = [];
+  const width = Math.max(4, Number(p.beltWidth || 20));
+  const kind = String(p.beltType || '');
+
+  if (kind === 'timing' && Number(p.pitch) > 0) {
+    const spec = resolveTimingToothSpec({ profileId: p.beltProfile, pitchMm: Number(p.pitch) });
+    const layout = layoutBeltOnLoop(loop, spec.pitchMm, { x: -C / 2, y: 0 }, { x: C / 2, y: 0 });
+    const rings = beltOutlineRings(loop, spec, layout, 1);
+    const shape = new THREE.Shape(rings.back.map((q) => new THREE.Vector2(q.x / CAD_MM, q.y / CAD_MM)));
+    shape.holes.push(new THREE.Path(rings.inner.map((q) => new THREE.Vector2(q.x / CAD_MM, q.y / CAD_MM))));
+    const g = new THREE.ExtrudeGeometry(shape, { depth: width / CAD_MM, bevelEnabled: false, curveSegments: 1 });
+    g.translate(0, 0, -width / (2 * CAD_MM));
+    g.rotateX(Math.PI / 2);
+    g.computeVertexNormals();
+    return g;
+  }
+
+  // Section in the loop frame: d = distance inward from the pitch/datum line, w = across the belt.
+  let section: { d: number; w: number }[];
+  if (kind === 'flat') {
+    const h = Math.max(1, Number(p.beltHeight || 4));
+    section = [{ d: 0, w: -width / 2 }, { d: 0, w: width / 2 }, { d: -h, w: width / 2 }, { d: -h, w: -width / 2 }];
+  } else {
+    const b = Math.max(4, Number(p.topWidthMm || width));
+    const h = Math.max(2, Number(p.heightMm || p.beltHeight || b * 0.6));
+    const half = ((Number(p.grooveHalfAngleDeg) || 20) * Math.PI) / 180;
+    const bottom = Math.max(b * 0.25, b - 2 * h * Math.tan(half));
+    // Datum (pitch) line sits about a quarter of the height below the belt top.
+    const top = -0.25 * h;
+    const inner = 0.75 * h;
+    section = [{ d: top, w: -b / 2 }, { d: top, w: b / 2 }, { d: inner, w: bottom / 2 }, { d: inner, w: -bottom / 2 }];
+  }
+  const n = 240;
+  const m = section.length;
+  const pos: number[] = [];
+  const idx: number[] = [];
   for (let i = 0; i < n; i++) {
     const pt = loop.getPointAt((i / n) * loop.totalLength);
-    pts.push(new THREE.Vector3(pt.x / CAD_MM, 0, pt.y / CAD_MM));
+    for (const q of section) {
+      pos.push((pt.x - pt.nx * q.d) / CAD_MM, q.w / CAD_MM, (pt.y - pt.ny * q.d) / CAD_MM);
+    }
   }
-  const curve = new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.05);
-  const tubeR = Math.max(0.06, Number(p.tubeRadiusMm || p.beltHeight || 8) / (2 * CAD_MM));
-  return new THREE.TubeGeometry(curve, n, tubeR, 10, true);
+  for (let i = 0; i < n; i++) {
+    const a = i * m;
+    const b2 = ((i + 1) % n) * m;
+    for (let k = 0; k < m; k++) {
+      const k2 = (k + 1) % m;
+      idx.push(a + k, b2 + k, b2 + k2, a + k, b2 + k2, a + k2);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  const flat = g.toNonIndexed();
+  g.dispose();
+  flat.computeVertexNormals();
+  return flat;
 }
 
 export function createRawBaseShapeGeometry(part: DesignPart, isSculpt = false): THREE.BufferGeometry {

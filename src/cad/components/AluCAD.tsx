@@ -82,6 +82,7 @@ import { cadPrompt } from '../commands/cadPrompt';
 export { CAD_LANGUAGES };
 
 // Dynamic import to avoid Paper.js SSR issues
+const AegisRoaming2D = dynamic(() => import('@/components/aegis/AegisRoaming2D').then((m) => m.AegisRoaming2D), { ssr: false });
 const CadCanvas = dynamic(() => import('./CadCanvas').then((mod) => mod.CadCanvas), {
   ssr: false,
   loading: () => (
@@ -1016,6 +1017,26 @@ export function AluCAD({
                     type="button"
                     onClick={() => {
                       setShowExportMenu(false);
+                      void import('@/design-studio/weldments/chassis/outlineFromDrawing').then(({ outlineFromEntities, saveOutlineHandoff }) => {
+                        const outline = outlineFromEntities(useCadStore.getState().entities);
+                        if (!outline) {
+                          window.alert(t12(language, 'Draw or select a closed outline first (closed polyline, rectangle or lines whose ends meet).', 'Önce kapalı bir kontur çizin veya seçin (kapalı çoklu çizgi, dikdörtgen ya da uçları birleşen çizgiler).'));
+                          return;
+                        }
+                        saveOutlineHandoff(outline);
+                        window.location.href = '/design-studio/?chassis=outline';
+                      });
+                    }}
+                    className={menuItemClass}
+                    data-testid="cad-outline-to-chassis"
+                  >
+                    <Box size={13} className="text-[var(--cyan)]" />
+                    <span>{t12(language, 'Make a welded frame from this outline (3D)', 'Bu konturdan kaynaklı şase yap (3D)')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowExportMenu(false);
                       if (typeof window !== 'undefined') window.location.href = '/nesting-2d';
                     }}
                     className={menuItemClass}
@@ -1389,6 +1410,9 @@ export function AluCAD({
 
           {/* SolidWorks-style Add Relations popup + Alt+key relation shortcuts */}
           <CadRelationPopup />
+
+          {/* AeGiS Mini trots along the bottom of the sheet; click it to talk */}
+          <AegisRoaming2D />
 
           {/* Floating Selection Quick Action HUD (Appears when shapes are selected in SELECT mode) */}
           {selectedIds.length > 0 && !activeCommand && (

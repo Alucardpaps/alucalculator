@@ -38,6 +38,7 @@ import { drawingFromSource } from '@/engines/cad/Aegis2DLocalGenerators';
 import { insertDrawing, sendSourceTo3D, useDesignProject } from '@/engines/cad/designProject';
 import type { DesignSource } from '@/engines/cad/designRevision';
 import { DesignProjectPanel, type PanelRevision } from '@/design-studio/v2/DesignProjectPanel';
+import { PromptReadingPanel } from '@/design-studio/v2/PromptReadingPanel';
 import {
   BUILDING_LIMITS, summarizeBrief, titleForBuilding, parsePartFields, mergeBuilding, parseBuildingFields,
   TYPOLOGIES, TYPOLOGY_LIMITS, TYPOLOGY_NAMES, STOREY_DEFAULT, PLAN_SHAPES, ANNEX_KINDS, defaultMassing,
@@ -825,6 +826,7 @@ export function Aegis2DCadModal({ isOpen, onClose, onNotification, initialPrompt
               <textarea id="aegis2d-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3}
                 placeholder={T('e.g. 3-storey block, 4 flats per floor, 120 m² each, 2 baths, 1 lift, 2 fire stairs — or: DN80 PN16 flange', 'Örn: 3 katlı, her katta 4 daire, 120 m², 2 banyo, 1 asansör, 2 yangın merdiveni — veya: DN80 PN16 flanş')}
                 className="w-full p-2.5 rounded-[var(--radius-s)] bg-[var(--bg-0)] border border-[var(--line)] text-[var(--ink)] focus:outline-none focus:border-[var(--cyan)] placeholder:text-[var(--muted)]" />
+              <div className="mt-1.5"><PromptReadingPanel prompt={prompt} aiReady={aiReady} onReplace={setPrompt} /></div>
             </div>
 
             {/* Attachments */}

@@ -541,7 +541,7 @@ export default function RenderStudio() {
           <div className="absolute inset-x-0 top-0 h-0.5 bg-[var(--line)]"><div className="h-full bg-[var(--cyan)]" style={{ width: `${progress * 100}%` }} /></div>
         </div>
 
-        <aside className="w-full shrink-0 space-y-3 overflow-y-auto border-t border-[var(--line)] bg-[var(--bg-1)] p-3 md:w-72 md:border-l md:border-t-0">
+        <aside className="w-full shrink-0 space-y-3 overflow-y-auto max-md:max-h-[55%] border-t border-[var(--line)] bg-[var(--bg-1)] p-3 md:w-72 md:border-l md:border-t-0">
           <div className="flex gap-1.5">
             <button type="button" onClick={togglePause} disabled={status.phase === 'done' || status.phase === 'building'} className="flex flex-1 items-center justify-center gap-1 rounded-[var(--radius-s)] border border-[var(--line)] px-2 py-1.5 text-[12px] hover:bg-[var(--hover)] disabled:opacity-50">
               {status.phase === 'paused' ? <Play size={13} /> : <Pause size={13} />}{status.phase === 'paused' ? tr('Resume', 'Devam') : tr('Pause', 'Duraklat')}

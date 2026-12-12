@@ -10,6 +10,12 @@
  *  - The top plate is joined to the ribs by slot welds (EN ISO 2553 slot weld)
  *    through oblong holes above each rib field.
  *  - The faces to be machined after welding are thicker by the machining allowance.
+ *  - Tab and slot (tabs = 1): every plate wall carries tabs on its top and bottom edge
+ *    that pass through laser-cut slots in the top and bottom plate, so the box locates
+ *    itself to cutting accuracy before welding (no measuring, no jig).
+ *  - Profile walls (wallForm 1–3): the height is made by a UPN / IPE (EN 10365) or a
+ *    rectangular hollow section (EN 10219) ring instead of wall plates. The rolled size is
+ *    the largest one that fits the asked height; the finished height follows the profile.
  * Strength: the box as a simply supported beam over its length, elastic stresses
  * (EN 1993-1-1 6.2.5), load factors 1.35 G + 1.5 Q (EN 1990). Deflection limit
  * L/1000 is a machine-base practice value. No local plate buckling or fatigue check
@@ -18,7 +24,8 @@
 
 import type { DesignPart } from '../../designStore';
 import type { BeamCheckResult, FrameResult, FrameSolid, PlateListLine, V3 } from './frameKernel';
-import { eulerFromAxes, FRAME_MATERIALS } from './frameKernel';
+import { buildFrame, eulerFromAxes, FRAME_MATERIALS, sectionLabel, type HollowSection, type MemberSpec } from './frameKernel';
+import { IPE_PROFILES, UPN_PROFILES } from '@/data/steelProfileStandards';
 import type { P2, SheetBlank } from './sheetParts';
 
 export interface SheetBoxInput {
@@ -39,6 +46,26 @@ export interface SheetBoxInput {
   machining: number;
   machineBottom: number;
   payload: number;
+  /** Tab-and-slot walls (0/1). */
+  tabs?: number;
+  /** Walls from: 0 plate, 1 UPN, 2 IPE, 3 rectangular hollow section. */
+  wallForm?: number;
+}
+
+/** Wall ring section for profile walls: the largest catalogue size whose depth fits `hMax`. */
+export function wallSection(form: number, hMax: number): HollowSection | null {
+  if (form === 1 || form === 2) {
+    const list = form === 1 ? UPN_PROFILES : IPE_PROFILES;
+    const fit = [...list].reverse().find((p) => p.h <= hMax) ?? list[0];
+    return { h: fit.h, b: fit.b, t: fit.tw, tf: fit.tf, r: fit.r, form: form === 1 ? 'upn' : 'ipe' };
+  }
+  if (form === 3) {
+    const h = Math.max(40, Math.floor(hMax / 10) * 10);
+    const b = Math.max(40, Math.min(200, Math.round(h / 20) * 10));
+    const t = Math.min(12.5, Math.max(3, Math.round(h / 40)));
+    return { h, b, t, form: 'tube' };
+  }
+  return null;
 }
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -84,15 +111,25 @@ export function buildSheetBox(q: SheetBoxInput, materialId = 'steel-s235', idPre
   const mB = q.machineBottom ? mT : 0;
   const tT = q.topT + mT;
   const tB = q.bottomT + mB;
-  const Hw = H + mT + mB;
-  const hi = Hw - tT - tB; // inner height between the plates
   const issues: string[] = [];
+  // Profile walls: the rolled depth sets the inner height
+  const ring = wallSection(q.wallForm ?? 0, H + mT + mB - tT - tB);
+  const Hw = ring ? ring.h + tT + tB : H + mT + mB;
+  const hi = Hw - tT - tB; // inner height between the plates
+  if (ring && Math.abs(Hw - mT - mB - H) > 0.5) {
+    issues.push(`Height follows the wall profile ${sectionLabel(ring)}: ${r1(Hw - mT - mB)} mm instead of ${H} mm`);
+  }
+  const useTabs = !ring && (q.tabs ?? 0) > 0;
+  /** Tabbed walls stand this far in from the plate edge, so their slots stay closed holes. */
+  const ov = useTabs ? 10 : 0;
+  /** Inside face of the walls from the plate edge: plate wall or profile width. */
+  const wd = ov + (ring ? ring.b : tw);
   if (hi < 60) issues.push(`Inner height ${r1(hi)} mm is too small for ribs`);
   const snipe = Math.min(25, Math.max(10, Math.round(hi / 8)));
   const fit = tr + 1; // slot width, 0.5 mm play each side
 
-  const xs = spread(q.crossRibs, -L / 2 + tw, L / 2 - tw); // cross ribs
-  const zs = spread(q.longRibs, -W / 2 + tw, W / 2 - tw); // long ribs
+  const xs = spread(q.crossRibs, -L / 2 + wd, L / 2 - wd); // cross ribs
+  const zs = spread(q.longRibs, -W / 2 + wd, W / 2 - wd); // long ribs
   const parts: DesignPart[] = [];
   const solids: FrameSolid[] = [];
   const blanks = new Map<string, SheetBlank>();
@@ -141,8 +178,8 @@ export function buildSheetBox(q: SheetBoxInput, materialId = 'steel-s235', idPre
 
   // Top plate with slot welds over the ribs, bottom plate with anchor holes
   const slots: P2[][] = [];
-  const fieldsX = [-L / 2 + tw, ...xs, L / 2 - tw];
-  const fieldsZ = [-W / 2 + tw, ...zs, W / 2 - tw];
+  const fieldsX = [-L / 2 + wd, ...xs, L / 2 - wd];
+  const fieldsZ = [-W / 2 + wd, ...zs, W / 2 - wd];
   for (const z of zs) for (let i = 0; i + 1 < fieldsX.length; i++) {
     const [a, b] = [fieldsX[i], fieldsX[i + 1]];
     if (b - a > 160) slots.push(slot((a + b) / 2 + L / 2, z + W / 2, Math.min(80, (b - a) * 0.4), Math.max(16, tr + 4)));
@@ -151,16 +188,77 @@ export function buildSheetBox(q: SheetBoxInput, materialId = 'steel-s235', idPre
     const [a, b] = [fieldsZ[i], fieldsZ[i + 1]];
     if (b - a > 160) slots.push(slot(x + L / 2, (a + b) / 2 + W / 2, Math.min(80, (b - a) * 0.4), Math.max(16, tr + 4)).map((p) => ({ x: r1(x + L / 2 + (p.y - ((a + b) / 2 + W / 2))), y: r1((a + b) / 2 + W / 2 + (p.x - (x + L / 2))) })));
   }
+  // Tab-and-slot: tab positions along each wall, slots for them in the top and bottom plate
+  const tabT = Math.max(2, tT - mT - 1); // stays 1 mm under the machined top face
+  const tabB = tB - mB; // flush with the finished bottom face
+  const tabsAlong = (Lw: number) => {
+    const n = Math.max(2, Math.floor(Lw / 250));
+    const w = Math.round(Math.min(60, Math.max(25, Lw / (n * 4))));
+    return { w, at: spread(n, 0, Lw) };
+  };
+  const plateSlots: P2[][] = [];
+  const slotRect = (cx: number, cy: number, along: number, across: number, alongX: boolean) =>
+    alongX ? rect(r1(cx - along / 2), r1(cy - across / 2), r1(cx + along / 2), r1(cy + across / 2)) : rect(r1(cx - across / 2), r1(cy - along / 2), r1(cx + across / 2), r1(cy + along / 2));
+  if (useTabs) {
+    const play = 0.3;
+    for (const k of [-1, 1]) {
+      const side = tabsAlong(L - 2 * ov);
+      for (const x of side.at) plateSlots.push(slotRect(ov + x, W / 2 + k * (W / 2 - ov - tw / 2), side.w + 2 * play, tw + 2 * play, true));
+      const end = tabsAlong(W - 2 * ov - 2 * tw);
+      for (const x of end.at) plateSlots.push(slotRect(L / 2 + k * (L / 2 - ov - tw / 2), ov + tw + x, end.w + 2 * play, tw + 2 * play, false));
+    }
+  }
+  /** Collision boxes of a slotted plate: everything but the band the tabs pass through. */
+  const slottedPieces = useTabs
+    ? [
+      [ov + tw, L - ov - tw, ov + tw, W - ov - tw],
+      [0, L, 0, ov], [0, L, W - ov, W], [0, ov, ov, W - ov], [L - ov, L, ov, W - ov],
+    ]
+    : undefined;
+  /** Collision boxes of a tabbed wall: its body plus every tab. */
+  const wallPieces = (Lw: number) => {
+    const body = [[0, Lw, 0, hi]];
+    if (!useTabs) return body;
+    const { w, at } = tabsAlong(Lw);
+    return [...body, ...at.flatMap((x) => [[x - w / 2, x + w / 2, -tabB, 0], [x - w / 2, x + w / 2, hi, hi + tabT]])];
+  };
+  /** Wall outline with tabs down into the bottom plate and up into the top plate. */
+  const wallOutline = (Lw: number): P2[] => {
+    if (!useTabs) return rect(0, 0, Lw, hi);
+    const { w, at } = tabsAlong(Lw);
+    const out: P2[] = [{ x: 0, y: 0 }];
+    for (const x of at) out.push({ x: x - w / 2, y: 0 }, { x: x - w / 2, y: -tabB }, { x: x + w / 2, y: -tabB }, { x: x + w / 2, y: 0 });
+    out.push({ x: Lw, y: 0 }, { x: Lw, y: hi });
+    for (const x of [...at].reverse()) out.push({ x: x + w / 2, y: hi }, { x: x + w / 2, y: hi + tabT }, { x: x - w / 2, y: hi + tabT }, { x: x - w / 2, y: hi });
+    out.push({ x: 0, y: hi });
+    return out.map((p) => ({ x: r1(p.x), y: r1(p.y) }));
+  };
   const topNote = mT ? `Üst yüzey kaynak ve gerilim gidermeden sonra ${mT} mm işlenir (${tT} → ${q.topT} mm). Oluklar iç federlere kaynatılır.` : 'Oluklar iç federlere kaynatılır.';
-  plate('top', 'Üst sac', rect(0, 0, L, W), slots, tT, [-L / 2, Hw - tT / 2, -W / 2], X, Z, [0, -1, 0], [], topNote);
+  plate('top', 'Üst sac', rect(0, 0, L, W), [...slots, ...plateSlots], tT, [-L / 2, Hw - tT / 2, -W / 2], X, Z, [0, -1, 0], [], topNote, slottedPieces);
   const inset = 60;
   const anchors = [-1, 1].flatMap((a) => [-1, 1].map((b) => ({ x: r1(L / 2 + a * (L / 2 - inset)), y: r1(W / 2 + b * (W / 2 - inset)), d: 22 })));
-  plate('bottom', 'Alt sac', rect(0, 0, L, W), [], tB, [-L / 2, tB / 2, -W / 2], X, Z, [0, -1, 0], anchors, mB ? `Alt yüzey kaynaktan sonra ${mB} mm işlenir (${tB} → ${q.bottomT} mm).` : undefined);
+  plate('bottom', 'Alt sac', rect(0, 0, L, W), plateSlots, tB, [-L / 2, tB / 2, -W / 2], X, Z, [0, -1, 0], anchors, mB ? `Alt yüzey kaynaktan sonra ${mB} mm işlenir (${tB} → ${q.bottomT} mm).` : undefined, slottedPieces);
 
   // Walls: the long ones run the full length, the end walls fit between them
-  for (const k of [-1, 1]) {
-    plate(`side-${k > 0 ? 'r' : 'l'}`, 'Yan duvar', rect(0, 0, L, hi), [], tw, [-L / 2, tB, k * (W / 2 - tw / 2)], X, Y, mZ);
-    plate(`end-${k > 0 ? 'r' : 'l'}`, 'Alın duvarı', rect(0, 0, W - 2 * tw, hi), [], tw, [k * (L / 2 - tw / 2), tB, -(W / 2 - tw)], Z, Y, X);
+  const tabNote = useTabs ? 'Tırnaklar alt ve üst sacdaki yuvalara geçer; kutu kaynaktan önce kendi ölçüsünü tutar.' : undefined;
+  let ringFrame: FrameResult | null = null;
+  if (ring) {
+    // Web outside, flanges inward: walking the ring this way turns each member's open side in
+    const [ax, az] = [L / 2 - ring.b / 2, W / 2 - ring.b / 2];
+    const y = tB + hi / 2;
+    const c: V3[] = [[-ax, y, -az], [ax, y, -az], [ax, y, az], [-ax, y, az]];
+    const names = ['Ön duvar profili', 'Sağ duvar profili', 'Arka duvar profili', 'Sol duvar profili'];
+    const members: MemberSpec[] = c.map((p, i) => ({ key: `wall-${i + 1}`, name: `${names[i]} ${sectionLabel(ring)}`, from: p, to: c[(i + 1) % 4], section: ring }));
+    ringFrame = buildFrame({ members, materialId: mat.id, idPrefix });
+    parts.push(...ringFrame.parts);
+    solids.push(...ringFrame.solids);
+    massKg += ringFrame.massKg;
+  } else {
+    for (const k of [-1, 1]) {
+      const [sideL, endL] = [L - 2 * ov, W - 2 * ov - 2 * tw];
+      plate(`side-${k > 0 ? 'r' : 'l'}`, 'Yan duvar', wallOutline(sideL), [], tw, [-L / 2 + ov, tB, k * (W / 2 - ov - tw / 2)], X, Y, mZ, [], tabNote, wallPieces(sideL));
+      plate(`end-${k > 0 ? 'r' : 'l'}`, 'Alın duvarı', wallOutline(endL), [], tw, [k * (L / 2 - ov - tw / 2), tB, -(W / 2 - ov - tw)], Z, Y, X, [], tabNote, wallPieces(endL));
+    }
   }
 
   // Ribs with slots, snipes and lightening holes in every field
@@ -181,24 +279,26 @@ export function buildSheetBox(q: SheetBoxInput, materialId = 'steel-s235', idPre
       ? [[0, Lr, 0, hi / 2], ...seg.map(([a, b]) => [a, b, hi / 2, hi])]
       : [[0, Lr, hi / 2, hi], ...seg.map(([a, b]) => [a, b, 0, hi / 2])];
   };
-  const longL = L - 2 * tw;
-  const crossL = W - 2 * tw;
+  const longL = L - 2 * wd;
+  const crossL = W - 2 * wd;
   zs.forEach((z, i) => {
-    const at = xs.map((x) => x - (-L / 2 + tw));
-    plate(`long-${i + 1}`, 'Boyuna feder', ribOutline(longL, hi, snipe, at, fit, true), [], tr, [-L / 2 + tw, tB, z], X, Y, mZ, lighten(at, longL), 'Oluklar üstten; çapraz federlere geçer', ribPieces(longL, at, true));
+    const at = xs.map((x) => x - (-L / 2 + wd));
+    plate(`long-${i + 1}`, 'Boyuna feder', ribOutline(longL, hi, snipe, at, fit, true), [], tr, [-L / 2 + wd, tB, z], X, Y, mZ, lighten(at, longL), 'Oluklar üstten; çapraz federlere geçer', ribPieces(longL, at, true));
   });
   xs.forEach((x, i) => {
-    const at = zs.map((z) => z - (-W / 2 + tw));
-    plate(`cross-${i + 1}`, 'Çapraz feder', ribOutline(crossL, hi, snipe, at, fit, false), [], tr, [x, tB, -W / 2 + tw], Z, Y, X, lighten(at, crossL), 'Oluklar alttan; boyuna federlere geçer', ribPieces(crossL, at, false));
+    const at = zs.map((z) => z - (-W / 2 + wd));
+    plate(`cross-${i + 1}`, 'Çapraz feder', ribOutline(crossL, hi, snipe, at, fit, false), [], tr, [x, tB, -W / 2 + wd], Z, Y, X, lighten(at, crossL), 'Oluklar alttan; boyuna federlere geçer', ribPieces(crossL, at, false));
   });
 
   // ── Check: the box as a beam over its length ──
+  // Vertical web of one long wall: plate, rolled web, or both sides of a hollow section
+  const wallWeb = ring ? (ring.form === 'tube' ? 2 * ring.t : ring.t) : tw;
   const yc = (() => {
-    const parts2: [number, number][] = [[W * tT, Hw - tT / 2], [W * tB, tB / 2], [(2 * tw + zs.length * tr) * hi, tB + hi / 2]];
+    const parts2: [number, number][] = [[W * tT, Hw - tT / 2], [W * tB, tB / 2], [(2 * wallWeb + zs.length * tr) * hi, tB + hi / 2]];
     const A = parts2.reduce((s, [a]) => s + a, 0);
     return parts2.reduce((s, [a, y]) => s + a * y, 0) / A;
   })();
-  const web = (2 * tw + zs.length * tr);
+  const web = (2 * wallWeb + zs.length * tr);
   const I = (W * tT ** 3) / 12 + W * tT * (Hw - tT / 2 - yc) ** 2 + (W * tB ** 3) / 12 + W * tB * (tB / 2 - yc) ** 2 + (web * hi ** 3) / 12 + web * hi * (tB + hi / 2 - yc) ** 2;
   const g = 9.81;
   const M = ((1.35 * massKg * g + 1.5 * q.payload * g) * L) / 8;
@@ -216,9 +316,9 @@ export function buildSheetBox(q: SheetBoxInput, materialId = 'steel-s235', idPre
   const sheets = [...blanks.values()].map((b) => ({ ...b, massKg: Number(b.massKg.toFixed(2)) }));
   const plateList: PlateListLine[] = sheets.map((b) => ({ name: b.names[0], sizeMm: `${b.widthMm}x${b.lengthMm}x${b.tMm}`, qty: b.qty, massKg: b.massKg }));
   // Fillet welds: walls to plates both sides, ribs to bottom plate and walls; slot welds count by their length
-  const weldLengthMm = Math.round(4 * (L + W) + 2 * 2 * hi + zs.length * 2 * longL + xs.length * 2 * crossL + 2 * (zs.length + xs.length) * hi + slots.length * 2 * 80);
+  const weldLengthMm = Math.round((ringFrame?.weldLengthMm ?? 0) + 4 * (L + W) + 2 * 2 * hi + zs.length * 2 * longL + xs.length * 2 * crossL + 2 * (zs.length + xs.length) * hi + slots.length * 2 * 80);
   return {
-    parts, beads: [], cutList: [], plateList, sheets, closed: [], stock: [], solids, massKg: Math.round(massKg * 10) / 10, weldLengthMm,
+    parts, beads: ringFrame?.beads ?? [], cutList: ringFrame?.cutList ?? [], plateList, sheets, closed: ringFrame?.closed ?? [], stock: ringFrame?.stock ?? [], solids, massKg: Math.round(massKg * 10) / 10, weldLengthMm,
     size: [L, Hw, W], issues, check, weldedHeight: Hw,
   };
 }

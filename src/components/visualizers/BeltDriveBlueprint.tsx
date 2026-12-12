@@ -595,10 +595,10 @@ export function BeltDriveBlueprint(props: BeltDriveBlueprintProps) {
                 <rect width={W} height={H} fill="var(--bg-2)" stroke="var(--line)" rx="8" />
                 <rect width={W} height={H} fill={`url(#${ids.grid})`} />
                 <text x={20} y={28} fontSize="13" fontWeight="700" fill="#f59e0b" fontFamily="ui-monospace, monospace">
-                    {beltType.toUpperCase().replace(/-/g, ' ')} DRIVE
+                    {t12(language, `${beltType.toUpperCase().replace(/-/g, ' ')} DRIVE`, `${beltType.toUpperCase().replace(/-/g, ' ')} TAHRİK`)}
                 </text>
                 <text x={20} y={44} fontSize="9" fill="#64748b" fontFamily="ui-monospace, monospace">
-                    {stdLabel} · pitch line{cNote}
+                    {stdLabel} · {t12(language, 'pitch line', 'hatve çizgisi')}{cNote}
                     {beltLength != null ? ` · L = ${beltLength.toFixed(0)} mm` : ''}
                 </text>
                 <rect x={16} y={56} width={panelW} height={H - 72} rx={8} fill="var(--bg-1)" stroke="var(--line)" strokeWidth="1" />

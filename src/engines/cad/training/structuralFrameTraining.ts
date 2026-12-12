@@ -37,7 +37,8 @@ Leave deck out when the user does not ask for sheet. The kernel computes flat bl
                { "kind": "plate", "at": 1500, "z": 0, "size": [200, 200, 10], "holes": "M12" } ] }
   Groups: machine-table leg, top-end-rail, top-cross-bar, end-stretcher, rear-stretcher; ladder-chassis cross-member, diagonal;
   trailer-chassis cross-member, drawbar; equipment-skid cross-member; storage-rack post, shelf-end-rail, shelf-mid-bar, back-diagonal;
-  gantry-portal base-beam, inclined-leg. Main rails always use "section". Numbers start at 1 from the left.
+  gantry-portal base-beam, inclined-leg; outline-frame bottom-rail, post, mid-rail, top-cross-bar. Main rails always use "section". Numbers start at 1 from the left.
+  outline-frame also takes "outline": [ { "x": 0, "y": 0 }, ... ] — the plan corners in mm as drawn in 2D; use it when the user gives or draws a shape that is not a rectangle.
   A plate must lie on a member. Posts and plates do not work together with a top sheet. When you revise a chassis, keep its "edits".
 Templates (parameter range [default]):
 ${templateTable}

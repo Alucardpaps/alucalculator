@@ -39,8 +39,10 @@ import {
   solidFromSource,
   exportGeneratedSolidToStep,
   exportGeneratedSolidToStl,
+  solidToParts,
   type GeneratedCadSolid,
 } from '@/engines/cad/AegisGenerativeEngine';
+import { AegisLiveWork } from './AegisLiveWork';
 import { drawingFromSource } from '@/engines/cad/Aegis2DLocalGenerators';
 import { insertSolid, sendDrawingTo2D, useDesignProject } from '@/engines/cad/designProject';
 import { DesignProjectPanel, type PanelRevision } from './DesignProjectPanel';
@@ -53,6 +55,8 @@ import {
   type AIFileAttachment,
 } from '@/lib/ai/providers';
 import { useAISettings, useAIReady } from '@/lib/ai/aiSettingsStore';
+import { PromptReadingPanel } from './PromptReadingPanel';
+import { readPrompt } from '@/engines/cad/promptDetail';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12, t12f } from '@/locales/t12';
 
@@ -217,6 +221,29 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
   const [attachments, setAttachments] = useState<AIFileAttachment[]>([]);
   const [aiSolid, setAiSolid] = useState<GeneratedCadSolid | null>(null);
   const [isAiLoading, setIsAiLoading] = useState(false);
+  // Live work view: the raw answer as it streams (flushed at most every 120 ms; display only)
+  const [liveCode, setLiveCode] = useState('');
+  const liveBuf = useRef('');
+  const liveTimer = useRef<number | null>(null);
+  const liveDelta = (chunk: string) => {
+    liveBuf.current += chunk;
+    if (liveTimer.current == null) {
+      liveTimer.current = window.setTimeout(() => {
+        liveTimer.current = null;
+        setLiveCode(liveBuf.current);
+      }, 120);
+    }
+  };
+  const liveStart = () => {
+    liveBuf.current = '';
+    setLiveCode('');
+  };
+  const liveFlush = () => {
+    if (liveTimer.current != null) window.clearTimeout(liveTimer.current);
+    liveTimer.current = null;
+    setLiveCode(liveBuf.current);
+  };
+  useEffect(() => () => { if (liveTimer.current != null) window.clearTimeout(liveTimer.current); }, []);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiStatusText, setAiStatusText] = useState<string>('');
   const [trainingModalOpen, setTrainingModalOpen] = useState<boolean>(false);
@@ -246,6 +273,14 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
   }, [promptState, attachments]);
 
   const activeSolid = aiSolid || localSolid;
+  const liveParts = useMemo(() => {
+    if (!aiSolid || aiSolid.unrecognized) return null;
+    try {
+      return solidToParts(aiSolid);
+    } catch {
+      return null;
+    }
+  }, [aiSolid]);
   const project = useDesignProject();
 
   // AeGiS chat hand-over: fill the prompt and run the generator once per request.
@@ -257,6 +292,16 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, autoRunKey]);
+
+  // Opening the window while a design project is in the scene shows that project, ready to revise,
+  // instead of the example part
+  useEffect(() => {
+    if (!isOpen || initialPrompt) return;
+    const src = useDesignProject.getState().source;
+    const solid = src && src.type !== 'ai' ? solidFromSource(src) : null;
+    if (solid) setAiSolid(solid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -294,12 +339,23 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
   const handleSynthesizeWithAI = async (override?: unknown) => {
     const prompt = typeof override === 'string' ? override : promptState;
     if (!prompt.trim() && attachments.length === 0) return;
+    // A request a calculated generator understands is built by it: sized by the standards, not guessed by the AI
+    if (!attachments.length && (readPrompt(prompt)?.given.length ?? 0) > 0) {
+      const calc = generateSolidFromPrompt(prompt);
+      if (calc.source && (calc.source.type === 'machine' || calc.source.type === 'chassis')) {
+        setAiSolid(calc);
+        setAiError(null);
+        onNotification?.(t12f(language, 'Calculated design used (no AI needed): {name}', 'Hesaplı tasarım kullanıldı (AI gerekmedi): {name}', { name: calc.name }));
+        return;
+      }
+    }
     setIsAiLoading(true);
     setAiError(null);
     setAiStatusText(
       t12f(language, 'Analyzing drawing/prompt via {name} ({activeModel})...', '{name} ({activeModel}) ile teknik resim/metin analiz ediliyor...', { name: activeProviderMeta.name, activeModel })
     );
 
+    liveStart();
     try {
       let repairing = false;
       const result = await generateSolidWithAI(
@@ -307,6 +363,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
         attachments,
         undefined,
         (delta) => {
+          if (delta) liveDelta(delta);
           if (delta && !repairing) {
             setAiStatusText(
               t12(language, `AI synthesizing 3D solid and contour coordinates...`, `AI 3B katı model ve kontur koordinatlarını sentezliyor...`)
@@ -334,6 +391,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
       setAiError(formatAiCadError(err, language));
       setAiStatusText('');
     } finally {
+      liveFlush();
       setIsAiLoading(false);
     }
   };
@@ -343,7 +401,9 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
     setAiSolid(null);
     // Local B-Rep preview appears instantly; AI auto-runs only for key-based providers
     // (Puter sign-in needs a user click for its popup).
-    if (isAiReady && aiSettings.provider !== 'puter') void handleSynthesizeWithAI(p);
+    // A request the calculated generators read needs no AI (and no sign-in popup): build it now
+    const calculated = !attachments.length && (readPrompt(p)?.given.length ?? 0) > 0;
+    if (calculated || (isAiReady && aiSettings.provider !== 'puter')) void handleSynthesizeWithAI(p);
   }
 
   const handleAddToScene = () => {
@@ -395,7 +455,19 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
 
   const handleReviseWithAI = async (text: string) => {
     if (!activeSolid?.source) return;
-    setAiSolid(await generateSolidWithAI(text, attachments, undefined, undefined, { current: activeSolid.source }));
+    // What the program reads completely needs no AI round (and cannot be cut off)
+    const local = activeSolid.source.type === 'ai' ? null : reviseSolid(activeSolid.source, text);
+    if (local?.solid && !local.note) {
+      setAiSolid(local.solid);
+      onNotification?.(t12(language, 'Revised by the calculation; no AI round was needed.', 'Hesapla revize edildi; AI turuna gerek kalmadı.'));
+      return;
+    }
+    liveStart();
+    try {
+      setAiSolid(await generateSolidWithAI(text, attachments, undefined, liveDelta, { current: activeSolid.source }));
+    } finally {
+      liveFlush();
+    }
   };
 
   const handleOpenProject = () => {
@@ -565,6 +637,7 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
                 rows={3}
                 className="w-full flex-1 bg-[var(--bg-1)] border border-[var(--line)] focus:border-[var(--cyan)] rounded p-3 text-xs text-[var(--ink)] placeholder-[var(--muted)] outline-none transition-colors resize-none leading-relaxed"
               />
+              <PromptReadingPanel prompt={prompt} aiReady={isAiReady} onReplace={(t) => { setPrompt(t); setAiSolid(null); }} />
             </div>
 
             {/* Right 5 cols: Image & 2D PDF Technical Drawing Dropzone */}
@@ -779,6 +852,14 @@ export function AegisTextToCadModal({ isOpen, onClose, onNotification, initialPr
               </button>
             </div>
           )}
+
+          <AegisLiveWork
+            code={liveCode || (aiSolid?.source && aiSolid.source.type !== 'ai' ? `// ${t12(language, 'Parametric spec the engines computed from', 'Motorların hesapladığı parametrik tanım')}\n${JSON.stringify({ ...aiSolid.source, id: undefined, log: undefined, params: aiSolid.params }, null, 2)}` : '')}
+            running={isAiLoading}
+            parts={liveParts}
+            language={language}
+            title={aiSolid?.name}
+          />
 
           {/* Reactive Engineering Dossier & DFM Analysis */}
           {activeSolid ? (

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import '@/lib/three-cleanup';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls, Grid, TransformControls, Line, Html } from '@react-three/drei';
+import { AegisRoamingActor } from '@/components/aegis/AegisRoamingActor';
 import {
   useDesignStore,
   customCADGeometries,
@@ -4399,6 +4400,9 @@ export function DesignViewport() {
 
         {/* 3D Cuttable Weldments & Seams Layer (Mode 2) */}
         <WeldmentsLayer />
+
+        {/* AeGiS Mini walks around the model; click it to talk (components/aegis) */}
+        {!isSketchMode && !isSculptMode && <AegisRoamingActor />}
 
         {/* 3D Sculpt Brush Ring Indicator */}
         <SculptBrushCursor />

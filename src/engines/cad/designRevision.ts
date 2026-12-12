@@ -328,10 +328,12 @@ export function reviseLocally(src: DesignSource, text: string): RevisionResult {
     const def = getMachine(src.machine);
     if (!def) return { changes: [] };
     const r = reviseMachine(buildMachine(def, src.given, src.log), text);
+    // A leftover that only names the machine ("vinç") is not an unread request
+    const unread = r.unread.filter((u) => u.replace(def.match, '').replace(/[\s.,;:!?-]+/g, '').length > 2);
     return {
       source: r.changes.length ? { ...src, given: r.design.given, log: r.design.log } : undefined,
       changes: r.changes,
-      note: r.unread.length ? unreadNote(r.unread, def.params) : undefined,
+      note: unread.length ? unreadNote(unread, def.params) : undefined,
     };
   }
   if (src.type === 'chassis') return reviseChassis(src, text);

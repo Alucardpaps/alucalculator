@@ -51,6 +51,9 @@ const langAttr = (language: string, src: string) => (language !== 'en' && t12(la
 import { getUnitCategory, convertUnit, UNIT_CATEGORIES } from '@/engine/unit-conversion';
 import { useGlobalPrecision, formatEngineeringValue } from '@/components/calculator-kit/precisionUtils';
 import { openNotebookLMStudio } from '@/components/notebooklm/NotebookLMStudioModal';
+import { buildCalcHelperContext } from '@/lib/ai/calcHelperContext';
+import { useAegisMascotStore } from '@/store/aegisMascotStore';
+import { AegisCalcHelperCard } from '@/components/aegis/AegisCalcHelperCard';
 
 export interface UniversalCalcRendererProps {
   schema: CalculatorSchema | CalculatorSchemaV2;
@@ -835,6 +838,45 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
     onOutputsChange?.(valid);
   }, [computedOutputs.outputs, onOutputsChange]);
 
+  // AeGiS calc companion: the engine's own verdict (warnings with severity, formula trace)
+  const openCalcHelper = useAegisMascotStore((s) => s.openCalcHelper);
+  const closeCalcHelper = useAegisMascotStore((s) => s.closeCalcHelper);
+  useEffect(() => () => closeCalcHelper(), [closeCalcHelper]);
+  const handleAskAegis = () => {
+    let warnings: { message: string; messageTr?: string; severity: 'info' | 'warning' | 'critical' }[] = [];
+    let formulaTrace: Record<string, string> | undefined;
+    if (isSchemaV2(schema)) {
+      try {
+        const validated: Record<string, ValidatedEngineeringValue> = {};
+        schema.inputs.forEach((input) => {
+          let raw = inputValues[input.key] ?? (input as any).defaultValue;
+          const u = unitOverrides[input.key];
+          if (u && u !== input.unit && typeof raw === 'number') raw = convertUnit(raw, u as any, input.unit as any);
+          validated[input.key] = createValidatedValue(raw as any, input.unit, 'user');
+        });
+        const r = schema.calculationEngine(validated);
+        warnings = r?.warnings ?? [];
+        formulaTrace = r?.formulaTrace;
+      } catch {
+        /* the card then shows the outputs only */
+      }
+    } else {
+      warnings = Object.values(computedOutputs.warnings).map((w) => ({ message: w.message, severity: 'warning' as const }));
+    }
+    openCalcHelper(
+      buildCalcHelperContext({
+        calculatorId: schema.id,
+        calculatorName: translatedTitle,
+        standard: typeof activeStandardCode === 'string' ? activeStandardCode : undefined,
+        outputs: schema.outputs.map((o: any) => ({ key: o.key, label: t12(language, o.label ?? o.key), unit: o.unit, value: computedOutputs.outputs[o.key] })),
+        warnings,
+        formulaTrace,
+        outputFormulas: Object.fromEntries(schema.outputs.filter((o: any) => typeof o.formula === 'string').map((o: any) => [o.key, o.formula])),
+        language,
+      }),
+    );
+  };
+
   const handleSaveToProject = () => {
     if (!saveName.trim()) return;
     const status = Object.keys(computedOutputs.warnings).length > 0 ? 'warning' : 'success';
@@ -878,6 +920,7 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
 
   return (
     <div className={styles.container}>
+      {!compact && <AegisCalcHelperCard language={language} />}
       {/* Top CNC Instrument Telemetry Bar (Major Features 3, 6, 7) */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-[var(--bg-1)] border-b border-[var(--line)]">
         <div className="flex flex-wrap items-center gap-2">
@@ -887,9 +930,17 @@ export const UniversalCalcRenderer: React.FC<UniversalCalcRendererProps> = ({
           <span className="px-2 py-0.5 rounded-[2px] bg-[var(--ok)]/15 border border-[var(--ok)]/40 font-mono text-[10px] font-bold text-[var(--ok)]">
             IEEE 754 DETERMINISTIC
           </span>
-          <span className="hidden md:inline-block font-mono text-[10px] text-[var(--muted)]">
-            LATENCY: &lt;0.4ms
-          </span>
+          {!compact && (
+            <button
+              type="button"
+              onClick={handleAskAegis}
+              data-testid="ask-aegis-calc"
+              className="flex items-center gap-1 rounded-[var(--radius-s)] border border-[var(--warn)]/50 bg-[var(--warn)]/10 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[var(--warn)] hover:bg-[var(--warn)]/20"
+              title={t12(language, 'AeGiS reads this result: verdict, formula and warnings', 'AeGiS bu sonucu okur: karar, formül ve uyarılar')}
+            >
+              ? {t12(language, 'Ask AeGiS', "AeGiS'e sor")}
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

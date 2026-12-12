@@ -3,7 +3,7 @@
   X-Content-Type-Options: nosniff
   X-Frame-Options: SAMEORIGIN
   Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), xr-spatial-tracking=(self)
+  Permissions-Policy: camera=(), microphone=(self), geolocation=(), xr-spatial-tracking=(self)
   Cross-Origin-Opener-Policy: same-origin-allow-popups
   Link: <https://www.alucalculator.com/llms.txt>; rel="alternate"; type="text/plain", <https://www.alucalculator.com/llms-full.txt>; rel="alternate"; type="text/plain", <https://www.alucalculator.com/index.md>; rel="alternate"; type="text/markdown", <https://www.alucalculator.com/.well-known/mcp/server-card.json>; rel="service-desc"; type="application/json"
 

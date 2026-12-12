@@ -16,9 +16,18 @@ import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 import { chassisToSolid } from '@/engines/cad/AegisGenerativeEngine';
 import { insertSolid } from '@/engines/cad/designProject';
-import { cutListCsv, isValidSection, sectionLabel, type FrameSolid, type HollowSection, type V3 } from './frameKernel';
+import { cutListCsv, isValidSection, sectionLabel, type HollowSection } from './frameKernel';
+import { ChassisPreview } from './isoPreview';
 import { sheetBlanksDxf, type SectionForm } from './sheetParts';
-import { buildChassis, CHASSIS_TEMPLATES, type ChassisDeck, getChassisTemplate, type ChassisTemplateId } from './chassisTemplates';
+import { buildChassis, CHASSIS_TEMPLATES, DEFAULT_OUTLINE, type ChassisDeck, getChassisTemplate, type ChassisTemplateId } from './chassisTemplates';
+import { outlineFromEntities, readOutlineHandoff, type OutlinePoint } from './outlineFromDrawing';
+
+const outlineToText = (p: OutlinePoint[]) => p.map((q) => `${Math.round(q.x)},${Math.round(q.y)}`).join('; ');
+/** "x,y; x,y; …" in mm → points; null while fewer than three read. */
+function parseOutlineText(text: string): OutlinePoint[] | null {
+  const pts = text.split(/[;\n]+/).map((pair) => pair.trim().split(/[\s,]+/).map(Number)).filter((v) => v.length >= 2 && v.every(Number.isFinite)).map(([x, y]) => ({ x, y }));
+  return pts.length >= 3 ? pts : null;
+}
 
 interface Props {
   isOpen: boolean;
@@ -41,62 +50,6 @@ const FORMS: { id: SectionForm; tr: string; en: string }[] = [
   { id: 'angle', tr: 'Köşebent', en: 'Angle' },
 ];
 
-const COS30 = Math.cos(Math.PI / 6);
-const project = ([x, y, z]: V3): [number, number] => [(x - z) * COS30, -y + (x + z) * 0.5];
-
-function convexHull(points: [number, number][]): [number, number][] {
-  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const half = (list: [number, number][]) => {
-    const out: [number, number][] = [];
-    for (const q of list) {
-      while (out.length >= 2) {
-        const [o, a] = out.slice(-2);
-        if ((a[0] - o[0]) * (q[1] - o[1]) - (a[1] - o[1]) * (q[0] - o[0]) > 0) break;
-        out.pop();
-      }
-      out.push(q);
-    }
-    out.pop();
-    return out;
-  };
-  return [...half(p), ...half([...p].reverse())];
-}
-
-/** Isometric silhouette preview, painted back to front. */
-function ChassisPreview({ solids, label }: { solids: FrameSolid[]; label: string }) {
-  const { shapes, viewBox, stroke } = useMemo(() => {
-    const items = solids
-      .map((s) => ({
-        id: s.id,
-        type: s.type,
-        pts: convexHull(s.corners.map(project)),
-        depth: s.corners.reduce((sum, c) => sum + c[0] + c[1] + c[2], 0) / s.corners.length,
-      }))
-      .sort((a, b) => a.depth - b.depth);
-    const all = items.flatMap((s) => s.pts);
-    const xs = all.map((p) => p[0]);
-    const ys = all.map((p) => p[1]);
-    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const m = Math.max(x1 - x0, y1 - y0) * 0.05;
-    return { shapes: items, viewBox: `${x0 - m} ${y0 - m} ${x1 - x0 + 2 * m} ${y1 - y0 + 2 * m}`, stroke: Math.max(x1 - x0, y1 - y0) / 450 };
-  }, [solids]);
-  return (
-    <svg viewBox={viewBox} className="h-full w-full" role="img" aria-label={label}>
-      {shapes.map((s) => (
-        <polygon
-          key={s.id}
-          points={s.pts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}
-          fill={s.type === 'member' ? 'var(--bg-3)' : 'var(--cyan)'}
-          fillOpacity={s.type === 'panel' ? 0.3 : 1}
-          stroke="var(--ink)"
-          strokeWidth={stroke}
-          strokeLinejoin="round"
-        />
-      ))}
-    </svg>
-  );
-}
-
 const inputCls =
   'h-8 w-full rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-0)] px-2 font-mono text-xs text-[var(--ink)] outline-none focus:border-[var(--cyan)]';
 
@@ -114,6 +67,31 @@ export function ChassisTemplatesModal({ isOpen, onClose, onNotification }: Props
   const [deckT, setDeckT] = useState('3');
   const [cutProcess, setCutProcess] = useState<'laser' | 'plasma'>('laser');
   const [allowance, setAllowance] = useState('3');
+  const [outlineText, setOutlineText] = useState(() => outlineToText(DEFAULT_OUTLINE));
+  const [outlineNote, setOutlineNote] = useState('');
+
+  // Opened from 2D CAD with an outline: start on the outline frame
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    if (new URLSearchParams(window.location.search).get('chassis') !== 'outline') return;
+    const handed = readOutlineHandoff();
+    if (handed) {
+      setTemplateId('outline-frame');
+      setOutlineText(outlineToText(handed));
+    }
+  }, [isOpen]);
+
+  const takeFromDrawing = async () => {
+    const { useCadStore } = await import('@/cad/store/cadStore');
+    const live = outlineFromEntities(useCadStore.getState().entities);
+    const pts = live ?? readOutlineHandoff();
+    if (pts) {
+      setOutlineText(outlineToText(pts));
+      setOutlineNote(T(`${pts.length} corners taken from the 2D drawing.`, `2D çizimden ${pts.length} köşe alındı.`));
+    } else {
+      setOutlineNote(T('No closed outline in the 2D drawing. Draw one in 2D CAD, or type the corners.', '2D çizimde kapalı kontur yok. 2D CAD’de çizin ya da köşeleri yazın.'));
+    }
+  };
   const partCount = useDesignStore((s) => s.parts.length);
 
   useEffect(() => {
@@ -138,8 +116,9 @@ export function ChassisTemplatesModal({ isOpen, onClose, onNotification }: Props
     }
     const deck = deckType === 'none' ? null : { type: deckType, t: Number(deckT) };
     const cut = { process: cutProcess, allowanceMm: Math.min(10, Math.max(0, Number(allowance) || 0)) };
-    return { templateId, params, materialId, form, deck, cut, section: sectionOk ? { h: section.h, b: section.b, t: section.t } : undefined, lang: tr ? ('tr' as const) : ('en' as const) };
-  }, [template, templateId, text, materialId, form, deckType, deckT, sectionOk, section.h, section.b, section.t, tr, cutProcess, allowance]);
+    const outline = templateId === 'outline-frame' ? parseOutlineText(outlineText) ?? undefined : undefined;
+    return { templateId, params, materialId, form, deck, cut, outline, section: sectionOk ? { h: section.h, b: section.b, t: section.t } : undefined, lang: tr ? ('tr' as const) : ('en' as const) };
+  }, [template, templateId, text, materialId, form, deckType, deckT, sectionOk, section.h, section.b, section.t, tr, cutProcess, allowance, outlineText]);
 
   const design = useMemo(() => (isOpen ? buildChassis(config) : null), [isOpen, config]);
   if (!isOpen || !design) return null;
@@ -209,6 +188,25 @@ export function ChassisTemplatesModal({ isOpen, onClose, onNotification }: Props
 
           <form className="space-y-2.5" onSubmit={(e) => e.preventDefault()}>
             <p className="text-xs text-[var(--alu)]">{tr ? template.descTr : template.descEn}</p>
+            {templateId === 'outline-frame' && (
+              <div className="space-y-1">
+                <label className="block text-xs text-[var(--alu-dim)]">
+                  {T('Outline corners, mm (x,y; x,y; …)', 'Kontur köşeleri, mm (x,y; x,y; …)')}
+                  <textarea
+                    value={outlineText}
+                    onChange={(e) => { setOutlineText(e.target.value); setOutlineNote(''); }}
+                    rows={3}
+                    aria-invalid={!parseOutlineText(outlineText)}
+                    data-testid="chassis-outline-text"
+                    className={`${inputCls} mt-1 h-auto py-1.5`}
+                  />
+                </label>
+                <button type="button" onClick={() => void takeFromDrawing()} className="h-8 w-full rounded-[var(--radius-s)] border border-[var(--line)] px-2 text-xs font-semibold text-[var(--alu)] hover:bg-[var(--bg-2)] hover:text-[var(--ink)] cursor-pointer">
+                  {T('Take the outline from the 2D drawing', 'Konturu 2D çizimden al')}
+                </button>
+                {outlineNote && <p className="text-xs text-[var(--alu-dim)]" role="status">{outlineNote}</p>}
+              </div>
+            )}
             {templateId !== 'sheet-box' && (<>
             <div role="group" aria-label={T('Frame made from', 'Çerçeve yapımı')}>
               <p className="mb-1 text-xs text-[var(--alu-dim)]">{T('Frame made from', 'Çerçeve yapımı')}</p>
@@ -298,6 +296,16 @@ export function ChassisTemplatesModal({ isOpen, onClose, onNotification }: Props
                 const value = text[key] ?? String(p.def);
                 const n = Number(value);
                 const out = value.trim() === '' || !Number.isFinite(n) || n < p.min || n > p.max;
+                if (p.choices) {
+                  return (
+                    <label key={p.key} className="flex flex-col justify-end text-xs text-[var(--alu-dim)]">
+                      <span>{tr ? p.tr : p.en}</span>
+                      <select value={String(design.params[p.key])} onChange={(e) => setText((s) => ({ ...s, [key]: e.target.value }))} className={`${inputCls} mt-1`}>
+                        {p.choices.map((c) => <option key={c.v} value={c.v}>{tr ? c.tr : c.en}</option>)}
+                      </select>
+                    </label>
+                  );
+                }
                 return (
                   <label key={p.key} className="flex flex-col justify-end text-xs text-[var(--alu-dim)]">
                     <span>{tr ? p.tr : p.en}{p.unit && ` (${p.unit})`}</span>

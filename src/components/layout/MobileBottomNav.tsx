@@ -218,7 +218,7 @@ export function MobileBottomNav() {
       )}
 
       {/* ─── NATIVE FIXED MOBILE BOTTOM DOCK (7 ITEMS) ─── */}
-      <div className="sm:hidden fixed bottom-2 inset-x-2 z-50 pointer-events-auto select-none safe-area-pb">
+      <div data-mobile-bottom-nav className="sm:hidden fixed bottom-2 inset-x-2 z-40 pointer-events-auto select-none safe-area-pb">
 
         <nav className="relative flex items-center justify-between rounded-[var(--radius-m)] border border-[var(--line)] bg-[var(--bg-1)] p-1 shadow-2xl">
           {/* 1. Dashboard */}

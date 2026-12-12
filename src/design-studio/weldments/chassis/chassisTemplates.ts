@@ -17,7 +17,7 @@ import { buildSheetBox } from './sheetBox';
 
 export type ChassisTemplateId =
   | 'machine-table' | 'ladder-chassis' | 'trailer-chassis' | 'equipment-skid'
-  | 'storage-rack' | 'robot-pedestal' | 'gantry-portal' | 'sheet-box';
+  | 'storage-rack' | 'robot-pedestal' | 'gantry-portal' | 'sheet-box' | 'outline-frame';
 
 export interface ChassisParamDef {
   key: string;
@@ -28,6 +28,8 @@ export interface ChassisParamDef {
   max: number;
   step: number;
   def: number;
+  /** Shown as a drop-down instead of a number box. */
+  choices?: { v: number; tr: string; en: string }[];
 }
 
 export interface ChassisTemplate {
@@ -124,6 +126,8 @@ export interface ChassisConfig {
   edits?: ChassisEdits;
   /** How the sheet parts are cut; plasma parts get an allowance and are machined to size. */
   cut?: CutSpec;
+  /** outline-frame: plan outline in mm as drawn in 2D (x right, y up); closed, any simple polygon. */
+  outline?: { x: number; y: number }[];
 }
 
 export interface ChassisDesign extends FrameResult {
@@ -145,13 +149,13 @@ export interface ChassisDesign extends FrameResult {
 /** Groups that carry the checked load and always use the main section. */
 const MAIN_GROUPS: Record<ChassisTemplateId, string[]> = {
   'machine-table': ['top-rail'], 'ladder-chassis': ['main-rail'], 'trailer-chassis': ['front-beam', 'main-rail'],
-  'equipment-skid': ['skid-runner'], 'storage-rack': ['shelf-rail'], 'robot-pedestal': ['box-column'], 'gantry-portal': ['top-beam'], 'sheet-box': [],
+  'equipment-skid': ['skid-runner'], 'storage-rack': ['shelf-rail'], 'robot-pedestal': ['box-column'], 'gantry-portal': ['top-beam'], 'sheet-box': [], 'outline-frame': ['top-rail'],
 };
 
 const ADDABLE: Record<ChassisTemplateId, AdditionKind[]> = {
   'machine-table': ['cross', 'long', 'post', 'plate'], 'ladder-chassis': ['cross', 'long', 'post', 'plate'],
   'trailer-chassis': ['cross', 'long', 'post', 'plate'], 'equipment-skid': ['cross', 'long', 'post', 'plate'],
-  'storage-rack': ['cross', 'long', 'plate'], 'robot-pedestal': [], 'gantry-portal': [], 'sheet-box': [],
+  'storage-rack': ['cross', 'long', 'plate'], 'robot-pedestal': [], 'gantry-portal': [], 'sheet-box': [], 'outline-frame': [],
 };
 
 /** Groups whose members lie in the plane of the main frame. */
@@ -240,6 +244,18 @@ export const CHASSIS_TEMPLATES: ChassisTemplate[] = [
     ],
   },
   {
+    id: 'outline-frame', tr: 'Çizimden Şase (Serbest Kontur)', en: 'Frame from a Drawn Outline',
+    descTr: '2D çizimdeki kapalı konturu verilen yükseklikte şaseye çevirir: alt ve üst çevre kayıtları, köşe ve ara dikmeler, üst ara kayıtlar.',
+    descEn: 'Turns a closed 2D outline into a frame of the given height: lower and upper perimeter rails, corner and intermediate posts, top cross bars.',
+    section: { h: 60, b: 60, t: 4 },
+    params: [
+      P('height', 'Yükseklik', 'Height', 800, 300, 4000), P('postSpacing', 'En büyük dikme aralığı', 'Max. post spacing', 1200, 300, 4000),
+      P('crossBars', 'Üst ara kayıt', 'Top cross bars', 2, 0, 20, 1, ''),
+      { ...P('midRail', 'Orta kuşak', 'Mid-height rail', 0, 0, 1, 1, ''), choices: [{ v: 0, tr: 'Yok', en: 'No' }, { v: 1, tr: 'Var', en: 'Yes' }] },
+      PAYLOAD(500),
+    ],
+  },
+  {
     id: 'sheet-box', tr: 'Sac Kutu Kaide (İçi Izgaralı)', en: 'Sheet Box Base (Ribbed Grid)',
     descTr: 'Yalnız sacdan: üst ve alt sac, dört duvar, içte geçmeli feder ızgarası. Kaynaktan sonra işlenecek yüzeyler paylı.',
     descEn: 'Plate only: top and bottom plate, four walls, slotted rib grid inside. Faces machined after welding carry an allowance.',
@@ -253,6 +269,19 @@ export const CHASSIS_TEMPLATES: ChassisTemplate[] = [
       P('holes', 'Hafifletme deliği (0/1)', 'Lightening holes (0/1)', 1, 0, 1, 1, ''),
       P('machining', 'Kaynak sonrası işleme payı', 'Machining allowance after welding', 5, 0, 15, 0.5),
       P('machineBottom', 'Alt yüzey de işlenir (0/1)', 'Machine the bottom too (0/1)', 0, 0, 1, 1, ''),
+      {
+        ...P('wallForm', 'Yükseklik / duvar', 'Height / walls from', 0, 0, 3, 1, ''),
+        choices: [
+          { v: 0, tr: 'Sac duvar', en: 'Plate walls' },
+          { v: 1, tr: 'U profil (UPN)', en: 'U channel (UPN)' },
+          { v: 2, tr: 'I profil (IPE)', en: 'I beam (IPE)' },
+          { v: 3, tr: 'Kutu profil', en: 'Box section' },
+        ],
+      },
+      {
+        ...P('tabs', 'Tırnak-yuva geçme', 'Tab and slot', 1, 0, 1, 1, ''),
+        choices: [{ v: 1, tr: 'Var (ölçü tutar)', en: 'Yes (self-locating)' }, { v: 0, tr: 'Yok', en: 'No' }],
+      },
       PAYLOAD(2000),
     ],
   },
@@ -281,6 +310,48 @@ const braceOf = (s: HollowSection): HollowSection => {
 };
 
 type Built = FrameSpec & { check?: Omit<BeamCheck, 'selfKg' | 'section'> & { railLengthMm: number } };
+
+/** L-shaped default outline (mm) used until a drawing is given. */
+export const DEFAULT_OUTLINE: { x: number; y: number }[] = [
+  { x: 0, y: 0 }, { x: 2000, y: 0 }, { x: 2000, y: 800 }, { x: 800, y: 800 }, { x: 800, y: 1600 }, { x: 0, y: 1600 },
+];
+
+/**
+ * Clean plan outline: drops the repeated closing point, near-duplicate and collinear points,
+ * turns it counter-clockwise and centres it on its bounding box. Returns null below 3 corners.
+ */
+export function cleanOutline(raw?: { x: number; y: number }[]): { x: number; y: number }[] | null {
+  if (!raw) return null;
+  let p = raw.filter((q) => Number.isFinite(q?.x) && Number.isFinite(q?.y)).map((q) => ({ x: q.x, y: q.y }));
+  p = p.filter((q, i) => { const n = p[(i + 1) % p.length]; return Math.hypot(n.x - q.x, n.y - q.y) > 1; });
+  for (let changed = true; changed && p.length > 3;) {
+    changed = false;
+    for (let i = 0; i < p.length; i++) {
+      const [a, b, c] = [p[(i - 1 + p.length) % p.length], p[i], p[(i + 1) % p.length]];
+      const cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+      if (Math.abs(cross) < 1e-6 * Math.hypot(b.x - a.x, b.y - a.y) * Math.hypot(c.x - b.x, c.y - b.y) + 1e-9) { p.splice(i, 1); changed = true; break; }
+    }
+  }
+  if (p.length < 3) return null;
+  const area = p.reduce((s2, a, i) => { const b = p[(i + 1) % p.length]; return s2 + a.x * b.y - b.x * a.y; }, 0) / 2;
+  if (Math.abs(area) < 1) return null;
+  if (area < 0) p.reverse();
+  const xs = p.map((q) => q.x);
+  const ys = p.map((q) => q.y);
+  const [cx, cy] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+  return p.map((q) => ({ x: Math.round((q.x - cx) * 10) / 10, y: Math.round((q.y - cy) * 10) / 10 }));
+}
+
+/** Moves every edge of a counter-clockwise loop inwards by d, mitred corners. */
+function insetLoop(p: { x: number; y: number }[], d: number): { x: number; y: number }[] {
+  const nrm = (a: { x: number; y: number }, b: { x: number; y: number }) => { const l = Math.hypot(b.x - a.x, b.y - a.y); return { x: -(b.y - a.y) / l, y: (b.x - a.x) / l }; };
+  return p.map((q, i) => {
+    const [a, b] = [p[(i - 1 + p.length) % p.length], p[(i + 1) % p.length]];
+    const [n1, n2] = [nrm(a, q), nrm(q, b)];
+    const f = d / Math.max(0.25, 1 + n1.x * n2.x + n1.y * n2.y);
+    return { x: q.x + (n1.x + n2.x) * f, y: q.y + (n1.y + n2.y) * f };
+  });
+}
 
 export function buildChassis(cfg: ChassisConfig): ChassisDesign {
   const template = getChassisTemplate(cfg.templateId) || CHASSIS_TEMPLATES[0];
@@ -396,6 +467,60 @@ export function buildChassis(cfg: ChassisConfig): ChassisDesign {
 
   const builders: Record<ChassisTemplateId, () => Built['check']> = {
     'sheet-box': () => undefined, // built by buildSheetBox above
+    'outline-frame': () => {
+      // Plan: 2D x → X, 2D y → -Z (seen from above the drawing reads the same way)
+      const plan = cleanOutline(cfg.outline) ?? cleanOutline(DEFAULT_OUTLINE)!;
+      const c = insetLoop(plan, s.b / 2).map((q) => ({ x: q.x, z: -q.y }));
+      const post = squareOf(s);
+      // The two rings and a post stub between them need room
+      const H = Math.max(p.height, 2 * s.h + 2 * post.b + (p.midRail ? s.h + 2 * post.b : 0));
+      const yB = s.h / 2;
+      const yT = H - s.h / 2;
+      const ring = (y: number, name: string) => c.forEach((q, i) => {
+        const e = c[(i + 1) % c.length];
+        m(name, [q.x, y, q.z], [e.x, y, e.z]);
+      });
+      ring(yB, n('Alt çevre kaydı', 'Bottom rail'));
+      ring(yT, n('Üst çevre kaydı', 'Top rail'));
+      // Corner posts, plus intermediate posts on long edges (posts listed in order round the loop)
+      const postAt: [number, number][] = [];
+      c.forEach((q, i) => {
+        const e = c[(i + 1) % c.length];
+        const len = Math.hypot(e.x - q.x, e.z - q.z);
+        const k = Math.max(1, Math.ceil(len / p.postSpacing));
+        for (let j = 0; j < k; j++) postAt.push([q.x + ((e.x - q.x) * j) / k, q.z + ((e.z - q.z) * j) / k]);
+      });
+      for (const [x, z] of postAt) m(n('Dikme', 'Post'), [x, yB, z], [x, yT, z], post);
+      // Mid-height rail runs post to post, so it never passes through an intermediate post
+      if (p.midRail) {
+        postAt.forEach(([x, z], i) => {
+          const [x2, z2] = postAt[(i + 1) % postAt.length];
+          m(n('Orta kuşak', 'Mid rail'), [x, H / 2, z], [x2, H / 2, z2]);
+        });
+      }
+      // Top cross bars along Z, cut to the inside of the outline
+      const xs = c.map((q) => q.x);
+      const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
+      // Keep bars clear of edges that run along Z at a corner's x
+      const bars = spread(p.crossBars + 2, x0, x1).slice(1, -1).filter((x) => xs.every((vx) => Math.abs(x - vx) > 1.5 * s.b));
+      let longest = 0;
+      for (const x of bars) {
+        const hits: number[] = [];
+        c.forEach((q, i) => {
+          const e = c[(i + 1) % c.length];
+          if ((q.x - x) * (e.x - x) < 0) hits.push(q.z + ((x - q.x) / (e.x - q.x)) * (e.z - q.z));
+        });
+        hits.sort((a, b) => a - b);
+        for (let i = 0; i + 1 < hits.length; i += 2) {
+          if (hits[i + 1] - hits[i] < 3 * s.b) continue;
+          longest = Math.max(longest, hits[i + 1] - hits[i]);
+          m(n('Üst ara kayıt', 'Top cross bar'), [x, yT, hits[i]], [x, yT, hits[i + 1]]);
+        }
+      }
+      const edges = c.map((q, i) => Math.hypot(c[(i + 1) % c.length].x - q.x, c[(i + 1) % c.length].z - q.z));
+      const spanMm = Math.min(p.postSpacing, Math.max(...edges));
+      return { spanMm, beams: 2, payloadKg: p.payload / Math.max(1, postAt.length / 2), load: 'uniform', railLengthMm: spanMm };
+    },
     'machine-table': () => {
       const L = p.length;
       const W = p.width - 2 * side;
@@ -784,6 +909,9 @@ export function chassisConfigFromAi(o: any): ChassisConfig {
     deck,
     materialId: o.materialId,
     ...(o?.edits && typeof o.edits === 'object' && { edits: readEdits(o.edits) }),
+    ...(Array.isArray(o?.outline) && cleanOutline(o.outline.map((q: any) => ({ x: Number(q?.x ?? q?.[0]), y: Number(q?.y ?? q?.[1]) }))) && {
+      outline: o.outline.map((q: any) => ({ x: Number(q?.x ?? q?.[0]), y: Number(q?.y ?? q?.[1]) })),
+    }),
   };
 }
 
@@ -823,6 +951,7 @@ const FRAME_WORDS = /şasi|şase|sasi\b|chassis|weldment|kaynaklı (gövde|iskel
 const NOT_FRAME = /drone|quadcopter|elektronik|electronic|muhafaza|enclosure|kayış|anakart/i;
 
 const KEYWORDS: [ChassisTemplateId, RegExp][] = [
+  ['outline-frame', /çizim(?:den|e göre)|konturdan|kontura göre|serbest kontur|from (?:the|my|a) (?:drawing|sketch|outline)|outline frame/i],
   ['sheet-box', SHEET_BOX],
   ['trailer-chassis', /römork|romork|trailer|çeki oku|drawbar/i],
   ['equipment-skid', /skid|kızak|pompa|pump|jeneratör|generator|kompresör|compressor/i],
@@ -915,6 +1044,12 @@ export function parseChassisPrompt(text: string): ChassisConfig | null {
   // "bent tray" words belong to the deck, not to the frame section
   const frameText = text.replace(new RegExp(TRAY.source, 'gi'), ' ');
   const rolled: SectionForm | undefined = /\b(?:UPN|NPU|U[- ]?profil)/i.test(text) && !BENT.test(frameText) ? 'upn' : /\b(?:IPE|NPI|I[- ]?profil|I[- ]?beam)/i.test(text) ? 'ipe' : /köşebent|kosebent|\bangle\b|\bL[- ]?profil/i.test(text) ? 'angle' : undefined;
+  if (templateId === 'sheet-box') {
+    const wall = rolled === 'upn' ? 1 : rolled === 'ipe' ? 2 : /kutu profil|box (?:section|tube)|\bRHS\b|\bSHS\b/i.test(text) ? 3 : undefined;
+    if (wall) params.wallForm = wall;
+    if (/tırnaksız|tirnaksiz|without tabs|no tabs/i.test(text)) params.tabs = 0;
+    else if (/tırnak|tirnak|tab[- ]and[- ]slot|\btabs?\b/i.test(text)) params.tabs = 1;
+  }
   const cut = /plazma|plasma/i.test(text) ? { process: 'plasma' as const, allowanceMm: count(/(\d+(?:[.,]\d+)?)\s*mm\s*(?:kesim )?pay/i) ?? 3 } : undefined;
   return { templateId, params, section, materialId, ...sheet, ...(rolled ? { form: rolled } : {}), ...(cut ? { cut } : {}) };
 }

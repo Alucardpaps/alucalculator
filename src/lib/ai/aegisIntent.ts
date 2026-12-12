@@ -60,7 +60,7 @@ const KW_3D =
   /\b(3d|3b|kati\s*model|katı|solid|stl|step|stp|parca|montaj|govde|extrude)\w*/;
 /** geometry nouns — a make-verb plus one of these is a CAD request */
 const KW_GEOMETRY =
-  /\b(plaka|flans|braket|mil|disli|kasnak|profil|kutu|kapak|burc|somun|civata|yatak|kizak|sase|kiris|boru|plate|flange|bracket|shaft|gear|pulley|housing|enclosure|bushing|bolt|nut|beam|tube|pipe|frame)\w*/;
+  /\b(plaka|flans|braket|mil|disli|kasnak|profil|kutu|kapak|burc|somun|civata|yatak|kizak|sase|kiris|boru|plate|flange|bracket|shaft|gear|pulley|housing|enclosure|bushing|bolt|nut|beam|tube|pipe|frame|fabrika|hangar|depo\s*bina|celik\s*yapi|vinc|konveyor|bant|makine|tezgah|pres|tank|reduktor|robot|sehpa|platform|merdiven|korkuluk|factory|warehouse|steel\s*building|crane|conveyor|machine|press|gearbox|reducer|stand|stair|railing)\w*/;
 
 function pageTarget(pathname: string): AegisCadTarget | null {
   const p = pathname.toLowerCase();

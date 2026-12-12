@@ -45,7 +45,11 @@ const nextConfig: NextConfig = {
         module: false,
         'a': false,
       };
+      // planegcs' Emscripten loader has a Node-only `new URL("./", import.meta.url)` branch that webpack
+      // tries to resolve as an asset; the browser passes locateFile('/planegcs.wasm'), so skip URL parsing
+      // for that one file only (workers elsewhere still use new URL(..., import.meta.url)).
     }
+    config.module.rules.push({ test: /planegcs[\\/]dist[\\/]planegcs_dist[\\/]planegcs\.js$/, parser: { url: false } });
     if (dev) {
       config.watchOptions = {
         ...config.watchOptions,

@@ -550,8 +550,15 @@ export function generateDrawingFromBrief(brief: DrawingBrief, opts: { lang?: 'tr
     const failed = allChecks.filter((c) => c.status === 'fail');
     const progTr = programLines(p, true).join('; ');
     const progEn = programLines(p, false).join('; ');
+    // the programme was fitted to the parcel (siteFit.ts): the title must say what is drawn
+    const fitted = !est && (p.unitsPerFloor !== brief.building.unitsPerFloor || p.unitAreaM2 !== brief.building.unitAreaM2);
+    const name = fitted
+      ? (lang === 'tr'
+        ? `${p.floors} Katlı Konut — Kat Başına ${p.unitsPerFloor} Daire × ${p.unitAreaM2} m² (arsaya uyarlandı)`
+        : `${p.floors}-Storey Housing — ${p.unitsPerFloor} Flat(s) × ${p.unitAreaM2} m² per Floor (fitted to the site)`)
+      : brief.title;
     return {
-      name: brief.title,
+      name,
       entities: set.entities,
       layers: [...archLayers(), ...sheetLayers(), ...(est ? zoneLayers() : [])],
       standards: bm.standards.map((s) => s.split(' — ')[0]),

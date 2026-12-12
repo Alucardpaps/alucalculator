@@ -1,44 +1,36 @@
 'use client';
 
 /**
- * 🎛️ WORKBENCH HEADER (V2 UNIFIED 3D STUDIO)
- * Fusion 360 / Siemens NX style horizontal workbench switcher.
- * Hosts: CAD | ASSEMBLY | FEA | CAM | FACTORY | COST | 2D DRAFTING
+ * Studio header (V2 unified 3D studio): one icon row.
+ *   project name · file · save status | select / move / rotate / scale | FEA · CAM · factory · cost |
+ *   BOM · interference | undo · redo · export · icon size
+ * Icons first; names live in the tooltips. AI lives in the one AeGiS button of the site header
+ * (Ctrl+K still opens the command console), so the studio carries no second AI entry.
  */
 
 import React from 'react';
-import Link from 'next/link';
 import {
-  Box,
-  Layers,
   Activity,
   Scissors,
   Factory,
   DollarSign,
-  Pencil,
   Download,
-  Share2,
   Undo2,
   Redo2,
-  Grid,
-  Eye,
-  Maximize2,
-  ChevronDown,
-  Sparkles,
   MousePointer,
   Move,
   RotateCw,
   Scale as ScaleIcon,
   FileSpreadsheet,
   ShieldAlert,
-  Terminal,
-  Flame,
+  MoreHorizontal,
 } from 'lucide-react';
 import { useI18nStore } from '@/store/i18nStore';
 import { t12 } from '@/locales/t12';
 import { useDesignStore, type DesignTool } from '@/design-studio/designStore';
 import { SaveStatusIndicator } from '@/cad/components/SaveStatusIndicator';
 import { StudioFileMenu } from '@/design-studio/fileio/StudioFileMenu';
+import { IconSizePicker, ToolIcon, ToolSep } from './toolbarPrefs';
 
 export type V2WorkbenchId =
   | 'cad'
@@ -70,242 +62,95 @@ export function WorkbenchHeader({
   onExportSTEP,
   onOpenBom,
   onCheckInterference,
-  onOpenCommandBar,
-  onOpenTextToCad,
 }: WorkbenchHeaderProps) {
   const { language } = useI18nStore();
   const projectName = useDesignStore((s) => s.projectName);
   const setProjectName = useDesignStore((s) => s.setProjectName);
   const tool = useDesignStore((s) => s.tool);
   const setTool = useDesignStore((s) => s.setTool);
-  const parts = useDesignStore((s) => s.parts);
   const undo = useDesignStore((s) => s.undo);
   const redo = useDesignStore((s) => s.redo);
+  const [exportOpen, setExportOpen] = React.useState(false);
+  const [more, setMore] = React.useState(false);
+  const T = (en: string, tr: string) => t12(language, en, tr);
 
-  const workbenches: {
-    id: V2WorkbenchId;
-    icon: React.ComponentType<{ size?: number; className?: string }>;
-    nameEn: string;
-    nameTr: string;
-    color: string;
-  }[] = [
-    { id: 'fea', icon: Activity, nameEn: 'FEA', nameTr: 'FEA', color: 'text-rose-400' },
-    { id: 'cam', icon: Scissors, nameEn: 'CAM', nameTr: 'CAM', color: 'text-teal-400' },
-    { id: 'factory', icon: Factory, nameEn: 'FACTORY', nameTr: 'FABRİKA', color: 'text-emerald-400' },
-    { id: 'cost', icon: DollarSign, nameEn: 'COST & ESG', nameTr: 'MALİYET & ESG', color: 'text-sky-400' },
+  const workbenches: { id: V2WorkbenchId; icon: React.ComponentType<{ size?: number; className?: string }>; en: string; tr: string }[] = [
+    { id: 'fea', icon: Activity, en: 'FEA analysis', tr: 'FEA analizi' },
+    { id: 'cam', icon: Scissors, en: 'CAM toolpaths', tr: 'CAM takım yolu' },
+    { id: 'factory', icon: Factory, en: 'Factory layout', tr: 'Fabrika yerleşimi' },
+    { id: 'cost', icon: DollarSign, en: 'Cost & ESG', tr: 'Maliyet & ESG' },
+  ];
+  const tools: { id: DesignTool; icon: React.ComponentType<{ size?: number; className?: string }>; en: string; tr: string; kbd: string }[] = [
+    { id: 'select', icon: MousePointer, en: 'Select', tr: 'Seç', kbd: 'Q' },
+    { id: 'move', icon: Move, en: 'Move', tr: 'Taşı', kbd: 'W' },
+    { id: 'rotate', icon: RotateCw, en: 'Rotate', tr: 'Döndür', kbd: 'E' },
+    { id: 'scale', icon: ScaleIcon, en: 'Scale', tr: 'Ölçekle', kbd: 'R' },
   ];
 
   return (
-    <header className="flex flex-col shrink-0 border-b border-[var(--line)] bg-[var(--bg-1)] z-40 select-none font-mono text-[11px]">
-      {/* Top Tier: Title, Project Name, Workbench Selector, Quick Actions */}
-      <div className="flex min-h-11 flex-wrap items-center justify-between px-3 gap-x-2 gap-y-1 py-0.5 border-b border-white/5">
-        {/* Brand & Project Info (never squeezed: overlapping text was the result) */}
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="flex items-center gap-1.5 px-2 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)]/15 border border-[var(--cyan)]/40 text-[var(--cyan)] font-bold text-xs shrink-0">
-            <span className="w-2 h-2 rounded-full bg-[var(--cyan)] animate-pulse" />
-            <span>ALUCALC 3D V2</span>
-          </div>
+    <header data-testid="studio-header" className="flex shrink-0 flex-wrap items-center gap-x-1 sm:gap-x-1.5 gap-y-1 border-b border-[var(--line)] bg-[var(--bg-1)] px-2 sm:px-3 py-1 z-40 select-none font-mono text-[11px]">
+      {/* project */}
+      <input
+        type="text"
+        value={projectName}
+        onChange={(e) => setProjectName(e.target.value)}
+        placeholder={T('Untitled design', 'Adsız tasarım')}
+        aria-label={T('Project name', 'Proje adı')}
+        className="hidden sm:block w-[150px] rounded-[var(--radius-s)] border border-[var(--line)] bg-[var(--bg-0)] px-2 py-1 text-[11px] font-bold text-[var(--ink)] placeholder:text-[var(--muted)] outline-none focus:border-[var(--cyan)]"
+      />
+      <StudioFileMenu />
+      <span className="hidden sm:contents"><SaveStatusIndicator compact /></span>
+      <ToolSep />
 
-          <div className="hidden sm:flex w-[140px] items-center bg-[var(--bg-0)] border border-[var(--line)] rounded-[var(--radius-s)] px-2 py-0.5 focus-within:border-[var(--cyan)] transition-colors">
-            <input
-              type="text"
-              value={projectName}
-              onChange={(e) => setProjectName(e.target.value)}
-              placeholder="Untitled Project"
-              className="w-full bg-transparent text-[10.5px] font-bold text-white placeholder-slate-500 outline-none truncate"
-            />
-          </div>
-
-          {/* File / Dosya: save & open .aluproj / .aluasm / .alupart */}
-          <StudioFileMenu />
-
-          <span className="hidden md:inline-block text-[9px] px-1.5 py-0.5 rounded bg-[var(--bg-2)] border border-[var(--line)] text-[var(--alu-dim)]">
-            {parts.length} {t12(language, 'Parts', 'Parça')}
+      {/* transform tools */}
+      <div role="group" aria-label={T('Transform', 'Dönüştür')} className="flex items-center gap-0.5">
+        {tools.map((t) => (
+          // phones: scale is in the "more" row (the everyday row must fit 375 px)
+          <span key={t.id} className={t.id === 'scale' && !more && tool !== 'scale' ? 'hidden sm:contents' : 'contents'}>
+            <ToolIcon icon={t.icon} label={T(t.en, t.tr)} kbd={t.kbd} active={tool === t.id} onClick={() => setTool(t.id)} />
           </span>
+        ))}
+      </div>
+      <span className={more ? 'contents' : 'hidden sm:contents'}><ToolSep /></span>
 
-          <SaveStatusIndicator compact />
-        </div>
+      {/* analysis workbenches: the active one shows its name */}
+      <div role="group" aria-label={T('Workbenches', 'Tezgâhlar')} className={`${more ? 'flex' : 'hidden sm:flex'} items-center gap-0.5`}>
+        {workbenches.map((w) => (
+          <ToolIcon key={w.id} icon={w.icon} label={T(w.en, w.tr)} active={currentWorkbench === w.id} showLabel={currentWorkbench === w.id} onClick={() => onSelectWorkbench(w.id)} />
+        ))}
+      </div>
+      <ToolSep />
 
-        {/* Center: Workbench Switcher (Fusion 360 / NX Style) */}
-        <div className="flex min-w-[132px] flex-1 items-center gap-0.5 bg-[var(--bg-0)] p-0.5 rounded-[var(--radius-m)] border border-[var(--line)] overflow-x-auto no-scrollbar">
-          {workbenches.map((wb) => {
-            const Icon = wb.icon;
-            const isActive = currentWorkbench === wb.id;
-            const label = t12(language, wb.nameEn, wb.nameTr);
-            return (
-              <button
-                key={wb.id}
-                type="button"
-                title={label}
-                aria-label={label}
-                onClick={() => onSelectWorkbench(wb.id)}
-                className={`px-2.5 py-1 rounded-[var(--radius-s)] font-bold text-[10px] flex items-center gap-1.5 transition-all shrink-0 cursor-pointer ${
-                  isActive
-                    ? 'bg-[var(--bg-2)] text-white border border-[var(--cyan)] '
-                    : 'text-[var(--alu-dim)] hover:text-white hover:bg-white/5 border border-transparent'
-                }`}
-              >
-                <Icon size={12} className={isActive ? wb.color : 'text-slate-400'} />
-                {/* below 2xl only the active workbench shows its name; the rest are icons */}
-                <span className={isActive ? 'whitespace-nowrap' : 'hidden whitespace-nowrap 2xl:inline'}>{label}</span>
-              </button>
-            );
-          })}
-        </div>
+      {/* checks (phones: in the "more" row) */}
+      <span className={more ? 'contents' : 'hidden sm:contents'}>
+      {onOpenBom && <ToolIcon icon={FileSpreadsheet} label={T('Bill of materials, cost and carbon', 'Malzeme listesi (BOM), maliyet ve karbon')} onClick={onOpenBom} tone="accent" />}
+      {onCheckInterference && <ToolIcon icon={ShieldAlert} label={T('Interference check', 'Çakışma denetimi')} onClick={onCheckInterference} tone="bad" />}
+      </span>
 
-        {/* Transform Gizmo Mode Selector (Q, W, E, R) */}
-        <div className="hidden md:flex items-center gap-0.5 bg-[var(--bg-0)] p-0.5 rounded-[var(--radius-m)] border border-[var(--line)] shrink-0">
-          <button
-            type="button"
-            onClick={() => setTool('select')}
-            className={`px-2 py-1 rounded-[var(--radius-s)] font-bold text-[9.5px] flex items-center gap-1 transition-all cursor-pointer ${
-              tool === 'select'
-                ? 'bg-[var(--cyan)] text-black font-extrabold '
-                : 'text-[var(--alu-dim)] hover:text-white hover:bg-white/5'
-            }`}
-            title={t12(language, 'Select mode (Q)', 'Seçim Modu (Q)')}
-          >
-            <MousePointer size={11} />
-            <span className="hidden 2xl:inline">{t12(language, 'Select', 'Seç')}</span>
-            <span className="text-[8px] opacity-60">Q</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setTool('move')}
-            className={`px-2 py-1 rounded-[var(--radius-s)] font-bold text-[9.5px] flex items-center gap-1 transition-all cursor-pointer ${
-              tool === 'move'
-                ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-extrabold '
-                : 'text-[var(--alu-dim)] hover:text-white hover:bg-white/5'
-            }`}
-            title={t12(language, 'Move / translate 3D gizmo (W)', 'Taşı / Ötele 3D Gizmo (W)')}
-          >
-            <Move size={11} />
-            <span className="hidden 2xl:inline">{t12(language, 'Move', 'Taşı')}</span>
-            <span className="text-[8px] opacity-60">W</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setTool('rotate')}
-            className={`px-2 py-1 rounded-[var(--radius-s)] font-bold text-[9.5px] flex items-center gap-1 transition-all cursor-pointer ${
-              tool === 'rotate'
-                ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-extrabold '
-                : 'text-[var(--alu-dim)] hover:text-white hover:bg-white/5'
-            }`}
-            title={t12(language, 'Rotate 3D gizmo (E)', 'Döndür 3D Gizmo (E)')}
-          >
-            <RotateCw size={11} />
-            <span className="hidden 2xl:inline">{t12(language, 'Rotate', 'Döndür')}</span>
-            <span className="text-[8px] opacity-60">E</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setTool('scale')}
-            className={`px-2 py-1 rounded-[var(--radius-s)] font-bold text-[9.5px] flex items-center gap-1 transition-all cursor-pointer ${
-              tool === 'scale'
-                ? 'bg-[var(--cyan)] text-[var(--accent-ink)] font-extrabold '
-                : 'text-[var(--alu-dim)] hover:text-white hover:bg-white/5'
-            }`}
-            title={t12(language, 'Scale 3D gizmo (R)', 'Ölçeklendir 3D Gizmo (R)')}
-          >
-            <ScaleIcon size={11} />
-            <span className="hidden 2xl:inline">{t12(language, 'Scale', 'Ölçek')}</span>
-            <span className="text-[8px] opacity-60">R</span>
-          </button>
-        </div>
-
-        {/* AeGiS Text-to-CAD Studio Modal Trigger */}
-        {onOpenTextToCad && (
-          <button
-            type="button"
-            onClick={onOpenTextToCad}
-            className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 border border-[var(--cyan)]/50 text-[var(--cyan)] font-extrabold text-[10px] flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm active:scale-95"
-            title={t12(language, 'Text-to-CAD: opens the AeGiS studio where you describe a part in words, or upload an image or PDF, and the AI models it.', 'Metinden CAD: parçayı kelimelerle tarif ettiğiniz veya görsel/PDF yüklediğiniz AeGiS stüdyosunu açar; AI parçayı modeller.')}
-            aria-label={t12(language, 'Text-to-CAD: opens the AeGiS studio where you describe a part in words, or upload an image or PDF, and the AI models it.', 'Metinden CAD: parçayı kelimelerle tarif ettiğiniz veya görsel/PDF yüklediğiniz AeGiS stüdyosunu açar; AI parçayı modeller.')}
-          >
-            <Sparkles size={12} className="text-[var(--cyan)]" />
-            <span className="hidden 2xl:inline">{t12(language, 'Text-to-CAD', 'Metinden CAD')}</span>
-          </button>
-        )}
-
-        {/* AeGiS 3D Natural Language Command Palette Trigger */}
-        {onOpenCommandBar && (
-          <button
-            type="button"
-            onClick={onOpenCommandBar}
-            className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-[var(--radius-s)] bg-[var(--cyan)]/15 hover:bg-[var(--cyan)]/25 border border-[var(--cyan)]/40 text-[var(--cyan)] font-extrabold text-[10px] flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95"
-            title={t12(language, 'Command Console (Ctrl+K): type a short command or dimensions for the selected part, e.g. 120x80x15 or M6 bolt, or attach an image/PDF.', 'Komut Konsolu (Ctrl+K): seçili parça için kısa bir komut veya ölçü yazın (ör. 120x80x15, M6 cıvata) ya da görsel/PDF ekleyin.')}
-            aria-label={t12(language, 'Command Console (Ctrl+K): type a short command or dimensions for the selected part, e.g. 120x80x15 or M6 bolt, or attach an image/PDF.', 'Komut Konsolu (Ctrl+K): seçili parça için kısa bir komut veya ölçü yazın (ör. 120x80x15, M6 cıvata) ya da görsel/PDF ekleyin.')}
-          >
-            <Terminal size={12} className="text-[var(--cyan)]" />
-            <span className="hidden 2xl:inline">{t12(language, 'Command Console', 'AeGiS Komut')}</span>
-            <kbd className="text-[8px] px-1 py-0.2 bg-black/40 rounded border border-white/10 text-slate-300">Ctrl+K</kbd>
-          </button>
-        )}
-
-        {/* Quick Engineering Tools: BOM & Interference */}
-        <div className="flex items-center gap-1 shrink-0">
-          {onOpenBom && (
-            <button
-              type="button"
-              onClick={onOpenBom}
-              className="px-2 py-1 rounded-[var(--radius-s)] bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/40 text-teal-300 font-bold text-[10px] flex items-center gap-1 transition-colors cursor-pointer"
-              title={t12(language, 'Assembly product tree (BOM), cost and carbon audit', 'Montaj Ürün Ağacı (BOM), Maliyet ve Karbon Denetimi')}
-            >
-              <FileSpreadsheet size={11} className="text-teal-400" />
-              <span className="hidden sm:inline">BOM</span>
-            </button>
-          )}
-
-          {onCheckInterference && (
-            <button
-              type="button"
-              onClick={onCheckInterference}
-              className="px-2 py-1 rounded-[var(--radius-s)] bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 font-bold text-[10px] flex items-center gap-1 transition-colors cursor-pointer"
-              title={t12(language, 'Collision and interference check', 'Çakışma ve Girişim Denetimi (Interference Check)')}
-            >
-              <ShieldAlert size={11} className="text-rose-400" />
-              <span className="hidden sm:inline">{t12(language, 'Check', 'Çakışma')}</span>
-            </button>
+      <div className="ml-auto flex items-center gap-0.5 max-sm:gap-0">
+        <ToolIcon icon={Undo2} label={T('Undo', 'Geri al')} kbd="Ctrl+Z" onClick={() => undo()} />
+        <ToolIcon icon={Redo2} label={T('Redo', 'Yinele')} kbd="Ctrl+Y" onClick={() => redo()} />
+        <span className="hidden sm:contents"><ToolSep /></span>
+        {/* one export menu instead of two buttons */}
+        <div className="relative">
+          <ToolIcon icon={Download} label={T('Export (STEP / STL)', 'Dışa aktar (STEP / STL)')} onClick={() => setExportOpen((v) => !v)} tone="accent" testId="studio-export" />
+          {exportOpen && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setExportOpen(false)} />
+              <div className="absolute right-0 top-full z-50 mt-1 flex w-52 flex-col rounded-[var(--radius-m)] border border-[var(--line-strong)] bg-[var(--bg-1)] p-1 shadow-[var(--shadow-2)]">
+                <button type="button" onClick={() => { onExportSTEP(); setExportOpen(false); }} className="rounded-[var(--radius-s)] px-2 py-1.5 text-left font-bold text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer">
+                  STEP <span className="font-normal text-[var(--muted)]">· ISO 10303 B-Rep</span>
+                </button>
+                <button type="button" onClick={() => { onExportSTL(); setExportOpen(false); }} className="rounded-[var(--radius-s)] px-2 py-1.5 text-left font-bold text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer">
+                  STL <span className="font-normal text-[var(--muted)]">· {T('mesh for printing', 'baskı için ağ')}</span>
+                </button>
+              </div>
+            </>
           )}
         </div>
-
-        {/* Right Actions: Undo/Redo, Export, V1 Switcher */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <div className="hidden lg:flex items-center gap-1 border-r border-[var(--line)] pr-1.5 mr-1">
-            <button
-              onClick={() => undo()}
-              className="p-1 rounded text-slate-400 hover:text-white hover:bg-white/10"
-              title={t12(language, 'Undo (Ctrl+Z)', 'Geri Al (Ctrl+Z)')}
-            >
-              <Undo2 size={13} />
-            </button>
-            <button
-              onClick={() => redo()}
-              className="p-1 rounded text-slate-400 hover:text-white hover:bg-white/10"
-              title={t12(language, 'Redo (Ctrl+Y)', 'Yinele (Ctrl+Y)')}
-            >
-              <Redo2 size={13} />
-            </button>
-          </div>
-
-          {/* Quick Export Dropdown */}
-          <button
-            onClick={onExportSTEP}
-            className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-white font-bold text-[10px] flex items-center gap-1 transition-colors cursor-pointer"
-            title="Download ISO 10303 STEP B-Rep"
-          >
-            <Download size={11} className="text-[var(--cyan)]" />
-            <span>STEP</span>
-          </button>
-
-          <button
-            onClick={onExportSTL}
-            className="px-2 py-1 rounded-[var(--radius-s)] bg-[var(--bg-2)] hover:bg-[var(--bg-3)] border border-[var(--line)] text-white font-bold text-[10px] flex items-center gap-1 transition-colors cursor-pointer"
-            title="Download STL 3D Mesh"
-          >
-            <span>STL</span>
-          </button>
-        </div>
+        <span className={more ? 'contents' : 'hidden sm:contents'}><IconSizePicker language={language} /></span>
+        {/* phones: one row of everyday tools, the rest behind "more" */}
+        <span className="sm:hidden"><ToolIcon icon={MoreHorizontal} label={T('More tools', 'Diğer araçlar')} active={more} onClick={() => setMore((v) => !v)} testId="studio-header-more" /></span>
       </div>
     </header>
   );

@@ -61,6 +61,7 @@ import { EntryFade, makeLabFloorMaterial } from './XrLab';
 import { roomLayout } from './xrMedia';
 import { ContactShadow, Turntable, WorkbenchLights, WorkbenchRail } from './XrWorkbench';
 import { footprintM, workbenchFraming } from './xrWorkbenchGeo';
+import { XrAegis } from './XrAegis';
 
 const DEG = Math.PI / 180;
 const SELECT_EMISSIVE = new THREE.Color('#1e3a8a');
@@ -680,6 +681,8 @@ export function XrWorld() {
       <EntryFade />
       <ScreenshotService />
       <Floor walk={walk || !studio} visible={!passthrough} />
+      {/* AeGiS Mini joins the session: a real-size companion trotting beside the user */}
+      <XrAegis />
       <WorkshopRoom shell={!passthrough} hub={!studio} />
       {/* MR: no TV / radio / laptop either, only the parts and the UI */}
       {!passthrough && <RoomDevices />}
