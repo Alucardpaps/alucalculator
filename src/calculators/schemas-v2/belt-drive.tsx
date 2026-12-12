@@ -601,6 +601,7 @@ const beltDriveSchema: CalculatorSchemaV2 = {
                     beltWidth={profile.topWidthMm}
                     beltHeight={profile.heightMm}
                     profileLabel={profile.label}
+                    profileId={profile.id}
                 />
             );
         },

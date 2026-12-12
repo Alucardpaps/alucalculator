@@ -10,6 +10,14 @@ import {
     downloadPulleyProductionDxf 
 } from '@/engines/math/pulley-geometry-factory';
 import { createDriveLoop } from '@/engines/math/drive-loop-engine';
+import {
+    beltOutlineRings,
+    layoutBeltOnLoop,
+    pulleyContourPoints,
+    resolveTimingToothSpec,
+    ringToPath,
+    timingPulleyDims,
+} from '@/engines/math/timing-belt-mesh';
 import { BeltSectionView } from './BeltSectionView';
 import { Download } from 'lucide-react';
 
@@ -38,6 +46,8 @@ export interface BeltDriveBlueprintProps {
     beltWidth?: number;
     beltHeight?: number;
     profileLabel?: string;
+    /** Catalog timing profile id (e.g. 'htd-8m', 'xl') — selects the tooth form. */
+    profileId?: string;
     showLegend?: boolean;
 }
 
@@ -65,10 +75,13 @@ function getBeltDriveCopy(language: string) {
 
 function PulleyGraphic({
     cx, cy, rPitch, rBody, z, stroke, isTiming, isV, isPoly, grooveScale, ids, isDriven, angle = 0,
+    toothPath, toothAngleDeg = 0, rRoot,
 }: {
     cx: number; cy: number; rPitch: number; rBody: number; z?: number; stroke: string;
     isTiming: boolean; isV: boolean; isPoly: boolean; grooveScale: number;
     ids: ReturnType<typeof useFrameIds>; isDriven: boolean; angle?: number;
+    /** Toothed contour at groove phase 0 (timing-belt-mesh), rotated by toothAngleDeg. */
+    toothPath?: string; toothAngleDeg?: number; rRoot?: number;
 }) {
     const flange = rPitch * 1.15;
     const hubR = Math.max(5, rPitch * 0.28);
@@ -76,39 +89,42 @@ function PulleyGraphic({
 
     if (isTiming && z != null) {
         const rim = rPitch * 0.96;
+        const webR = Math.min(rim * 0.82, (rRoot ?? rBody) * 0.9);
         return (
-            <g transform={`rotate(${angle.toFixed(2)} ${cx} ${cy})`}>
+            <g>
                 {/* Outer Flange */}
                 <circle cx={cx} cy={cy} r={flange} fill="none" stroke={stroke} strokeWidth="1.8" opacity="0.65" />
-                
-                {/* ISO 13050 Toothed Pulley Contour */}
+
+                {/* Toothed pulley contour: OD = dp − 2u lands + grooves seated on the belt (timing-belt-mesh) */}
                 <path
-                    d={toothedWheelPath(cx, cy, rPitch, rBody, z)}
+                    d={toothPath ?? toothedWheelPath(cx, cy, rBody, rBody, z)}
+                    transform={`rotate(${toothAngleDeg.toFixed(3)} ${cx} ${cy})`}
                     fill={isDriven ? `url(#${ids.metal})` : `url(#${ids.metal}-cyan)`}
                     stroke={stroke}
-                    strokeWidth="1.2"
+                    strokeWidth="0.9"
                     strokeLinejoin="round"
                     filter={`url(#${ids.glow}-shadow)`}
                 />
+            <g transform={`rotate(${angle.toFixed(2)} ${cx} ${cy})`}>
 
                 {/* Recessed Rim Web - Machined Metal Web */}
                 <circle
                     cx={cx}
                     cy={cy}
-                    r={rim * 0.82}
+                    r={webR}
                     fill={isDriven ? `url(#${ids.metal}-dark)` : `url(#${ids.metal}-cyan-dark)`}
                     stroke={stroke}
                     strokeWidth="1.2"
                     opacity="0.95"
                 />
-                <circle cx={cx} cy={cy} r={rim * 0.82} fill="none" stroke="rgba(0,0,0,0.65)" strokeWidth="2.5" />
-                <circle cx={cx} cy={cy} r={rim * 0.82} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="0.8" />
+                <circle cx={cx} cy={cy} r={webR} fill="none" stroke="rgba(0,0,0,0.65)" strokeWidth="2.5" />
+                <circle cx={cx} cy={cy} r={webR} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="0.8" />
 
                 {/* Lightening Through-Holes */}
                 {hasHoles && [0, 60, 120, 180, 240, 300].map((deg) => {
                     const rad = (deg * Math.PI) / 180;
-                    const hDist = (rim * 0.82 + hubR * 1.4) / 2;
-                    const hRadius = Math.max(4, (rim * 0.82 - hubR * 1.4) * 0.28);
+                    const hDist = (webR + hubR * 1.4) / 2;
+                    const hRadius = Math.max(4, (webR - hubR * 1.4) * 0.28);
                     return (
                         <g key={deg}>
                             {/* Through-hole bore to dark background */}
@@ -143,7 +159,7 @@ function PulleyGraphic({
 
                 {!hasHoles && [0, 120, 240].map((deg) => {
                     const a = (deg * Math.PI) / 180;
-                    return <line key={deg} x1={cx + Math.cos(a) * hubR} y1={cy + Math.sin(a) * hubR} x2={cx + Math.cos(a) * rim * 0.82} y2={cy + Math.sin(a) * rim * 0.82} stroke={stroke} strokeWidth="1.5" opacity="0.35" strokeLinecap="round" />;
+                    return <line key={deg} x1={cx + Math.cos(a) * hubR} y1={cy + Math.sin(a) * hubR} x2={cx + Math.cos(a) * webR} y2={cy + Math.sin(a) * webR} stroke={stroke} strokeWidth="1.5" opacity="0.35" strokeLinecap="round" />;
                 })}
 
                 {/* Hub Boss & Bored Center */}
@@ -152,6 +168,7 @@ function PulleyGraphic({
                 <circle cx={cx} cy={cy} r={hubR} fill="var(--bg-2)" stroke="#475569" strokeWidth="1.2" />
                 <rect x={cx - hubR * 0.25} y={cy - hubR * 1.25} width={hubR * 0.5} height={hubR * 0.5} fill="var(--bg-2)" stroke="#475569" strokeWidth="0.8" />
                 <circle cx={cx} cy={cy} r={2} fill={stroke} />
+            </g>
             </g>
         );
     }
@@ -239,7 +256,7 @@ function PulleyGraphic({
 export function BeltDriveBlueprint(props: BeltDriveBlueprintProps) {
     const {
         d1, d2, od1, od2, z1, z2, pitch = 5, centerDist, centerDistTarget, beltType = 'classical-v', rpm1 = 1450, rpm2,
-        beltVelocity, beltLength, arcOfContact, T1, T2, Tc, shaftLoad, flexHz, teethInMesh, beltWidth, beltHeight, profileLabel, showLegend = true,
+        beltVelocity, beltLength, arcOfContact, T1, T2, Tc, shaftLoad, flexHz, teethInMesh, beltWidth, beltHeight, profileLabel, profileId, showLegend = true,
     } = props;
     const { language } = useI18nStore();
     const t = getBeltDriveCopy(language);
@@ -305,67 +322,62 @@ export function BeltDriveBlueprint(props: BeltDriveBlueprintProps) {
         [layout.cx1, layout.cy, layout.sr1, layout.cx2, layout.sr2],
     );
 
-    // Continuous closed ribbon path for belt body
+    // ── Timing belt ↔ pulley mesh (src/engines/math/timing-belt-mesh.ts) ──
+    // Tooth form per ISO 5296 / DIN 7721 (trapezoidal) or ISO 13050 / Gates HTD-GT2
+    // (curvilinear). Belt and grooves share the pitch-line frame, belt pitch
+    // p = π·dp/z, groove phases are derived from the belt so every tooth in the
+    // wrap sits centred in a groove; pulley OD Do = dp − 2u.
+    const toothSpec = useMemo(() => {
+        if (!isTiming) return null;
+        const pld = od1 != null && od1 > 0 ? D1 - od1 : undefined;
+        return resolveTimingToothSpec({ profileId, pitchMm: pitch, pldMm: pld });
+    }, [isTiming, profileId, pitch, od1, D1]);
+    const tz1 = isTiming && toothSpec ? (z1 != null && z1 > 0 ? z1 : Math.max(6, Math.round((Math.PI * D1) / toothSpec.pitchMm))) : 0;
+    const tz2 = isTiming && toothSpec ? (z2 != null && z2 > 0 ? z2 : Math.max(6, Math.round((Math.PI * D2) / toothSpec.pitchMm))) : 0;
+    const rRoot1 = toothSpec ? (timingPulleyDims(toothSpec, tz1).rootDiameterMm / 2) * layout.scale : undefined;
+    const rRoot2 = toothSpec ? (timingPulleyDims(toothSpec, tz2).rootDiameterMm / 2) * layout.scale : undefined;
+
+    // Pulley contours at groove phase 0 — rotated per frame by the belt-derived phase.
+    const pulleyToothPaths = useMemo(() => {
+        if (!toothSpec) return null;
+        return {
+            p1: ringToPath(pulleyContourPoints(toothSpec, tz1, layout.cx1, layout.cy, layout.scale, 0)),
+            p2: ringToPath(pulleyContourPoints(toothSpec, tz2, layout.cx2, layout.cy, layout.scale, 0)),
+        };
+    }, [toothSpec, tz1, tz2, layout.cx1, layout.cx2, layout.cy, layout.scale]);
+
+    const timingMesh = useMemo(() => {
+        if (!driveLoop || !toothSpec || tz1 <= 0) return null;
+        const pitchPx = (2 * Math.PI * layout.sr1) / tz1;
+        const beltLayout = layoutBeltOnLoop(
+            driveLoop,
+            pitchPx,
+            { x: layout.cx1, y: layout.cy },
+            { x: layout.cx2, y: layout.cy },
+            beltOffset,
+        );
+        const rings = beltOutlineRings(driveLoop, toothSpec, beltLayout, layout.scale);
+        return {
+            beltPath: `${ringToPath(rings.back)} ${ringToPath(rings.inner)}`,
+            phase1Deg: (beltLayout.phase1 * 180) / Math.PI,
+            phase2Deg: (beltLayout.phase2 * 180) / Math.PI,
+        };
+    }, [driveLoop, toothSpec, tz1, layout.sr1, layout.cx1, layout.cx2, layout.cy, layout.scale, beltOffset]);
+
+    // Continuous closed ribbon path for belt body (friction belts)
     const beltRibbonPath = useMemo(() => {
-        if (!driveLoop) return '';
-        if (isTiming) {
-            // Timing belt backing ribbon outside pitch line
-            return driveLoop.getRibbonPath(3.6, -0.4, 120);
-        } else {
-            // V-belt thick industrial ribbon
-            const th = isV ? 5.2 : 3.8;
-            return driveLoop.getRibbonPath(th, -th, 120);
-        }
+        if (!driveLoop || isTiming) return '';
+        // V-belt thick industrial ribbon
+        const th = isV ? 5.2 : 3.8;
+        return driveLoop.getRibbonPath(th, -th, 120);
     }, [driveLoop, isTiming, isV]);
 
-    // Molded Timing Belt Teeth or Cogged V-Belt Notches
+    // Cogged V-Belt Notches
     const beltTeethList = useMemo(() => {
         if (!driveLoop) return [];
         const totalLen = driveLoop.totalLength;
 
-        if (isTiming) {
-            // Compute pitch spacing in pixels
-            const targetPitchPx = z1 != null && z1 > 0
-                ? (Math.PI * 2 * layout.sr1) / z1
-                : Math.max(6, pitch * layout.scale);
-            const numTeeth = Math.max(12, Math.round(totalLen / targetPitchPx));
-            const actualPitch = totalLen / numTeeth;
-            const toothWidth = actualPitch * 0.52;
-            const toothDepth = 2.4;
-
-            const list = [];
-            const offset = ((beltOffset % totalLen) + totalLen) % totalLen;
-
-            for (let i = 0; i < numTeeth; i++) {
-                const s = (i * actualPitch + offset) % totalLen;
-                const pt = driveLoop.getPointAt(s);
-
-                // Tangent vector
-                const tx = Math.cos(pt.ang);
-                const ty = Math.sin(pt.ang);
-                // Inward normal vector (into pulleys / inside of loop)
-                const inX = -pt.nx;
-                const inY = -pt.ny;
-
-                // Tooth base left & right points
-                const bLx = pt.x - tx * (toothWidth / 2);
-                const bLy = pt.y - ty * (toothWidth / 2);
-                const bRx = pt.x + tx * (toothWidth / 2);
-                const bRy = pt.y + ty * (toothWidth / 2);
-
-                // Tooth crest tip
-                const tipX = pt.x + inX * toothDepth;
-                const tipY = pt.y + inY * toothDepth;
-
-                // HTD curvilinear tooth path
-                const path = `M ${bLx.toFixed(2)} ${bLy.toFixed(2)} ` +
-                    `Q ${bLx + inX * toothDepth * 0.5} ${bLy + inY * toothDepth * 0.5} ${tipX.toFixed(2)} ${tipY.toFixed(2)} ` +
-                    `Q ${bRx + inX * toothDepth * 0.5} ${bRy + inY * toothDepth * 0.5} ${bRx.toFixed(2)} ${bRy.toFixed(2)} Z`;
-
-                list.push({ i, path, tipX, tipY });
-            }
-            return list;
-        } else if (isCogged) {
+        if (isCogged) {
             // Transverse cooling cogs on inner underside
             const cogSpacing = 11.0;
             const numCogs = Math.max(8, Math.round(totalLen / cogSpacing));
@@ -405,7 +417,7 @@ export function BeltDriveBlueprint(props: BeltDriveBlueprintProps) {
         }
 
         return [];
-    }, [driveLoop, isTiming, isCogged, z1, layout.sr1, layout.scale, pitch, beltOffset]);
+    }, [driveLoop, isCogged, beltOffset]);
 
     const handleDownloadSvg = (target: 'd1' | 'd2') => {
         const isD1 = target === 'd1';
@@ -587,8 +599,8 @@ export function BeltDriveBlueprint(props: BeltDriveBlueprintProps) {
                 {beltRibbonPath && (
                     <path
                         d={beltRibbonPath}
-                        fill={isTiming ? '#0a192f' : '#111827'}
-                        stroke={isTiming ? '#22d3ee' : '#f59e0b'}
+                        fill="#111827"
+                        stroke="#f59e0b"
                         strokeWidth="1.2"
                         strokeLinejoin="round"
                         fillRule="evenodd"
@@ -599,25 +611,40 @@ export function BeltDriveBlueprint(props: BeltDriveBlueprintProps) {
                 {/* PULLEYS */}
                 <PulleyGraphic
                     cx={layout.cx1} cy={layout.cy} rPitch={layout.sr1} rBody={rBody1}
-                    z={z1} stroke="var(--cyan)" isTiming={isTiming} isV={isV} isPoly={isPoly} grooveScale={0.62} ids={ids}
+                    z={isTiming ? tz1 : z1} stroke="var(--cyan)" isTiming={isTiming} isV={isV} isPoly={isPoly} grooveScale={0.62} ids={ids}
                     isDriven={false} angle={angle1}
+                    toothPath={pulleyToothPaths?.p1} toothAngleDeg={timingMesh?.phase1Deg} rRoot={rRoot1}
                 />
 
                 <PulleyGraphic
                     cx={layout.cx2} cy={layout.cy} rPitch={layout.sr2} rBody={rBody2}
-                    z={z2} stroke="#8b5cf6" isTiming={isTiming} isV={isV} isPoly={isPoly} grooveScale={0.62} ids={ids}
+                    z={isTiming ? tz2 : z2} stroke="#8b5cf6" isTiming={isTiming} isV={isV} isPoly={isPoly} grooveScale={0.62} ids={ids}
                     isDriven={true} angle={angle2}
+                    toothPath={pulleyToothPaths?.p2} toothAngleDeg={timingMesh?.phase2Deg} rRoot={rRoot2}
                 />
 
-                {/* MOLDED TIMING BELT TEETH OR COGGED V-BELT NOTCHES */}
+                {/* TIMING BELT: back line + toothed inner surface, teeth seated in the grooves */}
+                {timingMesh && (
+                    <path
+                        d={timingMesh.beltPath}
+                        fill="var(--bg-3)"
+                        stroke="var(--alu)"
+                        strokeWidth="0.8"
+                        strokeLinejoin="round"
+                        fillRule="evenodd"
+                        opacity="0.96"
+                    />
+                )}
+
+                {/* COGGED V-BELT NOTCHES */}
                 {beltTeethList.length > 0 && (
                     <g className="belt-teeth-assembly">
                         {beltTeethList.map((t) => (
                             <path
                                 key={t.i}
                                 d={t.path}
-                                fill={isTiming ? '#0891b2' : '#78350f'}
-                                stroke={isTiming ? '#22d3ee' : '#f59e0b'}
+                                fill="#78350f"
+                                stroke="#f59e0b"
                                 strokeWidth="0.9"
                             />
                         ))}
@@ -629,8 +656,8 @@ export function BeltDriveBlueprint(props: BeltDriveBlueprintProps) {
                     <path
                         d={beltRun.d}
                         fill="none"
-                        stroke={isTiming ? '#38bdf8' : '#fbbf24'}
-                        strokeWidth={isTiming ? 1.4 : 1.6}
+                        stroke={isTiming ? 'var(--cyan)' : '#fbbf24'}
+                        strokeWidth={isTiming ? 0.9 : 1.6}
                         strokeDasharray={isTiming ? '4 2' : '6 3'}
                         strokeLinecap="round"
                         opacity="0.85"

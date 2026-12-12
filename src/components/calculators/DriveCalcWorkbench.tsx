@@ -526,6 +526,7 @@ export function DriveCalcWorkbench({ schema }: { schema: CalculatorSchemaV2 }) {
                             beltWidth={selectedTimingProfile?.topWidthMm}
                             beltHeight={selectedTimingProfile?.heightMm}
                             profileLabel={selectedTimingProfile?.label}
+                            profileId={selectedTimingProfile?.id}
                         />
                     )}
                 </main>
