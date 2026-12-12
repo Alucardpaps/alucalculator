@@ -63,6 +63,7 @@ import { WorkbenchHeader, type V2WorkbenchId } from './v2/WorkbenchHeader';
 import { SolversDrawer } from './v2/SolversDrawer';
 import { CostOverlayHud } from './v2/CostOverlayHud';
 import { CamOverlay3D } from './v2/CamOverlay3D';
+import { SculptWorkbenchPanel } from './v2/SculptWorkbenchPanel';
 import { FactoryWorkbenchView } from './v2/FactoryWorkbenchView';
 import { DrawingWorkbenchView } from './v2/DrawingWorkbenchView';
 import { DirectFaceModelingBar } from './v2/DirectFaceModelingBar';
@@ -1655,6 +1656,10 @@ export function Unified3DStudioV2({ onToggleV1Classic }: Unified3DStudioV2Props)
 
               {currentWorkbench === 'cost' && (
                 <CostOverlayHud onClose={() => enterWorkMode('assembly')} />
+              )}
+
+              {currentWorkbench === 'sculpt' && (
+                <SculptWorkbenchPanel onClose={() => setCurrentWorkbench('cad')} onNotification={ping} />
               )}
 
               {/* Live DFM Machinability Health Indicator & In-Canvas Design Doctor */}

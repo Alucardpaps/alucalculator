@@ -828,6 +828,7 @@ interface DesignState {
   sculptStrength: number;
   sculptDirection: 'add' | 'sub';
   sculptSymmetry: boolean;
+  sculptSymmetryAxis: 'x' | 'y' | 'z';
   sculptVersion: number;
 
   // 2D Sketch state for Freeform Extrude / Revolve / Loft / Cut
@@ -922,6 +923,7 @@ interface DesignState {
   setSculptStrength: (strength: number) => void;
   setSculptDirection: (direction: 'add' | 'sub') => void;
   setSculptSymmetry: (symmetry: boolean) => void;
+  setSculptSymmetryAxis: (axis: 'x' | 'y' | 'z') => void;
   incrementSculptVersion: () => void;
   resetSculpt: () => void;
 
@@ -1974,6 +1976,7 @@ export const useDesignStore = create<DesignState>()(
   sculptStrength: 0.5,
   sculptDirection: 'add',
   sculptSymmetry: false,
+  sculptSymmetryAxis: 'x',
   sculptVersion: 0,
 
   // Sketch Initial State
@@ -3525,11 +3528,15 @@ export const useDesignStore = create<DesignState>()(
   setSculptStrength: (sculptStrength) => set({ sculptStrength }),
   setSculptDirection: (sculptDirection) => set({ sculptDirection }),
   setSculptSymmetry: (sculptSymmetry) => set({ sculptSymmetry }),
+  setSculptSymmetryAxis: (sculptSymmetryAxis) => set({ sculptSymmetryAxis }),
   incrementSculptVersion: () => set((s) => ({ sculptVersion: s.sculptVersion + 1 })),
   resetSculpt: () => {
     const id = get().selectedId;
     if (!id) return;
-    set((s) => ({ sculptVersion: s.sculptVersion + 1 }));
+    // Lazy import: sculptSession imports this store.
+    import('./sculpt/sculptSession').then((m) => m.resetSculptMesh(id)).catch(() => {
+      set((s) => ({ sculptVersion: s.sculptVersion + 1 }));
+    });
   },
 
   // Sketch Actions & Constraints
