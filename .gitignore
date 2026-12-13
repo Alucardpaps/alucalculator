@@ -95,3 +95,7 @@ test_*.webp
 
 # Local Codex config (holds access tokens)
 .codex/
+
+# generated audit/report output (scripts/pack_audit_bundle.mjs, scripts/*inventory*.js)
+/alucalc_audit_bundle/
+/INVENTORY_REPORT.md

@@ -1,11 +1,11 @@
 ---
-description: Performance patterns to enforce in React/Three.js/Zustand code, based on a prior profiling audit (OPTIMIZATIONS.md). Apply to state stores and 3D components.
+description: Performance patterns to enforce in React/Three.js/Zustand code, based on a prior profiling audit (docs/reference/OPTIMIZATIONS.md). Apply to state stores and 3D components.
 ---
 # Performance Guardrails
 
 **Suggested activation: Glob — `src/store/**`, `src/components/**/*.tsx`, `src/**/*Store.ts`.**
 
-These are confirmed patterns from a prior audit (`OPTIMIZATIONS.md`, root) — don't reintroduce them.
+These are confirmed patterns from a prior audit (`docs/reference/OPTIMIZATIONS.md`) — don't reintroduce them.
 
 ## Rules
 

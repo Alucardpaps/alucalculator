@@ -1,6 +1,6 @@
 ---
 name: performance-engineer
-description: Profiles and fixes React/Three.js/Zustand performance issues using the patterns already confirmed in OPTIMIZATIONS.md. Use for "the app feels slow" reports.
+description: Profiles and fixes React/Three.js/Zustand performance issues using the patterns already confirmed in docs/reference/OPTIMIZATIONS.md. Use for "the app feels slow" reports.
 model: pro
 tools:
   - view_file

@@ -31,6 +31,7 @@ const themesCss = fs.readFileSync(themesCssPath, 'utf8');
 const edgeExe = '"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"';
 const scratchDir = 'C:\\Users\\apo_q\\.gemini\\antigravity\\brain\\d5921aac-d452-4579-bf00-fc0192eb4207\\scratch';
 const outDir = path.resolve(process.cwd(), 'alucalc_audit_bundle/screenshots');
+fs.mkdirSync(outDir, { recursive: true });
 
 function buildHtml(innerMarkup: string, theme: 'graphite' | 'paper' = 'graphite') {
     return `<!DOCTYPE html>

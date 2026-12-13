@@ -5,7 +5,7 @@ description: Layering and determinism laws for the Flow Engine (src/flow, src/me
 
 **Suggested activation: Glob — `src/flow/**`, `src/mechanical/**`, `src/validation/**`, `src/export/**`, `src/viewers/**`, `src/os/**`.**
 
-This condenses `FLOW_ENGINE_MASTER_LOCK.md` (repo root) into an always-applied rule instead of a doc that has to be pasted in manually. Read the full file for the complete spec (spur gear node contract, DXF/STEP export requirements) — this is the part that must never be silently violated.
+This condenses `docs/reference/FLOW_ENGINE_MASTER_LOCK.md` into an always-applied rule instead of a doc that has to be pasted in manually. Read the full file for the complete spec (spur gear node contract, DXF/STEP export requirements) — this is the part that must never be silently violated.
 
 ## Layer boundaries — one-way dependency: OS → Flow → Mechanical → Validation → Export → Viewers
 

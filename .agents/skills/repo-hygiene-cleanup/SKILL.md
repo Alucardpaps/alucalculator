@@ -16,7 +16,7 @@ All of the following are **git-tracked**, not just present locally (confirmed vi
 - `_zip_extracted/` — ~106 MB, looks like a full extracted build/zip snapshot.
 - `_live_extract/` — ~3 MB, an extracted crawl of the live site, already stale (its `index.html` has an older, thinner `<title>`/meta than the current live site).
 - `deploy-out.zip` — ~56 MB, a build output archive.
-- `reference_archive/faculty-resources/` — ~147 MB of third-party reference material.
+- `reference_archive/faculty-resources/` — removed from the tree on 2026-12-14 (still in git history).
 - Root-level one-off migration scripts that already did their job: `rebuild_countersink.js`, `rebuild_svg.js`, `replace_beam.js`/`replace_beam.py`, `upgrade_gearbox.js`, `tmp-fix-json.js`, `test-gemini.js`.
 - Committed compiler-error dumps: `ts-errors.txt`, `tsc-errors.txt`, `eslint_errors_utf8.txt` — these are point-in-time debug output, not documentation.
 
